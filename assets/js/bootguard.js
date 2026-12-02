@@ -38,17 +38,84 @@
      забракло памʼяті), і після того ніщо не розповідало, що відбувалося.
      Журнал важкого (великі файли, довгі завдання) пишемо в localStorage;
      запуск, що не закрився чисто, при наступному відкритті показує його. */
-  var SESS = 'vektor.session';
-  var prev = null;
-  try { prev = JSON.parse(localStorage.getItem(SESS) || 'null'); } catch (e) { prev = null; }
-  var crashed = prev && prev.clean === false && prev.log && prev.log.length ? prev.log.slice() : null;
-  // останній пульс: коли сторінка ще жила й скільки памʼяті займала
-  if (crashed && prev.beat) {
-    var bd = new Date(prev.beat);
-    crashed.push('останній пульс ' + ('0' + bd.getHours()).slice(-2) + ':' + ('0' + bd.getMinutes()).slice(-2) + ':' +
-      ('0' + bd.getSeconds()).slice(-2) + (prev.mem ? ', памʼять ' + prev.mem : ''));
+  /* Журнал — у кожної вкладки свій (vektor.session.<вкладка>). Досі він був
+     один на всі: друга вкладка кабінету читала журнал першої, живої (у фоні
+     Chrome пише його раз на хвилину), і казала «минулого разу сторінка
+     впала», хоча нічого не падало. Тепер незакритий журнал чужої вкладки —
+     падіння, лише якщо та вкладка не відповідає на «ти жива?». Своя
+     вкладка після «Aw, Snap!» (sessionStorage той самий) — одразу. */
+  var PFX = 'vektor.session.';
+  var tab = null;
+  try {
+    tab = sessionStorage.getItem('vektor.tab');
+    if (!tab) { tab = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); sessionStorage.setItem('vektor.tab', tab); }
+  } catch (e) { tab = 't' + Math.random().toString(36).slice(2, 9); }
+  var SESS = PFX + tab;
+
+  function lsKeys() {
+    var out = [];
+    try { for (var i = 0; i < localStorage.length; i++) out.push(localStorage.key(i)); } catch (e) {}
+    return out;
   }
-  var sess = { clean: false, log: [] };
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function logOf(s) {
+    var out = s.log.slice();
+    // останній пульс: коли сторінка ще жила й скільки памʼяті займала
+    if (s.beat) {
+      var bd = new Date(s.beat);
+      out.push('останній пульс ' + ('0' + bd.getHours()).slice(-2) + ':' + ('0' + bd.getMinutes()).slice(-2) + ':' +
+        ('0' + bd.getSeconds()).slice(-2) + (s.mem ? ', памʼять ' + s.mem : ''));
+    }
+    return out;
+  }
+
+  var crashed = null, crashBeat = 0;
+  function consider(key, s) {
+    drop(key);                                   // показуємо один раз
+    if ((s.beat || 0) >= crashBeat) { crashed = logOf(s); crashBeat = s.beat || 0; }
+  }
+
+  var suspects = {};                             // вкладка → її незакритий журнал
+  drop('vektor.session');                        // давній спільний журнал — не розбереш, чий
+  lsKeys().forEach(function (k) {
+    if (!k || k.indexOf(PFX) !== 0) return;
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { s = null; }
+    var unclean = s && s.clean === false && s.log && s.log.length;
+    if (!unclean) {
+      // чисто закриті давніше доби — прибираємо, щоб записи не копичились
+      if (k !== SESS && (!s || Date.now() - (s.beat || 0) > 864e5)) drop(k);
+      return;
+    }
+    if (k === SESS) consider(k, s);              // ця сама вкладка не закрилась чисто
+    else suspects[k.slice(PFX.length)] = s;
+  });
+
+  /* «Ти жива?» — інші вкладки відповідають за себе. Хто не відповів за
+     ASK_MS, той упав. Без BroadcastChannel перевірити нема як — тоді
+     вважаємо живими: краще пропустити падіння, ніж лякати несправжнім. */
+  var ASK_MS = 1200;
+  var bc = null;
+  try { if (window.BroadcastChannel) bc = new BroadcastChannel('vektor-guard'); } catch (e) { bc = null; }
+  if (bc) {
+    bc.onmessage = function (e) {
+      var m = (e && e.data) || {};
+      if (m.ask === tab) bc.postMessage({ alive: tab });
+      if (m.alive && suspects[m.alive]) delete suspects[m.alive];
+    };
+    Object.keys(suspects).forEach(function (id) { bc.postMessage({ ask: id }); });
+  }
+  var decided = !Object.keys(suspects).length;
+  function decide() {
+    if (decided) return;
+    decided = true;
+    if (bc) Object.keys(suspects).forEach(function (id) { consider(PFX + id, suspects[id]); });
+  }
+  if (!decided) setTimeout(decide, ASK_MS);
+
+  // відкрилась у фоні — поки її не показали, вона нічого не робить і впасти «на очах» не могла
+  var sess = { clean: typeof document !== 'undefined' && document.visibilityState === 'hidden', log: [] };
   function saveSess() { try { localStorage.setItem(SESS, JSON.stringify(sess)); } catch (e) {} }
   saveSess();
 
@@ -139,7 +206,7 @@
 
   var crashShown = false;
   function showCrash() {
-    if (crashShown || !document.body) return;
+    if (crashShown || !crashed || !document.body) return;
     crashShown = true;
     var el = document.createElement('div');
     el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#fff;' +
@@ -196,4 +263,5 @@
   /* Падіння минулого разу — показати одразу: якщо причина повторюється на
      старті, за 12 с вкладка могла впасти знову, і панелі ніхто б не побачив. */
   if (crashed) setTimeout(showCrash, 1500);
+  else if (!decided) setTimeout(function () { decide(); showCrash(); }, ASK_MS + 300);
 })();

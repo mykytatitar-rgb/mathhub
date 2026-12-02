@@ -972,6 +972,37 @@ scenario('Коли учень опублікував: підпис для реп
   same(B.pubInfo([{ t: 'p' }, { by: 'student' }], now), '', 'без часу (своє чи старе учнівське) — нічого');
 });
 
+scenario('Журнал учня: що, коли й де — для колонки «Учень»', function () {
+  var B = engine().Board;
+  var t0 = new Date(2026, 11, 2, 14, 0).getTime(), MIN = 60000;
+  function st(id, x, at, extra) {
+    return Object.assign({ id: id, t: 'p', by: 'student', d: [x, 100, x + 50, 140], w: 3, pubAt: at }, extra || {});
+  }
+  var slides = [
+    { id: 's1', items: [
+      { id: 'mine', t: 'p', d: [0, 0, 10, 10] },                        // своє — не в журналі
+      st('a', 100, t0), st('b', 200, t0 + 1 * MIN), st('c', 300, t0 + 2 * MIN),   // один сеанс письма
+      st('d', 900, t0 + 20 * MIN),                                      // перерва — новий запис
+      { id: 'ph', t: 'i', by: 'student', a: [500, 500, 900, 800], k: 'img1', pubAt: t0 + 10 * MIN },
+      { id: 'old', t: 'p', by: 'student', d: [50, 50, 60, 60] }         // до оновлення — без часу
+    ] },
+    { id: 's2', title: 'ДЗ', items: [
+      { id: 'tx', t: 'x', by: 'student', p: [10, 40], v: 'Відповідь: x = 5, бо дискримінант дорівнює нулю', s: 20, pubAt: t0 + 21 * MIN }
+    ] }
+  ];
+  var log = B.studentLog(slides);
+  same(log.map(function (e) { return e.kind + ':' + e.ids.join('+'); }).join(' | '),
+    'text:tx | draw:d | photo:ph | draw:a+b+c | draw:old', 'новіше зверху; штрихи підряд — один запис; без часу — наприкінці');
+  same(log[3].from + '|' + log[3].to, t0 + '|' + (t0 + 2 * MIN), 'сеанс — від першого до останнього штриха');
+  same(log[3].slide + ' ' + log[0].slide + ' ' + log[0].sid, '0 1 s2', 'номер і id слайда');
+  same(JSON.stringify(log[3].bounds), JSON.stringify({ x1: 100, y1: 100, x2: 350, y2: 140 }), 'межі — усіх штрихів сеансу');
+  same(log[2].bounds.x1 + ',' + log[2].bounds.y2, '500,800', 'межі фото');
+  same(log[0].text, 'Відповідь: x = 5, бо дискримінант дорів…', 'текст — перші 39 знаків');
+  ok(log[4].from == null, 'старе — без часу');
+  same(B.studentLog([{ id: 's', items: [{ id: 'm', t: 'p', d: [0, 0, 1, 1] }] }]).length, 0, 'учень нічого не робив — порожньо');
+  same(B.pubWhen(t0, t0 + 2 * MIN, t0 + 60 * MIN), 'сьогодні 14:00–14:02', 'час запису — як у підказці');
+});
+
 scenario('Показати вставлений рядок: з 2 % наближає, але не далі заданої межі', function () {
   var d = engine().b;
   d.scale = 0.02;

@@ -181,6 +181,12 @@
             ? '<button class="btn btn--ghost btn--sm" data-act="board-hw" title="Домашнє завдання цього уроку">' +
               icon('note', 15) + 'ДЗ<span data-hw-count></span></button>'
             : '') +
+          // що робив учень: коли й де — колонка праворуч (stLog)
+          (lesson
+            ? '<button class="btn btn--ghost btn--sm" data-act="board-stlog" ' +
+              'title="Що учень писав і вставляв: дата, час, перейти туди">' + icon('clock', 15) +
+              'Учень<span data-stlog-count></span></button>'
+            : '') +
           '<button class="btn btn--ghost btn--sm" data-act="board-mats" ' +
             'title="Файли й посилання з бібліотеки матеріалів">' + icon('folder', 15) + 'Матеріали</button>' +
           '<button class="btn btn--ghost btn--sm" data-act="board-tg" ' +
@@ -237,6 +243,9 @@
         '<div class="board-opts" data-opts hidden></div>' +
 
         '<div class="sel-bar" data-sel-bar hidden></div>' +
+
+        // журнал учня: що робив, коли й де (stLog)
+        '<aside class="board-log" data-stlog hidden></aside>' +
 
         // multiple — інакше кілька картинок за раз просто не позначити
         // PDF — теж сюди: розрізається на сторінки-картинки (insertPdfFiles)
@@ -364,7 +373,7 @@
     if (window.Board) window.Board.imageSource = cabinetImageSource;
     var board = S.ensureBoard(lessonId);
     var engine = new window.Board(canvas, {
-      onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); },
+      onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); },
       onViewChange: function () { updateZoom(); updateSelBar(); },
       onSelect: function () { refreshUndo(); updateSelBar(); },
       onToolChange: function (t) {
@@ -422,6 +431,7 @@
     engine.setSlide(board.slides[0]);
     engine.applyCursor();
     watchPubTip(canvas, engine);
+    setTimeout(stLogUpdate, 0);              // лічильник на кнопці «Учень»
 
     /* Знімок стану, з яким дошку відкрили. Найгірше — коли за урок усе
        зникло; тоді ця точка й буде тим, до чого повертатись. */
@@ -5657,6 +5667,7 @@
           icon('present', 20) + '<span>Зустріч</span></a>'
         : '') +
       (lesson ? sheetRow('board-hw', 'note', 'Домашнє завдання' + (hwN ? ' · ' + hwN : '')) : '') +
+      (lesson ? sheetRow('board-stlog', 'clock', 'Що робив учень') : '') +
       sheetRow('board-mats', 'folder', 'Матеріали') +
       sheetRow('board-tg', 'send', 'Завдання з Telegram') +
       sheetRow('board-image', 'image', 'Вставити картинку') +
@@ -5905,6 +5916,8 @@
     'board-hw': function () { homeworkDialog(); },
     'board-mats': function () { materialsDialog(); },
     'board-tg': function () { tgDialog(); },
+    'board-stlog': function () { stLogToggle(); },
+    'board-stlog-go': function (arg) { stLogGo(Number(arg)); },
     'board-hw-edit': function (hwId) {
       F.homework(hwId, {}, function () { afterHomeworkChange(); homeworkDialog(); });
     },
@@ -6542,6 +6555,117 @@
      рядків на одній лінії. Завдання з тегом цього учня (#Софія) стоять
      першими й уже позначені. */
   var TG_W = 560, TG_GAP = 40, TG_SHOW = 60;
+
+  /* ============================================================
+     Що робив учень — колонка праворуч
+     ============================================================
+     Усе, що учень написав чи вставив на цій дошці: що, коли (pubAt) і на
+     якому слайді. Натиснув рядок — слайд відкривається, дошка наїжджає
+     на це місце й виділяє його. Бачить лише репетитор. Список
+     збирає Board.studentLog. Поки колонка відкрита, вона оновлюється
+     сама: учень може дописувати просто зараз. */
+  var stLogTimer = null, stLogTick = null, stLogSig = '';
+
+  function stLogEl() { return document.querySelector('[data-stlog]'); }
+
+  function stLogUpdate() {
+    if (!cur || !window.Board || !Board.studentLog) return;
+    cur.stlog = Board.studentLog(cur.board.slides);
+    var cnt = document.querySelector('[data-stlog-count]');
+    if (cnt) cnt.textContent = cur.stlog.length ? ' ' + cur.stlog.length : '';
+    var box = stLogEl();
+    if (box && !box.hidden) stLogRender(box);
+  }
+
+  // штрих за штрихом не перераховуємо: раз на секунду досить
+  function stLogSoon() {
+    clearTimeout(stLogTimer);
+    stLogTimer = setTimeout(stLogUpdate, 1000);
+  }
+
+  function stLogWhat(e) {
+    if (e.kind === 'photo') return 'Фото';
+    if (e.kind === 'text') return 'Текст «' + (e.text || '…') + '»';
+    return e.ink ? 'Писав · ' + U.pl(e.n, 'штрих', 'штрихи', 'штрихів')
+                 : 'Креслив · ' + U.pl(e.n, 'обʼєкт', 'обʼєкти', 'обʼєктів');
+  }
+
+  var ST_ICONS = {
+    photo: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="7" cy="8.5" r="1.5"/><path d="M17.5 13l-4-4-6 6.5"/>',
+    text: '<path d="M4 5h12M10 5v11M7.5 16h5"/>',
+    draw: '<path d="M3 15c3-1 4-7 7-7s2 6 7 3"/>'
+  };
+
+  function stLogRender(box) {
+    var list = cur.stlog || [];
+    var many = cur.board.slides.length > 1;
+    var now = Date.now();
+    var html = list.map(function (e, i) {
+      var sl = cur.board.slides[e.slide];
+      var where = many && sl ? (sl.title || 'Слайд ' + (e.slide + 1)) : '';
+      var when = e.from ? Board.pubWhen(e.from, e.to, now) : 'час невідомий';
+      return '<button type="button" class="board-log__row' + (e.from ? '' : ' is-old') + '" data-act="board-stlog-go" data-arg="' + i + '">' +
+        '<svg class="board-log__ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" ' +
+          'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ST_ICONS[e.kind] + '</svg>' +
+        '<span class="board-log__main"><b>' + U.esc(stLogWhat(e)) + '</b>' +
+          '<small>' + U.esc(when + (where ? ' · ' + where : '')) + '</small></span>' +
+      '</button>';
+    }).join('');
+    var sig = html;
+    if (sig === stLogSig && box.childNodes.length) return;      // без змін — не перебудовуємо (не збиває прокрутку)
+    stLogSig = sig;
+    var old = list.some(function (e) { return !e.from; });
+    box.innerHTML =
+      '<div class="board-log__head"><b>Що робив учень</b>' +
+        '<button type="button" class="icon-btn" data-act="board-stlog" aria-label="Закрити" title="Закрити">' + icon('x', 16) + '</button></div>' +
+      (list.length
+        ? '<div class="board-log__list">' + html + '</div>' +
+          (old ? '<div class="board-log__note">«Час невідомий» — записано до 2 грудня, тоді час ще не зберігався.</div>' : '')
+        : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');
+  }
+
+  function stLogToggle() {
+    var box = stLogEl();
+    if (!box || !cur) return;
+    box.hidden = !box.hidden;
+    stLogSig = '';
+    if (box.hidden) return;
+    stLogUpdate();
+    /* Учнівське приходить живим каналом і не завжди проходить через
+       onChange — поки колонка відкрита, перевіряємо раз на 4 с. */
+    var host = cur;
+    clearInterval(stLogTick);
+    stLogTick = setInterval(function () {
+      var b = stLogEl();
+      if (cur !== host || !b || b.hidden) { clearInterval(stLogTick); return; }
+      stLogUpdate();
+    }, 4000);
+  }
+
+  function stLogGo(i) {
+    var e = cur && cur.stlog && cur.stlog[i];
+    if (!e) return;
+    // слайди могли зсунутись — шукаємо за id, номер лише запасний
+    var si = -1;
+    cur.board.slides.forEach(function (s, k) { if (s.id === e.sid) si = k; });
+    if (si < 0) si = e.slide;
+    if (si !== cur.index) selectSlide(si);
+    var eng = cur.engine;
+    var ids = {};
+    e.ids.forEach(function (id) { ids[id] = 1; });
+    var items = eng.items().filter(function (it) { return ids[it.id]; });
+    var box = stLogEl();
+    // на телефоні колонка накриває дошку — ховаємо, щоб було видно місце
+    if (box && window.innerWidth < 700) box.hidden = true;
+    if (e.bounds) {
+      eng.showBounds(e.bounds, 1);
+      /* На компʼютері колонка лежить поверх правого краю дошки: центруємо
+         знайдене у видимій частині, а не під колонкою. */
+      if (box && !box.hidden) { eng.cam.x += (box.offsetWidth + 12) / 2 / eng.scale; eng.render(); }
+    }
+    if (items.length) eng.setSelection(items);
+    updateZoom();
+  }
 
   function updateTgCount() {
     var el = document.querySelector('[data-tg-count]');

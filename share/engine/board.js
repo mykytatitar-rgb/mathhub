@@ -3410,17 +3410,72 @@
   }
   function hm(t) { var d = new Date(t); return two(d.getHours()) + ':' + two(d.getMinutes()); }
 
+  /** Проміжок часу словами: «сьогодні 14:32–14:40», «учора 22:00 – сьогодні 08:15». */
+  Board.pubWhen = function (a, b, now) {
+    now = now || Date.now();
+    var da = dayOf(a, now), db = dayOf(b, now);
+    var text = da + ' ' + hm(a);
+    if (hm(a) !== hm(b) || da !== db) text += da === db ? '–' + hm(b) : ' – ' + db + ' ' + hm(b);
+    return text;
+  };
+
   Board.pubInfo = function (items, now) {
     var ts = (items || []).filter(function (i) { return i && i.by === 'student' && i.pubAt > 0; })
       .map(function (i) { return i.pubAt; });
     if (!ts.length) return '';
-    now = now || Date.now();
-    var a = Math.min.apply(null, ts), b = Math.max.apply(null, ts);
-    var da = dayOf(a, now), db = dayOf(b, now);
-    var text = da + ' ' + hm(a);
-    if (hm(a) !== hm(b) || da !== db) text += da === db ? '–' + hm(b) : ' – ' + db + ' ' + hm(b);
-    return 'Учень · ' + text;
+    return 'Учень · ' + Board.pubWhen(Math.min.apply(null, ts), Math.max.apply(null, ts), now);
   };
+
+  /* Журнал учня для колонки «Учень» у кабінеті: що він робив, коли й де.
+     Фото й текст — кожне окремим рядком; штрихи й креслення, що йшли одне
+     за одним (перерва до трьох хвилин) на тому самому слайді, — одним
+     «сеансом письма». Новіше зверху; записи до появи pubAt — наприкінці,
+     без часу. bounds — куди перейти, щоб це побачити. */
+  var LOG_GAP = 3 * 60000;
+
+  Board.studentLog = function (slides) {
+    var timed = [], old = [];
+    (slides || []).forEach(function (sl, si) {
+      var mine = (sl.items || []).filter(function (it) { return it && it.by === 'student'; });
+      var draws = [], oldDraw = [];
+      mine.forEach(function (it) {
+        var kind = it.t === 'i' ? 'photo' : it.t === 'x' ? 'text' : 'draw';
+        if (kind !== 'draw') {
+          var e = entry(sl, si, kind, [it]);
+          if (kind === 'text') e.text = textStart(it.v);
+          (it.pubAt > 0 ? timed : old).push(e);
+        } else if (it.pubAt > 0) draws.push(it);
+        else oldDraw.push(it);
+      });
+      draws.sort(function (a, b) { return a.pubAt - b.pubAt; });
+      var run = [];
+      draws.forEach(function (it) {
+        if (run.length && it.pubAt - run[run.length - 1].pubAt > LOG_GAP) { timed.push(entry(sl, si, 'draw', run)); run = []; }
+        run.push(it);
+      });
+      if (run.length) timed.push(entry(sl, si, 'draw', run));
+      if (oldDraw.length) old.push(entry(sl, si, 'draw', oldDraw));
+    });
+    timed.sort(function (a, b) { return b.to - a.to; });
+    return timed.concat(old);
+  };
+
+  function entry(sl, si, kind, items) {
+    var ts = items.map(function (i) { return i.pubAt; }).filter(function (t) { return t > 0; });
+    return {
+      kind: kind, slide: si, sid: sl.id, n: items.length,
+      ids: items.map(function (i) { return i.id; }),
+      ink: items.every(function (i) { return i.t === 'p'; }),
+      from: ts.length ? Math.min.apply(null, ts) : null,
+      to: ts.length ? Math.max.apply(null, ts) : null,
+      bounds: unionBounds(items)
+    };
+  }
+
+  function textStart(v) {
+    var s = String(v || '').replace(/\s+/g, ' ').trim();
+    return s.length > 40 ? s.slice(0, 39) + '…' : s;
+  }
 
   /**
    * Повернути виділені картинки на чверть оберту: dir = 1 — за годинниковою

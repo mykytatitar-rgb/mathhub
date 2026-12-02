@@ -3273,6 +3273,10 @@
         '<button class="sel-bar__btn" data-act="board-space" data-arg="1" title="Розсунути далі одне від одного">' +
           svg('<rect x="7" y="6" width="2.5" height="8" rx="1"/><rect x="10.5" y="6" width="2.5" height="8" rx="1"/>' +
               '<path d="M5 10H1.5M3 8.5 1.5 10 3 11.5M15 10h3.5M17 8.5l1.5 1.5-1.5 1.5"/>') + '</button>' +
+        // двоє — навхрест, більше — по колу; рядок лишається рівним
+        '<button class="sel-bar__btn" data-act="board-swap" title="Поміняти місцями">' +
+          svg('<rect x="1.5" y="5" width="5" height="10" rx="1"/><rect x="13.5" y="5" width="5" height="10" rx="1"/>' +
+              '<path d="M8.5 8h3.5l-1.5-1.5M11.5 12H8l1.5 1.5"/>') + '</button>' +
         '<button class="sel-bar__btn" data-act="board-align" data-arg="top" title="Вирівняти по верху">' +
           svg('<path d="M2 3h16"/><rect x="4" y="6" width="4" height="11" rx="1"/><rect x="12" y="6" width="4" height="7" rx="1"/>') +
           '</button>' +
@@ -4456,6 +4460,9 @@
       return;
     }
 
+    // кілька фото — рівною сіткою в порядку файлів, а не віялом одне на одному
+    if (list.length > 1) { insertImageGrid(window.Board.fileOrder(list), at); return; }
+
     // позицію фіксуємо зараз: поки картинка стискається, курсор може зʼїхати
     var spot = at || (cur.engine.lastPointer
       ? { x: cur.engine.lastPointer.x, y: cur.engine.lastPointer.y } : null);
@@ -4495,6 +4502,50 @@
       if (failed) {
         U.toast('Не вдалося додати ' + U.pl(failed, 'файл', 'файли', 'файлів') +
           ' — можливо, це не картинки', 'err');
+      }
+    });
+  }
+
+  /* Кілька фото з компʼютера: однакова висота, рядками, з рівними
+     проміжками, у порядку назв файлів (як у теці). Кинули мишею — лягають
+     туди, куди кинули; вибрали кнопкою — висять під курсором, і клік
+     кладе їх, куди треба (як матеріали). Висота стала, а не від масштабу:
+     на віддаленій дошці фото не стають велетенськими. */
+  var IMG_ROW_H = 520, IMG_GAP = 26;
+
+  function insertImageGrid(files, at) {
+    var host = cur, slideRef = cur.engine.slide;
+    var drop = at ? cur.engine.dropPoint(at) : null;
+    if (files.length > 3) U.toast('Обробляю ' + U.pl(files.length, 'картинку', 'картинки', 'картинок') + '…');
+    var metas = [], failed = 0;
+    var chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () {
+        if (cur !== host) return;
+        return window.ImgStore.ingest(file).then(function (meta) { metas.push(meta); }, function (e) {
+          failed++;
+          console.warn('Картинка не додалася:', file.name, e && e.message);
+        });
+      });
+    });
+    chain.then(function () {
+      if (failed) U.toast('Не вдалося додати ' + U.pl(failed, 'файл', 'файли', 'файлів') + ' — можливо, це не картинки', 'err');
+      if (cur !== host || cur.engine.slide !== slideRef || !metas.length) return;
+      var boxes = window.Board.gridBoxes(metas, IMG_ROW_H, IMG_GAP);
+      var W = 0, H = 0;
+      var items = metas.map(function (m, i) {
+        var b = boxes[i];
+        W = Math.max(W, b.x + b.w); H = Math.max(H, b.y + b.h);
+        return { t: 'i', k: m.key, r: m.w / m.h,
+                 a: [Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)] };
+      });
+      if (drop) {
+        cur.engine.importItems(items, Math.round(drop.x - W / 2), Math.round(drop.y - H / 2));
+        flushSave();
+        renderRail();
+        updateSelBar();
+      } else {
+        beginPlacing({ items: items, slideId: slideRef.id });
       }
     });
   }
@@ -5715,6 +5766,11 @@
       if (!cur) return;
       holdSelBar();                        // тиснуть кілька разів поспіль — панель лишається
       cur.engine.spaceSelection(Number(arg));
+    },
+    'board-swap': function () {
+      if (!cur) return;
+      holdSelBar();                        // по колу — тиснуть кілька разів
+      cur.engine.swapSelection();
     },
     'board-visualize': function () { visualizeDialog(); },
     'board-scene-text': function () { if (cur && cur.engine.selection[0]) sceneTextDialog(cur.engine.selection[0]); },

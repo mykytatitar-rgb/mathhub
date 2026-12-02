@@ -877,6 +877,54 @@ scenario('Проміжки між виділеним: розсунути й зс
   ok(c.items()[1].a[1] > 80 && c.items()[1].a[0] === 0, 'стовпчик розсувається вниз, а не вбік');
 });
 
+scenario('Поміняти місцями: двоє — навхрест, рядок лишається рівним', function () {
+  var d = engine().b;
+  // вужче й ширше фото в рядку, проміжок 40, верхи на одній лінії
+  [[0, 0, 300, 400], [340, 0, 940, 400]].forEach(function (a, i) {
+    d.slide.items.push({ id: 'p' + i, t: 'i', k: 'k' + i, r: 1, a: a });
+  });
+  var p0 = d.items()[0], p1 = d.items()[1];
+  d.setSelection([p0, p1]);
+  d.swapSelection();
+  same(p1.a.join(','), '0,0,600,400', 'широке стало першим, з того самого краю');
+  same(p0.a.join(','), '640,0,940,400', 'вузьке — другим, проміжок той самий (40)');
+  d.undo();
+  same(d.items()[0].a.join(','), '0,0,300,400', 'одним кроком назад — як було');
+});
+
+scenario('Поміняти місцями: більше двох — по колу, рядками', function () {
+  var d = engine().b;
+  // сітка 2×2 однакових фото: 1 2 / 3 4
+  [[0, 0, 100, 100], [120, 0, 220, 100], [0, 120, 100, 220], [120, 120, 220, 220]].forEach(function (a, i) {
+    d.slide.items.push({ id: 'q' + i, t: 'i', k: 'k' + i, r: 1, a: a });
+  });
+  var q = d.items().slice();
+  d.setSelection(q.slice());
+  d.swapSelection();
+  same(q[0].a.slice(0, 2).join(','), '120,0', 'перше — на місце другого');
+  same(q[1].a.slice(0, 2).join(','), '0,120', 'друге — на початок наступного рядка');
+  same(q[3].a.slice(0, 2).join(','), '0,0', 'останнє — на перше місце');
+  ok(d.selection.length === 4, 'виділення лишається — можна тиснути ще');
+});
+
+scenario('Кілька фото з компʼютера: сітка однакової висоти, по порядку', function () {
+  var B = engine().Board;
+  var boxes = B.gridBoxes([{ w: 300, h: 400 }, { w: 800, h: 600 }, { w: 300, h: 400 }], 400, 40);
+  same(boxes.map(function (b) { return b.h; }).join(','), '400,400,400', 'однакова висота');
+  same(boxes.map(function (b) { return b.y; }).join(','), '0,0,0', 'троє — одним рядком');
+  same(boxes[1].x, 300 + 40, 'друге — одразу за першим, через проміжок');
+  same(Math.round(boxes[1].w), Math.round(400 * 800 / 600), 'пропорції збережено');
+  var six = B.gridBoxes(new Array(6).fill({ w: 3, h: 4 }), 400, 40);
+  same(six.map(function (b) { return b.y; }).join(','), '0,0,0,440,440,440', 'шість — два рядки по три');
+  same(six[3].x, 0, 'новий рядок — з лівого краю');
+  same(B.gridBoxes(new Array(4).fill({ w: 1, h: 1 }), 100, 10).filter(function (b) { return b.y === 0; }).length, 4,
+    'четверо — ще одним рядком');
+  same(B.gridBoxes(new Array(30).fill({ w: 1, h: 1 }), 100, 10).filter(function (b) { return b.y === 0; }).length, 5,
+    'багато — не ширше пʼяти');
+  same(B.fileOrder([{ name: 'IMG_10.jpg' }, { name: 'IMG_2.jpg' }, { name: 'IMG_1.jpg' }])
+    .map(function (f) { return f.name; }).join(','), 'IMG_1.jpg,IMG_2.jpg,IMG_10.jpg', 'порядок — як у теці за назвою (2 раніше за 10)');
+});
+
 scenario('Показати вставлений рядок: з 2 % наближає, але не далі заданої межі', function () {
   var d = engine().b;
   d.scale = 0.02;

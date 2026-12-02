@@ -3311,6 +3311,79 @@
   };
 
   /**
+   * Поміняти виділене місцями: двоє — навхрест, більше — по колу (кожне
+   * на наступне місце в порядку читання, останнє — на перше; тиснути
+   * далі — крутиться далі). Місця — рядки, як вони лежать: кожен рядок
+   * починається з того самого краю, проміжки в ньому ті самі, верхи
+   * стають на верхи місць. Тож вузьке й широке фото міняються, і рядок
+   * лишається рівним, без дірок і нахлестів.
+   */
+  Board.prototype.swapSelection = function () {
+    if (this.readOnly || this.selection.length < 2) return;
+    this.syncConstructions();
+    var list = this.selection.map(function (it) { return { it: it, b: itemBounds(it) }; })
+      .filter(function (e) { return e.b && !NO_SCALE[e.it.t]; });
+    var n = list.length;
+    if (n < 2) return;
+    var avgH = list.reduce(function (s, e) { return s + (e.b.y2 - e.b.y1); }, 0) / n;
+    var cy = function (e) { return (e.b.y1 + e.b.y2) / 2; };
+    list.sort(function (p, q) { return cy(p) - cy(q); });
+    var rows = [], row = null;
+    list.forEach(function (e) {
+      if (!row || cy(e) - row.cy > avgH / 2) { row = { cy: cy(e), list: [] }; rows.push(row); }
+      row.list.push(e);
+    });
+    var order = [];
+    rows.forEach(function (r) {
+      r.list.sort(function (p, q) { return p.b.x1 - q.b.x1; });
+      order = order.concat(r.list);
+    });
+    this.snapshot();
+    var k = 0;
+    rows.forEach(function (r) {
+      var m = r.list.length, first = r.list[0].b, last = r.list[m - 1].b;
+      var widths = r.list.reduce(function (s, e) { return s + (e.b.x2 - e.b.x1); }, 0);
+      var gap = m > 1 ? (last.x2 - first.x1 - widths) / (m - 1) : 0;
+      var x = first.x1;
+      r.list.forEach(function (slot) {
+        var e = order[(k - 1 + n) % n];      // на це місце — те, що стояло перед ним
+        k++;
+        var dx = round(x - e.b.x1), dy = round(slot.b.y1 - e.b.y1);
+        if (dx || dy) moveItem(e.it, dx, dy);
+        x += (e.b.x2 - e.b.x1) + gap;
+      });
+    });
+    this.syncConstructions();
+    this.changed();
+    if (this.opts.onSelect) this.opts.onSelect(this.selection);
+  };
+
+  /**
+   * Розкладка кількох фото: однакова висота H, рядками зліва направо з
+   * проміжком gap; до чотирьох — одним рядком, далі — майже квадратом,
+   * не ширше пʼяти. Рамки — від точки (0, 0), лівий верхній кут.
+   */
+  Board.gridBoxes = function (sizes, H, gap) {
+    var n = sizes.length;
+    var cols = n <= 4 ? n : Math.min(5, Math.ceil(Math.sqrt(n)));
+    var out = [], x = 0, y = 0;
+    sizes.forEach(function (s, i) {
+      if (i && i % cols === 0) { x = 0; y += H + gap; }
+      var w = s.h > 0 ? H * s.w / s.h : H;
+      out.push({ x: x, y: y, w: w, h: H });
+      x += w + gap;
+    });
+    return out;
+  };
+
+  /** Файли в тому порядку, що й у теці за назвою: IMG_2 раніше за IMG_10. */
+  Board.fileOrder = function (files) {
+    return files.slice().sort(function (a, b) {
+      return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+    });
+  };
+
+  /**
    * Повернути виділені картинки на чверть оберту: dir = 1 — за годинниковою
    * стрілкою, −1 — проти. Фото з телефона часто лягає боком. Рамка лишається
    * рівною — її сторони міняються місцями навколо центра, а it.q (0…3)

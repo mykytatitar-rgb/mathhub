@@ -50,6 +50,130 @@
     return Math.max(1, Math.min(n, Number(m[1])));
   };
 
+  /* ---- Зміст із тексту, коли закладок у PDF немає ----
+     У шкільному підручнику назва параграфа й пункту стоїть угорі кожної
+     сторінки (колонтитул), а вправи «24. …» — по разу. Тож пункт — це
+     рядок «N. Назва», що повторюється на кількох сторінках, а параграф —
+     «§ N», «Розділ N», «Chapter N» навіть один раз. Сторінка «Зміст», де
+     заголовків багато разом, не рахується — інакше все вказувало б на неї. */
+
+  var TOP = /^(§|Розділ|РОЗДІЛ|Глава|ГЛАВА|Тема|ТЕМА|Частина|ЧАСТИНА|Chapter|CHAPTER|Unit|UNIT)\s*(\d+)(?!\d)/;
+  var ITEM = /^(\d{1,3})\.\s*[A-ZА-ЯІЇЄҐ’'«]/;
+  var CONTENTS_PAGE = 4;     // стільки різних заголовків на сторінці — це «Зміст»
+
+  /* pdf.js дописує номер сторінки в рядок колонтитула — «…змінною6»,
+     «8 § 1. …». Без цього кожен колонтитул був би іншим. Номер знімаємо,
+     лише якщо від заголовка лишається назва («§ 1» і «Chapter 2» — ні). */
+  function unpaged(s) {
+    var t = s.replace(/^\d{1,4} (?=\S)/, '');
+    if (t !== s && (TOP.test(t) || ITEM.test(t))) s = t;
+    t = s.replace(/ ?\d{1,4}$/, '');
+    var m = TOP.exec(t) || ITEM.exec(t);
+    return m && /\p{L}/u.test(t.slice(m[0].length)) ? t : s;
+  }
+
+  function headingOf(line) {
+    var s = unpaged(String(line || '').replace(/\s+/g, ' ').trim());
+    if (s.length > 140 || /[:?]$/.test(s)) return null;   // «Обчисліть:», питання
+    var m = TOP.exec(s);
+    if (m) return { text: s, level: 0, num: Number(m[2]) };
+    m = ITEM.exec(s);
+    if (m) return { text: s, level: 1, num: Number(m[1]) };
+    return null;
+  }
+
+  function bare(s) { return s.replace(/\.$/, ''); }
+
+  /** Найдовша зростаюча послідовність номерів — індекси, що лишаються. */
+  function rising(nums) {
+    var len = [], prev = [], best = -1;
+    for (var i = 0; i < nums.length; i++) {
+      len[i] = 1; prev[i] = -1;
+      for (var j = 0; j < i; j++) if (nums[j] < nums[i] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
+      if (best < 0 || len[i] > len[best]) best = i;
+    }
+    var keep = {};
+    for (var k = best; k >= 0; k = prev[k]) keep[k] = true;
+    return keep;
+  }
+
+  /** pages[i] — рядки сторінки i+1 → [{title, page, level}] за порядком. */
+  V.headings = function (pages) {
+    var groups = [];             // {text, level, num, pages:{}, count}
+    var byText = {};
+    (pages || []).forEach(function (lines, i) {
+      var found = [], seen = {};
+      (lines || []).forEach(function (l) {
+        var h = headingOf(l);
+        if (h && !seen[h.text]) { seen[h.text] = true; found.push(h); }
+      });
+      if (found.length >= CONTENTS_PAGE) return;
+      found.forEach(function (h) {
+        var g = byText[h.text];
+        if (!g) { g = byText[h.text] = { text: h.text, level: h.level, num: h.num, pages: {} }; groups.push(g); }
+        g.pages[i + 1] = true;
+      });
+    });
+    groups.forEach(function (g) { g.list = Object.keys(g.pages).map(Number); g.count = g.list.length; });
+    // «§ 1» на титулі й «§ 1. Алгебраїчні вирази» в колонтитулах, перенесений
+    // рядок — це той самий заголовок: зливаємо в найчастіший варіант
+    groups.forEach(function (a) {
+      groups.forEach(function (b) {
+        if (a === b || a.into || b.into || a.level !== b.level || a.num !== b.num) return;
+        if (bare(b.text).indexOf(bare(a.text)) !== 0) return;
+        var main = b.count > a.count || (b.count === a.count && b.text.length >= a.text.length) ? b : a;
+        var other = main === a ? b : a;
+        other.into = main;
+        other.list.forEach(function (p) { main.pages[p] = true; });
+        main.list = Object.keys(main.pages).map(Number); main.count = main.list.length;
+      });
+    });
+    var out = groups.filter(function (g) { return !g.into && (g.level === 0 || g.count >= 2); })
+      .map(function (g) { return { title: g.text, page: Math.min.apply(null, g.list), level: g.level, num: g.num }; })
+      .sort(function (a, b) { return a.page - b.page || a.level - b.level; });
+    // пункти всередині параграфа йдуть по зростанню — випадкові збіги геть
+    var res = [], seg = [];
+    function flush() {
+      var keep = rising(seg.map(function (h) { return h.num; }));
+      seg.forEach(function (h, i) { if (keep[i]) res.push(h); });
+      seg = [];
+    }
+    out.forEach(function (h) { if (h.level === 0) { flush(); res.push(h); } else seg.push(h); });
+    flush();
+    return res.map(function (h) { return { title: h.title, page: h.page, level: h.level }; });
+  };
+
+  /** Текст сторінки з pdf.js (getTextContent) → рядки. Шматки на одній
+      висоті — один рядок; між шматками з проміжком — пробіл, інакше номер
+      сторінки зліва зливався з номером пункту: «171» + «19.» = «17119.». */
+  V.linesOf = function (tc) {
+    var lines = [], cur = '', y = null, end = null;
+    (tc && tc.items || []).forEach(function (it) {
+      if (typeof it.str !== 'string') return;
+      var t = it.transform || [], iy = t[5] != null ? Math.round(t[5]) : y;
+      if (cur && y != null && iy != null && Math.abs(iy - y) > 2) { lines.push(cur); cur = ''; end = null; }
+      if (cur && end != null && Math.abs(t[4] - end) > 1 && !/\s$/.test(cur) && !/^\s/.test(it.str)) cur += ' ';
+      cur += it.str;
+      if (it.str) { y = iy; end = t[4] + (it.width || 0); }
+      if (it.hasEOL) { if (cur) lines.push(cur); cur = ''; y = null; end = null; }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  };
+
+  /* ---- Свої закладки: для сканів, де тексту немає ---- */
+
+  V.addMark = function (list, page, title) {
+    var t = String(title || '').replace(/\s+/g, ' ').trim() || 'Сторінка ' + page;
+    return (list || []).filter(function (m) { return m.p !== page; })
+      .concat([{ p: page, t: t }])
+      .sort(function (a, b) { return a.p - b.p; });
+  };
+
+  V.removeMark = function (list, page) {
+    return (list || []).filter(function (m) { return m.p !== page; });
+  };
+
   window.PdfView = V;
   if (typeof document === 'undefined' || !document.getElementById('pv-pages')) return;
 
@@ -70,6 +194,7 @@
   var doc = null, blob = null, base = null, zoom = 1;
   var pages = [];              // {n, el, canvas, task, w, h}
   var observer = null;
+  var elAdd = null;            // кнопка «+ Закладка на сторінці N» — номер іде за прокруткою
 
   function say(text) {
     box.innerHTML = '';
@@ -148,6 +273,7 @@
     for (var i = 0; i < pages.length; i++) { if (pages[i].el.offsetTop <= y) n = i + 1; else break; }
     if (document.activeElement !== elNum) elNum.value = String(n);
     elTotal.textContent = String(pages.length);
+    if (elAdd) elAdd.textContent = '+ Закладка на сторінці ' + n;
   }
 
   /* Перейти на сторінку: вписали номер у полі зверху (Enter) або
@@ -171,40 +297,162 @@
   });
   elNum.addEventListener('blur', function () { setTimeout(current, 0); });
 
-  /* Зміст із самого PDF (закладки), якщо він там є: у підручнику на
-     575 сторінок так швидше, ніж згадувати номер. */
-  function buildToc() {
-    doc.getOutline().then(function (outline) {
-      if (!outline || !outline.length) return;
-      function list(items, depth) {
-        var ul = document.createElement('ul');
-        items.forEach(function (it) {
-          var li = document.createElement('li');
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = it.title || '—';
-          b.style.paddingLeft = (10 + depth * 14) + 'px';
-          b.addEventListener('click', function () {
-            var dest = it.dest;
-            (typeof dest === 'string' ? doc.getDestination(dest) : Promise.resolve(dest))
-              .then(function (d) { return d && d[0] != null ? doc.getPageIndex(d[0]) : null; })
-              .then(function (i) {
-                if (i == null) return;
-                goTo(i + 1);
-                if (window.innerWidth < 900) elToc.hidden = true;
-              }, function () {});
-          });
-          li.appendChild(b);
-          if (it.items && it.items.length && depth < 3) li.appendChild(list(it.items, depth + 1));
-          ul.appendChild(li);
-        });
-        return ul;
-      }
-      elToc.appendChild(list(outline, 0));
-      elTocBtn.hidden = false;
-    }, function () {});
+  /* Зміст — у кожній книжці, з трьох джерел:
+     1) закладки, вбудовані в PDF (як у Haese);
+     2) якщо їх немає — заголовки з тексту сторінок (V.headings), зібрані
+        у фоні після відкриття;
+     3) скан без тексту — свої закладки, на цьому пристрої.
+     Свої закладки є завжди, під змістом. */
+  var outline = null;          // закладки PDF
+  var auto = null;             // [{title,page,level}] із тексту, null — ще збираємо
+  var scanned = 0, noText = false;
+  var elMain = document.createElement('div');
+  var elMarks = document.createElement('div');
+  elToc.appendChild(elMain);
+  elToc.appendChild(elMarks);
+
+  function pick(page) {
+    goTo(page);
+    if (window.innerWidth < 900) elToc.hidden = true;
   }
-  elTocBtn.addEventListener('click', function () { elToc.hidden = !elToc.hidden; });
+
+  function item(title, depth, onClick) {
+    var li = document.createElement('li');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = title || '—';
+    b.style.paddingLeft = (14 + depth * 14) + 'px';
+    b.addEventListener('click', onClick);
+    li.appendChild(b);
+    return li;
+  }
+
+  function note(text) {
+    var p = document.createElement('p');
+    p.className = 'pv-tocnote';
+    p.textContent = text;
+    return p;
+  }
+
+  function outlineList(items, depth) {
+    var ul = document.createElement('ul');
+    items.forEach(function (it) {
+      var li = item(it.title, depth, function () {
+        var dest = it.dest;
+        (typeof dest === 'string' ? doc.getDestination(dest) : Promise.resolve(dest))
+          .then(function (d) { return d && d[0] != null ? doc.getPageIndex(d[0]) : null; })
+          .then(function (i) { if (i != null) pick(i + 1); }, function () {});
+      });
+      if (it.items && it.items.length && depth < 3) li.appendChild(outlineList(it.items, depth + 1));
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function renderMain() {
+    elMain.innerHTML = '';
+    if (outline) { elMain.appendChild(outlineList(outline, 0)); return; }
+    if (!auto) { elMain.appendChild(note('Збираю зміст зі сторінок… ' + scanned + ' / ' + pages.length)); return; }
+    if (auto.length) {
+      var ul = document.createElement('ul');
+      auto.forEach(function (h) {
+        ul.appendChild(item(h.title, h.level, function () { pick(h.page); }));
+      });
+      elMain.appendChild(ul);
+      return;
+    }
+    elMain.appendChild(note(noText
+      ? 'Сторінки цього файлу — картинки без тексту, тож зміст із нього не зібрати. Позначте потрібні сторінки закладками нижче.'
+      : 'Заголовків у тексті не знайшлося. Позначте потрібні сторінки закладками нижче.'));
+  }
+
+  /* -- свої закладки -- */
+  var MARKS = 'mathhub.pdfmarks.' + (q.k || '');
+  function loadMarks() { try { return JSON.parse(localStorage.getItem(MARKS)) || []; } catch (e) { return []; } }
+  function saveMarks(list) {
+    try { if (list.length) localStorage.setItem(MARKS, JSON.stringify(list)); else localStorage.removeItem(MARKS); } catch (e) {}
+  }
+
+  function renderMarks() {
+    var marks = loadMarks();
+    elMarks.innerHTML = '';
+    var h = document.createElement('div');
+    h.className = 'pv-tochead';
+    h.textContent = 'Мої закладки';
+    elMarks.appendChild(h);
+    var ul = document.createElement('ul');
+    marks.forEach(function (m) {
+      var li = item(m.t + ' · с. ' + m.p, 0, function () { pick(m.p); });
+      li.className = 'pv-mark';
+      var x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'pv-markdel';
+      x.title = 'Прибрати закладку';
+      x.setAttribute('aria-label', 'Прибрати закладку');
+      x.textContent = '×';
+      x.addEventListener('click', function () { saveMarks(V.removeMark(loadMarks(), m.p)); renderMarks(); });
+      li.appendChild(x);
+      ul.appendChild(li);
+    });
+    elMarks.appendChild(ul);
+    var add = elAdd = document.createElement('button');
+    add.type = 'button';
+    add.className = 'pv-markadd';
+    add.textContent = '+ Закладка на сторінці ' + (Number(elNum.value) || 1);
+    add.addEventListener('click', function () {
+      var page = Number(elNum.value) || 1;
+      var inp = document.createElement('input');
+      inp.className = 'pv-markin';
+      inp.placeholder = 'Назва, напр. «§ 3. Функції»';
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { saveMarks(V.addMark(loadMarks(), page, inp.value)); renderMarks(); }
+        else if (e.key === 'Escape') renderMarks();
+      });
+      add.replaceWith(inp);
+      inp.focus();
+    });
+    elMarks.appendChild(add);
+  }
+
+  /* По сторінці за раз, з паузами: читати книжку це не заважає. */
+  function scanText() {
+    var texts = [], withText = 0, n = doc.numPages;
+    function next(i) {
+      if (i > n) {
+        noText = withText < Math.max(1, n / 10);
+        auto = noText ? [] : V.headings(texts);
+        renderMain();
+        return;
+      }
+      doc.getPage(i).then(function (p) {
+        return p.getTextContent().then(function (tc) {
+          var lines = V.linesOf(tc);
+          texts[i - 1] = lines;
+          if (lines.join('').replace(/\s/g, '').length >= 30) withText++;
+          p.cleanup();
+        });
+      }).catch(function () { texts[i - 1] = []; }).then(function () {
+        scanned = i;
+        if (!elToc.hidden && (i % 10 === 0)) renderMain();
+        setTimeout(function () { next(i + 1); }, 0);
+      });
+    }
+    next(1);
+  }
+
+  function buildToc() {
+    elTocBtn.hidden = false;
+    doc.getOutline().then(function (o) { return o; }, function () { return null; }).then(function (o) {
+      if (o && o.length) outline = o;
+      else setTimeout(scanText, 800);
+      renderMain();
+      renderMarks();
+    });
+  }
+  elTocBtn.addEventListener('click', function () {
+    elToc.hidden = !elToc.hidden;
+    if (!elToc.hidden) { renderMain(); renderMarks(); }
+  });
 
   /* Поки масштаб не чіпали руками — сторінка на ширину вікна, і при
      зміні розміру теж (вкладка могла відкритися ще без ширини). */

@@ -18,6 +18,17 @@ html, body { margin: 0; background: #3b3d45; color: #e8e9ee;
 .pv-tocbox button { display: block; width: 100%; text-align: left; border: 0; background: none; color: #e8e9ee;
   font: inherit; font-size: 13.5px; line-height: 1.35; padding: 7px 14px; cursor: pointer; }
 .pv-tocbox button:hover { background: #3b3d45; }
+.pv-tocnote { margin: 6px 14px 10px; color: #b4b6c2; font-size: 13px; line-height: 1.5; }
+.pv-tochead { margin: 14px 14px 4px; padding-top: 12px; border-top: 1px solid #3b3d45;
+  color: #9a9caa; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.pv-tocbox .pv-mark { display: flex; align-items: center; }
+.pv-tocbox .pv-mark > button:first-child { flex: 1; min-width: 0; }
+.pv-tocbox .pv-markdel { width: 36px; flex: none; text-align: center; color: #9a9caa; font-size: 18px; padding: 4px 0; }
+.pv-tocbox .pv-markdel:hover { color: #fff; }
+.pv-tocbox .pv-markadd { color: #a99ff7; }
+.pv-markin { display: block; width: calc(100% - 28px); margin: 6px 14px; height: 32px; padding: 0 10px;
+  border: 1px solid #6355ee; border-radius: 8px; background: #2e2f36; color: #fff; font: inherit; font-size: 13.5px; }
+.pv-markin:focus { outline: none; }
 .pv-tools { display: flex; align-items: center; gap: 6px; }
 .pv-tools button { border: 0; border-radius: 8px; background: #3b3d45; color: inherit; font: inherit;
   min-width: 34px; height: 32px; padding: 0 10px; cursor: pointer; }

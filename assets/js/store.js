@@ -507,6 +507,40 @@
   function sync(name, id) { if (window.RecSync) RecSync.mark(name, id); }
   function syncDel(name, id) { if (window.RecSync) RecSync.markDeleted(name, id); }
 
+  /**
+   * Матеріали для вікна «Матеріали» на дошці, групами: спершу відкрите
+   * учневі на цьому уроці (lessonIds), далі закріплене за учнем (m.students)
+   * — його й шукають на уроці, — далі вся бібліотека розділами. Кожен
+   * матеріал — лише в одній групі. Досі закріпленого за учнем окремо не
+   * було: його доводилось шукати серед усієї бібліотеки.
+   */
+  S.materialGroups = function (lessonIds, studentId) {
+    var all = db.materials || [];
+    var used = {};
+    var groups = [];
+    function group(title, items) {
+      items.forEach(function (m) { used[m.id] = 1; });
+      if (items.length) groups.push({ title: title, items: items });
+    }
+    group('Відкрито учневі на цьому уроці',
+      (lessonIds || []).map(function (id) { return S.get('materials', id); }).filter(Boolean));
+    var st = studentId ? S.get('students', studentId) : null;
+    if (st) {
+      group('Закріплено за учнем · ' + (st.name || ''), all.filter(function (m) {
+        return !used[m.id] && (m.students || []).indexOf(st.id) > -1;
+      }));
+    }
+    var byTopic = {};
+    all.forEach(function (m) {
+      if (used[m.id]) return;
+      var t = m.topic || 'Загальне';
+      (byTopic[t] = byTopic[t] || []).push(m);
+    });
+    Object.keys(byTopic).sort(function (a, b) { return a.localeCompare(b, 'uk'); })
+      .forEach(function (t) { group(t, byTopic[t]); });
+    return groups;
+  };
+
   S.add = function (name, obj) {
     obj.id = obj.id || U.uid(name.slice(0, 3));
     obj.createdAt = obj.createdAt || new Date().toISOString();

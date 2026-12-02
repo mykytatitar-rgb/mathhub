@@ -6890,20 +6890,11 @@
   function materialsDialog() {
     flushSave();
     var all = S.db().materials || [];
-    // відкрите учневі на цьому уроці — першим: найчастіше шукають саме його
+    /* Першим — відкрите учневі на цьому уроці, другим — закріплене за
+       учнем (картка учня), далі вся бібліотека розділами (S.materialGroups). */
     var forLesson = (cur.board && cur.board.share && cur.board.share.materials) || [];
-    var groups = [];
-    function group(title, items) { if (items.length) groups.push({ title: title, items: items }); }
-
-    group('Відкрито учневі на цьому уроці', forLesson.map(function (id) { return S.get('materials', id); }).filter(Boolean));
-    var byTopic = {};
-    all.forEach(function (m) {
-      if (forLesson.indexOf(m.id) >= 0) return;
-      var t = m.topic || 'Загальне';
-      (byTopic[t] = byTopic[t] || []).push(m);
-    });
-    Object.keys(byTopic).sort(function (a, b) { return a.localeCompare(b, 'uk'); })
-      .forEach(function (t) { group(t, byTopic[t]); });
+    var lesson = S.get('lessons', cur.lessonId);
+    var groups = S.materialGroups(forLesson, lesson ? lesson.studentId : null);
 
     var body = all.length
       ? '<input class="input bm-search" type="search" data-bm-q placeholder="Пошук: назва, тема, файл" aria-label="Пошук матеріалів">' +

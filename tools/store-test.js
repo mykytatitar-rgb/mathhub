@@ -512,5 +512,27 @@ scenario('Щоденна страхова копія — без дошок і б
   ok(S.exportJSON().indexOf('\n  ') < 0, 'і файл резервної копії теж без відступів');
 });
 
+/* 02.12: на дошці учня у «Матеріалах» не було закріпленого за ним
+   матеріалу — лише відкритий за посиланням на цьому уроці. */
+scenario('Матеріали на дошці: відкрите на уроці, далі закріплене за учнем, далі бібліотека', function () {
+  var S = freshStore().S;
+  var st = S.add('students', { name: 'Родрік', grade: '9 клас', price: 500, schedule: [] });
+  S.db().materials.length = 0;            // без демо-бібліотеки
+  var other = S.add('students', { name: 'Інший', grade: '9 клас', price: 500, schedule: [] });
+  var a = S.add('materials', { title: 'Тиждень 1', type: 'file', topic: 'Математика 5', students: [st.id] });
+  var b = S.add('materials', { title: 'Тиждень 2', type: 'file', topic: 'Математика 5', students: [st.id, other.id] });
+  var c = S.add('materials', { title: 'Карти знань', type: 'file', topic: 'Загальне' });
+  var d = S.add('materials', { title: 'Чуже', type: 'file', topic: 'Загальне', students: [other.id] });
+  var g = S.materialGroups([b.id], st.id);
+  var names = g.map(function (x) { return x.title + ': ' + x.items.map(function (m) { return m.title; }).join(', '); });
+  ok(names[0] === 'Відкрито учневі на цьому уроці: Тиждень 2', 'перше — відкрите на уроці (' + names[0] + ')');
+  ok(names[1] === 'Закріплено за учнем · Родрік: Тиждень 1', 'друге — закріплене за учнем, без повтору (' + names[1] + ')');
+  ok(names.slice(2).join(' | ') === 'Загальне: Карти знань, Чуже', 'решта — розділами, чуже закріплене теж там (' + names.slice(2).join(' | ') + ')');
+  var none = S.materialGroups([], null);
+  ok(none.map(function (x) { return x.title; }).join(',') === 'Загальне,Математика 5', 'власна справа (без учня) — лише розділи');
+  ok(S.materialGroups([], st.id)[0].title === 'Закріплено за учнем · Родрік', 'нічого не відкрито — закріплене першим');
+  void c; void d;
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

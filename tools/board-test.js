@@ -892,6 +892,36 @@ scenario('Поміняти місцями: двоє — навхрест, ряд
   same(d.items()[0].a.join(','), '0,0,300,400', 'одним кроком назад — як було');
 });
 
+/* Скриншот 02.12: два фото зошита й чотири рисочки пера поруч, усі
+   виділені рамкою. Рисочки ставали «місцями», і фото налізли одне на одне. */
+scenario('Поміняти місцями: два фото серед дрібних штрихів — міняються лише фото', function () {
+  var d = engine().b;
+  d.slide.items.push({ id: 'f0', t: 'i', k: 'k0', r: 0.75, a: [130, 20, 300, 245] });
+  d.slide.items.push({ id: 'f1', t: 'i', k: 'k1', r: 0.75, a: [420, 20, 590, 240] });
+  [[10, 100, 18, 108], [380, 30, 388, 42], [560, 90, 566, 98], [700, 40, 706, 48]].forEach(function (a, i) {
+    d.slide.items.push({ id: 's' + i, t: 'l', c: '#e00', w: 2, a: a });
+  });
+  var all = d.items().slice();
+  var before = all.slice(2).map(function (x) { return x.a.join(','); }).join(' ');
+  d.setSelection(all.slice());
+  d.swapSelection();
+  same(all[1].a.slice(0, 2).join(','), '130,20', 'праве фото стало на місце лівого');
+  same(all[0].a.slice(0, 2).join(','), '420,20', 'ліве — на місце правого');
+  same(all.slice(2).map(function (x) { return x.a.join(','); }).join(' '), before, 'штрихи не зрушили');
+});
+
+scenario('Поміняти місцями без фото: крихти не стають місцями', function () {
+  var d = engine().b;
+  d.slide.items.push({ id: 'a', t: 'l', c: '#000', w: 3, a: [0, 0, 200, 100] });
+  d.slide.items.push({ id: 'b', t: 'l', c: '#000', w: 3, a: [300, 0, 500, 100] });
+  d.slide.items.push({ id: 'c', t: 'l', c: '#000', w: 2, a: [240, 40, 246, 46] });
+  var it = d.items().slice();
+  d.setSelection(it.slice());
+  d.swapSelection();
+  same(it[1].a.slice(0, 2).join(',') + ' ' + it[0].a.slice(0, 2).join(','), '0,0 300,0', 'великі помінялись');
+  same(it[2].a.join(','), '240,40,246,46', 'крихта лишилась');
+});
+
 scenario('Поміняти місцями: більше двох — по колу, рядками', function () {
   var d = engine().b;
   // сітка 2×2 однакових фото: 1 2 / 3 4

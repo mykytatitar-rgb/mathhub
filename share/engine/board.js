@@ -3323,6 +3323,17 @@
     this.syncConstructions();
     var list = this.selection.map(function (it) { return { it: it, b: itemBounds(it) }; })
       .filter(function (e) { return e.b && !NO_SCALE[e.it.t]; });
+    /* Хто міняється. Рамкою разом із фото часто захоплюються рисочки пера
+       поруч — і досі кожна ставала «місцем», а фото сідали на їхні місця
+       одне на одне. Є хоч два фото — міняються лише фото; немає — лише
+       помітні обʼєкти, без крихт (менше десятої частини найбільшого). */
+    var area = function (e) { return (e.b.x2 - e.b.x1) * (e.b.y2 - e.b.y1); };
+    var imgs = list.filter(function (e) { return e.it.t === 'i'; });
+    if (imgs.length >= 2) list = imgs;
+    else {
+      var big = Math.max.apply(null, list.map(area).concat([0]));
+      list = list.filter(function (e) { return area(e) >= big * 0.1; });
+    }
     var n = list.length;
     if (n < 2) return;
     var avgH = list.reduce(function (s, e) { return s + (e.b.y2 - e.b.y1); }, 0) / n;

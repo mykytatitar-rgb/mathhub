@@ -3273,10 +3273,6 @@
         '<button class="sel-bar__btn" data-act="board-space" data-arg="1" title="Розсунути далі одне від одного">' +
           svg('<rect x="7" y="6" width="2.5" height="8" rx="1"/><rect x="10.5" y="6" width="2.5" height="8" rx="1"/>' +
               '<path d="M5 10H1.5M3 8.5 1.5 10 3 11.5M15 10h3.5M17 8.5l1.5 1.5-1.5 1.5"/>') + '</button>' +
-        // двоє — навхрест, більше — по колу; рядок лишається рівним
-        '<button class="sel-bar__btn" data-act="board-swap" title="Поміняти місцями">' +
-          svg('<rect x="1.5" y="5" width="5" height="10" rx="1"/><rect x="13.5" y="5" width="5" height="10" rx="1"/>' +
-              '<path d="M8.5 8h3.5l-1.5-1.5M11.5 12H8l1.5 1.5"/>') + '</button>' +
         '<button class="sel-bar__btn" data-act="board-align" data-arg="top" title="Вирівняти по верху">' +
           svg('<path d="M2 3h16"/><rect x="4" y="6" width="4" height="11" rx="1"/><rect x="12" y="6" width="4" height="7" rx="1"/>') +
           '</button>' +
@@ -3311,13 +3307,21 @@
       : '';
 
     // фото з телефона часто лягає боком — поворот на чверть в обидва боки
-    var rotBtns = e.selection.some(function (i) { return i.t === 'i'; })
-      ? '<button class="sel-bar__btn" data-act="board-rotate" data-arg="-1" title="Повернути ліворуч на 90°">' +
-          icon('rotL', 16) + '</button>' +
-        '<button class="sel-bar__btn" data-act="board-rotate" data-arg="1" title="Повернути праворуч на 90°">' +
-          icon('rotR', 16) + '</button>' +
-        '<span class="sel-bar__sep"></span>'
+    var hasImg = e.selection.some(function (i) { return i.t === 'i'; });
+    /* «Поміняти місцями» — поруч із поворотами: обидві дії переставляють
+       самі фото, а не вирівнюють групу. Двоє — навхрест, більше — по колу. */
+    var swapBtn = n >= 2
+      ? '<button class="sel-bar__btn" data-act="board-swap" title="Поміняти місцями">' +
+          svg('<rect x="1.5" y="5" width="5" height="10" rx="1"/><rect x="13.5" y="5" width="5" height="10" rx="1"/>' +
+              '<path d="M8.5 8h3.5l-1.5-1.5M11.5 12H8l1.5 1.5"/>') + '</button>'
       : '';
+    var rotBtns = (hasImg
+        ? '<button class="sel-bar__btn" data-act="board-rotate" data-arg="-1" title="Повернути ліворуч на 90°">' +
+            icon('rotL', 16) + '</button>' +
+          '<button class="sel-bar__btn" data-act="board-rotate" data-arg="1" title="Повернути праворуч на 90°">' +
+            icon('rotR', 16) + '</button>'
+        : '') + swapBtn;
+    if (rotBtns) rotBtns += '<span class="sel-bar__sep"></span>';
 
     /* Рукопис → друкований слайд Beamer; а зі слайдів — файл .tex.
        Поки Claude читає, кнопка крутиться: повторний дотик нічого не шле. */

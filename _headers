@@ -47,6 +47,20 @@
   X-Content-Type-Options: nosniff
   Content-Security-Policy: default-src 'none'; script-src https://mathhub-7dw.pages.dev 'unsafe-eval'; style-src https://mathhub-7dw.pages.dev 'unsafe-inline'; img-src data: blob:; font-src https://mathhub-7dw.pages.dev; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://mathhub-7dw.pages.dev
 
+# Переглядач PDF матеріалів: файл — з копії в цьому браузері (IndexedDB),
+# мережі назовні не треба зовсім; pdf.js і його воркер — з цього сайту.
+/pdfview
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
+/pdfview.html
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+
 /sw.js
   Cache-Control: no-cache
 

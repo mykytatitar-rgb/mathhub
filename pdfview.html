@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF</title>
+<!-- PDF матеріалу з копії на цьому пристрої, без сервера (assets/js/pdfview.js).
+     Правила захисту — у _headers (/pdfview). -->
+<link rel="stylesheet" href="assets/css/pdfview.css">
+</head>
+<body>
+<header class="pv-bar">
+  <span class="pv-name" id="pv-name"></span>
+  <span class="pv-page" id="pv-page"></span>
+  <span class="pv-tools">
+    <button type="button" id="pv-minus" title="Менше (Ctrl −)" aria-label="Менше">−</button>
+    <span id="pv-zoom" class="pv-zoom">100%</span>
+    <button type="button" id="pv-plus" title="Більше (Ctrl +)" aria-label="Більше">+</button>
+    <button type="button" id="pv-save" class="pv-save" title="Зберегти файл на компʼютер">Завантажити</button>
+  </span>
+</header>
+<main class="pv-pages" id="pv-pages"><div class="pv-msg">Відкриваю…</div></main>
+<script src="assets/js/imagestore.js"></script>
+<script src="assets/vendor/pdfjs/pdf.min.js"></script>
+<script src="assets/js/pdfview.js"></script>
+</body>
+</html>

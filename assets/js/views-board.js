@@ -6770,14 +6770,14 @@
 
   /* Як відкривається файл.
 
-     Найкраще — так само, як в учня: звичайна вкладка з адресою файлу в
-     сховищі (тимчасове посилання). Така вкладка живе за власними правилами,
-     а не за правилами захисту кабінету, — а ті (frame-src, object-src) не
-     дали б браузеру показати PDF у вкладці, відкритій із кабінету.
+     Спершу — копія в цьому браузері: файл же завантажували саме звідси.
+     PDF показує власний переглядач (pdfview.html, pdf.js) — правила
+     захисту кабінету не дають браузеру показати PDF із локальної копії
+     самому. Картинку, відео, звук і текст вкладка показує сама.
 
-     Без сервера (немає входу, файл ще не вивантажився) — копія з цього
-     браузера: картинку, відео, звук і текст вкладка покаже сама, PDF —
-     завантаженням (див. вище). */
+     Сервер — лише коли копії тут немає (файл додали з іншого пристрою).
+     Досі було навпаки: кожне відкриття тягнуло файл із Supabase, і
+     8-мегабайтний PDF на кожному уроці з'їдав квоту (Egress). */
   function openMatFile(f) {
     if (!f) { U.toast('Файл не знайдено — можливо, його прибрали з матеріалу', 'err'); return; }
     if (!window.ImgStore || !window.ImgStore.available()) { U.toast('Сховище файлів недоступне', 'err'); return; }
@@ -6800,26 +6800,30 @@
     var srvType = String(f.type || '').toLowerCase();
     var viaServer = w && kind !== 'text' &&
       /^(application\/pdf|image\/(png|jpe?g|gif|webp|bmp|avif)|video\/|audio\/)/.test(srvType);
-    var signed = (viaServer && window.Cloud && Cloud.signedFileUrl) ? Cloud.signedFileUrl(f.key) : Promise.resolve(null);
-    signed.then(function (url) {
-      if (url && w && !w.closed) { w.location.href = url; return; }
-      return window.ImgStore.get(f.key).then(function (blob) {
-        if (!blob) {
+    window.ImgStore.get(f.key).then(function (blob) {
+      if (!blob) {
+        var signed = (viaServer && window.Cloud && Cloud.signedFileUrl) ? Cloud.signedFileUrl(f.key) : Promise.resolve(null);
+        return signed.then(function (url) {
+          if (url && w && !w.closed) { w.location.href = url; return; }
           if (w) w.close();
           U.toast('Файлу «' + (f.name || 'файл') + '» немає ні тут, ні на сервері', 'err');
-          return;
-        }
-        if (w && !w.closed && kind !== 'pdf') {
-          var type = (kind === 'text' ? MAT_EXT_TYPE.txt : '') || blob.type || f.type || MAT_EXT_TYPE[matExt(f.name)] || '';
-          if (type && blob.type !== type) blob = new Blob([blob], { type: type });
-          var local = URL.createObjectURL(blob);
-          w.location.href = local;
-          setTimeout(function () { URL.revokeObjectURL(local); }, 5 * 60000);
-          return;
-        }
-        if (w) w.close();
-        downloadBlob(blob, f.name);
-      });
+        });
+      }
+      if (w && !w.closed && kind === 'pdf') {
+        // адреса — після «#» (PdfView.hash): назва файлу нікуди не їде
+        w.location.href = 'pdfview.html#k=' + encodeURIComponent(f.key) + '&n=' + encodeURIComponent(f.name || '');
+        return;
+      }
+      if (w && !w.closed) {
+        var type = (kind === 'text' ? MAT_EXT_TYPE.txt : '') || blob.type || f.type || MAT_EXT_TYPE[matExt(f.name)] || '';
+        if (type && blob.type !== type) blob = new Blob([blob], { type: type });
+        var local = URL.createObjectURL(blob);
+        w.location.href = local;
+        setTimeout(function () { URL.revokeObjectURL(local); }, 5 * 60000);
+        return;
+      }
+      if (w) w.close();
+      downloadBlob(blob, f.name);
     }).catch(function (e) {
       if (w) w.close();
       U.toast('Не вдалося відкрити файл: ' + ((e && e.message) || e), 'err');

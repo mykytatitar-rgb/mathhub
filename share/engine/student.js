@@ -548,12 +548,14 @@
       clearTimeout(sendTimer);
       if (engine.draft || engine.band) { sendTimer = setTimeout(flushSend, 250); return; }
 
-      // нове, що зʼявилось на цьому пристрої, — учнівське за визначенням
+      /* нове, що зʼявилось на цьому пристрої, — учнівське за визначенням;
+         pubAt — коли саме: репетитор бачить це у себе (Board.pubInfo) */
       var marked = false;
       board.slides.forEach(function (sl) {
         (sl.items || []).forEach(function (it) {
           if (it && it.id && !it.by && !findItem(base, sl.id, it.id)) {
             it.by = 'student';
+            if (!it.pubAt) it.pubAt = Date.now();
             if (sl === engine.slide) marked = true;
           }
         });
@@ -1071,6 +1073,7 @@
               if (item) {
                 item.src = up.url;
                 item.by = 'student';
+                item.pubAt = Date.now();
                 engine.changed();
               }
             });

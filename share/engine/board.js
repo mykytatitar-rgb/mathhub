@@ -3394,6 +3394,34 @@
     });
   };
 
+  /* Коли учень опублікував виділене — «Учень · сьогодні 14:32». Час
+     ставить пристрій учня в pubAt, коли запис стає учнівським (student.js).
+     Показує лише кабінет репетитора; у старих записів часу немає — тоді ''. */
+  var MON = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function dayOf(t, now) {
+    var d = new Date(t), n = new Date(now);
+    var d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    var n0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+    var diff = Math.round((n0 - d0) / 86400000);
+    if (diff === 0) return 'сьогодні';
+    if (diff === 1) return 'учора';
+    return d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== n.getFullYear() ? ' ' + d.getFullYear() : '');
+  }
+  function hm(t) { var d = new Date(t); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+
+  Board.pubInfo = function (items, now) {
+    var ts = (items || []).filter(function (i) { return i && i.by === 'student' && i.pubAt > 0; })
+      .map(function (i) { return i.pubAt; });
+    if (!ts.length) return '';
+    now = now || Date.now();
+    var a = Math.min.apply(null, ts), b = Math.max.apply(null, ts);
+    var da = dayOf(a, now), db = dayOf(b, now);
+    var text = da + ' ' + hm(a);
+    if (hm(a) !== hm(b) || da !== db) text += da === db ? '–' + hm(b) : ' – ' + db + ' ' + hm(b);
+    return 'Учень · ' + text;
+  };
+
   /**
    * Повернути виділені картинки на чверть оберту: dir = 1 — за годинниковою
    * стрілкою, −1 — проти. Фото з телефона часто лягає боком. Рамка лишається

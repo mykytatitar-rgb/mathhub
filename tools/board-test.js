@@ -955,6 +955,23 @@ scenario('Кілька фото з компʼютера: сітка однако
     .map(function (f) { return f.name; }).join(','), 'IMG_1.jpg,IMG_2.jpg,IMG_10.jpg', 'порядок — як у теці за назвою (2 раніше за 10)');
 });
 
+scenario('Коли учень опублікував: підпис для репетитора', function () {
+  var B = engine().Board;
+  var now = new Date(2026, 11, 2, 18, 0).getTime();
+  function at(d, h, m) { return new Date(2026, 11, d, h, m).getTime(); }
+  same(B.pubInfo([{ by: 'student', pubAt: at(2, 14, 32) }], now), 'Учень · сьогодні 14:32', 'сьогодні — лише час');
+  same(B.pubInfo([{ by: 'student', pubAt: at(1, 9, 5) }], now), 'Учень · учора 09:05', 'учора');
+  same(B.pubInfo([{ by: 'student', pubAt: new Date(2026, 10, 27, 20, 0).getTime() }], now), 'Учень · 27 лист. 20:00', 'раніше — дата');
+  same(B.pubInfo([{ by: 'student', pubAt: new Date(2025, 10, 27, 20, 0).getTime() }], now), 'Учень · 27 лист. 2025 20:00', 'інший рік — з роком');
+  same(B.pubInfo([{ by: 'student', pubAt: at(2, 14, 40) }, { by: 'student', pubAt: at(2, 14, 32) }, { t: 'p' }], now),
+    'Учень · сьогодні 14:32–14:40', 'кілька — від першого до останнього, своє не рахується');
+  same(B.pubInfo([{ by: 'student', pubAt: at(1, 22, 0) }, { by: 'student', pubAt: at(2, 8, 15) }], now),
+    'Учень · учора 22:00 – сьогодні 08:15', 'через північ — обидві дати');
+  same(B.pubInfo([{ by: 'student', pubAt: at(2, 14, 32) }, { by: 'student', pubAt: at(2, 14, 32) + 20000 }], now),
+    'Учень · сьогодні 14:32', 'та сама хвилина — один час');
+  same(B.pubInfo([{ t: 'p' }, { by: 'student' }], now), '', 'без часу (своє чи старе учнівське) — нічого');
+});
+
 scenario('Показати вставлений рядок: з 2 % наближає, але не далі заданої межі', function () {
   var d = engine().b;
   d.scale = 0.02;

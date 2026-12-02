@@ -329,6 +329,34 @@
     });
   }
 
+  /* Коли учень це опублікував: навели мишку на учнівське — підказка
+     «Учень · сьогодні 14:32». Лише тут, у кабінеті: учень її не бачить.
+     На дотику мишки немає — там той самий підпис у панелі виділеного. */
+  function watchPubTip(canvas, engine) {
+    var tip = document.createElement('div');
+    tip.className = 'board-pubtip';
+    tip.hidden = true;
+    canvas.parentNode.appendChild(tip);
+    var last = 0;
+    canvas.addEventListener('pointermove', function (ev) {
+      if (ev.pointerType !== 'mouse' || ev.buttons) { tip.hidden = true; return; }
+      var now = Date.now();
+      if (now - last < 80) return;
+      last = now;
+      // перевіряємо влучання, лише коли на слайді взагалі є що підписати
+      var any = engine.items().some(function (i) { return i.by === 'student' && i.pubAt; });
+      var p = engine.eventPos(ev), w = engine.toWorld(p.x, p.y);
+      var text = any ? window.Board.pubInfo([engine._hitTest(w.x, w.y)].filter(Boolean)) : '';
+      if (!text) { tip.hidden = true; return; }
+      var cr = canvas.getBoundingClientRect(), pr = canvas.parentNode.getBoundingClientRect();
+      tip.textContent = text;
+      tip.style.left = Math.round(cr.left - pr.left + p.x + 14) + 'px';
+      tip.style.top = Math.round(cr.top - pr.top + p.y + 18) + 'px';
+      tip.hidden = false;
+    });
+    canvas.addEventListener('pointerleave', function () { tip.hidden = true; });
+  }
+
   V.mountBoard = function (lessonId) {
     var canvas = document.getElementById('board-canvas');
     if (!canvas) return;
@@ -393,6 +421,7 @@
 
     engine.setSlide(board.slides[0]);
     engine.applyCursor();
+    watchPubTip(canvas, engine);
 
     /* Знімок стану, з яким дошку відкрили. Найгірше — коли за урок усе
        зникло; тоді ця точка й буде тим, до чого повертатись. */
@@ -1421,6 +1450,8 @@
           // позначаємо чиє це — щоб на дошці було видно, що писав учень
           var it = m.item;
           it.by = 'student';
+          // коли учень надіслав — для підпису «Учень · 14:32» (Board.pubInfo)
+          if (!it.pubAt && row.created_at) it.pubAt = Date.parse(row.created_at) || undefined;
 
           /* Якщо запис уже на дошці, далі працюємо саме з ним, а не з
              копією з повідомлення. Інакше при повторній спробі адресу
@@ -3360,8 +3391,11 @@
        лічильника, а панель переноситься в кілька рядків (board.css). */
     var narrow = e.cssW < 560;
     bar.classList.toggle('sel-bar--narrow', narrow);
+    // коли учень це опублікував — бачить лише репетитор
+    var pub = window.Board.pubInfo(e.selection);
     var barHtml =
-      '<span class="sel-bar__count">' + U.pl(n, 'об’єкт', 'об’єкти', 'об’єктів') + '</span>' +
+      '<span class="sel-bar__count">' + U.pl(n, 'об’єкт', 'об’єкти', 'об’єктів') +
+        (pub ? '<span class="sel-bar__pub">' + U.esc(pub) + '</span>' : '') + '</span>' +
       (narrow ? delBtn + '<span class="sel-bar__sep"></span>' : '') +
       mediaBtn +
       sizeBtns +

@@ -12,6 +12,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["C:\\Users\\Микита\\Lifehub\\serve.py"],
       "port": 8010
+    },
+    {
+      "name": "sqllab",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:\\Users\\Микита\\SqlLab\\server\\serve.js"],
+      "port": 8050
     }
   ]
 }

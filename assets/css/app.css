@@ -1040,6 +1040,20 @@ a { color: inherit; text-decoration: none; }
 .fin-line { display: flex; align-items: baseline; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
 .fin-line__note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fin-links { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; }
+/* Скасовані уроки: причини й учні смужками (V.finLoss) */
+.loss-list { display: grid; gap: 10px; }
+.loss-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-size: 13.5px; }
+.loss-row__name { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loss-row__meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.loss-row__meta b { color: var(--ink, inherit); }
+.loss-row__bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.loss-row__bar i { display: block; height: 100%; border-radius: 3px; background: #F08A8D; }
+.loss-line { width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; }
+@media (hover: hover) { .loss-line:hover { background: var(--blue-50); } }
+@media (max-width: 640px) {
+  .loss-row { grid-template-columns: 1fr; }
+}
 @media (max-width: 640px) {
   .fin-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fin-sum__facts { text-align: left; }

@@ -534,5 +534,48 @@ scenario('Матеріали на дошці: відкрите на уроці, 
   void c; void d;
 });
 
+scenario('Скасовані й пропущені: втрачені гроші, години й причини', function () {
+  var S = freshStore().S;
+  var a = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  var b = S.add('students', { name: 'Бен', grade: '11 клас', price: 20, currency: 'USD', schedule: [] });
+  function L(st, date, extra) {
+    return S.add('lessons', Object.assign({ studentId: st.id, date: date, duration: 60, price: st.price,
+      currency: st.currency, status: 'planned' }, extra || {}));
+  }
+  L(a, '2020-03-02T16:00', { status: 'done' });
+  L(a, '2020-03-09T16:00', { status: 'done', duration: 90, price: 750 });
+  L(b, '2020-03-03T18:00', { status: 'done', rate: 25 });
+  var c1 = L(a, '2020-03-16T16:00');
+  ok(S.cancelLesson(c1.id, 'ill', ' температура ', new Date(2020, 2, 16, 9, 0)), 'скасовано');
+  var c2 = L(b, '2020-03-10T18:00', { rate: 25 });
+  S.cancelLesson(c2.id, 'trip', '', new Date(2020, 2, 5, 12, 0));
+  var c3 = L(a, '2020-03-23T16:00');
+  S.cancelLesson(c3.id, 'ill', '', new Date(2020, 2, 22, 10, 0));
+  L(a, '2020-03-30T16:00', { status: 'missed' });
+  L(a, '2020-03-25T16:00', { status: 'cancelled' });                    // скасований давно, без причини
+  L(a, '2020-03-26T16:00', { status: 'moved' });                        // перенесений — не втрата
+  L(a, '2020-04-06T16:00', { status: 'cancelled', cancelReason: 'ill' }); // інший місяць
+
+  var l1 = S.get('lessons', c1.id);
+  same(l1.status + '|' + l1.cancelReason + '|' + l1.cancelNote, 'cancelled|ill|температура', 'урок пам’ятає причину й примітку');
+  same(new Date(l1.cancelledAt).getHours(), 9, 'і коли скасували');
+  ok(!S.cancelLesson(S.db().lessons.filter(function (l) { return l.status === 'done' && l.studentId === a.id; })[0].id, 'ill'),
+    'проведений урок не скасовується');
+
+  var r = S.lossReport(new Date(2020, 2, 1), new Date(2020, 2, 31));
+  same(r.worked.n + ' уроків, ' + r.worked.min + ' хв, ' + r.worked.uah + ' ₴', '3 уроків, 210 хв, 1750 ₴', 'відпрацьовано');
+  same(r.lost.n + ' уроків, ' + r.lost.min + ' хв, ' + r.lost.uah + ' ₴', '5 уроків, 300 хв, 2500 ₴',
+    'втрачено: скасовані й пропуск, без перенесеного й чужого місяця; долари — за курсом уроку');
+  same(r.late, 2, 'в останню мить: менше ніж за добу (один) і пропуск');
+  same(r.reasons.map(function (x) { return x.id + ':' + x.n; }).join(','), 'ill:2,trip:1,noshow:1,none:1',
+    'причини — від найчастішої; пропуск і «не вказано» окремо');
+  same(r.reasons[0].label, 'Хвороба', 'з назвою');
+  same(r.students.map(function (x) { return x.id + ':' + x.n; }).join(','), a.id + ':4,' + b.id + ':1', 'учні — від найбільшої втрати');
+  ok(Math.abs(r.share - 300 / 510) < 1e-9, 'частка втрачених годин від запланованих');
+  same(Math.round(r.perHour), 500, 'заробіток за відпрацьовану годину');
+  same(r.lessons.length, 5, 'список втрачених уроків');
+  same(S.lossReport(new Date(2019, 0, 1), new Date(2019, 0, 31)).lost.n, 0, 'порожній місяць — нулі');
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

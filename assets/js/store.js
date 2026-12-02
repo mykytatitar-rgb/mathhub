@@ -1111,6 +1111,91 @@
     return U.sum(S.doneLessonsBetween(from, to, code), function (l) { return l.price || 0; });
   };
 
+  /* ---------- Скасовані уроки: що втрачено ----------
+     Скасований і пропущений урок у гроші не йде — це і є втрата. Причину
+     питаємо, коли скасовують (S.cancelLesson), щоб потім було видно, що
+     забирає години найчастіше. Перенесений — не втрата: урок відбудеться. */
+
+  S.CANCEL_REASONS = [
+    { id: 'ill',    label: 'Хвороба' },
+    { id: 'busy',   label: 'Зайнятий, інші справи' },
+    { id: 'school', label: 'Школа, гуртки, контрольні' },
+    { id: 'trip',   label: 'Поїздка, свята' },
+    { id: 'tech',   label: 'Світло, звʼязок, техніка' },
+    { id: 'forgot', label: 'Забув' },
+    { id: 'tutor',  label: 'Скасував я' },
+    { id: 'other',  label: 'Інше' }
+  ];
+  var LOSS_EXTRA = [
+    { id: 'noshow', label: 'Не прийшов (пропуск)' },
+    { id: 'none',   label: 'Причину не вказано' }
+  ];
+
+  /** Назва причини втрати уроку: пропуск, причина скасування чи «не вказано». */
+  S.lossReasonLabel = function (l) {
+    var id = l.status === 'missed' ? 'noshow' : (l.cancelReason || 'none');
+    var def = S.CANCEL_REASONS.concat(LOSS_EXTRA).filter(function (o) { return o.id === id; })[0];
+    return def ? def.label : id;
+  };
+
+  /** Скасувати запланований урок із причиною. when — для перевірок. */
+  S.cancelLesson = function (id, reason, note, when) {
+    var l = S.get('lessons', id);
+    if (!l || l.status === 'done') return false;
+    var patch = { status: 'cancelled', cancelledAt: (when || new Date()).toISOString() };
+    if (reason) patch.cancelReason = reason;
+    var n = String(note || '').trim();
+    if (n) patch.cancelNote = n;
+    S.update('lessons', id, patch);
+    return true;
+  };
+
+  /** Скільки відпрацьовано й скільки втрачено за період — у гривнях за курсом уроку. */
+  S.lossReport = function (from, to) {
+    var a = U.ymd(from), b = U.ymd(to);
+    var order = S.CANCEL_REASONS.concat(LOSS_EXTRA);
+    var reasons = {}, students = {};
+    var r = { worked: { n: 0, min: 0, uah: 0 }, lost: { n: 0, min: 0, uah: 0 }, late: 0,
+              partial: false, lessons: [] };
+    function add(sum, l) {
+      var min = Number(l.duration) || 60;
+      var uah = S.uahOf(l, l.price || 0, S.lessonCur(l));
+      if (uah == null) { r.partial = true; uah = 0; }
+      sum.n++; sum.min += min; sum.uah += uah;
+      return { min: min, uah: uah };
+    }
+    db.lessons.forEach(function (l) {
+      var d = String(l.date || '').slice(0, 10);
+      if (d < a || d > b) return;
+      if (l.status === 'done') { add(r.worked, l); return; }
+      if (l.status !== 'cancelled' && l.status !== 'missed') return;
+      var v = add(r.lost, l);
+      var why = l.status === 'missed' ? 'noshow' : (l.cancelReason || 'none');
+      var at = U.toDate(l.date).getTime();
+      if (why === 'noshow' || (l.cancelledAt && at - new Date(l.cancelledAt).getTime() < 24 * 3600000)) r.late++;
+      [[reasons, why], [students, l.studentId]].forEach(function (p) {
+        var g = p[0][p[1]] || (p[0][p[1]] = { id: p[1], n: 0, min: 0, uah: 0 });
+        g.n++; g.min += v.min; g.uah += v.uah;
+      });
+      r.lessons.push(l);
+    });
+    var rank = {};
+    order.forEach(function (x, i) { rank[x.id] = i; });
+    r.reasons = Object.keys(reasons).map(function (k) {
+      var x = reasons[k];
+      var def = order.filter(function (o) { return o.id === k; })[0];
+      x.label = def ? def.label : k;
+      return x;
+    }).sort(function (x, y) { return y.n - x.n || (rank[x.id] == null ? 99 : rank[x.id]) - (rank[y.id] == null ? 99 : rank[y.id]); });
+    r.students = Object.keys(students).map(function (k) { return students[k]; })
+      .sort(function (x, y) { return y.uah - x.uah || y.n - x.n; });
+    r.lessons.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
+    var all = r.worked.min + r.lost.min;
+    r.share = all ? r.lost.min / all : 0;
+    r.perHour = r.worked.min ? r.worked.uah / (r.worked.min / 60) : 0;
+    return r;
+  };
+
   /** Надходження за період у розрізі валют: {UAH: 12500, USD: 180}. */
   S.incomeMap = function (from, to) {
     return byCurrency(S.paymentsBetween(from, to), function (p) { return p.amount; }, S.paymentCur);

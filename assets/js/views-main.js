@@ -841,9 +841,118 @@
     finShow(name, monthTitle(b) + ' · у гривнях за курсом дня оплати', body);
   };
 
+  /* ---------- Робочі години й скасовані уроки ----------
+     Скільки годин відпрацьовано, скільки забрали скасування й пропуски,
+     скільки це грошей і чому. Суми — у гривнях за курсом уроку
+     (S.lossReport); причину питають, коли скасовують (F.cancelLesson). */
+
+  function hoursText(min) {
+    return String(Math.round(min / 60 * 10) / 10).replace('.', ',') + ' год';
+  }
+
+  function lessonsText(n) { return U.pl(n, 'урок', 'уроки', 'уроків'); }
+
+  function lossTiles(r) {
+    function tile(name, big, small, cls) {
+      return '<div class="fin-tile"><span>' + name + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' +
+        U.esc(big) + '</b><small>' + U.esc(small) + '</small></div>';
+    }
+    return '<div class="fin-tiles">' +
+      tile('Відпрацьовано', hoursText(r.worked.min), lessonsText(r.worked.n) + ' на ' + uahText(r.worked.uah)) +
+      tile('Скасовано й пропущено', hoursText(r.lost.min),
+        lessonsText(r.lost.n) + (r.lost.n ? ' · ' + Math.round(r.share * 100) + '% годин' : '')) +
+      tile('Втрачено', uahText(r.lost.uah),
+        r.late ? U.pl(r.late, 'раз', 'рази', 'разів') + ' в останню мить' : 'жодного в останню мить',
+        r.lost.uah > 0.5 ? 'fin-neg' : '') +
+      tile('За годину роботи', r.worked.min ? uahText(r.perHour) : '—', 'дохід проведених ÷ години') +
+    '</div>';
+  }
+
+  function lossBars(rows, nameOf) {
+    var max = Math.max.apply(null, rows.map(function (x) { return x.n; }).concat([1]));
+    return '<div class="loss-list">' + rows.map(function (x) {
+      return '<div class="loss-row">' +
+        '<span class="loss-row__name">' + nameOf(x) + '</span>' +
+        '<span class="loss-row__meta">' + lessonsText(x.n) + ' · ' + hoursText(x.min) + ' · <b>' + U.esc(uahText(x.uah)) + '</b></span>' +
+        '<span class="loss-row__bar"><i style="width:' + Math.max(3, x.n / max * 100).toFixed(1) + '%"></i></span>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function reasonName(x) { return U.esc(x.label); }
+
+  /** Картка на сторінці «Фінанси» — поточний місяць. */
+  function lossCard(mStart, mEnd) {
+    var r = S.lossReport(mStart, mEnd);
+    if (!r.worked.n && !r.lost.n) return '';
+    return '<div class="card mb-3">' +
+      '<div class="card-head"><div><h2 class="card-title">Робочі години й скасування</h2>' +
+        '<div class="card-sub">цей місяць · втрачено — вартість скасованих і пропущених уроків</div></div>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-act="fin-loss" data-arg="' + monthKey(mStart) + '">' +
+          'Розбір' + icon('chevronR', 15) + '</button></div>' +
+      lossTiles(r) +
+      (r.reasons.length
+        ? '<div class="fin-h">Чому скасовують</div>' + lossBars(r.reasons.slice(0, 4), reasonName)
+        : '') +
+    '</div>';
+  }
+
+  /** Розбір місяця: години, втрати, причини, хто, які уроки, і пів року. */
+  V.finLoss = function (key) {
+    var b = monthBounds(key);
+    var r = S.lossReport(b.start, b.end);
+
+    var hist = [];
+    for (var i = 5; i >= 0; i--) {
+      var hb = monthBounds(shiftMonth(b.key, -i));
+      hist.push({ b: hb, r: S.lossReport(hb.start, hb.end) });
+    }
+    var maxH = Math.max(1, Math.max.apply(null, hist.map(function (h) { return h.r.lost.uah; })));
+    var chart = hist.map(function (h) {
+      var on = h.b.key === b.key, v = h.r.lost.uah;
+      return '<button type="button" class="chart__col chart__col--btn' + (on ? ' is-on' : '') + '" ' +
+        'data-act="fin-loss" data-arg="' + h.b.key + '" title="' + U.esc(monthTitle(h.b) + ': ' +
+          hoursText(h.r.lost.min) + ' скасовано, відпрацьовано ' + hoursText(h.r.worked.min)) + '">' +
+        '<span class="chart__top">' + (v ? U.esc(Math.round(v).toLocaleString('uk-UA').replace(/[   ]/g, ' ')) : '') + '</span>' +
+        '<span class="chart__bar" style="height:' + barH(v ? Math.max(6, v / maxH * 100) : 3) +
+          (v ? (on ? ';background:linear-gradient(180deg,#F59A9C,#E5484D)' : ';background:linear-gradient(180deg,#F8C3C4,#F08A8D)')
+             : ';background:var(--line)') + '"></span>' +
+        '<span class="chart__cap">' + U.MONTHS_NOM[h.b.m].slice(0, 3) + '</span></button>';
+    }).join('');
+
+    var lessonRows = r.lessons.map(function (l) {
+      var st = S.get('students', l.studentId);
+      return '<button type="button" class="fin-line loss-line" data-act="lesson-open" data-arg="' + U.esc(l.id) + '">' +
+        '<span class="nowrap">' + U.fmtDate(l.date) + '</span>' +
+        '<span class="fin-line__note"><b>' + U.esc(st ? st.name : 'Видалений учень') + '</b> · ' +
+          U.esc(S.lossReasonLabel(l)) + (l.cancelNote ? ' <span class="muted">· ' + U.esc(l.cancelNote) + '</span>' : '') + '</span>' +
+        '<span class="nowrap">' + U.esc(U.money(l.price || 0, S.lessonCur(l))) + '</span></button>';
+    }).join('');
+
+    var body = '<div data-fin>' +
+      finNav('fin-loss', function (k) { return k; }, b) +
+      lossTiles(r) +
+      '<div class="fin-h">Втрачено за пів року, ₴</div>' +
+      '<div class="chart chart--mini">' + chart + '</div>' +
+      (r.lost.n
+        ? '<div class="fin-h">Чому скасовують</div>' + lossBars(r.reasons, reasonName) +
+          '<div class="fin-h">Хто скасовує</div>' + lossBars(r.students, function (x) {
+            var st = S.get('students', x.id);
+            return U.esc(st ? st.name : 'Видалений учень');
+          }) +
+          '<div class="fin-h">Скасовані й пропущені уроки</div>' + lessonRows
+        : '<div class="muted small" style="padding:12px 0">Цього місяця жоден урок не скасовано й не пропущено.</div>') +
+      (r.partial ? '<div class="field__hint mt-2">Для частини уроків у валюті немає курсу — вони в гривнях не пораховані.</div>' : '') +
+      '<div class="field__hint mt-2">«В останню мить» — скасовано менш ніж за добу до початку або учень не прийшов. ' +
+        'Причину обирають, коли скасовують урок; змінити — у «Редагувати урок».</div>' +
+      '</div>';
+    finShow('Скасовані уроки', monthTitle(b) + ' · години й гроші, у гривнях за курсом уроку', body);
+  };
+
   V.financeActions = {
     'fin-month': function (arg) { V.finMonth(arg); },
-    'fin-student': function (arg) { V.finStudent(arg); }
+    'fin-student': function (arg) { V.finStudent(arg); },
+    'fin-loss': function (arg) { V.finLoss(arg); }
   };
 
   function financePies(mStart, mEnd, code) {
@@ -1036,6 +1145,8 @@
         C.stat('Середній чек', U.money(studs.length ? U.sum(studs, function (s) { return s.price; }) / studs.length : 0, code),
           'за урок', 'chart', 'violet') +
       '</div>' +
+
+      lossCard(mStart, mEnd) +
 
       financePies(mStart, mEnd, code) +
 

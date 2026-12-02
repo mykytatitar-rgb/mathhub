@@ -323,6 +323,13 @@
           U.esc(U.symbol(lessonCur) + ' ' + lessonCur) + '</span></div>',
           'Валюта береться з картки учня') +
       '</div>' +
+      // причина — лише для скасованого; йде у «Фінанси → Скасовані уроки»
+      '<div data-cancel-reason' + (data.status === 'cancelled' ? '' : ' hidden') + '>' +
+        C.field('Причина скасування', C.select('cancelReason', data.cancelReason || '',
+          [{ value: '', label: 'Не вказано' }].concat(S.CANCEL_REASONS.map(function (r) {
+            return { value: r.id, label: r.label };
+          })))) +
+      '</div>' +
       C.field('Конспект уроку', C.textarea('notes', data.notes,
         'placeholder="Що розібрали, що не вийшло, на що звернути увагу наступного разу"'));
 
@@ -359,6 +366,10 @@
             // порожнє чи безглузде поле не має перетворювати урок на нульовий
             v.duration = U.clamp(v.duration || defaultDuration(v.studentId), 15, 480);
             if (preset.lockStudent) v.studentId = data.studentId;
+            if (v.status === 'cancelled') {
+              v.cancelReason = v.cancelReason || undefined;
+              if (!ls || ls.status !== 'cancelled') v.cancelledAt = new Date().toISOString();
+            } else delete v.cancelReason;
             /* Новий урок чи урок іншого учня — у валюті учня. Наявний
                лишається у своїй: учень міг відтоді перейти на іншу валюту,
                а історія не перемічується. */
@@ -375,6 +386,10 @@
           } }
       ].filter(Boolean),
       onMount: function (root) {
+        var status = root.querySelector('[name=status]');
+        if (status) status.addEventListener('change', function () {
+          root.querySelector('[data-cancel-reason]').hidden = status.value !== 'cancelled';
+        });
         var sel = root.querySelector('[name=studentId]');
         if (!sel) return;
         sel.addEventListener('change', function () {
@@ -386,6 +401,47 @@
           // тривалість теж своя в кожного учня
           var dur = root.querySelector('[name=duration]');
           if (dur) dur.value = defaultDuration(s.id);
+        });
+      }
+    });
+  };
+
+  /* Скасувати урок — і одразу чому. Причина йде в «Фінанси → Скасовані
+     уроки»: скільки годин і грошей забирає хвороба, поїздки, світло.
+     Обирати не обовʼязково — тоді «Причину не вказано». */
+  F.cancelLesson = function (id) {
+    var ls = S.get('lessons', id);
+    if (!ls) return;
+    var st = S.get('students', ls.studentId);
+    var body =
+      '<p class="small muted" style="margin:0 0 14px">' + U.esc((st ? st.name + ' · ' : '') + U.fmtDateTime(ls.date)) +
+        '. Урок лишиться в історії як скасований і не піде ні в розклад, ні в гроші.</p>' +
+      '<div class="field"><label class="field__label">Чому скасовано</label>' +
+      '<div class="row row--wrap" style="gap:8px">' +
+        S.CANCEL_REASONS.map(function (r) {
+          return '<button type="button" class="chip" data-reason="' + r.id + '">' + U.esc(r.label) + '</button>';
+        }).join('') +
+      '</div></div>' +
+      C.field('Примітка', C.input('cancelNote', '', 'placeholder="Необовʼязково: напр. «температура», «відключення до 18:00»"'));
+    C.modal({
+      title: 'Скасувати урок?',
+      body: body,
+      buttons: [
+        { label: 'Ні, лишити', kind: 'btn--ghost', act: 'cancel' },
+        { label: 'Скасувати урок', kind: 'btn--danger', act: 'cancel-confirm', icon: 'x',
+          onClick: function (root) {
+            var on = root.querySelector('[data-reason].is-active');
+            S.cancelLesson(id, on ? on.dataset.reason : '', C.readForm(root).cancelNote);
+            refresh();
+          } }
+      ],
+      onMount: function (root) {
+        U.$$('[data-reason]', root).forEach(function (b) {
+          b.addEventListener('click', function () {
+            var was = b.classList.contains('is-active');
+            U.$$('[data-reason]', root).forEach(function (x) { x.classList.remove('is-active'); });
+            if (!was) b.classList.add('is-active');
+          });
         });
       }
     });
@@ -411,6 +467,10 @@
       icon('clock', 15) + U.fmtDateTime(ls.date) + ' · ' + U.fmtRelative(ls.date) +
       '<span class="spacer">' + U.money(ls.price || 0, S.lessonCur(ls)) + '</span></div>' +
       '<div style="font-size:17px;font-weight:750;margin-top:8px">' + U.esc(ls.topic || 'Тема не вказана') + '</div>' +
+      (ls.status === 'cancelled' || ls.status === 'missed'
+        ? '<div class="small" style="margin-top:8px;color:var(--muted)">Причина: <b>' + U.esc(S.lossReasonLabel(ls)) + '</b>' +
+            (ls.cancelNote ? ' · ' + U.esc(ls.cancelNote) : '') + '</div>'
+        : '') +
       '</div>' +
 
       /* Дві незалежні позначки. Досі проведення й оплата були зчеплені: урок
@@ -466,14 +526,7 @@
         // поруч із «Проведено й оплачено» це запрошення промахнутися
         ls.status === 'planned'
           ? { label: 'Скасувати урок', kind: 'btn--danger', act: 'cancel-lesson', icon: 'x', menu: true,
-              onClick: function () {
-                setTimeout(function () {
-                  C.confirm('Скасувати урок?',
-                    'Урок лишиться в історії як скасований і не піде ні в розклад, ні в гроші.',
-                    function () { S.update('lessons', id, { status: 'cancelled' }); refresh(); },
-                    'Скасувати урок', 'Ні, лишити');
-                }, 60);
-              } }
+              onClick: function () { setTimeout(function () { F.cancelLesson(id); }, 60); } }
           : null,
         // кнопка лише для найчастішого випадку; поодинці — позначками вище
         (ls.status === 'done' && ls.paid)

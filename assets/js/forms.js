@@ -326,9 +326,13 @@
       // причина — лише для скасованого; йде у «Фінанси → Скасовані уроки»
       '<div data-cancel-reason' + (data.status === 'cancelled' ? '' : ' hidden') + '>' +
         C.field('Причина скасування', C.select('cancelReason', data.cancelReason || '',
-          [{ value: '', label: 'Не вказано' }].concat(S.CANCEL_REASONS.map(function (r) {
+          [{ value: '', label: 'Не вказано' }].concat(S.cancelReasons().map(function (r) {
             return { value: r.id, label: r.label };
           })))) +
+        // «Інше» — вписати свою; вона стане варіантом на наступні рази
+        '<div data-other-reason' + (data.cancelReason === 'other' ? '' : ' hidden') + '>' +
+          C.field('Яка причина?', C.input('_otherReason', '', 'placeholder="Напр. «Олімпіада» — зʼявиться серед варіантів"')) +
+        '</div>' +
       '</div>' +
       C.field('Конспект уроку', C.textarea('notes', data.notes,
         'placeholder="Що розібрали, що не вийшло, на що звернути увагу наступного разу"'));
@@ -367,9 +371,11 @@
             v.duration = U.clamp(v.duration || defaultDuration(v.studentId), 15, 480);
             if (preset.lockStudent) v.studentId = data.studentId;
             if (v.status === 'cancelled') {
+              if (v.cancelReason === 'other') v.cancelReason = S.addCancelReason(v._otherReason) || 'other';
               v.cancelReason = v.cancelReason || undefined;
               if (!ls || ls.status !== 'cancelled') v.cancelledAt = new Date().toISOString();
             } else delete v.cancelReason;
+            delete v._otherReason;
             /* Новий урок чи урок іншого учня — у валюті учня. Наявний
                лишається у своїй: учень міг відтоді перейти на іншу валюту,
                а історія не перемічується. */
@@ -389,6 +395,12 @@
         var status = root.querySelector('[name=status]');
         if (status) status.addEventListener('change', function () {
           root.querySelector('[data-cancel-reason]').hidden = status.value !== 'cancelled';
+        });
+        var why = root.querySelector('[name=cancelReason]');
+        if (why) why.addEventListener('change', function () {
+          var box = root.querySelector('[data-other-reason]');
+          box.hidden = why.value !== 'other';
+          if (!box.hidden) box.querySelector('input').focus();
         });
         var sel = root.querySelector('[name=studentId]');
         if (!sel) return;
@@ -418,10 +430,14 @@
         '. Урок лишиться в історії як скасований і не піде ні в розклад, ні в гроші.</p>' +
       '<div class="field"><label class="field__label">Чому скасовано</label>' +
       '<div class="row row--wrap" style="gap:8px">' +
-        S.CANCEL_REASONS.map(function (r) {
-          return '<button type="button" class="chip" data-reason="' + r.id + '">' + U.esc(r.label) + '</button>';
+        S.cancelReasons().map(function (r) {
+          return '<button type="button" class="chip" data-reason="' + U.esc(r.id) + '">' + U.esc(r.label) + '</button>';
         }).join('') +
       '</div></div>' +
+      // «Інше» — вписати свою; вона стане варіантом на наступні рази
+      '<div data-other-reason hidden>' +
+        C.field('Яка причина?', C.input('otherReason', '', 'placeholder="Напр. «Олімпіада» — зʼявиться серед варіантів"')) +
+      '</div>' +
       C.field('Примітка', C.input('cancelNote', '', 'placeholder="Необовʼязково: напр. «температура», «відключення до 18:00»"'));
     C.modal({
       title: 'Скасувати урок?',
@@ -431,16 +447,22 @@
         { label: 'Скасувати урок', kind: 'btn--danger', act: 'cancel-confirm', icon: 'x',
           onClick: function (root) {
             var on = root.querySelector('[data-reason].is-active');
-            S.cancelLesson(id, on ? on.dataset.reason : '', C.readForm(root).cancelNote);
+            var v = C.readForm(root);
+            var reason = on ? on.dataset.reason : '';
+            if (reason === 'other') reason = S.addCancelReason(v.otherReason) || 'other';
+            S.cancelLesson(id, reason, v.cancelNote);
             refresh();
           } }
       ],
       onMount: function (root) {
+        var other = root.querySelector('[data-other-reason]');
         U.$$('[data-reason]', root).forEach(function (b) {
           b.addEventListener('click', function () {
             var was = b.classList.contains('is-active');
             U.$$('[data-reason]', root).forEach(function (x) { x.classList.remove('is-active'); });
             if (!was) b.classList.add('is-active');
+            other.hidden = was || b.dataset.reason !== 'other';
+            if (!other.hidden) other.querySelector('input').focus();
           });
         });
       }

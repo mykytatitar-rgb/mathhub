@@ -1131,11 +1131,35 @@
     { id: 'none',   label: 'Причину не вказано' }
   ];
 
+  /* Свої причини: «Інше» → вписав «Олімпіада» → вона стає варіантом нарівні
+     з вбудованими. Лежать у tutor.cancelReasons — синхронізуються, як решта
+     налаштувань. «Інше» завжди останнє. */
+  S.cancelReasons = function () {
+    var own = (db.tutor && db.tutor.cancelReasons) || [];
+    var base = S.CANCEL_REASONS.filter(function (r) { return r.id !== 'other'; });
+    return base.concat(own, S.CANCEL_REASONS.filter(function (r) { return r.id === 'other'; }));
+  };
+
+  /** Причина за назвою: наявна (без огляду на регістр) або нова своя. Повертає id. */
+  S.addCancelReason = function (label) {
+    var t = String(label || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    var same = S.cancelReasons().filter(function (r) { return r.label.toLowerCase() === t.toLowerCase(); })[0];
+    if (same) return same.id;
+    var rec = { id: U.uid('c'), label: t };
+    db.tutor = db.tutor || {};
+    db.tutor.cancelReasons = ((db.tutor.cancelReasons) || []).concat([rec]);
+    S.save();
+    return rec.id;
+  };
+
+  function reasonDefs() { return S.cancelReasons().concat(LOSS_EXTRA); }
+
   /** Назва причини втрати уроку: пропуск, причина скасування чи «не вказано». */
   S.lossReasonLabel = function (l) {
     var id = l.status === 'missed' ? 'noshow' : (l.cancelReason || 'none');
-    var def = S.CANCEL_REASONS.concat(LOSS_EXTRA).filter(function (o) { return o.id === id; })[0];
-    return def ? def.label : id;
+    var def = reasonDefs().filter(function (o) { return o.id === id; })[0];
+    return def ? def.label : 'Інше';
   };
 
   /** Скасувати запланований урок із причиною. when — для перевірок. */
@@ -1153,7 +1177,7 @@
   /** Скільки відпрацьовано й скільки втрачено за період — у гривнях за курсом уроку. */
   S.lossReport = function (from, to) {
     var a = U.ymd(from), b = U.ymd(to);
-    var order = S.CANCEL_REASONS.concat(LOSS_EXTRA);
+    var order = reasonDefs();
     var reasons = {}, students = {};
     var r = { worked: { n: 0, min: 0, uah: 0 }, lost: { n: 0, min: 0, uah: 0 }, late: 0,
               partial: false, lessons: [] };

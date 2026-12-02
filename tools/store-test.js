@@ -577,5 +577,23 @@ scenario('Скасовані й пропущені: втрачені гроші,
   same(S.lossReport(new Date(2019, 0, 1), new Date(2019, 0, 31)).lost.n, 0, 'порожній місяць — нулі');
 });
 
+scenario('Своя причина скасування: «Інше» → вписав → стала варіантом', function () {
+  var S = freshStore().S;
+  var id = S.addCancelReason('  Олімпіада  з математики ');
+  ok(/^c_/.test(id), 'нова причина — власний id');
+  var list = S.cancelReasons();
+  same(list[list.length - 1].id, 'other', '«Інше» лишається останнім');
+  same(list[list.length - 2].label, 'Олімпіада з математики', 'своя — перед «Інше», без зайвих пробілів');
+  same(S.addCancelReason('олімпіада з математики'), id, 'та сама назва (інший регістр) — та сама причина, не дубль');
+  same(S.cancelReasons().length, list.length, 'список не виріс');
+  same(S.addCancelReason('хвороба'), 'ill', 'назва вбудованої — вбудована');
+  same(S.addCancelReason('   '), '', 'порожнє — нічого');
+  var a = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  var l = S.add('lessons', { studentId: a.id, date: '2020-05-04T16:00', duration: 60, price: 500, status: 'planned' });
+  S.cancelLesson(l.id, id);
+  same(S.lossReasonLabel(S.get('lessons', l.id)), 'Олімпіада з математики', 'урок показує свою причину');
+  same(S.lossReport(new Date(2020, 4, 1), new Date(2020, 4, 31)).reasons[0].label, 'Олімпіада з математики', 'і розбір у «Фінансах»');
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

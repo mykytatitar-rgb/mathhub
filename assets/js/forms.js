@@ -1465,7 +1465,11 @@
     C.modal({
       title: isNew ? 'Новий матеріал' : 'Матеріал',
       body:
-        C.field('Назва', C.input('title', data.title, 'placeholder="Напр. Картки «Логарифми», рівні A/B/C"')) +
+        /* «Назва» — що це за матеріал; «Розділ» — куди він ляже в «Матеріалах»
+           (групи на тій сторінці). Досі друге звалося «Підтема», і було
+           незрозуміло, чим воно відрізняється від назви. */
+        C.field('Назва', C.input('title', data.title, 'placeholder="Напр. Картки «Логарифми», рівні A/B/C"'),
+          'Як цей матеріал підписаний у списку') +
         '<div class="field-row">' +
           C.field('Тип', C.select('type', data.type, [
             { value: 'link', label: 'Посилання' },
@@ -1473,10 +1477,10 @@
             { value: 'note', label: 'Методична нотатка' },
             { value: 'theory', label: 'Аркуш теорії' }
           ], 'data-mtype')) +
-          C.field('Підтема', C.input('topic', data.topic, 'list="mat-topics" placeholder="Напр. Тригонометрія"') +
+          C.field('Розділ', C.input('topic', data.topic, 'list="mat-topics" placeholder="Напр. Тригонометрія"') +
             '<datalist id="mat-topics">' +
             known.map(function (t) { return '<option value="' + U.esc(t) + '">'; }).join('') +
-            '</datalist>') +
+            '</datalist>', 'Група в «Матеріалах», куди він ляже') +
         '</div>' +
         '<div data-theory hidden>' +
           C.field('Правила', rulesEditorHtml(),

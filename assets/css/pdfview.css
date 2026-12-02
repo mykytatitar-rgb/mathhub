@@ -6,6 +6,18 @@ html, body { margin: 0; background: #3b3d45; color: #e8e9ee;
   padding: 8px 16px; background: #26272d; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .pv-name { flex: 1; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pv-page { color: #b4b6c2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pv-num { width: 56px; height: 30px; border: 1px solid #50525c; border-radius: 8px; background: #3b3d45;
+  color: #fff; font: inherit; text-align: center; font-variant-numeric: tabular-nums; }
+.pv-num:focus { outline: none; border-color: #6355ee; background: #2e2f36; }
+.pv-tocbtn { border: 0; border-radius: 8px; background: #3b3d45; color: inherit; font: inherit;
+  height: 32px; padding: 0 12px; cursor: pointer; }
+.pv-tocbtn:hover { background: #4a4c56; }
+.pv-tocbox { position: fixed; top: 48px; left: 0; bottom: 0; z-index: 3; width: min(340px, 86vw); overflow-y: auto;
+  background: #26272d; box-shadow: 2px 0 12px rgba(0,0,0,.4); padding: 8px 0 24px; }
+.pv-tocbox ul { list-style: none; margin: 0; padding: 0; }
+.pv-tocbox button { display: block; width: 100%; text-align: left; border: 0; background: none; color: #e8e9ee;
+  font: inherit; font-size: 13.5px; line-height: 1.35; padding: 7px 14px; cursor: pointer; }
+.pv-tocbox button:hover { background: #3b3d45; }
 .pv-tools { display: flex; align-items: center; gap: 6px; }
 .pv-tools button { border: 0; border-radius: 8px; background: #3b3d45; color: inherit; font: inherit;
   min-width: 34px; height: 32px; padding: 0 10px; cursor: pointer; }
@@ -19,5 +31,6 @@ html, body { margin: 0; background: #3b3d45; color: #e8e9ee;
 .pv-msg { margin-top: 60px; padding: 0 24px; max-width: 520px; text-align: center; line-height: 1.6; color: #c9cad4; }
 @media (max-width: 600px) {
   .pv-bar { gap: 8px; padding: 6px 8px; }
-  .pv-page, .pv-zoom { display: none; }
+  .pv-zoom { display: none; }
+  .pv-num { width: 48px; }
 }

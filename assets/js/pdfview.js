@@ -43,6 +43,13 @@
     return Math.max(MIN, Math.min(MAX, dir > 0 ? z * 1.2 : z / 1.2));
   };
 
+  /** Що вписали в поле сторінки → номер у межах 1…n, або null. */
+  V.pageOf = function (text, n) {
+    var m = /^\s*(\d+)\s*$/.exec(String(text || ''));
+    if (!m) return null;
+    return Math.max(1, Math.min(n, Number(m[1])));
+  };
+
   window.PdfView = V;
   if (typeof document === 'undefined' || !document.getElementById('pv-pages')) return;
 
@@ -52,7 +59,10 @@
   var name = q.n || 'PDF';
   var box = document.getElementById('pv-pages');
   var elName = document.getElementById('pv-name');
-  var elPage = document.getElementById('pv-page');
+  var elNum = document.getElementById('pv-num');
+  var elTotal = document.getElementById('pv-total');
+  var elTocBtn = document.getElementById('pv-toc');
+  var elToc = document.getElementById('pv-tocbox');
   var elZoom = document.getElementById('pv-zoom');
   document.title = name;
   elName.textContent = name;
@@ -136,8 +146,65 @@
   function current() {
     var y = window.scrollY + innerHeight / 3, n = 1;
     for (var i = 0; i < pages.length; i++) { if (pages[i].el.offsetTop <= y) n = i + 1; else break; }
-    elPage.textContent = n + ' / ' + pages.length;
+    if (document.activeElement !== elNum) elNum.value = String(n);
+    elTotal.textContent = String(pages.length);
   }
+
+  /* Перейти на сторінку: вписали номер у полі зверху (Enter) або
+     натиснули пункт змісту. */
+  function goTo(n) {
+    var pg = pages[n - 1];
+    if (!pg) return;
+    var bar = document.querySelector('.pv-bar');
+    window.scrollTo(0, pg.el.offsetTop - (bar ? bar.offsetHeight : 0) - 8);
+    elNum.value = String(n);
+  }
+
+  elNum.addEventListener('focus', function () { elNum.select(); });
+  elNum.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      var n = V.pageOf(elNum.value, pages.length);
+      if (n) goTo(n);
+      elNum.blur();
+    } else if (e.key === 'Escape') { elNum.blur(); current(); }
+  });
+  elNum.addEventListener('blur', function () { setTimeout(current, 0); });
+
+  /* Зміст із самого PDF (закладки), якщо він там є: у підручнику на
+     575 сторінок так швидше, ніж згадувати номер. */
+  function buildToc() {
+    doc.getOutline().then(function (outline) {
+      if (!outline || !outline.length) return;
+      function list(items, depth) {
+        var ul = document.createElement('ul');
+        items.forEach(function (it) {
+          var li = document.createElement('li');
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = it.title || '—';
+          b.style.paddingLeft = (10 + depth * 14) + 'px';
+          b.addEventListener('click', function () {
+            var dest = it.dest;
+            (typeof dest === 'string' ? doc.getDestination(dest) : Promise.resolve(dest))
+              .then(function (d) { return d && d[0] != null ? doc.getPageIndex(d[0]) : null; })
+              .then(function (i) {
+                if (i == null) return;
+                goTo(i + 1);
+                if (window.innerWidth < 900) elToc.hidden = true;
+              }, function () {});
+          });
+          li.appendChild(b);
+          if (it.items && it.items.length && depth < 3) li.appendChild(list(it.items, depth + 1));
+          ul.appendChild(li);
+        });
+        return ul;
+      }
+      elToc.appendChild(list(outline, 0));
+      elTocBtn.hidden = false;
+    }, function () {});
+  }
+  elTocBtn.addEventListener('click', function () { elToc.hidden = !elToc.hidden; });
 
   /* Поки масштаб не чіпали руками — сторінка на ширину вікна, і при
      зміні розміру теж (вкладка могла відкритися ще без ширини). */
@@ -197,6 +264,7 @@
     }
     current();
     watch();
+    buildToc();
   }).catch(function (e) {
     say(e && e.message === 'local-missing'
       ? 'Цього файлу немає на цьому пристрої. Закрийте вкладку й відкрийте його ще раз — тоді він прийде з сервера.'

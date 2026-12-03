@@ -830,7 +830,7 @@ a { color: inherit; text-decoration: none; }
 .modal__foot { padding: 16px 26px 22px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--line); margin-top: 12px; }
 /* трохи вужчі кнопки: «Приєднатися · Дошка · Проведено й оплачено» — в один ряд */
 .modal__foot .btn { padding-left: 15px; padding-right: 15px; }
-.modal__foot .spacer { margin-right: auto; }
+.modal__foot .spacer { margin: 0 auto 0 0; }      /* ліворуч, решта — праворуч */
 
 /* Меню «⋯» у шапці вікна: видалення й архів — окремо від «Зберегти» */
 .modal__more { position: relative; }
@@ -2222,8 +2222,8 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
   cursor: pointer; list-style: none; user-select: none;
 }
 .mat-group__h::-webkit-details-marker { display: none; }
-.mat-group__h svg { flex: none; transition: transform .15s; }
-.mat-group[open] > .mat-group__h svg { transform: rotate(90deg); }
+.mat-group__h > svg { flex: none; transition: transform .15s; }
+.mat-group[open] > .mat-group__h > svg { transform: rotate(90deg); }
 .mat-group:not([open]) { margin-bottom: 14px; }
 .mat-group:not([open]) > .mat-group__h { margin-bottom: 0; }
 
@@ -2243,6 +2243,19 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
   font-size: 11.5px; font-weight: 700; letter-spacing: 0;
   background: var(--blue-50, #f0f5ff); color: var(--blue-700, #0b4ed6);
   border-radius: 999px; padding: 2px 8px;
+}
+
+/* «+ Додати» — матеріал одразу в цю категорію */
+.mat-group__add {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  border: 0; border-radius: 999px; padding: 5px 11px; cursor: pointer;
+  background: none; color: var(--brand-600); font: inherit; font-size: 12.5px; font-weight: 700;
+  letter-spacing: 0; text-transform: none;
+}
+@media (hover: hover) { .mat-group__add:hover { background: var(--brand-100); } }
+@media (max-width: 640px) {
+  .mat-group__add { padding: 14px; margin: -14px -12px -14px -6px; }      /* під палець */
+  .mat-group__add span { display: none; }
 }
 
 .file-strip { display: flex; flex-direction: column; gap: 7px; align-items: flex-start; }
@@ -2323,6 +2336,9 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
   padding: 12px 14px;
   border: 1px solid var(--line, #e6eaf0); border-radius: 12px; background: #fff;
 }
+.bm-item.is-new { border-color: var(--brand-300); background: var(--brand-50); }
+.bm-item__pc { font-weight: 500; font-size: 12.5px; color: var(--muted, #7e90ae); }
+.modal-wrap.is-dropping .modal { outline: 3px dashed var(--brand-300); outline-offset: -8px; }
 .bm-item__h { display: flex; align-items: center; gap: 8px; color: var(--blue-600, #1358f5); }
 .bm-item__t { font-weight: 700; font-size: 14px; line-height: 1.35; color: var(--ink, #0d2149); min-width: 0; }
 .bm-item__note {

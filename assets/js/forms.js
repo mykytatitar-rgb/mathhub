@@ -1085,6 +1085,110 @@
          : (n / 1048576).toFixed(1) + ' МБ';
   }
 
+  /* Власної стелі тут немає (було 200 МБ — і підручник на 250 не додавався):
+     скільки влізе, вирішує сховище браузера, а там гігабайти. Файл лягає
+     на диск, у памʼять цілим не береться; переглядач теж читає його
+     шматками. Не влізе — сховище відмовить, і файл буде названо. */
+
+  /** Один файл із цього пристрою — у сховище браузера: {key,name,size,type}. */
+  function keepFile(f) {
+    var key = 'file_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    return window.ImgStore.put(key, f).then(function () {
+      return { key: key, name: f.name, size: f.size, type: f.type };
+    });
+  }
+
+  /* По одному, і кожен сам за себе: невдалий не забирає з собою решту, а
+     названий поіменно — мовчки втрачати файли не можна. Повертає те, що
+     вдалося. */
+  function eachFile(picked, take) {
+    if (!window.ImgStore || !window.ImgStore.available()) {
+      U.toast('Браузер не дає зберігати файли', 'err');
+      return Promise.resolve([]);
+    }
+    var out = [], bad = [];
+    return picked.reduce(function (chain, f) {
+      return chain.then(function () { return take(f); }).then(
+        function (r) { out.push(r); },
+        function (e) {
+          bad.push('«' + f.name + '»' + (/quota/i.test((e && (e.name + e.message)) || '') ? ' (на диску не вистачає місця)' : ''));
+          console.warn('Файл не додався:', f.name, e && e.message);
+        });
+    }, Promise.resolve()).then(function () {
+      if (bad.length) U.toast('Не вдалося додати ' + bad.join(', '), 'err');
+      return out;
+    });
+  }
+
+  /* Шматками: книжка на сто мегабайтів цілою в памʼять не береться. */
+  function sameBytes(a, b) {
+    var STEP = 4 * 1048576;
+    function from(at) {
+      if (at >= a.size) return Promise.resolve(true);
+      return Promise.all([a.slice(at, at + STEP).arrayBuffer(), b.slice(at, at + STEP).arrayBuffer()])
+        .then(function (r) {
+          var x = new Uint8Array(r[0]), y = new Uint8Array(r[1]);
+          for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+          return from(at + STEP);
+        });
+    }
+    return a.size === b.size ? from(0) : Promise.resolve(false);
+  }
+
+  /** Матеріал бібліотеки, де цей файл уже лежить, — або null. Імʼя й розмір
+      лише відбирають кандидатів, вирішує вміст. */
+  function materialWithFile(f) {
+    var IS = window.ImgStore, maybe = [];
+    S.db().materials.forEach(function (m) {
+      (m.files || []).forEach(function (x) {
+        if (x.name === f.name && x.size === f.size) maybe.push({ m: m, key: x.key });
+      });
+    });
+    return maybe.reduce(function (chain, c) {
+      return chain.then(function (found) {
+        if (found) return found;
+        // лише копія з цього пристрою: тягнути книжку з сервера, щоб порівняти, — ні
+        return (IS.getLocal || IS.get).call(IS, c.key).then(function (blob) {
+          if (blob) return sameBytes(blob, f).then(function (eq) { return eq ? c.m : null; });
+          // «лише на компʼютері», а тут його немає (стерли дані сайту, інший компʼютер) — повертаємо на місце
+          return c.m.local ? IS.put(c.key, f).then(function () { return c.m; }) : null;
+        });
+      });
+    }, Promise.resolve(null));
+  }
+
+  /** Вибрати файли з пристрою. Передумали — done не викликається. */
+  F.pickFiles = function (done) {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.multiple = true;
+    inp.addEventListener('change', function () { done(Array.prototype.slice.call(inp.files || [])); });
+    inp.click();
+  };
+
+  var adding = Promise.resolve();      // додавання — по черзі: той самий файл двічі підряд — один матеріал
+
+  /**
+   * Файли з цього пристрою — одразу матеріалами учня (дошка → «Матеріали»,
+   * картка учня): без форми, назва — з імені файлу. Повертає матеріали.
+   *
+   * Файл, що вже є в бібліотеці, вдруге не зберігаємо — закріплюємо той
+   * матеріал, де він лежить. З компʼютера файл лишається на компʼютері
+   * (m.local); з телефона їде на сервер, бо інакше на урок за компʼютером
+   * він не потрапив би.
+   */
+  F.addFiles = function (picked, studentId) {
+    adding = adding.then(function () {
+      return eachFile(picked, function (f) {
+        return materialWithFile(f).then(function (m) {
+          if (m) { S.pinMaterial(m.id, studentId); return m; }
+          return keepFile(f).then(function (rec) { return S.addFileMaterial(rec, studentId, !C.handheld()); });
+        });
+      });
+    });
+    return adding;
+  };
+
   function fileStripHtml() {
     return '<div class="file-strip" data-fstrip>' +
       '<button type="button" class="btn btn--ghost btn--sm" data-file-add>' +
@@ -1098,7 +1202,7 @@
    * Файли лежать у тому самому сховищі, що й картинки дошки: там на порядки
    * більше місця, ніж у звичайному сховищі браузера.
    */
-  function mountFileStrip(root, files) {
+  function mountFileStrip(root, files, onAdd) {
     var strip = root.querySelector('[data-fstrip]');
     var input = root.querySelector('[data-file-input]');
     if (!strip || !input) return;
@@ -1135,45 +1239,11 @@
       var picked = Array.prototype.slice.call(input.files || []);
       input.value = '';
       if (!picked.length) return;
-      if (!window.ImgStore || !window.ImgStore.available()) {
-        U.toast('Браузер не дає зберігати файли', 'err'); return;
-      }
-      /* Стеля тут висока навмисно.
-
-         Раніше стояло 25 МБ — число, взяте зі стелі й нічим не обґрунтоване:
-         у браузерному сховищі місця гігабайти. Справжніх обмежень два, і
-         обидва не тут: скільки дозволяє прийняти сервер (це налаштування
-         вашого проєкту, і ми про нього дізнаємось лише з відповіді) і
-         скільки влізе в файл резервної копії.
-
-         Тому великий файл приймаємо, а про наслідки кажемо чесно: він одразу
-         працює тут, а якщо сервер його не візьме — це буде видно в
-         «Чи все ціле», а не мовчки. */
-      var HARD = 200 * 1048576;
-      var HEAVY = 40 * 1048576;
-
-      var tooBig = picked.filter(function (f) { return f.size > HARD; });
-      if (tooBig.length) {
-        U.toast('Файл понад 200 МБ браузер не потягне: ' + tooBig[0].name, 'err');
-        picked = picked.filter(function (f) { return f.size <= HARD; });
-        if (!picked.length) return;
-      }
-
-      var heavy = picked.filter(function (f) { return f.size > HEAVY; });
-      if (heavy.length) {
-        console.info('Великий файл (' + fileSize(heavy[0].size) + ') — сервер може його не прийняти');
-      }
-      Promise.all(picked.map(function (f) {
-        var key = 'file_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-        return window.ImgStore.put(key, f)
-          .then(function () { return { key: key, name: f.name, size: f.size, type: f.type }; })
-          .catch(function () { return null; });
-      })).then(function (added) {
-        var okFiles = added.filter(Boolean);
+      eachFile(picked, keepFile).then(function (okFiles) {
         okFiles.forEach(function (f) { files.push(f); });
         render();
+        if (onAdd && okFiles.length) onAdd(okFiles);
         if (okFiles.length) U.toast('Додано ' + U.pl(okFiles.length, 'файл', 'файли', 'файлів'), 'ok');
-        if (okFiles.length < picked.length) U.toast('Частину файлів не вдалося зберегти', 'err');
       });
     });
 
@@ -1480,21 +1550,21 @@
       'Update', 'Cancel');
   };
 
-  F.material = function (id) {
+  /** opts.topic — категорія нового матеріалу («+ Додати» в самій категорії). */
+  F.material = function (id, opts) {
     var m = id ? S.get('materials', id) : null;
     var isNew = !m;
-    var data = m || { title: '', type: 'link', url: '', topic: 'Загальне', note: '', files: [] };
+    var data = m || { title: '', type: 'link', url: '', topic: (opts && opts.topic) || 'Загальне', note: '', files: [] };
     var files = (data.files || []).slice();
     var rules = (data.rules || []).map(function (r) {
       return { group: r.group || '', kind: r.kind || 'rule', title: r.title,
                formula: r.formula, example: r.example, note: r.note };
     });
 
-    // підтеми беремо з уже наявних, щоб не плодити майже однакові назви
-    var known = [];
-    S.db().materials.forEach(function (x) { if (x.topic && known.indexOf(x.topic) < 0) known.push(x.topic); });
-    S.TOPICS.forEach(function (t) { if (known.indexOf(t) < 0) known.push(t); });
-    if (known.indexOf('Загальне') < 0) known.unshift('Загальне');
+    // категорію вибирають із наявних; остання в списку — назвати нову
+    var topics = S.matTopics();
+    var topic = data.topic || 'Загальне';
+    if (topics.indexOf(topic) < 0) topics.push(topic);
 
     /* Зі сторінки англійських шпаргалок — і форма англійською. Там правлять
        лише зміст аркуша: тип, підтема й посилання лишаються як були
@@ -1540,9 +1610,10 @@
     C.modal({
       title: isNew ? 'Новий матеріал' : 'Матеріал',
       body:
-        /* «Назва» — що це за матеріал; «Розділ» — куди він ляже в «Матеріалах»
-           (групи на тій сторінці). Досі друге звалося «Підтема», і було
-           незрозуміло, чим воно відрізняється від назви. */
+        /* «Назва» — що це за матеріал; «Категорія» — куди він ляже в
+           «Матеріалах» (групи на тій сторінці). Категорія була полем для
+           тексту з підказками, а ті показували лише збіги з уже вписаним:
+           у полі «Загальне» — і в списку саме «Загальне». */
         C.field('Назва', C.input('title', data.title, 'placeholder="Напр. Картки «Логарифми», рівні A/B/C"'),
           'Як цей матеріал підписаний у списку') +
         '<div class="field-row">' +
@@ -1552,10 +1623,15 @@
             { value: 'note', label: 'Методична нотатка' },
             { value: 'theory', label: 'Аркуш теорії' }
           ], 'data-mtype')) +
-          C.field('Розділ', C.input('topic', data.topic, 'list="mat-topics" placeholder="Напр. Тригонометрія"') +
+          C.field('Категорія', C.select('topic', topic, topics.concat({ value: '', label: 'Нова категорія…' })),
+            'Група в «Матеріалах», куди він ляже') +
+        '</div>' +
+        '<div data-new-topic hidden>' +
+          C.field('Назва нової категорії', C.input('_newTopic', '', 'list="mat-topics" placeholder="Напр. Тригонометрія"') +
             '<datalist id="mat-topics">' +
-            known.map(function (t) { return '<option value="' + U.esc(t) + '">'; }).join('') +
-            '</datalist>', 'Група в «Матеріалах», куди він ляже') +
+            S.TOPICS.filter(function (t) { return topics.indexOf(t) < 0; })
+              .map(function (t) { return '<option value="' + U.esc(t) + '">'; }).join('') +
+            '</datalist>') +
         '</div>' +
         '<div data-theory hidden>' +
           C.field('Правила', rulesEditorHtml(),
@@ -1565,6 +1641,12 @@
         C.field('Файли', fileStripHtml(),
           'PDF, документи, картинки, відео — усе, що роздаєте учням. ' +
           'Великі файли приймаються; якщо сервер не прийме, файл лишиться на цьому пристрої.') +
+        // на телефоні позначку можна лише зняти — тоді файл доїде з компʼютера
+        (C.handheld() && !data.local ? '' :
+        '<div class="field"><label class="check"><input type="checkbox" name="local"' + (data.local ? ' checked' : '') + '>' +
+          'Лише на компʼютері</label>' +
+          '<div class="field__hint">Файли не йдуть на сервер: місця там не займають, але з телефона не відкриються. ' +
+          'Що вже на сервері, там і лишається. Учневі, якому відкриєте за посиланням, копія піде як завжди — якщо файл до 50 МБ.</div></div>') +
         C.field('Посилання', C.input('url', data.url, 'placeholder="https://…"')) +
         C.field('Опис', C.textarea('note', data.note, 'placeholder="Коли і кому давати, на що звертати увагу"')),
       buttons: [
@@ -1576,7 +1658,9 @@
           onClick: function (root) {
             var v = C.readForm(root);
             if (!v.title) { U.toast('Вкажіть назву', 'err'); return false; }
-            if (!v.topic) v.topic = 'Загальне';
+            if (!v.topic && !v._newTopic) { U.toast('Вкажіть назву категорії', 'err'); return false; }
+            v.topic = v.topic || S.matTopic(v._newTopic);
+            delete v._newTopic;
             v.files = files.slice();
             // порожні правила не зберігаємо: людина додала рядок і передумала
             v.rules = rules.filter(function (r) {
@@ -1584,11 +1668,11 @@
             });
             if (isNew) S.add('materials', v); else S.update('materials', id, v);
             S.gcImages();
+            if (window.CloudImages) CloudImages.sync();     // «лише на компʼютері» діє одразу
             refresh();
           } }
       ].filter(Boolean),
       onMount: function (root) {
-        mountFileStrip(root, files);
         mountRulesEditor(root, rules);
 
         /* Правила показуємо лише для аркуша: у посиланні чи файлі вони
@@ -1598,6 +1682,21 @@
         function sync() { box.hidden = sel.value !== 'theory'; }
         sel.addEventListener('change', sync);
         sync();
+
+        var cat = root.querySelector('[name="topic"]');
+        cat.addEventListener('change', function () {
+          var fresh = root.querySelector('[data-new-topic]');
+          fresh.hidden = !!cat.value;
+          if (!fresh.hidden) fresh.querySelector('input').focus();
+        });
+
+        /* Файл вибрано, а назви й типу ще не вписано — беремо з файлу. */
+        mountFileStrip(root, files, function (added) {
+          if (!isNew) return;
+          var title = root.querySelector('[name="title"]');
+          if (!title.value.trim()) title.value = S.fileTitle(added[0].name);
+          if (sel.value === 'link' && !root.querySelector('[name="url"]').value.trim()) { sel.value = 'file'; sync(); }
+        });
       }
     });
   };

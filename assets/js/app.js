@@ -15,7 +15,7 @@
      Число підіймається разом із версією в sw.js. Панель «Чи все ціле»
      порівнює його з тим, що лежить на сервері, — і питання «я дивлюся на
      старе чи на нове» отримує відповідь на місці. */
-  App.BUILD = 'v234';
+  App.BUILD = 'v235';
   window.APP_BUILD = App.BUILD;
 
   /* Код, потрібний лише на дошці: сам рушій, побудови, графіки, тіла.
@@ -977,7 +977,11 @@
     'note-add': function (arg) { F.note(null, { studentId: arg }); },
     'note-edit': function (arg) { F.note(arg); },
 
-    'mat-add': function () { F.material(null); },
+    'mat-add': function (topic, el) {
+      var group = el && el.closest('.mat-group');
+      if (group) group.open = true;                 // згорнуту категорію розгортаємо: додане в ній видно
+      F.material(null, { topic: topic });
+    },
     'mat-add-theory': function () { F.importSheets(); },
     'mat-edit': function (arg) { F.material(arg); },
     /* Прикріпити матеріали з бібліотеки до учня — той самий список із
@@ -1005,6 +1009,12 @@
               App.render();             // вікно закриється саме (C.modal)
             } }
         ]
+      });
+    },
+    /* Файл із компʼютера — одразу в матеріали учня, без форми (F.addFiles). */
+    'stu-mat-file': function (sid) {
+      F.pickFiles(function (files) {
+        F.addFiles(files, sid).then(function (added) { if (added.length) App.render(); });
       });
     },
     'stu-mat-unlink': function (arg) {
@@ -1143,7 +1153,7 @@
         (m.files || []).forEach(function (f) { if (f.key === key) meta = f; });
       });
       window.ImgStore.get(key).then(function (blob) {
-        if (!blob) { U.toast('Файл не знайдено — можливо, його прибрали', 'err'); return; }
+        if (!blob) { U.toast(S.fileMissing(key, (meta && meta.name) || 'файл'), 'err'); return; }
         giveFile(blob, (meta && meta.name) || 'файл');
       }).catch(function (e) {
         U.toast('Не вдалося відкрити файл: ' + (e && e.message ? e.message : e), 'err');
@@ -1488,7 +1498,7 @@
 
     'check-images': function (_a, el) {
       if (!window.ImgStore || !ImgStore.available()) return;
-      var keys = S.usedImageKeys();
+      var keys = S.imageKeysHere(C.handheld());
       if (el) { el.disabled = true; el.textContent = 'Перевіряю…'; }
 
       var missing = [];

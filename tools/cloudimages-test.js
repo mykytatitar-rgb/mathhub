@@ -9,7 +9,8 @@ function ok(c, m) { if (c) { passes++; console.log('  ✓ ' + m); } else { fails
 var MB = 1048576;
 
 // годинник, таймери й сервер у руках тесту
-function world(files, answer) {
+function world(files, answer, local) {
+  local = local || {};
   var now = Date.parse('2026-11-25T16:00:00Z'), timers = [], ls = {};
   var sent = [];
   var win = {
@@ -28,7 +29,12 @@ function world(files, answer) {
           text: function () { return Promise.resolve(a.body || ''); } });
       }
     },
-    S: { db: function () { return {}; }, usedImageKeys: function () { return Object.keys(files); } },
+    S: {
+      db: function () { return {}; },
+      usedImageKeys: function () { return Object.keys(files); },
+      // «лише на компʼютері» — те, що тест поклав у local
+      serverImageKeys: function () { return Object.keys(files).filter(function (k) { return !local[k]; }); }
+    },
     addEventListener: function () {}
   };
   function timer(fn, ms, rep) { timers.push({ fn: fn, ms: ms, next: now + ms, rep: rep, on: true }); return timers.length; }
@@ -94,6 +100,30 @@ Promise.resolve().then(function () {
   var w = world({ file_c: blob(1000), file_d: blob(1000) }, function () { n++; return { status: n <= 3 ? 402 : 200 }; });
   return w.flush().then(function () { return w.pass(60 * 60000); }).then(function () {
     ok(w.CI.pending() === 0, 'усе зрештою відправлено');
+  });
+}).then(function () {
+  console.log('• Матеріал «лише на компʼютері» — на сервер не йде, поки позначку не зняли');
+  var local = { file_pc: 1 };
+  var w = world({ file_pc: blob(2 * MB), file_lib: blob(2 * MB) }, function () { return { status: 200 }; }, local);
+  return w.flush().then(function () { return w.pass(30 * 60000); }).then(function () {
+    ok(w.sent.indexOf('file_lib') >= 0, 'звичайний матеріал поїхав');
+    ok(w.sent.indexOf('file_pc') < 0, 'файл із компʼютера за пів години не послано жодного разу');
+    delete local.file_pc;
+    return w.pass(60000);
+  }).then(function () {
+    ok(w.sent.indexOf('file_pc') >= 0, 'позначку зняли — поїхав');
+  });
+}).then(function () {
+  console.log('• Позначку поставили, поки файл чекав у черзі, — не йде');
+  var local = {};
+  var w = world({ file_q: blob(2 * MB) }, function () { return { status: 402 }; }, local);
+  return w.flush().then(function () {
+    var before = w.sent.length;
+    local.file_q = 1;
+    return w.pass(60 * 60000).then(function () {
+      ok(w.sent.length === before, 'після позначки жодної спроби (' + before + ' → ' + w.sent.length + ')');
+      ok(w.CI.pending() === 0, 'і в черзі його немає');
+    });
   });
 }).then(function () {
   console.log('\n' + passes + ' пройшло, ' + fails + ' впало');

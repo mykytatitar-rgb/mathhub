@@ -231,17 +231,22 @@
         /* Розділ матеріалів учня. Матеріал один на всю бібліотеку
            (#/materials), тут лише ті, що прив'язані до учня: позначили для
            його уроку чи порталу — і він тут сам. «Прикріпити» — пошук по
-           всій бібліотеці. */
+           всій бібліотеці; «З компʼютера» — файл, якого в ній ще немає. */
         (function () {
           var mine = S.db().materials.filter(function (m) { return (m.students || []).indexOf(st.id) > -1; });
           return '<div class="card card--pad0">' +
-            '<div class="card-head" style="padding:22px 24px 12px;margin:0">' +
+            '<div class="card-head" style="padding:22px 24px 12px;margin:0;flex-wrap:wrap">' +
               '<div><h2 class="card-title">Матеріали</h2>' +
               '<div class="card-sub">' + (mine.length
                 ? U.pl(mine.length, 'матеріал', 'матеріали', 'матеріалів') + ' цього учня'
                 : 'Ще нічого не прикріплено') + '</div></div>' +
-              '<button class="btn btn--ghost btn--sm spacer" data-act="stu-mat-attach" data-arg="' + st.id + '">' +
-                icon('plus', 15) + 'Прикріпити</button>' +
+              '<div class="spacer row" style="gap:8px">' +
+                '<button class="btn btn--ghost btn--sm" data-act="stu-mat-file" data-arg="' + st.id + '" ' +
+                  'title="Вибрати файл — і він одразу тут">' + icon('upload', 15) +
+                  (C.handheld() ? 'Файл' : 'З компʼютера') + '</button>' +
+                '<button class="btn btn--ghost btn--sm" data-act="stu-mat-attach" data-arg="' + st.id + '">' +
+                  icon('plus', 15) + 'Прикріпити</button>' +
+              '</div>' +
             '</div>' +
             (mine.length ? '<div class="list">' + mine.map(function (m) {
               var n = (m.files || []).length;
@@ -253,7 +258,8 @@
                   '<div style="flex:1;min-width:0"><div style="font-weight:650;font-size:13.5px" class="truncate">' +
                     U.esc(m.title || 'Без назви') + '</div>' +
                   '<div class="small muted truncate">' + U.esc(m.topic || 'Загальне') +
-                    (n ? ' · ' + U.pl(n, 'файл', 'файли', 'файлів') : m.url ? ' · посилання' : '') + '</div></div>' +
+                    (n ? ' · ' + U.pl(n, 'файл', 'файли', 'файлів') : m.url ? ' · посилання' : '') +
+                    C.localTag(m) + '</div></div>' +
                 '</button>' +
                 '<button class="icon-btn" title="Відкріпити від учня (у бібліотеці лишиться)" ' +
                   'data-act="stu-mat-unlink" data-arg="' + st.id + '|' + m.id + '">' + icon('x', 15) + '</button>' +

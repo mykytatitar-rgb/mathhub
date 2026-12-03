@@ -143,12 +143,16 @@
   /* База ще не прочитана з диска: старт через подію load буває раніше,
      ніж Disk дочитав дошки. Тоді нічого не робимо — наступний раз за 20 с.
      Досі тут падало, і звірка зі сховищем у такий запуск не вмикалась. */
-  function dbReady() { return !!(window.S && S.db && S.db() && S.usedImageKeys); }
+  function dbReady() { return !!(window.S && S.db && S.db() && S.serverImageKeys); }
 
   CI.sync = function () {
     if (!ready() || !dbReady()) return;
-    var used = S.usedImageKeys();
+    var used = S.serverImageKeys();
     var now = Date.now();
+    // позначили «лише на компʼютері» (чи прибрали), поки файл чекав, — з черги геть
+    var want = {};
+    used.forEach(function (k) { want[k] = 1; });
+    queue = queue.filter(function (k) { return want[k]; });
     used.forEach(function (k) {
       if (absent[k] && now - absent[k] < ABSENT_MS) return;
       if (!synced[k] && !tooBig[k] && queue.indexOf(k) < 0) queue.push(k);
@@ -169,7 +173,7 @@
       var remote = {};
       list.forEach(function (r) { remote[r.key] = 1; });
       var redo = 0;
-      S.usedImageKeys().forEach(function (k) {
+      S.serverImageKeys().forEach(function (k) {
         if (remote[k]) { synced[k] = true; delete missing[k]; return; }
         if (synced[k]) { delete synced[k]; redo++; }
       });
@@ -183,7 +187,10 @@
   CI.pending = function () { return queue.length + (busy ? 1 : 0); };
 
   /** Файли, які сервер відмовився прийняти через розмір. */
-  CI.tooBig = function () { return Object.keys(tooBig); };
+  CI.tooBig = function () {
+    var want = dbReady() ? S.serverImageKeys() : [];      // «лише на компʼютері» — навмисно, не попередження
+    return Object.keys(tooBig).filter(function (k) { return want.indexOf(k) >= 0; });
+  };
 
   /**
    * Усе, що лежить у сховищі на сервері.

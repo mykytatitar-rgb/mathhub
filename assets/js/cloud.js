@@ -707,11 +707,13 @@
    * бо завантажувати книжку з сервера лише для того, щоб відправити її ще
    * раз, — саме це й валило вкладку на телефоні.
    */
+  Cloud.FILE_MAX = 50 * 1048576;       // стеля одного файлу в Supabase на безкоштовному тарифі
   Cloud.ensureShareFile = function (token, key, folder, read) {
     return Cloud.shareHas(token, key, folder).then(function (has) {
       if (has) return Cloud.shareImageUrl(token, key, folder);
       return Promise.resolve(read(key)).then(function (blob) {
-        return blob ? Cloud.publishShareImage(token, key, blob, folder) : null;
+        // понад стелю сервера — не шлемо: відмова приходила б після кожного збереження
+        return blob && blob.size <= Cloud.FILE_MAX ? Cloud.publishShareImage(token, key, blob, folder) : null;
       });
     }).catch(function () { return null; });
   };

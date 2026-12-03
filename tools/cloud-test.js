@@ -167,6 +167,9 @@ function ensureCases() {
     return k.Cloud.ensureShareFile('tok', 'absent', 'mat', local);
   }).then(function (url) {
     ok(url === null && posts === 1, 'ні тут, ні на сервері — нічого не тягнемо й не шлемо');
+    return k.Cloud.ensureShareFile('tok', 'heavy', 'mat', function () { return { size: 90 * 1048576 }; });
+  }).then(function (url) {
+    ok(url === null && posts === 1, 'понад стелю сервера — не шлемо по колу');
   });
 }
 

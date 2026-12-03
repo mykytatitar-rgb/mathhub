@@ -488,9 +488,16 @@
   ImgStore.get(q.k).then(function (b) {
     if (!b) throw new Error('local-missing');
     blob = b;
-    return b.arrayBuffer();
-  }).then(function (data) {
-    return pdfjsLib.getDocument({ data: data, isEvalSupported: false }).promise;
+    /* Шматками з диска, лише потрібні сторінки: підручник на сотні
+       мегабайтів цілим у памʼять не береться. */
+    var range = new pdfjsLib.PDFDataRangeTransport(b.size, null);
+    range.requestDataRange = function (from, to) {
+      b.slice(from, to).arrayBuffer().then(function (buf) {
+        range.onDataRange(from, new Uint8Array(buf));
+      });
+    };
+    return pdfjsLib.getDocument({ range: range, rangeChunkSize: 1048576, disableAutoFetch: true,
+      disableStream: true, isEvalSupported: false }).promise;
   }).then(function (d) {
     doc = d;
     return d.getPage(1);

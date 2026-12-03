@@ -595,5 +595,60 @@ scenario('Своя причина скасування: «Інше» → впи�
   same(S.lossReport(new Date(2020, 4, 1), new Date(2020, 4, 31)).reasons[0].label, 'Олімпіада з математики', 'і розбір у «Фінансах»');
 });
 
+/* 03.12: «хочу мати змогу одразу в учні додати матеріал, який тільки на
+   компі». Досі: розділ «Матеріали» → форма → картка учня → «Прикріпити». */
+scenario('Файл із компʼютера — матеріал учня одразу, і лише на компʼютері', function () {
+  var S = freshStore().S;
+  S.db().materials.length = 0;
+  var st = S.add('students', { name: 'Родрік', grade: '9 клас', price: 500, schedule: [] });
+  var m = S.addFileMaterial({ key: 'file_a', name: 'Тиждень 3. Корені.pdf', size: 10, type: 'application/pdf' }, st.id, true);
+  same(m.title, 'Тиждень 3. Корені', 'назва — з імені файлу, без розширення');
+  same(m.type + ' / ' + m.topic, 'file / Родрік', 'у бібліотеці — в категорії з іменем учня');
+  var g = S.materialGroups([], st.id)[0];
+  same(g.title + ': ' + g.items[0].title, 'Закріплено за учнем · Родрік: Тиждень 3. Корені',
+    'у вікні «Матеріали» — одразу серед закріплених за учнем');
+  ok(S.usedImageKeys().indexOf('file_a') >= 0, 'файл вживаний: прибирання його не зачепить, у резервну копію він іде');
+  ok(S.serverImageKeys().indexOf('file_a') < 0, 'на сервер не йде');
+  ok(S.imageKeysHere(true).indexOf('file_a') < 0, 'на телефоні його й не шукають: «Чи все ціле» не бʼє на сполох');
+  ok(S.imageKeysHere(false).indexOf('file_a') >= 0, 'а на компʼютері, якщо зникне, — видно');
+  ok(/лише на компʼютері/.test(S.fileMissing('file_a', 'Тиждень 3.pdf')), 'відкрили там, де його немає, — сказано, де він');
+  ok(/ні на сервері/.test(S.fileMissing('file_zzz', 'Інший.pdf')), 'звичайний зниклий файл — як і було');
+
+  S.update('materials', m.id, { local: false });
+  ok(S.serverImageKeys().indexOf('file_a') >= 0, 'позначку знято — файл піде й на сервер');
+  S.update('materials', m.id, { local: true });
+  S.add('materials', { title: 'Той самий файл у бібліотеці', type: 'file', topic: 'Загальне',
+    files: [{ key: 'file_a', name: 'x.pdf' }] });
+  ok(S.serverImageKeys().indexOf('file_a') >= 0, 'той самий файл у звичайному матеріалі — там він потрібен і на сервері');
+
+  var free = S.addFileMaterial({ key: 'file_b', name: 'картка', size: 1 }, null, false);
+  same(free.title, 'картка', 'імʼя без розширення — як є');
+  ok(!(free.students || []).length && !free.local, 'без учня (власна справа) — просто в бібліотеку; не лише тут — звичайний');
+  same(free.topic, 'Загальне', 'без учня — категорія «Загальне»');
+  var kira = S.add('students', { name: ' кіра ', price: 500, schedule: [] });
+  S.add('materials', { title: 'x', type: 'file', topic: 'Кіра' });
+  same(S.addFileMaterial({ key: 'file_k', name: 'К.pdf', size: 1 }, kira.id, true).topic, 'Кіра', 'категорія учня вже є — у неї, а не в майже таку саму');
+  same(S.addFileMaterial({ key: 'file_c', name: '.pdf', size: 1 }, null, false).title, '.pdf', 'імʼя з самого розширення — не порожня назва');
+
+  S.pinMaterial(free.id, st.id);
+  S.pinMaterial(free.id, st.id);
+  same(S.get('materials', free.id).students.join(), st.id, 'закріпити двічі — один раз');
+});
+
+scenario('Категорії матеріалів: вибрати наявну або назвати нову', function () {
+  var S = freshStore().S;
+  S.db().materials.length = 0;
+  same(S.matTopics().join(), 'Загальне', 'бібліотека порожня — є хоча б «Загальне»');
+  ['IB', '8 клас', 'IB', '', 'Загальне', 'Kira'].forEach(function (t, i) {
+    S.add('materials', { title: 'м' + i, type: 'note', topic: t });
+  });
+  same(S.matTopics().join(' | '), 'Загальне | 8 клас | IB | Kira', 'усі наявні, кожна раз, за абеткою, «Загальне» перша');
+  same(S.matTopic('Геометрія'), 'Геометрія', 'нова назва — нова категорія');
+  same(S.matTopic('  ib '), 'IB', 'майже та сама назва — наявна категорія, а не двійник');
+  same(S.matTopic('Карти   доведень '), 'Карти доведень', 'зайві пробіли прибрано');
+  same(S.matTopic(''), 'Загальне', 'без назви — «Загальне»');
+  same(S.matTopic(undefined), 'Загальне', 'і коли поля немає взагалі');
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

@@ -6968,7 +6968,7 @@
         return signed.then(function (url) {
           if (url && w && !w.closed) { w.location.href = url; return; }
           if (w) w.close();
-          U.toast('Файлу «' + (f.name || 'файл') + '» немає ні тут, ні на сервері', 'err');
+          U.toast(S.fileMissing(f.key, f.name || 'файл'), 'err');
         });
       }
       if (w && !w.closed && kind === 'pdf') {
@@ -7002,16 +7002,17 @@
     return s.replace(/^https?:\/\/(www\.)?/, '');
   }
 
-  function materialRow(m) {
+  function materialRow(m, fresh) {
     var files = m.files || [];
     var rules = (m.type === 'theory' && m.rules) || [];
     var typeIcon = { link: 'link', file: 'file', note: 'note', theory: 'book' };
     var find = [m.title, m.topic, m.note, m.url].concat(files.map(function (f) { return f.name; }))
       .concat(rules.map(function (r) { return r.title; })).join(' ').toLowerCase();
 
-    return '<div class="bm-item" data-find="' + U.esc(find) + '">' +
+    return '<div class="bm-item' + (fresh ? ' is-new' : '') + '" data-find="' + U.esc(find) + '">' +
       '<div class="bm-item__h">' + icon(typeIcon[m.type] || 'file', 16) +
-        '<span class="bm-item__t">' + U.esc(m.title || 'Без назви') + '</span></div>' +
+        '<span class="bm-item__t">' + U.esc(m.title || 'Без назви') +
+          '<span class="bm-item__pc">' + C.localTag(m) + '</span></span></div>' +
       (m.note ? '<div class="bm-item__note">' + U.esc(m.note) + '</div>' : '') +
       (files.length || m.url
         ? '<div class="file-list">' +
@@ -7047,37 +7048,81 @@
 
   function materialsDialog() {
     flushSave();
-    var all = S.db().materials || [];
     /* Першим — відкрите учневі на цьому уроці, другим — закріплене за
-       учнем (картка учня), далі вся бібліотека розділами (S.materialGroups). */
+       учнем (картка учня), далі вся бібліотека категоріями (S.materialGroups). */
     var forLesson = (cur.board && cur.board.share && cur.board.share.materials) || [];
     var lesson = S.get('lessons', cur.lessonId);
-    var groups = S.materialGroups(forLesson, lesson ? lesson.studentId : null);
+    var studentId = lesson ? lesson.studentId : null;
 
-    var body = all.length
-      ? '<input class="input bm-search" type="search" data-bm-q placeholder="Пошук: назва, тема, файл" aria-label="Пошук матеріалів">' +
-        '<div class="bm-list">' +
-        groups.map(function (g) {
-          return '<div class="bm-group"><div class="bm-group__h">' + U.esc(g.title) + '</div>' +
-            g.items.map(materialRow).join('') + '</div>';
-        }).join('') +
-        '<div class="field__hint" data-bm-none hidden>Нічого не знайдено.</div>' +
-        '</div>'
-      : '<div class="field__hint">Бібліотека матеріалів порожня. Файли й посилання додаються в розділі «Матеріали».</div>';
+    // fresh — id щойно доданих: підсвічені
+    function listHtml(fresh) {
+      var groups = S.materialGroups(forLesson, studentId);
+      if (!groups.length) {
+        return '<div class="field__hint">Бібліотека матеріалів порожня. Додайте файл кнопкою внизу або ' +
+          'зайдіть у розділ «Матеріали».</div>';
+      }
+      return groups.map(function (g) {
+        return '<div class="bm-group"><div class="bm-group__h">' + U.esc(g.title) + '</div>' +
+          g.items.map(function (m) { return materialRow(m, (fresh || []).indexOf(m.id) > -1); }).join('') + '</div>';
+      }).join('') +
+      '<div class="field__hint" data-bm-none hidden>Нічого не знайдено.</div>';
+    }
 
     C.modal({
       title: 'Матеріали',
       sub: 'уся бібліотека · файли відкриваються в новій вкладці',
       wide: true,
-      body: body,
-      buttons: [{ label: 'Закрити', kind: 'btn--ghost', act: 'cancel' }],
+      body: '<input class="input bm-search" type="search" data-bm-q placeholder="Пошук: назва, тема, файл" aria-label="Пошук матеріалів">' +
+        '<div class="bm-list">' + listHtml() + '</div>',
+      buttons: [
+        { label: C.handheld() ? 'Додати файл' : 'Додати з компʼютера', kind: 'btn--soft spacer', icon: 'upload', act: 'file', close: false },
+        { label: 'Закрити', kind: 'btn--ghost', act: 'cancel' }
+      ],
       onMount: function (root) {
+        var list = root.querySelector('.bm-list');
+        var q = root.querySelector('[data-bm-q]');
+        var btn = root.querySelector('[data-mb="file"]');
+
+        /* Матеріал, якого в бібліотеці ще немає: вибрав файл (чи кинув його
+           мишею просто у вікно) — і він уже серед закріплених за учнем. */
+        function add(files) {
+          if (!files.length) return;
+          btn.disabled = true;
+          F.addFiles(files, studentId).then(function (added) {
+            btn.disabled = false;
+            if (!added.length) return;
+            q.value = '';
+            list.innerHTML = listHtml(added.map(function (m) { return m.id; }));
+            var el = list.querySelector('.is-new');
+            if (el) el.scrollIntoView({ block: 'center' });
+          });
+        }
+        btn.addEventListener('click', function () { F.pickFiles(add); });
+
+        /* Без цього файл, кинутий у вікно, браузер відкривав би замість
+           кабінету — посеред уроку. */
+        function withFiles(e) {
+          return Array.prototype.indexOf.call((e.dataTransfer && e.dataTransfer.types) || [], 'Files') > -1;
+        }
+        root.addEventListener('dragover', function (e) {
+          if (!withFiles(e)) return;
+          e.preventDefault();
+          root.classList.add('is-dropping');
+        });
+        root.addEventListener('dragleave', function (e) {
+          if (!root.contains(e.relatedTarget)) root.classList.remove('is-dropping');
+        });
+        root.addEventListener('drop', function (e) {
+          if (!withFiles(e)) return;
+          e.preventDefault();
+          root.classList.remove('is-dropping');
+          add(Array.prototype.slice.call(e.dataTransfer.files));
+        });
+
         root.addEventListener('click', function (e) {
           var b = e.target.closest('[data-mf]');
           if (b) openMatFile(findMatFile(b.getAttribute('data-mf')));
         });
-        var q = root.querySelector('[data-bm-q]');
-        if (!q) return;
         q.addEventListener('input', function () {
           var words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
           var shown = 0;
@@ -7092,7 +7137,8 @@
             g.style.display = n ? '' : 'none';
             shown += n;
           });
-          root.querySelector('[data-bm-none]').hidden = shown > 0;
+          var none = root.querySelector('[data-bm-none]');
+          if (none) none.hidden = shown > 0;
         });
       }
     });
@@ -7153,6 +7199,9 @@
                 ? ' <span class="muted">· ' + U.pl(n, 'файл', 'файли', 'файлів') + '</span>'
                 : m.url ? ' <span class="muted">· посилання</span>'
                         : ' <span class="mat-pick__empty">· порожній</span>';
+            var heavy = (m.files || []).some(function (f) { return f.size > Cloud.FILE_MAX; });
+            tail += ' <span class="muted">' + C.localTag(m) + '</span>' +
+              (heavy ? ' <span class="mat-pick__empty">· понад 50 МБ, учневі не піде</span>' : '');
             var find = ((m.title || '') + ' ' + (m.topic || '') + ' ' + (m.note || '')).toLowerCase();
             return '<label class="mat-pick__r' + (empty ? ' is-empty' : '') + '" data-find="' + U.esc(find) + '"' +
               (empty ? ' title="Ні файлу, ні посилання — учневі нічого відкривати"' : '') + '>' +
@@ -7176,11 +7225,7 @@
   }
 
   function linkMaterials(studentId, ids) {
-    ids.forEach(function (id) {
-      var m = S.get('materials', id);
-      if (!m || linkedTo(m, studentId)) return;
-      S.update('materials', id, { students: (m.students || []).concat(studentId) });
-    });
+    ids.forEach(function (id) { S.pinMaterial(id, studentId); });
   }
   V.linkMaterials = linkMaterials;
 

@@ -541,6 +541,46 @@
     return groups;
   };
 
+  /** Назва матеріалу з імені файлу — без розширення. */
+  S.fileTitle = function (name) { return String(name || '').replace(/(.)\.[^.]+$/, '$1'); };
+
+  /** Категорії матеріалів, що вже є, — за абеткою; «Загальне» завжди перша. */
+  S.matTopics = function () {
+    var own = [];
+    db.materials.forEach(function (m) {
+      if (m.topic && m.topic !== 'Загальне' && own.indexOf(m.topic) < 0) own.push(m.topic);
+    });
+    return ['Загальне'].concat(own.sort(function (a, b) { return a.localeCompare(b, 'uk'); }));
+  };
+
+  /** Категорія за назвою: наявна (без огляду на регістр і пробіли) або нова. */
+  S.matTopic = function (name) {
+    var t = String(name || '').replace(/\s+/g, ' ').trim() || 'Загальне';
+    return S.matTopics().filter(function (x) { return x.trim().toLowerCase() === t.toLowerCase(); })[0] || t;
+  };
+
+  /**
+   * Файл із цього пристрою (уже в ImgStore) — матеріалом бібліотеки,
+   * одразу закріпленим за учнем, у категорії з його іменем: такі репетитор
+   * заводить і сам. local — лише на компʼютері, на сервер не йде
+   * (S.serverImageKeys).
+   */
+  S.addFileMaterial = function (file, studentId, local) {
+    var st = studentId ? S.get('students', studentId) : null;
+    return S.add('materials', {
+      title: S.fileTitle(file.name) || 'Без назви',
+      type: 'file', topic: S.matTopic(st && st.name), url: '', note: '',
+      files: [file], students: studentId ? [studentId] : [], local: !!local
+    });
+  };
+
+  /** Закріпити матеріал за учнем (картка учня, вікно «Матеріали» на дошці). */
+  S.pinMaterial = function (id, studentId) {
+    var m = S.get('materials', id);
+    if (!m || !studentId || (m.students || []).indexOf(studentId) > -1) return;
+    S.update('materials', id, { students: (m.students || []).concat(studentId) });
+  };
+
   S.add = function (name, obj) {
     obj.id = obj.id || U.uid(name.slice(0, 3));
     obj.createdAt = obj.createdAt || new Date().toISOString();
@@ -2028,8 +2068,27 @@
     return (st && st.meetUrl) || (db.tutor && db.tutor.meetUrl) || '';
   };
 
+  /** Що сказати, коли файлу матеріалу на цьому пристрої немає. */
+  S.fileMissing = function (key, name) {
+    var pc = db.materials.some(function (m) {
+      return m.local && (m.files || []).some(function (f) { return f.key === key; });
+    });
+    return pc ? 'Файлу «' + name + '» тут немає: він лише на компʼютері, де його додали'
+              : 'Файлу «' + name + '» немає ні тут, ні на сервері';
+  };
+
   /** Ключі всіх картинок — і з дошок, і з домашніх завдань. */
-  S.usedImageKeys = function () {
+  S.usedImageKeys = function () { return imageKeys(function () { return true; }); };
+
+  /** Те саме, але лише те, чому місце на сервері: матеріали «лише на
+      компʼютері» (m.local) туди не йдуть. Той самий файл деінде — йде. */
+  S.serverImageKeys = function () { return imageKeys(function (m) { return !m.local; }); };
+
+  /** Чому місце на цьому пристрої: на телефоні (touch) файлів «лише на
+      компʼютері» й не має бути — не шукаємо їх там. */
+  S.imageKeysHere = function (touch) { return touch ? S.serverImageKeys() : S.usedImageKeys(); };
+
+  function imageKeys(wanted) {
     var keys = [];
     if (!db) return keys;               // база ще не прочитана (Disk вантажиться) — нічого не знаємо
     function add(k) { if (k && keys.indexOf(k) < 0) keys.push(k); }
@@ -2045,7 +2104,7 @@
     });
     /* Вкладення матеріалів лежать у тому самому сховищі. Якщо їх тут не
        врахувати, прибирання невикористаних файлів мовчки їх видалить. */
-    db.materials.forEach(function (m) {
+    db.materials.filter(wanted).forEach(function (m) {
       (m.files || []).forEach(function (f) { add(f && f.key); });
     });
     /* Вкладення власних справ. Без цього вони не потрапляли б у
@@ -2054,7 +2113,7 @@
       (d.files || []).forEach(function (f) { add(f && f.key); });
     });
     return keys;
-  };
+  }
 
   /* ============================================================
      Мої справи: те, у чому розбираюся сам

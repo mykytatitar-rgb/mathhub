@@ -1631,7 +1631,7 @@
           '<div style="flex:1;min-width:0">' +
             '<div style="font-weight:700;font-size:15px;line-height:1.35">' + U.esc(m.title) + '</div>' +
             '<div class="small muted" style="margin-top:3px">' + U.esc(typeLabel[m.type] || '') +
-            (files.length ? ' · ' + U.pl(files.length, 'файл', 'файли', 'файлів') : '') + '</div>' +
+            (files.length ? ' · ' + U.pl(files.length, 'файл', 'файли', 'файлів') : '') + C.localTag(m) + '</div>' +
           '</div>' +
           '<button class="icon-btn" data-act="mat-edit" data-arg="' + m.id + '">' + icon('edit', 16) + '</button>' +
         '</div>' +
@@ -1686,7 +1686,10 @@
             ? matOpen[g.topic] : (!phone || groups.length === 1);
           return '<details class="mat-group" data-mg="' + U.esc(g.topic) + '"' + (open ? ' open' : '') + '>' +
             '<summary class="mat-group__h">' + icon('chevronR', 15) + '<span class="truncate">' + U.esc(g.topic) + '</span>' +
-            '<span class="mat-group__n">' + g.items.length + '</span></summary>' +
+            '<span class="mat-group__n">' + g.items.length + '</span>' +
+            '<button type="button" class="mat-group__add" data-act="mat-add" data-arg="' + U.esc(g.topic) + '" ' +
+              'title="Додати матеріал у «' + U.esc(g.topic) + '»" aria-label="Додати матеріал у «' + U.esc(g.topic) + '»">' +
+              icon('plus', 15) + '<span>Додати</span></button></summary>' +
             '<div class="grid grid--auto">' + g.items.map(card).join('') + '</div>' +
           '</details>';
         }).join('')
@@ -1701,7 +1704,8 @@
       /* «Завантажити довідник» звідси прибрано: довідником тепер є база
          формул, а англійські шпаргалки завантажуються на своїй сторінці. */
       actions: [
-        { label: 'Додати матеріал', icon: 'plus', act: 'mat-add', solid: true }
+        // обрано категорію — новий матеріал одразу в неї
+        { label: 'Додати матеріал', icon: 'plus', act: 'mat-add', arg: topic, solid: true }
       ]
     }) +
 
@@ -2315,7 +2319,7 @@
 
       /* 4. Картинки. Місцева нестача ще не втрата: якщо синхронізація
          увімкнена, файл приїде з сервера при першому ж відкритті. */
-      var used = S.usedImageKeys();
+      var used = S.imageKeysHere(C.handheld());
       if (!localKeys) {
         out += healthRow('warn', 'Сховище картинок недоступне',
           'Картинки на дошках у цьому браузері не збережуться.');

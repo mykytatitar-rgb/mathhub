@@ -27,6 +27,9 @@
     return C.badge(cfg.label, cfg.badge);
   };
 
+  /** Дописка до опису матеріалу, файли якого на сервер не йдуть (m.local). */
+  C.localTag = function (m) { return m && m.local ? ' · лише на компʼютері' : ''; };
+
   C.hwBadge = function (status) {
     var cfg = S.HW_STATUS[status] || S.HW_STATUS.assigned;
     return C.badge(cfg.label, cfg.badge);
@@ -344,6 +347,12 @@
   C.touchy = function () {
     try { return window.matchMedia('(max-width: 640px), (pointer: coarse)').matches; }
     catch (e) { return window.innerWidth <= 640; }
+  };
+
+  /** Телефон чи планшет — пальцем, а не вузьке вікно на компʼютері (C.touchy). */
+  C.handheld = function () {
+    try { return window.matchMedia('(pointer: coarse)').matches; }
+    catch (e) { return false; }
   };
 
   /** Вузький екран телефона: там вікна — шторки знизу (див. app.css). */

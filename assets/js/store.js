@@ -1214,6 +1214,14 @@
     return true;
   };
 
+  /** Причина вже скасованого уроку — заднім числом; порожньо — «не вказано». */
+  S.setCancelReason = function (id, reason) {
+    var l = S.get('lessons', id);
+    if (!l || l.status !== 'cancelled') return false;
+    S.update('lessons', id, { cancelReason: reason || undefined });
+    return true;
+  };
+
   /** Скільки відпрацьовано й скільки втрачено за період — у гривнях за курсом уроку. */
   S.lossReport = function (from, to) {
     var a = U.ymd(from), b = U.ymd(to);

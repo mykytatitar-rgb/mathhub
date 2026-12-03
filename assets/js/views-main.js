@@ -897,6 +897,65 @@
     '</div>';
   }
 
+  function reasonOptions(l) {
+    return [{ id: '', label: 'Причину не вказано' }].concat(S.cancelReasons()).map(function (o) {
+      return '<option value="' + U.esc(o.id) + '"' + (o.id === (l.cancelReason || '') ? ' selected' : '') + '>' +
+        U.esc(o.label) + '</option>';
+    }).join('');
+  }
+
+  /* Причина — прямо в рядку уроку. Поля без name: це не форма, вносити й
+     закривати можна без «Зберегти» і без питання про незбережене. */
+  function lossLine(l) {
+    var st = S.get('students', l.studentId);
+    var why = l.status === 'missed'
+      ? '<span class="loss-line__why muted">' + U.esc(S.lossReasonLabel(l)) + '</span>'
+      : '<span class="loss-line__why">' +
+          '<select class="select" data-loss-reason="' + U.esc(l.id) + '" aria-label="Причина скасування">' +
+            reasonOptions(l) + '</select>' +
+          '<input class="input" data-loss-other="' + U.esc(l.id) + '" aria-label="Яка причина?" ' +
+            'placeholder="Яка причина? Напр. «Олімпіада»"' + (l.cancelReason === 'other' ? '' : ' hidden') + '>' +
+        '</span>';
+    return '<div class="fin-line loss-line">' +
+      '<button type="button" class="loss-line__open" data-act="lesson-open" data-arg="' + U.esc(l.id) + '">' +
+        '<span class="nowrap">' + U.fmtDate(l.date) + '</span>' +
+        '<span class="fin-line__note"><b>' + U.esc(st ? st.name : 'Видалений учень') + '</b>' +
+          (l.cancelNote ? ' <span class="muted">· ' + U.esc(l.cancelNote) + '</span>' : '') + '</span></button>' +
+      why +
+      '<span class="loss-line__sum nowrap">' + U.esc(U.money(l.price || 0, S.lessonCur(l))) + '</span></div>';
+  }
+
+  /* Внесли причину — міняються смужки вгорі й варіанти в решті рядків, а сам
+     список лишається на місці: можна одразу братися за наступний урок. */
+  function bindLossReasons(box, b) {
+    function put(id, reason) {
+      S.setCancelReason(id, reason);
+      box.querySelector('[data-loss-bars]').innerHTML = lossBars(S.lossReport(b.start, b.end).reasons, reasonName);
+      U.$$('[data-loss-reason]', box).forEach(function (sel) {
+        var l = S.get('lessons', sel.dataset.lossReason);
+        if (l) sel.innerHTML = reasonOptions(l);
+      });
+      window.App.refresh();                         // картка на сторінці позаду
+    }
+    U.$$('[data-loss-reason]', box).forEach(function (sel) {
+      var own = sel.parentNode.querySelector('[data-loss-other]');
+      sel.addEventListener('change', function () {
+        own.hidden = sel.value !== 'other';
+        put(sel.dataset.lossReason, sel.value);
+        if (!own.hidden) own.focus();
+      });
+      // «Інше» → вписав свою (Enter або перейшов далі) — вона стає варіантом
+      own.addEventListener('keydown', function (e) { if (e.key === 'Enter') own.blur(); });
+      own.addEventListener('change', function () {
+        var id = S.addCancelReason(own.value);
+        if (!id) return;
+        own.hidden = id !== 'other';
+        own.value = '';
+        put(sel.dataset.lossReason, id);
+      });
+    });
+  }
+
   /** Розбір місяця: години, втрати, причини, хто, які уроки, і пів року. */
   V.finLoss = function (key) {
     var b = monthBounds(key);
@@ -920,33 +979,25 @@
         '<span class="chart__cap">' + U.MONTHS_NOM[h.b.m].slice(0, 3) + '</span></button>';
     }).join('');
 
-    var lessonRows = r.lessons.map(function (l) {
-      var st = S.get('students', l.studentId);
-      return '<button type="button" class="fin-line loss-line" data-act="lesson-open" data-arg="' + U.esc(l.id) + '">' +
-        '<span class="nowrap">' + U.fmtDate(l.date) + '</span>' +
-        '<span class="fin-line__note"><b>' + U.esc(st ? st.name : 'Видалений учень') + '</b> · ' +
-          U.esc(S.lossReasonLabel(l)) + (l.cancelNote ? ' <span class="muted">· ' + U.esc(l.cancelNote) + '</span>' : '') + '</span>' +
-        '<span class="nowrap">' + U.esc(U.money(l.price || 0, S.lessonCur(l))) + '</span></button>';
-    }).join('');
-
     var body = '<div data-fin>' +
       finNav('fin-loss', function (k) { return k; }, b) +
       lossTiles(r) +
       '<div class="fin-h">Втрачено за пів року, ₴</div>' +
       '<div class="chart chart--mini">' + chart + '</div>' +
       (r.lost.n
-        ? '<div class="fin-h">Чому скасовують</div>' + lossBars(r.reasons, reasonName) +
+        ? '<div class="fin-h">Чому скасовують</div><div data-loss-bars>' + lossBars(r.reasons, reasonName) + '</div>' +
+          '<div class="fin-h">Скасовані й пропущені уроки</div>' + r.lessons.map(lossLine).join('') +
           '<div class="fin-h">Хто скасовує</div>' + lossBars(r.students, function (x) {
             var st = S.get('students', x.id);
             return U.esc(st ? st.name : 'Видалений учень');
-          }) +
-          '<div class="fin-h">Скасовані й пропущені уроки</div>' + lessonRows
+          })
         : '<div class="muted small" style="padding:12px 0">Цього місяця жоден урок не скасовано й не пропущено.</div>') +
       (r.partial ? '<div class="field__hint mt-2">Для частини уроків у валюті немає курсу — вони в гривнях не пораховані.</div>' : '') +
       '<div class="field__hint mt-2">«В останню мить» — скасовано менш ніж за добу до початку або учень не прийшов. ' +
-        'Причину обирають, коли скасовують урок; змінити — у «Редагувати урок».</div>' +
+        'Причину можна внести чи змінити тут, у рядку уроку.</div>' +
       '</div>';
     finShow('Скасовані уроки', monthTitle(b) + ' · години й гроші, у гривнях за курсом уроку', body);
+    bindLossReasons(document.querySelector('#modal-root [data-fin]'), b);
   };
 
   V.financeActions = {

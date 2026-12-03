@@ -595,6 +595,34 @@ scenario('Своя причина скасування: «Інше» → впи�
   same(S.lossReport(new Date(2020, 4, 1), new Date(2020, 4, 31)).reasons[0].label, 'Олімпіада з математики', 'і розбір у «Фінансах»');
 });
 
+/* 03.12, вікно «Скасовані уроки»: «мати змогу тут внести причину». */
+scenario('Причина скасування — заднім числом, з розбору у «Фінансах»', function () {
+  var S = freshStore().S;
+  var a = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  function L(date, extra) {
+    return S.add('lessons', Object.assign({ studentId: a.id, date: date, duration: 60, price: 500, status: 'planned' }, extra || {}));
+  }
+  function why() {
+    return S.lossReport(new Date(2020, 5, 1), new Date(2020, 5, 30)).reasons.map(function (x) { return x.id + ':' + x.n; }).join(',');
+  }
+  var l = L('2020-06-10T16:00'), missed = L('2020-06-11T16:00', { status: 'missed' }), done = L('2020-06-12T16:00', { status: 'done' });
+  S.cancelLesson(l.id, '', 'лист від мами', new Date(2020, 5, 9, 12, 0));
+  same(why(), 'noshow:1,none:1', 'спершу причини немає');
+  var was = Object.assign({}, S.get('lessons', l.id));
+  ok(S.setCancelReason(l.id, 'ill'), 'внесено');
+  same(why(), 'ill:1,noshow:1', 'розбір одразу інший');
+  var now = S.get('lessons', l.id);
+  same([now.status, now.cancelledAt, now.cancelNote, now.price, now.date].join(),
+    [was.status, was.cancelledAt, was.cancelNote, was.price, was.date].join(), 'решту уроку не зачеплено: коли скасовано, примітка, ціна');
+  S.setCancelReason(l.id, S.addCancelReason('Олімпіада'));
+  same(S.lossReasonLabel(S.get('lessons', l.id)), 'Олімпіада', 'своя причина теж');
+  S.setCancelReason(l.id, '');
+  same(why(), 'noshow:1,none:1', 'і знову «не вказано»');
+  ok(!S.setCancelReason(missed.id, 'ill') && !S.setCancelReason(done.id, 'ill') && !S.setCancelReason('нема', 'ill'),
+    'пропуск, проведений і неіснуючий — не чіпаємо');
+  ok(!S.get('lessons', done.id).cancelReason, 'у проведеного причини не зʼявилось');
+});
+
 /* 03.12: «хочу мати змогу одразу в учні додати матеріал, який тільки на
    компі». Досі: розділ «Матеріали» → форма → картка учня → «Прикріпити». */
 scenario('Файл із компʼютера — матеріал учня одразу, і лише на компʼютері', function () {

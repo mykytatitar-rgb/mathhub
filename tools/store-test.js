@@ -731,6 +731,50 @@ scenario('Дата з поясом (ISO із Z) — справжній моме�
   same(U.toDate('2026-12-04').getHours(), 0, 'лише дата — північ місцева');
 });
 
+/* 04.12: «зайшов на дошку — потрапив на слайд 1, а не на 2». Памʼять була лише
+   на тому пристрої й лише з v237; на іншому пристрої чи до того — перший слайд. */
+scenario('Останній слайд — на всіх пристроях, а без запису — де працювали найпізніше', function () {
+  function make() {
+    var S = freshStore().S;
+    var st = S.add('students', { id: 'st1', name: 'Роман', grade: '9 клас', price: 500, schedule: [] });
+    var l = S.add('lessons', { id: 'les1', studentId: st.id, date: '2020-06-10T16:00', duration: 60, price: 500, status: 'done' });
+    var b = S.ensureBoard(l.id);
+    var two = S.newSlide('Другий'); two.id = 'slB';
+    var three = S.newSlide('Третій'); three.id = 'slC';
+    b.slides.push(two, three);
+    return { S: S, b: b };
+  }
+  var it = function (ms) { return { t: 'p', id: 'it_' + ms.toString(36) + 'abcde' }; };
+
+  var a = make();
+  a.b.slides[0].items.push(it(1000));
+  a.b.slides[2].items.push(it(5000));
+  a.b.slides[1].items.push(it(3000));
+  same(a.S.boardStart('les1'), 2, 'ще ніде не запамʼятовано — слайд, на якому додано найпізніше');
+
+  a.S.rememberSlide('les1', 'slB');
+  same(a.S.boardStart('les1'), 1, 'тут перемкнули — одразу тут');
+  a.S.flushSlides();
+  var rec = a.S.get('boardat', 'les1');
+  ok(rec && rec.sl === 'slB' && rec.at, 'запис для інших пристроїв (синхронізується, як решта записів)');
+
+  var other = make();
+  other.S.add('boardat', JSON.parse(JSON.stringify(rec)));
+  same(other.S.boardStart('les1'), 1, 'інший пристрій — той самий слайд, хоч там його не відкривали');
+  other.S.rememberSlide('les1', 'slC');
+  same(other.S.boardStart('les1'), 2, 'там перемкнули пізніше — своє, свіжіше, важить більше');
+  other.S.flushSlides();
+  same(other.S.get('boardat', 'les1').sl, 'slC', 'і поїхало далі');
+  a.S.update('boardat', 'les1', other.S.get('boardat', 'les1'));
+  same(a.S.boardStart('les1'), 2, 'перший пристрій отримав — тепер і в нього третій');
+
+  var c = make();
+  c.S.rememberSlide('les1', 'slB'); c.S.rememberSlide('les1', 'slC'); c.S.rememberSlide('les1', 'slB');
+  same(c.S.db().boardat.length, 0, 'поки гортають — на сервер не пишемо щоразу');
+  c.S.flushSlides(); c.S.flushSlides();
+  same(c.S.db().boardat.length + ':' + c.S.get('boardat', 'les1').sl, '1:slB', 'а потім — один запис, останній');
+});
+
 function localStorage_size(S) { return JSON.stringify(S.boardStarts()).length; }
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');

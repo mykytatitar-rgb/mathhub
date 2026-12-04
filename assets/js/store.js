@@ -140,6 +140,7 @@
       materials: [],
       notes: [],
       tginbox: [],    // завдання з Telegram: {id: tg+update_id, photo, text, tag, at, used} (tginbox.js)
+      boardat: [],    // де лишили дошку: {id: урок, sl: слайд, at} — для інших пристроїв (S.rememberSlide)
       boards: []      // {id, lessonId, slides:[{id,title,bg,items:[]}], updatedAt}
     };
   }
@@ -1580,31 +1581,100 @@
     return b;
   };
 
-  /* Слайд, на якому дошку лишили, — щоб наступного разу відкрити її там.
-     Памʼять пристрою, а не бази: перемикання слайдів не стає змінами дошки,
-     які їдуть на сервер і в журнал. Запамʼятовуємо номер слайда, а не
-     порядковий: слайди переставляють. Свіжі — в кінці; найстаріші відпадають. */
-  var BOARD_AT = 'mathhub_board_at', BOARD_AT_MAX = 300;
+  /* Слайд, на якому дошку лишили, — щоб наступного разу відкрити її там,
+  на будь-якому пристрої. Номер слайда, а не порядковий: слайди переставляють.
 
+  Дві памʼяті. Пристрій — одразу, на кожне перемикання (localStorage,
+  дешево). Записи boardat ({id: урок, sl, at}) — для інших пристроїв, і не
+  на кожне перемикання: гортання посеред уроку не має щоразу писати всю
+  базу й слати її на сервер. Пишемо, коли зупинились на кілька секунд,
+  вийшли з дошки чи сховали вкладку. Важить свіжіше (at), а at завжди
+  більший за відоме: годинники пристроїв можуть розходитись.
+
+  Запису немає ніде (дошку відкривали до v237 чи ні разу) — слайд, на який
+  додавали найпізніше: номер обʼєкта починається з часу його появи. */
+  var BOARD_AT = 'mathhub_board_at', BOARD_AT_MAX = 300, SLIDE_SYNC_MS = 4000;
+  var slidePending = {}, slideTimer = null;
+
+  function localAt() {
+    var m;
+    try { m = JSON.parse(localStorage.getItem(BOARD_AT) || '{}') || {}; } catch (e) { m = {}; }
+    // v237 писав просто номер слайда, у порядку відкриття
+    Object.keys(m).forEach(function (k, i) { if (typeof m[k] === 'string') m[k] = [m[k], i + 1]; });
+    return m;
+  }
+
+  function boardAtRec(id) { return (db.boardat || []).filter(function (r) { return r.id === id; })[0] || null; }
+
+  /** Де лишили дошки: {урок: слайд}, від давніх до свіжих. */
   S.boardStarts = function () {
-    try { return JSON.parse(localStorage.getItem(BOARD_AT) || '{}') || {}; } catch (e) { return {}; }
+    var m = localAt(), all = {};
+    Object.keys(m).forEach(function (k) { all[k] = { sl: m[k][0], at: m[k][1] }; });
+    (db.boardat || []).forEach(function (r) {
+      if (r && r.id && r.sl && (!all[r.id] || Number(r.at) > all[r.id].at)) all[r.id] = { sl: r.sl, at: Number(r.at) || 0 };
+    });
+    var out = {};
+    Object.keys(all).sort(function (x, y) { return all[x].at - all[y].at; }).forEach(function (k) { out[k] = all[k].sl; });
+    return out;
   };
 
   S.rememberSlide = function (lessonId, slideId) {
-    var m = S.boardStarts();
-    if (m[lessonId] === slideId) return;
+    var m = localAt(), rec = boardAtRec(lessonId);
+    var known = Math.max(m[lessonId] ? m[lessonId][1] : 0, rec ? Number(rec.at) || 0 : 0);
+    if (m[lessonId] && m[lessonId][0] === slideId && known === m[lessonId][1]) return;
     delete m[lessonId];
-    m[lessonId] = slideId;
+    m[lessonId] = [slideId, Math.max(Date.now(), known + 1)];
     var keys = Object.keys(m);
     keys.slice(0, Math.max(0, keys.length - BOARD_AT_MAX)).forEach(function (k) { delete m[k]; });
     try { localStorage.setItem(BOARD_AT, JSON.stringify(m)); } catch (e) {}
+    slidePending[lessonId] = m[lessonId];
+    if (!slideTimer) slideTimer = setTimeout(function () { slideTimer = null; S.flushSlides(); }, SLIDE_SYNC_MS);
   };
 
-  /** Порядковий номер слайда, з якого відкривати дошку: де лишили, інакше перший. */
+  /** Запамʼятоване тут — у записи для інших пристроїв. */
+  S.flushSlides = function () {
+    if (slideTimer) { clearTimeout(slideTimer); slideTimer = null; }
+    var ids = Object.keys(slidePending);
+    if (!ids.length || !db) return;
+    db.boardat = db.boardat || [];
+    ids.forEach(function (id) {
+      var v = slidePending[id], rec = boardAtRec(id);
+      if (rec && Number(rec.at) >= v[1]) return;              // чужий свіжіший — не перебиваємо
+      if (rec) S.update('boardat', id, { sl: v[0], at: v[1] });
+      else S.add('boardat', { id: id, sl: v[0], at: v[1] });
+    });
+    slidePending = {};
+    if (db.boardat.length > BOARD_AT_MAX) {
+      db.boardat.slice().sort(function (x, y) { return (Number(x.at) || 0) - (Number(y.at) || 0); })
+        .slice(0, db.boardat.length - BOARD_AT_MAX)
+        .forEach(function (r) { S.remove('boardat', r.id); });
+    }
+  };
+  try {
+    window.addEventListener('pagehide', function () { S.flushSlides(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') S.flushSlides();
+    });
+  } catch (e) {}
+
+  // час появи обʼєкта з його номера: it_<час base36><5 випадкових>
+  function itemTime(it) {
+    var m = it && /_([0-9a-z]{6,})$/.exec(String(it.id || ''));
+    return m ? parseInt(m[1].slice(0, -5), 36) || 0 : 0;
+  }
+
+  /** Порядковий номер слайда, з якого відкривати дошку. */
   S.boardStart = function (lessonId) {
-    var b = S.getBoard(lessonId), id = S.boardStarts()[lessonId];
-    var i = b && id ? (b.slides || []).map(function (s) { return s.id; }).indexOf(id) : -1;
-    return i > 0 ? i : 0;
+    var b = S.getBoard(lessonId);
+    if (!b || !(b.slides || []).length) return 0;
+    var ids = b.slides.map(function (s) { return s.id; });
+    var i = ids.indexOf(S.boardStarts()[lessonId]);
+    if (i >= 0) return i;
+    var best = 0, bestT = 0;
+    b.slides.forEach(function (s, k) {
+      (s.items || []).forEach(function (it) { var t = itemTime(it); if (t > bestT) { bestT = t; best = k; } });
+    });
+    return best;
   };
 
   /**

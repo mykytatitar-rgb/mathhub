@@ -953,6 +953,7 @@
   V.unmountBoard = function () {
     if (!cur) return;
     rememberSlide();          // номер міг змінитися й без вибору: відкат, зміна з іншого пристрою
+    S.flushSlides();          // і одразу — для інших пристроїв
     pinchLock(false);
     flushSave();
     snapshot(true);           // підсумок уроку — в історію обов'язково

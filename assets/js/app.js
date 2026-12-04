@@ -15,7 +15,7 @@
      Число підіймається разом із версією в sw.js. Панель «Чи все ціле»
      порівнює його з тим, що лежить на сервері, — і питання «я дивлюся на
      старе чи на нове» отримує відповідь на місці. */
-  App.BUILD = 'v245';
+  App.BUILD = 'v246';
   window.APP_BUILD = App.BUILD;
 
   /* Код, потрібний лише на дошці: сам рушій, побудови, графіки, тіла.
@@ -678,6 +678,7 @@
 
     /* Дошка живе поза звичайним циклом рендеру: перемалювати її розмітку —
        означало б знищити полотно разом із незбереженим малюнком. */
+    if (lastRendered !== null && lastRendered !== location.hash && reloadOnRoute()) return;
     if (route.parts[0] === 'board') {
       if (V.boardMountedFor() === route.parts[1]) return;
       // уже тут, навіть поки рушій вантажиться: прокрутку попередньої сторінки записано вище
@@ -1912,18 +1913,37 @@
     setTimeout(go, 4000);           // мережа зависла — не чекаємо вічно
   }
 
-  function maybeReload() {
-    if (!reloadWanted || !quietMoment()) return;
+  /* Шов — щойно перейшли на іншу сторінку кабінету (з дошки, на дошку).
+     Посеред роботи тиха мить не настає ніколи: дошка відкрита, хвилини без
+     дій немає, — і вкладка жила на старому коді з учорашнього вечора, а
+     нове (і виправлення) до неї не доходило. Перехід і так міняє весь
+     екран, тож перезавантаження на ньому під пальцем нічого не зриває. */
+  function seamMoment() {
+    if (document.querySelector('.modal-backdrop, .modal')) return false;
+    var ae = document.activeElement;
+    return !(ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable));
+  }
+
+  /** Перейшли на іншу сторінку, а нова версія чекає — перезавантажитись туди ж. */
+  function reloadOnRoute() {
+    if (!reloadWanted || !seamMoment()) return false;
+    if (window.V && V.boardMountedFor && V.boardMountedFor()) V.unmountBoard();   // спершу зберегти дошку
+    return maybeReload(true);
+  }
+
+  function maybeReload(seam) {
+    if (!reloadWanted || !(seam === true ? seamMoment() : quietMoment())) return false;
     reloadWanted = false;
     /* Третє самочинне перезавантаження за 10 хвилин — це вже коло (на
        телефоні кабінет так і крутився, непридатний). Тоді працюємо на тому,
        що є: свіжий код підхопиться з наступним відкриттям. */
     if (window.BootGuard && !BootGuard.mayAutoReload()) {
       console.warn('Самочинне перезавантаження пропущено: їх уже було забагато поспіль');
-      return;
+      return false;
     }
     if (window.BootGuard) BootGuard.noteAutoReload();
     reloadNow();
+    return true;
   }
 
   /** Перезавантажити на свіжий код у першу тиху мить. hard — повз кеш. */

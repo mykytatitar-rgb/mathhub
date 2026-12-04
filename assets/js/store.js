@@ -1580,6 +1580,33 @@
     return b;
   };
 
+  /* Слайд, на якому дошку лишили, — щоб наступного разу відкрити її там.
+     Памʼять пристрою, а не бази: перемикання слайдів не стає змінами дошки,
+     які їдуть на сервер і в журнал. Запамʼятовуємо номер слайда, а не
+     порядковий: слайди переставляють. Свіжі — в кінці; найстаріші відпадають. */
+  var BOARD_AT = 'mathhub_board_at', BOARD_AT_MAX = 300;
+
+  S.boardStarts = function () {
+    try { return JSON.parse(localStorage.getItem(BOARD_AT) || '{}') || {}; } catch (e) { return {}; }
+  };
+
+  S.rememberSlide = function (lessonId, slideId) {
+    var m = S.boardStarts();
+    if (m[lessonId] === slideId) return;
+    delete m[lessonId];
+    m[lessonId] = slideId;
+    var keys = Object.keys(m);
+    keys.slice(0, Math.max(0, keys.length - BOARD_AT_MAX)).forEach(function (k) { delete m[k]; });
+    try { localStorage.setItem(BOARD_AT, JSON.stringify(m)); } catch (e) {}
+  };
+
+  /** Порядковий номер слайда, з якого відкривати дошку: де лишили, інакше перший. */
+  S.boardStart = function (lessonId) {
+    var b = S.getBoard(lessonId), id = S.boardStarts()[lessonId];
+    var i = b && id ? (b.slides || []).map(function (s) { return s.id; }).indexOf(id) : -1;
+    return i > 0 ? i : 0;
+  };
+
   S.saveBoard = function (board) {
     board.updatedAt = new Date().toISOString();
     var i = db.boards.findIndex(function (b) { return b.id === board.id; });

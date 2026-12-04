@@ -419,7 +419,7 @@
     cur = {
       lessonId: lessonId,
       board: board,
-      index: 0,
+      index: S.boardStart(lessonId),          // де лишили востаннє
       engine: engine,
       dirty: false,
       saveTimer: null,
@@ -428,7 +428,7 @@
       shapeGroup: 0
     };
 
-    engine.setSlide(board.slides[0]);
+    engine.setSlide(board.slides[cur.index]);
     engine.applyCursor();
     watchPubTip(canvas, engine);
     setTimeout(stLogUpdate, 0);              // лічильник на кнопці «Учень»
@@ -952,6 +952,7 @@
 
   V.unmountBoard = function () {
     if (!cur) return;
+    rememberSlide();          // номер міг змінитися й без вибору: відкат, зміна з іншого пристрою
     pinchLock(false);
     flushSave();
     snapshot(true);           // підсумок уроку — в історію обов'язково
@@ -2343,12 +2344,18 @@
 
   function slide() { return cur.board.slides[cur.index]; }
 
+  function rememberSlide() {
+    var s = cur && cur.board.slides[cur.index];
+    if (s) S.rememberSlide(cur.lessonId, s.id);
+  }
+
   function selectSlide(i) {
     if (!cur || i < 0 || i >= cur.board.slides.length) return;
     flushSave();
     cur.index = i;
     cur.railKind = null;                 // на телефоні видно рядок того слайда, який відкрили
     cur.engine.setSlide(cur.board.slides[i]);
+    rememberSlide();
     renderRail();
     updateZoom();
     refreshEmpty();

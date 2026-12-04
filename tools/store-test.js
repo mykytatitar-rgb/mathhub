@@ -678,5 +678,29 @@ scenario('Категорії матеріалів: вибрати наявну �
   same(S.matTopic(undefined), 'Загальне', 'і коли поля немає взагалі');
 });
 
+/* 04.12: «коли заходжу на дошку учня, то маю потрапляти на слайд, на якому був востаннє». */
+scenario('Дошка відкривається на слайді, де був востаннє', function () {
+  var S = freshStore().S;
+  var st = S.add('students', { name: 'Роман', grade: '9 клас', price: 500, schedule: [] });
+  var a = S.add('lessons', { studentId: st.id, date: '2020-06-10T16:00', duration: 60, price: 500, status: 'done' });
+  var b = S.add('lessons', { studentId: st.id, date: '2020-06-17T16:00', duration: 60, price: 500, status: 'done' });
+  var board = S.ensureBoard(a.id);
+  board.slides.push(S.newSlide('Другий'), S.newSlide('Третій'));
+  same(S.boardStart(a.id), 0, 'ще ніде не був — перший слайд');
+  S.rememberSlide(a.id, board.slides[2].id);
+  same(S.boardStart(a.id), 2, 'був на третьому — відкривається третій');
+  same(S.boardStart(b.id), 0, 'інша дошка — своя памʼять');
+  board.slides.unshift(S.newSlide('Новий спереду'));
+  same(board.slides[S.boardStart(a.id)].title, 'Третій', 'слайди пересунулись — той самий слайд, а не той самий номер');
+  var gone = board.slides[S.boardStart(a.id)].id;
+  board.slides = board.slides.filter(function (x) { return x.id !== gone; });
+  same(S.boardStart(a.id), 0, 'слайд видалили — перший, без помилки');
+  for (var i = 0; i < 400; i++) S.rememberSlide('l' + i, 'sl' + i);
+  ok(localStorage_size(S) < 30000, 'памʼять не росте без кінця');
+  S.rememberSlide(a.id, board.slides[1].id);
+  same(S.boardStart(a.id), 1, 'найсвіжіше лишається');
+});
+function localStorage_size(S) { return JSON.stringify(S.boardStarts()).length; }
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

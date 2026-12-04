@@ -429,6 +429,7 @@
     };
 
     engine.setSlide(board.slides[cur.index]);
+    cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
     engine.applyCursor();
     watchPubTip(canvas, engine);
     setTimeout(stLogUpdate, 0);              // лічильник на кнопці «Учень»
@@ -952,7 +953,7 @@
 
   V.unmountBoard = function () {
     if (!cur) return;
-    rememberSlide();          // номер міг змінитися й без вибору: відкат, зміна з іншого пристрою
+    rememberIfMoved();        // номер міг змінитися й без вибору: відкат, зміна з іншого пристрою
     S.flushSlides();          // і одразу — для інших пристроїв
     pinchLock(false);
     flushSave();
@@ -2345,9 +2346,21 @@
 
   function slide() { return cur.board.slides[cur.index]; }
 
+  /* cur.said — слайд, про який ця дошка востаннє «сказала»: відкрилась на
+     ньому чи перемкнула на нього. Вихід пише лише тоді, коли слайд відтоді
+     змінився сам (відкат, зміна з іншого пристрою). Інакше дошка, що
+     весь час простояла на першому слайді в іншій вкладці чи на іншому
+     пристрої, закриваючись, перебивала б свіжий вибір «слайд 2». */
   function rememberSlide() {
     var s = cur && cur.board.slides[cur.index];
-    if (s) S.rememberSlide(cur.lessonId, s.id);
+    if (!s) return;
+    S.rememberSlide(cur.lessonId, s.id);
+    cur.said = s.id;
+  }
+
+  function rememberIfMoved() {
+    var s = cur && cur.board.slides[cur.index];
+    if (s && s.id !== cur.said) rememberSlide();
   }
 
   function selectSlide(i) {

@@ -955,10 +955,17 @@
      переходить на слайд 2, виходить, заходить знову; підсумок — у заголовку
      вкладки. Нічого не малює й не стирає. */
   var diagRan = false;
+  if (/diag-slides/.test(location.hash)) document.title = 'DIAG loaded';
   V.slideDiag = function () {
     if (diagRan) return;
     diagRan = true;
-    var out = { b: window.APP_BUILD };
+    var out = { b: window.APP_BUILD, st: 'run' };
+    document.title = 'DIAG run';
+    try {
+      out.sg = window.Cloud && Cloud.signedIn ? (Cloud.signedIn() ? 1 : 0) : '?';
+      out.stu = (S.db().students || []).length;
+      out.brd = (S.db().boards || []).length;
+    } catch (e) { out.e0 = String(e && e.message); }
     function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
     function put() { document.title = 'DIAG ' + JSON.stringify(out); }
     function at() {

@@ -72,6 +72,22 @@
     return out;
   }
 
+  /* Фото чи картинка, надіслана файлом, → item.photo з прев'ю. Інше — false. */
+  function putImage(item, m) {
+    if (m.photo && m.photo.length) {
+      var big = biggest(m.photo), th = thumb(m.photo);
+      item.photo = big.file_id; item.pw = big.width; item.ph = big.height;
+      if (th && th.file_id !== big.file_id) item.th = th.file_id;
+      return true;
+    }
+    if (m.document && /^image\//.test(m.document.mime_type || '')) {
+      item.photo = m.document.file_id;
+      if (m.document.thumbnail) item.th = m.document.thumbnail.file_id;
+      return true;
+    }
+    return false;
+  }
+
   function personName(c) { return [c.first_name, c.last_name].filter(Boolean).join(' '); }
 
   /* Повідомлення учня в чаті з репетитором. Своє (from ≠ співрозмовник) — ні. */
@@ -90,22 +106,17 @@
       note: String(m.caption || '').slice(0, 500)
     };
     var doc = m.document || m.video;
-    if (m.photo && m.photo.length) {
-      var big = biggest(m.photo), th = thumb(m.photo);
-      item.photo = big.file_id; item.pw = big.width; item.ph = big.height;
-      if (th && th.file_id !== big.file_id) item.th = th.file_id;
-    } else if (m.document && /^image\//.test(m.document.mime_type || '') && !/svg/.test(m.document.mime_type)) {
-      item.photo = m.document.file_id;
-      if (m.document.thumbnail) item.th = m.document.thumbnail.file_id;
-    } else if (doc) {
+    var svg = /svg/.test((m.document && m.document.mime_type) || '');   // схему — файлом у матеріали
+    if (!svg && putImage(item, m)) return item;
+    if (doc) {
       item.file = { id: doc.file_id, name: doc.file_name || (m.video ? 'Відео.mp4' : 'Файл'),
         mime: doc.mime_type || '', size: doc.file_size || 0 };
-    } else {
-      var links = linksOf(m);
-      if (!links.length) return null;        // розмова, голосове, стікер — лишаються в Telegram
-      item.links = links;
-      item.note = String(m.text || '').slice(0, 500);
+      return item;
     }
+    var links = linksOf(m);
+    if (!links.length) return null;          // розмова, голосове, стікер — лишаються в Telegram
+    item.links = links;
+    item.note = String(m.text || '').slice(0, 500);
     return item;
   }
 
@@ -126,14 +137,7 @@
     if (m.media_group_id) item.media = String(m.media_group_id);
 
     var raw = m.caption || m.text || '';
-    if (m.photo && m.photo.length) {
-      var big = biggest(m.photo), th = thumb(m.photo);
-      item.photo = big.file_id; item.pw = big.width; item.ph = big.height;
-      if (th && th.file_id !== big.file_id) item.th = th.file_id;
-    } else if (m.document && /^image\//.test(m.document.mime_type || '')) {
-      item.photo = m.document.file_id;
-      if (m.document.thumbnail) item.th = m.document.thumbnail.file_id;
-    } else if (!m.text || /^\//.test(m.text)) {
+    if (!putImage(item, m) && (!m.text || /^\//.test(m.text))) {
       return null;                           // стікер, голос, архів, команда боту
     }
     var t = T.tagOf(raw);

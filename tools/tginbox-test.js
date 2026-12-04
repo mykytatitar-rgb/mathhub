@@ -163,5 +163,49 @@ ok(same(r.photos.map(function (x) { return x.id; }), ['tg600']) && same(r.files.
 ok(T.waiting(inbox, [555]) === 5, 'скільки чекає: усе невставлене від учнів, окрім ігнорованих');
 ok(same(T.tasks(inbox).map(function (x) { return x.id; }), ['tg501']), 'на дошку через «Telegram · N» — лише ваші завдання, не учнівське');
 
+
+/* 04.12: мутаційне тестування (Stryker) показало, що це ніщо не перевіряло. */
+console.log('• Прев’ю фото й картинки файлом');
+ok(photo.th === 'mid', 'прев’ю для вибору — найменше, що ще не дрібне (від 240 px), а не найбільше');
+ok(bp.th === undefined, 'якщо таке прев’ю — саме фото, окремо не тягнемо');
+var b3 = biz(620, { photo: [{ file_id: 'b', width: 1280, height: 960 }, { file_id: 'tiny', width: 90, height: 60 }, { file_id: 'm', width: 320, height: 240 }] });
+ok(b3.photo === 'b' && b3.th === 'm' && b3.pw === 1280 && b3.ph === 960, 'від учня так само: найбільше й прев’ю з розмірами');
+var smallOnly = biz(621, { photo: [{ file_id: 'a', width: 90, height: 60 }, { file_id: 'c', width: 120, height: 80 }] });
+ok(smallOnly.photo === 'c' && smallOnly.th === undefined, 'усі дрібні — прев’ю те саме фото');
+var bdoc = biz(622, { document: { file_id: 'scanB', mime_type: 'image/png', file_name: 'дз.png', thumbnail: { file_id: 'tB' } } });
+ok(bdoc && bdoc.photo === 'scanB' && bdoc.th === 'tB' && !bdoc.file, 'учень надіслав картинку файлом — на дошку, як фото');
+var bsvg = biz(623, { document: { file_id: 'sv', mime_type: 'image/svg+xml', file_name: 'схема.svg' } });
+ok(bsvg && !bsvg.photo && bsvg.file && bsvg.file.name === 'схема.svg', 'SVG від учня — файлом у матеріали, не фото');
+var cdoc = T.parseUpdate({ update_id: 624, message: { message_id: 1, date: 1, chat: { id: 11 },
+  document: { file_id: 'scan2', mime_type: 'image/jpeg', thumbnail: { file_id: 'th2' } }, caption: '#Аня №5' } });
+ok(cdoc.photo === 'scan2' && cdoc.th === 'th2' && cdoc.tag === 'Аня' && cdoc.text === '№5', 'завдання картинкою-файлом — прев’ю й тег із підпису');
+ok(bl.note === 'ось https://www.desmos.com/calculator/ab і ще тут', 'посилання від учня — текст повідомлення приміткою');
+ok(biz(625, { text: 'дивись www.desmos.com', entities: [{ type: 'url', offset: 7, length: 14 }] }).links[0] === 'https://www.desmos.com',
+  'адреса без https:// — дописуємо, щоб відкривалась');
+
+console.log('• Групи «Від учнів»: порядок і підписи');
+var mix = [
+  { id: 'tg903', kind: 'business', chat: 1, from: '', at: '2026-12-04T12:00:00Z', photo: 'c' },
+  { id: 'tg901', kind: 'business', chat: 1, from: '', at: '2026-12-04T08:00:00Z', photo: 'a' },
+  { id: 'tg902', kind: 'business', chat: 1, from: '', at: '2026-12-04T10:00:00Z', photo: 'b' },
+  { id: 'tg910', kind: 'business', chat: 2, from: 'Оля', user: 'olya', at: '2026-12-04T11:00:00Z', links: ['https://x.y'] }];
+var g2 = T.fromStudents(mix, [], []);
+ok(same(g2.map(function (g) { return g.chat; }), [1, 2]), 'вгорі той, хто написав найпізніше');
+ok(same(g2[0].photos.map(function (x) { return x.id; }), ['tg901', 'tg902', 'tg903']) && g2[0].at === '2026-12-04T12:00:00Z',
+  'у групі — як надсилали, час групи — останнього');
+ok(g2[0].name === 'Без імені' && g2[0].user === '' && g2[1].name === 'Оля' && g2[1].user === 'olya', 'підпис: ім’я з Telegram, а немає — «Без імені»');
+
+console.log('• «Не учень»');
+var idb = { tutor: { tg: { token: 't', ignore: [5] } }, tginbox: [
+  { id: 'tg1', kind: 'business', chat: 9, photo: 'x' }, { id: 'tg2', kind: 'business', chat: 3, photo: 'y' },
+  { id: 'tg3', kind: 'private', chat: 9, photo: 'z' }] };
+var iwin = { S: {
+  db: function () { return idb; }, save: function () {},
+  remove: function (k, id) { idb[k] = idb[k].filter(function (x) { return x.id !== id; }); } } };
+vm.runInNewContext(SRC, { window: iwin, Math: Math, Date: Date, JSON: JSON });
+iwin.TgInbox.ignore(9); iwin.TgInbox.ignore(9);
+ok(same(iwin.TgInbox.ignored(), [5, 9]), 'чат більше не читаємо (двічі натиснули — один запис)');
+ok(same(idb.tginbox.map(function (x) { return x.id; }), ['tg2', 'tg3']), 'уже взяте від нього стерто; інших учнів і ваші завдання не чіпає');
+ok(idb.tutor.tg.token === 't', 'решта налаштувань бота лишилась');
 console.log('\n' + (fails ? '✗ ' + fails + ' з ' + (fails + passes) : '✓ усі ' + passes));
 process.exit(fails ? 1 : 0);

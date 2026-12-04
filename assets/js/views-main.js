@@ -1235,11 +1235,15 @@
         '</table></div>' +
       '</div>' +
 
-      '<div class="card card--pad0">' +
-        '<div class="card-head" style="padding:22px 24px 8px;margin:0">' +
+      /* Згорнуто: майже всі рядки кабінет пише сам («Оплата за урок …»),
+         а підсумки вже вище. Лишилось для перевірки й правки окремої
+         оплати — тому за одним натиском, а не прибрано. */
+      '<details class="card card--pad0 pays-recent"' + (paysOpen ? ' open' : '') + '>' +
+        '<summary class="card-head pays-recent__h" style="padding:22px 24px;margin:0">' +
           '<div><h2 class="card-title">Останні оплати</h2>' +
           '<div class="card-sub">усі валюти разом — тут видно кожну оплату</div></div>' +
-        '</div>' +
+          icon('chevronR', 18) +
+        '</summary>' +
         '<div style="overflow-x:auto" tabindex="0"><table class="tbl tbl--pays6">' +
           '<thead><tr><th>Дата</th><th>Учень</th><th>Спосіб</th><th>Коментар</th><th class="num">Сума</th><th><span class="sr-only">Дії</span></th></tr></thead>' +
           '<tbody>' + (recent.length ? recent.map(function (p) {
@@ -1253,7 +1257,7 @@
               icon('edit', 16) + '</button></td></tr>';
           }).join('') : '<tr><td colspan="6" class="center muted" style="padding:30px">Оплат ще не було</td></tr>') + '</tbody>' +
         '</table></div>' +
-      '</div>' +
+      '</details>' +
     '</div>';
   };
 
@@ -1625,10 +1629,15 @@
 
   // розгорнуті групи «Матеріалів»: тема → true/false
   var matOpen = {};
+  // «Останні оплати» розгорнуті: після правки оплати сторінка малюється
+  // наново, і без цього список згортався б посеред перевірки
+  var paysOpen = false;
   // подія toggle не спливає, тому ловимо на етапі занурення
   document.addEventListener('toggle', function (e) {
     var d = e.target;
-    if (d && d.classList && d.classList.contains('mat-group')) matOpen[d.getAttribute('data-mg')] = d.open;
+    if (!d || !d.classList) return;
+    if (d.classList.contains('mat-group')) matOpen[d.getAttribute('data-mg')] = d.open;
+    if (d.classList.contains('pays-recent')) paysOpen = d.open;
   }, true);
 
   /* Довгий перелік файлів — перші кілька, решта за кнопкою. Картка з

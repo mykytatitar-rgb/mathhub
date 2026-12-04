@@ -229,6 +229,7 @@
 
     '<div class="page page--overlap dash">' +
       dashNext() +
+      (V.tgDashCard ? V.tgDashCard() : '') +
       // на телефоні плитки ховаються: те саме нижче показують «Сьогодні» й «Дохід»
       '<div class="quick-row quick-row--dash mb-3">' +
         '<button class="quick" data-act="nav" data-arg="#/schedule">' +

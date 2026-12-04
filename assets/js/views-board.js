@@ -4204,7 +4204,7 @@
 
   /* Куди найчастіше несуть: ця сама дошка (інший слайд), найближчі уроки
      й дошки, над якими працювали нещодавно. Пошук — по всіх уроках. */
-  function transferTargets(q) {
+  function transferTargets(q, here, studentId) {
     var out = [], seen = {};
     function push(id, group) {
       if (!id || seen[id]) return;
@@ -4227,12 +4227,23 @@
         });
       return out;
     }
-    push(cur.lessonId, 'this');
+    if (here) push(here, 'this');
+    if (studentId) {
+      // учневе — спершу на його дошки: відкрита востаннє, далі решта, свіжі вгорі
+      var last = S.studentBoard(studentId);
+      if (last && S.getBoard(last.lessonId)) push(last.lessonId, 'student');
+      S.db().lessons
+        .filter(function (l) { return l.studentId === studentId && S.getBoard(l.id); })
+        .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); })
+        .slice(0, 8)
+        .forEach(function (l) { push(l.id, 'student'); });
+    }
     var now = Date.now();
     S.db().lessons
       .filter(function (l) {
         var t = U.toDate(l.date).getTime();
-        return l.status === 'planned' && t > now - 3 * 3600e3 && t < now + 14 * 864e5;
+        return l.status === 'planned' && t > now - 3 * 3600e3 && t < now + 14 * 864e5 &&
+          (!studentId || l.studentId === studentId);
       })
       .sort(function (a, b) { return U.toDate(a.date) - U.toDate(b.date); })
       .slice(0, 8)
@@ -4241,13 +4252,23 @@
     return out;
   }
 
-  function transferDialog() {
-    if (!cur) return;
-    var payload = cur.engine.exportSelection();
-    if (!payload) return;
-    var fromSlide = slide();
+  /* src — що й звідки. Без нього — виділене на цій дошці. З-поза дошки
+     (фото учня з Telegram) — {items, title, sub, studentId, prefer:
+     {lessonId, slideId}, lastSlide: true, onPlaced}: вікно одразу на
+     дошці prefer і її слайді, а «назад» — до списку дошок учня. */
+  function transferDialog(src) {
+    if (!src) {
+      if (!cur) return;
+      var payload = cur.engine.exportSelection();
+      if (!payload) return;
+      src = { items: payload.items, ids: payload.ids, from: cur.lessonId, fromSlide: slide().id,
+        title: 'Перенести на іншу дошку',
+        // скільки виділила людина; точки й побудови, що їдуть слідом, не рахуємо
+        sub: U.pl(cur.engine.selection.length, 'об’єкт', 'об’єкти', 'об’єктів') };
+    }
+    var here = cur ? cur.lessonId : null;
     var st = { to: null, slideId: null, move: false };
-    var GROUP = { 'this': 'Ця дошка', soon: 'Найближчі уроки', recent: 'Недавні дошки' };
+    var GROUP = { 'this': 'Ця дошка', student: 'Дошки учня', soon: 'Найближчі уроки', recent: 'Недавні дошки' };
 
     function listHtml(rows) {
       if (!rows.length) return '<div class="xfer__none">Нічого не знайдено</div>';
@@ -4278,7 +4299,7 @@
       var rows = { lesson: [], hw: [] };
       slidesOf(id).forEach(function (s) { var k = S.slideKind(s); rows[k].push({ s: s, n: rows[k].length + 1 }); });
       function tile(x, kind) {
-        var here = id === cur.lessonId && x.s.id === fromSlide.id;
+        var here = !!src.from && id === src.from && x.s.id === src.fromSlide;
         return '<button class="xfer__slide' + (st.slideId === x.s.id ? ' is-on' : '') +
           '" data-xfer-slide="' + U.esc(x.s.id) + '">' +
           '<span class="xfer__thumb" data-thumb="' + U.esc(x.s.id) + '"></span>' +
@@ -4316,22 +4337,22 @@
 
     function go() {
       var t = {
-        from: cur.lessonId, fromSlide: fromSlide.id, ids: payload.ids, items: payload.items,
+        from: src.from, fromSlide: src.fromSlide, ids: src.ids, items: src.items, onPlaced: src.onPlaced,
         move: st.move, to: st.to, slideId: st.slideId === 'new' ? null : st.slideId, at: Date.now()
       };
-      if (t.to === cur.lessonId) { setTimeout(function () { beginPlacing(t); }, 0); return; }
-      flushSave();
+      if (cur && t.to === cur.lessonId) { setTimeout(function () { beginPlacing(t); }, 0); return; }
+      if (cur) flushSave();
       pendingTransfer = t;
       /* Нова дошка стає на місце цієї, а не поверх неї: інакше «Вийти»
-         з неї вело б назад на дошку, з якої переносили (див. App.go). */
-      if (window.App && App.go) App.go('#/board/' + t.to, 'page');
+         з неї вело б назад на дошку, з якої переносили (див. App.go).
+         З-поза дошки — звичайний перехід: «Назад» повертає, звідки прийшли. */
+      if (window.App && App.go) App.go('#/board/' + t.to, cur ? 'page' : undefined);
       else location.hash = '#/board/' + t.to;
     }
 
     C.modal({
-      title: 'Перенести на іншу дошку',
-      // скільки виділила людина; точки й побудови, що їдуть слідом, не рахуємо
-      sub: U.pl(cur.engine.selection.length, 'об’єкт', 'об’єкти', 'об’єктів'),
+      title: src.title,
+      sub: src.sub,
       body:
         '<div class="xfer">' +
           '<div data-step="board">' +
@@ -4343,8 +4364,8 @@
             '<button class="xfer__back" data-xfer-back>' + icon('chevronL', 16) +
               '<span class="truncate" data-xfer-to></span></button>' +
             '<div class="xfer__slides" data-xfer-slides></div>' +
-            '<label class="check xfer__move"><input type="checkbox" data-xfer-move>' +
-              'Прибрати звідси — перенести, а не скопіювати</label>' +
+            (src.from ? '<label class="check xfer__move"><input type="checkbox" data-xfer-move>' +
+              'Прибрати звідси — перенести, а не скопіювати</label>' : '') +
           '</div>' +
         '</div>',
       buttons: [
@@ -4364,7 +4385,7 @@
         var slides = wrap.querySelector('[data-xfer-slides]');
 
         function sync() { goBtn.disabled = !(st.to && st.slideId); }
-        function fill() { list.innerHTML = listHtml(transferTargets(q.value)); }
+        function fill() { list.innerHTML = listHtml(transferTargets(q.value, here, src.studentId)); }
         function showSlides() {
           slides.innerHTML = slidesHtml(st.to);
           drawThumbs(slides, st.to);
@@ -4375,19 +4396,22 @@
         sync();
         q.addEventListener('input', fill);
 
-        U.onClick(list, '[data-xfer-board]', function (el) {
-          var id = el.dataset.xferBoard;
+        function openBoard(id, slideId) {
           var info = boardInfo(id);
           st.to = id;
           /* Порожня дошка — одразу на її перший слайд; на заповненій
-             безпечніше новий слайд, щоб нічого не лягло поверх. */
-          st.slideId = info && info.items ? 'new' : slidesOf(id)[0].id;
+             безпечніше новий слайд, щоб нічого не лягло поверх. Учневе —
+             на слайд, де цю дошку лишили (так просили). */
+          var last = src.lastSlide && S.getBoard(id) ? S.getBoard(id).slides[S.boardStart(id)] : null;
+          st.slideId = slideId || (last && last.id) || (info && info.items ? 'new' : slidesOf(id)[0].id);
           wrap.querySelector('[data-xfer-to]').textContent =
             info ? info.name + ' · ' + info.sub : '';
           stepB.hidden = true;
           stepS.hidden = false;
           showSlides();
-        });
+        }
+        U.onClick(list, '[data-xfer-board]', function (el) { openBoard(el.dataset.xferBoard); });
+        if (src.prefer && boardInfo(src.prefer.lessonId)) openBoard(src.prefer.lessonId, src.prefer.slideId);
         U.onClick(slides, '[data-xfer-slide]', function (el) {
           st.slideId = el.dataset.xferSlide;
           U.$$('[data-xfer-slide]', slides).forEach(function (b) { b.classList.toggle('is-on', b === el); });
@@ -4400,10 +4424,9 @@
           sync();
           q.focus();
         });
-        wrap.querySelector('[data-xfer-move]').addEventListener('change', function (e) {
-          st.move = e.target.checked;
-        });
-        setTimeout(function () { q.focus(); }, 30);
+        var mv = wrap.querySelector('[data-xfer-move]');
+        if (mv) mv.addEventListener('change', function (e) { st.move = e.target.checked; });
+        if (stepS.hidden) setTimeout(function () { q.focus(); }, 30);
       }
     });
   }
@@ -4443,6 +4466,7 @@
       }
       if (t.move) removeFromSource(t);
       flushSave();
+      if (t.onPlaced) t.onPlaced(placed);
     });
     if (!ok) placeBar(false);
     refreshEmpty();
@@ -6679,7 +6703,7 @@
   function updateTgCount() {
     var el = document.querySelector('[data-tg-count]');
     if (!el || !window.TgInbox) return;
-    var n = TgInbox.enabled() ? TgInbox.fresh(TgInbox.list()) : 0;
+    var n = TgInbox.enabled() ? TgInbox.fresh(TgInbox.tasks(TgInbox.list())) : 0;
     el.textContent = n ? ' ' + n : '';
   }
   window.addEventListener('tginbox', updateTgCount);
@@ -6746,7 +6770,7 @@
 
   function tgPick(host, spot, names) {
     var bot = TgInbox.bot(), st = TgInbox.state();
-    var items = TgInbox.order(TgInbox.list(), names).slice(0, TG_SHOW);
+    var items = TgInbox.order(TgInbox.tasks(TgInbox.list()), names).slice(0, TG_SHOW);
     var picked = TgInbox.preselect(items, names);
 
     function row(it) {
@@ -6841,6 +6865,48 @@
       if (failed) U.toast('Не вдалося взяти з Telegram ' + U.pl(failed, 'завдання', 'завдання', 'завдань'), 'err');
     });
   }
+
+  /**
+   * Фото учня з Telegram → на дошку. Спершу тягнемо їх із Telegram у сховище
+   * картинок (рівною сіткою, як завдання), далі — вікно «куди», одразу на
+   * дошці учня, відкритій востаннє, і її останньому слайді; там набір висить
+   * під вказівником, доки не покажуть місце. Вставлене позначаємо лише
+   * після того, як поклали: скасували — фото чекають далі.
+   */
+  V.tgPhotosToBoard = function (list, studentId, onPlaced) {
+    if (!window.ImgStore || !ImgStore.available()) {
+      U.toast('Браузер не дає зберігати картинки (немає IndexedDB)', 'err');
+      return Promise.resolve(false);
+    }
+    var st = S.get('students', studentId);
+    var metas = [], done = [], failed = 0;
+    var chain = Promise.resolve();
+    list.forEach(function (it) {
+      chain = chain.then(function () {
+        return TgInbox.image(it)
+          .then(function (file) { return ImgStore.ingest(file); })
+          .then(function (meta) { metas.push(meta); done.push(it.id); })
+          .catch(function (e) { failed++; console.warn('Фото з Telegram не взялось:', it.id, e && e.message); });
+      });
+    });
+    return chain.then(function () {
+      if (failed) U.toast('Не вдалося взяти з Telegram ' + U.pl(failed, 'фото', 'фото', 'фото'), 'err');
+      if (!metas.length) return false;
+      var boxes = TgInbox.grid(metas, { x: 0, y: 0 }, TG_W, TG_GAP);
+      var items = metas.map(function (m, i) {
+        var b = boxes[i];
+        return { t: 'i', k: m.key, r: m.w / m.h,
+                 a: [Math.round(b.x), Math.round(b.y), Math.round(b.x + b.w), Math.round(b.y + b.h)] };
+      });
+      transferDialog({
+        items: items, studentId: studentId, lastSlide: true, prefer: S.studentBoard(studentId),
+        title: 'Куди покласти фото',
+        sub: (st ? st.name + ' · ' : '') + U.pl(items.length, 'фото', 'фото', 'фото'),
+        onPlaced: function () { TgInbox.markUsed(done); if (onPlaced) onPlaced(); }
+      });
+      return true;
+    });
+  };
 
   function homeworkDialog() {
     flushSave();

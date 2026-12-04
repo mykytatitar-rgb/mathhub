@@ -25,6 +25,8 @@
   U.toDate = function (v) {
     if (v instanceof Date) return v;
     if (typeof v === 'string') {
+      // із поясом (ISO із Z чи +02:00: час запису, Telegram) — це точний момент, не місцевий час
+      if (/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(v)) return new Date(v);
       // 'YYYY-MM-DD' або 'YYYY-MM-DDTHH:mm' — парсимо як локальний час
       var m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(v);
       if (m) {

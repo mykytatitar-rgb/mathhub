@@ -1607,6 +1607,30 @@
     return i > 0 ? i : 0;
   };
 
+  /**
+   * Куди класти учневе (фото з Telegram): дошка цього учня, яку відкривали
+   * востаннє на цьому пристрої, і слайд, де її лишили. Не відкривали —
+   * останній урок, що вже був, а як нема — найближчий. {lessonId, slideId} або null.
+   */
+  S.studentBoard = function (studentId) {
+    var seen = S.boardStarts(), keys = Object.keys(seen);
+    for (var i = keys.length - 1; i >= 0; i--) {
+      var l = S.get('lessons', keys[i]);
+      if (!l || l.studentId !== studentId) continue;
+      var b = S.getBoard(l.id);
+      var has = b && (b.slides || []).some(function (x) { return x.id === seen[l.id]; });
+      return { lessonId: l.id, slideId: has ? seen[l.id] : null };
+    }
+    var now = U.ymd(new Date()) + 'T23:59';
+    var mine = db.lessons.filter(function (x) { return x.studentId === studentId && x.status !== 'cancelled'; });
+    var past = mine.filter(function (x) { return String(x.date) <= now; })
+      .sort(function (a, c) { return String(c.date).localeCompare(String(a.date)); });
+    var soon = mine.filter(function (x) { return String(x.date) > now; })
+      .sort(function (a, c) { return String(a.date).localeCompare(String(c.date)); });
+    var pick = past[0] || soon[0];
+    return pick ? { lessonId: pick.id, slideId: null } : null;
+  };
+
   S.saveBoard = function (board) {
     board.updatedAt = new Date().toISOString();
     var i = db.boards.findIndex(function (b) { return b.id === board.id; });

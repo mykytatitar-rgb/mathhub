@@ -17,7 +17,13 @@
    потрапляють.
 
    Telegram пускає сюди лише прості GET-запити (на попередній запит
-   OPTIONS відповідає 501), тому все — GET з параметрами в адресі. */
+   OPTIONS відповідає 501), тому все — GET з параметрами в адресі.
+
+   Від учнів. Якщо бота підключено до акаунта репетитора через Telegram
+   Business, він бачить і особисті чати з учнями (business_message). Звідти
+   в скриньку йде лише матеріал — фото, файли, посилання; розмова лишається
+   в Telegram. Такі записи мають kind 'business' і на дошку через
+   «Telegram · N» не потрапляють: для них окреме вікно «Від учнів». */
 
 (function () {
   'use strict';
@@ -54,9 +60,59 @@
     return list[list.length - 1] || null;
   }
 
+  /* Посилання з повідомлення: голі адреси й сховані під словом. Зсуви в
+     Telegram — у UTF-16, як і рядки JS, тож substr ріже точно. */
+  function linksOf(m) {
+    var text = m.text || m.caption || '', out = [];
+    (m.entities || m.caption_entities || []).forEach(function (e) {
+      var url = e.type === 'text_link' ? e.url : e.type === 'url' ? text.substr(e.offset, e.length) : '';
+      if (url && !/^[a-z]+:\/\//i.test(url)) url = 'https://' + url;
+      if (url && out.indexOf(url) < 0) out.push(url);
+    });
+    return out;
+  }
+
+  function personName(c) { return [c.first_name, c.last_name].filter(Boolean).join(' '); }
+
+  /* Повідомлення учня в чаті з репетитором. Своє (from ≠ співрозмовник) — ні. */
+  function parseBusiness(u) {
+    var m = u.business_message;
+    if (!m.chat || !m.from || m.from.id !== m.chat.id) return null;
+    var item = {
+      id: 'tg' + u.update_id,
+      at: new Date((m.date || 0) * 1000).toISOString(),
+      kind: 'business',
+      chat: m.chat.id,
+      fromId: m.from.id,
+      from: personName(m.chat) || personName(m.from),
+      user: String(m.chat.username || m.from.username || '').toLowerCase(),
+      text: '',
+      note: String(m.caption || '').slice(0, 500)
+    };
+    var doc = m.document || m.video;
+    if (m.photo && m.photo.length) {
+      var big = biggest(m.photo), th = thumb(m.photo);
+      item.photo = big.file_id; item.pw = big.width; item.ph = big.height;
+      if (th && th.file_id !== big.file_id) item.th = th.file_id;
+    } else if (m.document && /^image\//.test(m.document.mime_type || '') && !/svg/.test(m.document.mime_type)) {
+      item.photo = m.document.file_id;
+      if (m.document.thumbnail) item.th = m.document.thumbnail.file_id;
+    } else if (doc) {
+      item.file = { id: doc.file_id, name: doc.file_name || (m.video ? 'Відео.mp4' : 'Файл'),
+        mime: doc.mime_type || '', size: doc.file_size || 0 };
+    } else {
+      var links = linksOf(m);
+      if (!links.length) return null;        // розмова, голосове, стікер — лишаються в Telegram
+      item.links = links;
+      item.note = String(m.text || '').slice(0, 500);
+    }
+    return item;
+  }
+
   /** Оновлення Telegram → запис скриньки, або null, якщо це не завдання. */
   T.parseUpdate = function (u) {
     if (!u || u.update_id == null) return null;
+    if (u.business_message) return parseBusiness(u);
     var m = u.message || u.channel_post;     // виправлені повідомлення — ні: завдання вже лежить
     if (!m) return null;
     var item = {
@@ -89,7 +145,7 @@
   /** Чи приймати: канал — так (бота туди додали ви), особисте — лише від власника. */
   T.allowed = function (item, owner) {
     if (!item) return false;
-    if (item.kind === 'channel') return true;
+    if (item.kind === 'channel' || item.kind === 'business') return true;
     if (item.kind !== 'private') return false;
     return !owner || item.fromId === owner;
   };
@@ -132,6 +188,52 @@
 
   T.fresh = function (items) {
     return (items || []).filter(function (it) { return !it.used; }).length;
+  };
+
+  /** Ваші завдання (канал, особисте боту) — те, що кладуть кнопкою «Telegram · N». */
+  T.tasks = function (items) {
+    return (items || []).filter(function (it) { return it.kind !== 'business'; });
+  };
+
+  function handle(s) {
+    return String(s || '').trim().replace(/^@/, '').replace(/^(https?:\/\/)?(t|telegram)\.me\//i, '')
+      .replace(/[/?#].*$/, '').toLowerCase();
+  }
+
+  /** Котрий учень пише: запамʼятований номер чату, інакше нік із картки. */
+  T.studentOf = function (item, students) {
+    var hit = (students || []).filter(function (s) { return s.tgId != null && s.tgId === item.chat; })[0];
+    if (!hit && item.user) hit = (students || []).filter(function (s) { return handle(s.telegram) === item.user; })[0];
+    return hit ? hit.id : null;
+  };
+
+  function fromStudent(it, ignore) {
+    return it.kind === 'business' && !it.used && (ignore || []).indexOf(it.chat) < 0;
+  }
+
+  /** Скільки від учнів чекає рішення. */
+  T.waiting = function (items, ignore) {
+    return (items || []).filter(function (it) { return fromStudent(it, ignore); }).length;
+  };
+
+  /** Невирішене від учнів — групою на чат, найсвіжіші вгорі. */
+  T.fromStudents = function (items, students, ignore) {
+    var by = {}, out = [];
+    (items || []).filter(function (it) { return fromStudent(it, ignore); })
+      .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : (a.id < b.id ? -1 : 1); })
+      .forEach(function (it) {
+        var g = by[it.chat];
+        if (!g) {
+          var sid = T.studentOf(it, students);
+          var st = sid && (students || []).filter(function (s) { return s.id === sid; })[0];
+          g = by[it.chat] = { chat: it.chat, student: sid, name: st ? st.name : (it.from || 'Без імені'),
+            user: it.user || '', photos: [], files: [], links: [], at: it.at };
+          out.push(g);
+        }
+        (it.photo ? g.photos : it.file ? g.files : g.links).push(it);
+        if (it.at > g.at) g.at = it.at;
+      });
+    return out.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
   };
 
   /**
@@ -253,7 +355,7 @@
     lastPoll = Date.now();
     var c = conf();
     busy = call(c.token, 'getUpdates', {
-      offset: getOffset(), timeout: 0, allowed_updates: '["message","channel_post"]'
+      offset: getOffset(), timeout: 0, allowed_updates: '["message","channel_post","business_message"]'
     }).then(function (list) {
       var added = 0, max = -1;
       (list || []).forEach(function (u) {
@@ -262,6 +364,7 @@
         if (!it) return;
         var cc = conf();
         if (!T.allowed(it, cc.owner)) return;
+        if (it.kind === 'business' && (cc.ignore || []).indexOf(it.chat) >= 0) return;   // «не учень»
         if (it.kind === 'private' && !cc.owner && it.fromId) saveConf({ owner: it.fromId });
         if (S.get(KIND, it.id)) return;
         S.add(KIND, it);
@@ -284,6 +387,17 @@
   T.list = function () {
     var db = S.db();
     return (db && Array.isArray(db[KIND])) ? db[KIND].slice() : [];
+  };
+
+  T.ignored = function () { var c = conf(); return (c && c.ignore) || []; };
+
+  /* «Це не учень» — чат більше не читаємо, а вже взяте з нього стираємо:
+     чужим фото в базі кабінету не місце. */
+  T.ignore = function (chat) {
+    var list = T.ignored().filter(function (x) { return x !== chat; }).concat([chat]);
+    saveConf({ ignore: list });
+    T.list().forEach(function (it) { if (it.kind === 'business' && it.chat === chat) S.remove(KIND, it.id); });
+    told();
   };
 
   T.markUsed = function (ids) {
@@ -309,6 +423,19 @@
       return paths[fileId];
     });
   }
+
+  /** Файл, що надіслав учень. Боту Telegram віддає файли лише до 20 МБ. */
+  T.fileBlob = function (item) {
+    var f = item.file;
+    if (f.size > 20 * 1048576) return Promise.reject(new Error('понад 20 МБ — Telegram не віддає боту, збережіть із чату'));
+    return fileUrl(f.id)
+      .then(function (url) { return fetch(url); })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Telegram не віддав файл (' + r.status + ')');
+        return r.blob();
+      })
+      .then(function (b) { return new File([b], f.name, { type: f.mime || b.type || 'application/octet-stream' }); });
+  };
 
   /** Мініатюра для вікна вибору (адреса картинки). */
   T.thumbUrl = function (item) { return fileUrl(item.th || item.photo); };

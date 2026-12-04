@@ -700,6 +700,37 @@ scenario('Дошка відкривається на слайді, де був �
   S.rememberSlide(a.id, board.slides[1].id);
   same(S.boardStart(a.id), 1, 'найсвіжіше лишається');
 });
+/* 04.12: фото учня з Telegram — «зазвичай на дошку, яка вже була відкрита, і на слайд, який був останній». */
+scenario('Куди класти учнівське: дошка учня, відкрита востаннє, і її останній слайд', function () {
+  var S = freshStore().S;
+  var r = S.add('students', { name: 'Роман', grade: '9 клас', price: 500, schedule: [] });
+  var o = S.add('students', { name: 'Оля', grade: '9 клас', price: 500, schedule: [] });
+  function L(st, d, status) { return S.add('lessons', { studentId: st.id, date: d, duration: 60, price: 500, status: status || 'done' }); }
+  same(S.studentBoard(r.id), null, 'уроків немає — і дошки немає');
+  var next = L(r, '2099-01-05T16:00', 'planned'), past = L(r, '2020-06-01T16:00'), older = L(r, '2020-05-01T16:00');
+  same(S.studentBoard(r.id).lessonId, past.id, 'дошок ще немає — урок, що вже був, найпізніший');
+  var b1 = S.ensureBoard(older.id), b2 = S.ensureBoard(past.id), ob = S.ensureBoard(L(o, '2020-06-02T16:00').id);
+  b1.slides.push(S.newSlide('Другий'));
+  S.rememberSlide(older.id, b1.slides[1].id);
+  S.rememberSlide(ob.lessonId, ob.slides[0].id);
+  var w = S.studentBoard(r.id);
+  same(w.lessonId + '|' + w.slideId, older.id + '|' + b1.slides[1].id, 'дошка учня, відкрита останньою (а не чужа), і слайд, де лишили');
+  S.rememberSlide(past.id, b2.slides[0].id);
+  same(S.studentBoard(r.id).lessonId, past.id, 'відкрили іншу — тепер вона');
+  void next;
+});
+
+/* 04.12: час із Telegram (ISO з «Z») показувався на дві години раніше — читався як місцевий. */
+scenario('Дата з поясом (ISO із Z) — справжній момент; без поясу — місцевий час, як і було', function () {
+  var U = freshStore().U;
+  var z = new Date(Date.UTC(2026, 11, 4, 7, 15));
+  same(U.toDate('2026-12-04T07:15:00.000Z').getTime(), z.getTime(), 'Z — той самий момент');
+  same(U.toDate('2026-12-04T12:15:00+05:00').getTime(), z.getTime(), 'зсув +02:00 — теж');
+  var loc = U.toDate('2026-12-04T09:15');
+  same([loc.getHours(), loc.getMinutes()].join(':'), '9:15', 'урок без поясу — місцевий час');
+  same(U.toDate('2026-12-04').getHours(), 0, 'лише дата — північ місцева');
+});
+
 function localStorage_size(S) { return JSON.stringify(S.boardStarts()).length; }
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');

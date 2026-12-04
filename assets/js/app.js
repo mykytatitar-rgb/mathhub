@@ -15,7 +15,7 @@
      Число підіймається разом із версією в sw.js. Панель «Чи все ціле»
      порівнює його з тим, що лежить на сервері, — і питання «я дивлюся на
      старе чи на нове» отримує відповідь на місці. */
-  App.BUILD = 'v238';
+  App.BUILD = 'v239';
   window.APP_BUILD = App.BUILD;
 
   /* Код, потрібний лише на дошці: сам рушій, побудови, графіки, тіла.
@@ -626,6 +626,7 @@
       '</div>' +
 
       '<div class="side-foot">' +
+        (V.tgSideItem ? V.tgSideItem() : '') +
         '<button class="nav-item' + (path.indexOf('#/settings') === 0 ? ' is-active' : '') +
         '" data-act="nav" data-arg="#/settings" aria-label="Налаштування" title="Налаштування">' +
         icon('settings', 19) + '<span>Налаштування</span></button>' +
@@ -1584,6 +1585,8 @@
   if (V.formulaActions) Object.keys(V.formulaActions).forEach(function (k) { ACTIONS[k] = V.formulaActions[k]; });
   // деталі за графіками фінансів: стовпчик місяця, сектор учня
   if (V.financeActions) Object.keys(V.financeActions).forEach(function (k) { ACTIONS[k] = V.financeActions[k]; });
+  // від учнів у Telegram: вікно, де вирішують, що куди опублікувати
+  if (V.tgActions) Object.keys(V.tgActions).forEach(function (k) { ACTIONS[k] = V.tgActions[k]; });
 
   /* ============================================================
      Слухачі

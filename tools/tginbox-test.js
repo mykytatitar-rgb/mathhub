@@ -114,5 +114,54 @@ ok(same(T.wrap('а\n\nб', m, 100), ['а', '', 'б']), 'порожній ряд�
 ok(same(T.wrap('ааааааааааааа', m, 50), ['ааааа', 'ааааа', 'ааа']), 'задовге слово ріжеться');
 ok(same(T.wrap('  x  ', m, 100), ['x']), 'пробіли по краях — геть');
 
+/* 04.12: учень пише в особистий чат репетитора; бот підключено через
+   Telegram Business і бачить ці чати (business_message). */
+console.log('• Від учнів: Telegram Business');
+function biz(id, m) {
+  return T.parseUpdate({ update_id: id, business_message: Object.assign({ message_id: id, date: 1764150000,
+    business_connection_id: 'bc1', chat: { id: 777, type: 'private', first_name: 'Роман', last_name: 'Коваль', username: 'Roma_K' },
+    from: { id: 777, first_name: 'Роман', username: 'Roma_K' } }, m) });
+}
+var bp = biz(600, { photo: [{ file_id: 's', width: 90, height: 120 }, { file_id: 'b', width: 960, height: 1280 }], caption: 'ось дз' });
+ok(bp && bp.kind === 'business' && bp.chat === 777 && bp.photo === 'b', 'фото від учня — у скриньку, найбільше');
+ok(bp.from === 'Роман Коваль' && bp.user === 'roma_k', 'хто: імʼя й нік (нік без великих)');
+ok(bp.text === '' && bp.note === 'ось дз', 'підпис учня — приміткою, на дошку картинка йде чиста');
+ok(biz(601, { from: { id: 42, first_name: 'Микита' }, photo: [{ file_id: 'x', width: 1, height: 1 }] }) === null,
+  'своє повідомлення учневі — не в скриньку');
+var bf = biz(602, { document: { file_id: 'pdf1', file_name: 'Домашка 5.pdf', mime_type: 'application/pdf', file_size: 120000 } });
+ok(bf && same(bf.file, { id: 'pdf1', name: 'Домашка 5.pdf', mime: 'application/pdf', size: 120000 }) && !bf.photo, 'файл — назва, тип, розмір');
+var bv = biz(603, { video: { file_id: 'v1', mime_type: 'video/mp4', file_size: 5e6 } });
+ok(bv && bv.file && bv.file.name === 'Відео.mp4', 'відео — файлом, з назвою, навіть якщо Telegram її не дав');
+var bl = biz(604, { text: 'ось https://www.desmos.com/calculator/ab і ще тут',
+  entities: [{ type: 'url', offset: 4, length: 36 }, { type: 'text_link', offset: 46, length: 3, url: 'https://geogebra.org/m/x' }] });
+ok(bl && same(bl.links, ['https://www.desmos.com/calculator/ab', 'https://geogebra.org/m/x']), 'посилання — і голі, і сховані під словом');
+ok(biz(605, { text: 'Добрий день! Можна перенести?' }) === null, 'просто текст учня — не в скриньку (це розмова, не матеріал)');
+ok(biz(606, { voice: { file_id: 'vo' } }) === null && biz(607, { sticker: {} }) === null, 'голосове й стікер — ні');
+ok(T.allowed(bp, 42), 'від учня приймається, хоч власник бота — ви');
+
+console.log('• Хто з учнів це');
+var studs = [{ id: 's1', name: 'Роман Коваль', telegram: '@roma_k' }, { id: 's2', name: 'Аня', telegram: 'https://t.me/anya_m' },
+  { id: 's3', name: 'Ігор', tgId: 888 }];
+ok(T.studentOf(bp, studs) === 's1', 'за ніком із картки учня (з @, без різниці великих)');
+ok(T.studentOf({ chat: 5, user: 'anya_m' }, studs) === 's2', 'нік записано посиланням t.me — теж');
+ok(T.studentOf({ chat: 888, user: '' }, studs) === 's3', 'без ніка — за запамʼятованим номером чату');
+ok(T.studentOf({ chat: 1, user: 'x' }, studs) === null, 'незнайомий — нічий');
+
+console.log('• Що чекає на вас');
+var inbox = [bp, bf, bl, bv,
+  { id: 'tg700', kind: 'business', chat: 999, from: 'Хтось', user: '', at: '2026-12-04T10:00:00Z', photo: 'q' },
+  { id: 'tg701', kind: 'business', chat: 777, at: '2026-12-04T09:00:00Z', photo: 'old', used: 'x' },
+  { id: 'tg702', kind: 'business', chat: 555, at: '2026-12-04T11:00:00Z', photo: 'z' },
+  photo];
+var gr = T.fromStudents(inbox, studs, [555]);
+ok(gr.length === 2, 'по групі на чат; вставлене, чуже ігнороване й завдання з каналу — не тут');
+ok(gr[0].chat === 999 && gr[0].student === null, 'найсвіжіше вгорі; незнайомий — без учня, його можна вказати');
+var r = gr[1];
+ok(r.student === 's1' && r.name === 'Роман Коваль', 'група учня');
+ok(same(r.photos.map(function (x) { return x.id; }), ['tg600']) && same(r.files.map(function (x) { return x.id; }), ['tg602', 'tg603'])
+  && same(r.links.map(function (x) { return x.id; }), ['tg604']), 'окремо фото, файли й посилання');
+ok(T.waiting(inbox, [555]) === 5, 'скільки чекає: усе невставлене від учнів, окрім ігнорованих');
+ok(same(T.tasks(inbox).map(function (x) { return x.id; }), ['tg501']), 'на дошку через «Telegram · N» — лише ваші завдання, не учнівське');
+
 console.log('\n' + (fails ? '✗ ' + fails + ' з ' + (fails + passes) : '✓ усі ' + passes));
 process.exit(fails ? 1 : 0);

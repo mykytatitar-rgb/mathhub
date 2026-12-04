@@ -950,6 +950,71 @@
     if (m) m.setAttribute('content', on ? VIEWPORT + ', maximum-scale=1' : VIEWPORT);
   }
 
+  /* ТИМЧАСОВО (04.12, прибрати): «дошка все одно відкривається на першому
+     слайді» — прогін на справжніх даних. #/diag-slides відкриває дошку,
+     переходить на слайд 2, виходить, заходить знову; підсумок — у заголовку
+     вкладки. Нічого не малює й не стирає. */
+  var diagRan = false;
+  V.slideDiag = function () {
+    if (diagRan) return;
+    diagRan = true;
+    var out = { b: window.APP_BUILD };
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function put() { document.title = 'DIAG ' + JSON.stringify(out); }
+    function at() {
+      if (!cur) return 'none';
+      return cur.index + '/' + cur.board.slides.indexOf(cur.engine.slide) + '/' + cur.board.slides.length;
+    }
+    function locOf(id) {
+      try { var m = JSON.parse(localStorage.getItem('mathhub_board_at') || '{}'); return m[id] ? String(m[id][0]).slice(-5) : '-'; }
+      catch (e) { return 'err'; }
+    }
+    var id;
+    wait(4000).then(function () {
+      try { localStorage.setItem('mathhub_diag', '1'); localStorage.removeItem('mathhub_diag'); out.ls = 1; }
+      catch (e) { out.ls = String(e && e.name); }
+      var starts = S.boardStarts(), keys = Object.keys(starts);
+      out.loc = keys.length;
+      out.rec = (S.db().boardat || []).length;
+      id = keys.reverse().filter(function (k) { var b = S.getBoard(k); return b && b.slides && b.slides.length > 1; })[0];
+      if (!id) {
+        var bs = (S.db().boards || []).filter(function (b) { return b.slides && b.slides.length > 1; })
+          .sort(function (x, y) { return String(y.updatedAt).localeCompare(String(x.updatedAt)); });
+        id = bs[0] && bs[0].lessonId;
+        out.pick = 'upd';
+      }
+      if (!id) { out.err = 'no board'; return; }
+      var b = S.getBoard(id);
+      out.n = b.slides.length;
+      out.ids = b.slides.slice(0, 4).map(function (s) { return String(s.id).slice(-5); });
+      out.mem = String(starts[id] || '-').slice(-5);
+      out.loc0 = locOf(id);
+      out.st0 = S.boardStart(id);
+      put();
+      location.hash = '#/board/' + id;
+      return wait(2500).then(function () { out.a1 = at(); return wait(5000); })
+        .then(function () {
+          out.a2 = at();
+          var c = document.querySelector('.board-rail .slide-card[data-slide-index="1"]');
+          if (c) c.click(); else out.noCard = 1;
+          return wait(1000);
+        })
+        .then(function () { out.a3 = at(); out.loc1 = locOf(id); location.hash = '#/'; return wait(2000); })
+        .then(function () {
+          out.loc2 = locOf(id); out.st1 = S.boardStart(id);
+          var r = (S.db().boardat || []).filter(function (x) { return x.id === id; })[0];
+          out.rec1 = r ? String(r.sl).slice(-5) : '-';
+          location.hash = '#/board/' + id;
+          return wait(2500);
+        })
+        .then(function () { out.a4 = at(); return wait(6000); })
+        .then(function () { out.a5 = at(); out.st2 = S.boardStart(id); });
+    }).catch(function (e) { out.err = String(e && e.message || e); }).then(function () {
+      out.done = 1; put();
+      setInterval(put, 1000);      // заголовок могли переписати — тримаємо підсумок
+    });
+  };
+
   V.unmountBoard = function () {
     if (!cur) return;
     rememberSlide();          // номер міг змінитися й без вибору: відкат, зміна з іншого пристрою

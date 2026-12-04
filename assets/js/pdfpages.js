@@ -68,6 +68,25 @@
     return Math.min(4, side / Math.max(w, h));
   };
 
+  /**
+   * Що сказати людині, коли PDF не ліг. stage — 'open' (файл не прочитався
+   * чи не відкрився) або 'pages' (відкрився, а сторінки не лягли). Досі на
+   * все було одне «не вдалося відкрити як PDF», і причину не було видно.
+   */
+  P.whyFailed = function (err, name, stage) {
+    var n = '«' + (name || 'PDF') + '»';
+    var kind = (err && err.name) || '', msg = (err && err.message) || '';
+    if (kind === 'PasswordException') return n + ' захищений паролем';
+    if (kind === 'NotReadableError' || kind === 'NotFoundError') {
+      return 'Не вдалося прочитати ' + n + ' з диска — перетягніть його з теки ще раз';
+    }
+    if (kind === 'InvalidPDFException') return n + ' — не PDF або пошкоджений файл';
+    if (kind === 'QuotaExceededError' || /quota/i.test(msg)) return 'Для сторінок ' + n + ' не вистачило місця на диску';
+    return stage === 'pages'
+      ? n + ' відкрився, але сторінки не лягли: ' + (msg || kind || 'невідома помилка')
+      : n + ' не відкрився: ' + (msg || kind || 'невідома помилка');
+  };
+
   /* ---------- Робота з pdf.js (лише в браузері) ---------- */
 
   function lib() {

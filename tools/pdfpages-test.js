@@ -43,5 +43,20 @@ console.log('• Чіткість рендеру');
 ok(P.scaleFor(595, 842, 1800) === 1800 / 842, 'А4 — довша сторона 1800 px, як стеля сховища картинок');
 ok(P.scaleFor(50, 50, 1800) === 4, 'крихітна сторінка — не більше ×4');
 
+/* 04.12: «Не вдалося відкрити … як PDF» показувалось на будь-яку помилку —
+   і коли файл не прочитався, і коли PDF відкрився, а впала сторінка. */
+console.log('• Чому не додалось — справжня причина');
+function e(name, message) { return { name: name, message: message || '' }; }
+var f = 'Кути.pdf';
+ok(P.whyFailed(e('PasswordException'), f, 'open') === '«Кути.pdf» захищений паролем', 'пароль');
+ok(/прочитати.*ще раз/.test(P.whyFailed(e('NotReadableError'), f, 'open')), 'файл не прочитався — перетягнути ще раз');
+ok(/прочитати/.test(P.whyFailed(e('NotFoundError'), f, 'open')), 'файл зник — так само');
+ok(/не PDF або пошкоджений/.test(P.whyFailed(e('InvalidPDFException', 'Invalid PDF structure.'), f, 'open')), 'не PDF');
+ok(/місця/.test(P.whyFailed(e('QuotaExceededError'), f, 'pages')), 'диск повний');
+var w = P.whyFailed(e('Error', 'сторінка 7 не намалювалась'), f, 'pages');
+ok(/^«Кути\.pdf» відкрився, але сторінки не лягли: сторінка 7 не намалювалась$/.test(w), 'PDF відкрився, впали сторінки — так і сказано (' + w + ')');
+ok(/«Кути\.pdf» не відкрився: x$/.test(P.whyFailed(e('Error', 'x'), f, 'open')), 'інше — з текстом помилки');
+ok(/не відкрився/.test(P.whyFailed(null, f, 'open')), 'помилки без опису — не падає');
+
 console.log('\n' + passes + ' пройшло, ' + fails + ' впало');
 process.exit(fails ? 1 : 0);

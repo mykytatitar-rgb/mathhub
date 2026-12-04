@@ -4658,9 +4658,7 @@
           })
           .catch(function (err) {
             console.warn('PDF не додався:', file.name, err);
-            U.toast(err && err.name === 'PasswordException'
-              ? '«' + file.name + '» захищений паролем'
-              : 'Не вдалося відкрити «' + file.name + '» як PDF', 'err');
+            U.toast(PdfPages.whyFailed(err, file.name, (err && err.stage) || 'open'), 'err');
           });
       });
     });
@@ -4697,7 +4695,11 @@
         updateSelBar();
         spot = { x: spot.x, y: spot.y + H * 1.15 };      // наступний PDF — рядком нижче
       }).then(function () { pdfBusy = false; doc.destroy(); },
-              function (err) { pdfBusy = false; doc.destroy(); throw err; });
+              function (err) {
+                pdfBusy = false; doc.destroy();
+                if (err && typeof err === 'object') { try { err.stage = 'pages'; } catch (e) {} }
+                throw err;
+              });
     }
   }
 

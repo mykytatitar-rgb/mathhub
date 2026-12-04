@@ -752,6 +752,8 @@ scenario('Останній слайд — на всіх пристроях, а �
   a.b.slides[1].items.push(it(3000));
   same(a.S.boardStart('les1'), 2, 'ще ніде не запамʼятовано — слайд, на якому додано найпізніше');
 
+  a.b.slides[0].items.push(Object.assign(it(9000), { by: 'student', pubAt: 9000 }));
+  same(a.S.boardStart('les1'), 2, 'учень щось написав на першому пізніше — відкриваємо все одно там, де працювали ви');
   a.S.rememberSlide('les1', 'slB');
   same(a.S.boardStart('les1'), 1, 'тут перемкнули — одразу тут');
   a.S.flushSlides();

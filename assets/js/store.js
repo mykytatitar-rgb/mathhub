@@ -1672,7 +1672,11 @@
     if (i >= 0) return i;
     var best = 0, bestT = 0;
     b.slides.forEach(function (s, k) {
-      (s.items || []).forEach(function (it) { var t = itemTime(it); if (t > bestT) { bestT = t; best = k; } });
+      (s.items || []).forEach(function (it) {
+        if (it && it.by === 'student') return;     // де писав учень — не те, де лишили дошку ви
+        var t = itemTime(it);
+        if (t > bestT) { bestT = t; best = k; }
+      });
     });
     return best;
   };

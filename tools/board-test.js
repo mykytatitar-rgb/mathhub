@@ -1523,6 +1523,31 @@ scenario('Указка репетитора на сторінці учня: то
   ok(!threw && b.laserTrail(Date.now()).length === 0, 'сміття з каналу нічого не ламає й не малює');
 });
 
+scenario('Указка обраного кольору: репетитор і учень бачать той самий колір', function () {
+  var sent = [];
+  var b = engine({ dom: true }).b;
+  b.opts.onLaser = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
+  b.laserColor = '#17B26A';
+  b.setTool('laser');
+  pid++;
+  b._pointerDown(ev(100, 100));
+  b._pointerMove(ev(140, 120));
+  b._pointerUp(ev(140, 120));
+  ok(b.laserTrail(Date.now()).every(function (q) { return q.c === '#17B26A'; }), 'у себе — зелена');
+  ok(sent.length && sent.every(function (m) { return m.c === '#17B26A'; }), 'учневі поїхав той самий колір');
+
+  var s = engine({ dom: true }).b;
+  s.showLaser({ sl: 'sl1', p: [10, 10, 20, 20], c: '#17B26A' });
+  ok(s.laserTrail(Date.now()).every(function (q) { return q.c === '#17B26A'; }), 'в учня — зелена');
+
+  var d = engine({ dom: true }).b;
+  d.showLaser({ sl: 'sl1', p: [10, 10, 20, 20] });
+  d.showLaser({ sl: 'sl1', p: [30, 30], c: 'red;background:url(x)' });
+  var cs = d.laserTrail(Date.now()).map(function (q) { return q.c; });
+  ok(cs.length === 3 && cs.every(function (c) { return c === cs[0] && /^#[0-9a-f]{6}$/i.test(c); }),
+    'стара сторінка без кольору й сміття замість кольору — звична червона');
+});
+
 /* Кілька фото навмання різного розміру й навмання розкидані — як на
    скріншоті репетитора: зробити однаковими й поставити рівно. */
 function photos(b, boxes) {

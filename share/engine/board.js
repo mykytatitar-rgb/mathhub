@@ -4571,17 +4571,19 @@
 
   var LASER_MS = 1400;        // скільки живе хвостик
   var LASER_SEND_MS = 60;     // слід їде іншим пачками, а не кожною точкою
+  var LASER_COLOR = '#FF2D3C';  // звична червона: і без вибору, і коли з каналу прийшло не те
+  function laserColor(c) { return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : LASER_COLOR; }
 
-  Board.prototype._laserAdd = function (list, x, y, t, brk) {
+  Board.prototype._laserAdd = function (list, x, y, t, brk, c) {
     if (!(typeof x === 'number' && isFinite(x) && typeof y === 'number' && isFinite(y))) return;
-    list.push({ x: x, y: y, t: t, b: brk ? 1 : 0 });
+    list.push({ x: x, y: y, t: t, b: brk ? 1 : 0, c: laserColor(c) });
     if (list.length > 600) list.splice(0, list.length - 600);
   };
 
   /** Свій рух указкою: w — точка світу, brk — щойно натиснули. */
   Board.prototype._laserMove = function (w, brk) {
     this._lz = this._lz || [];
-    this._laserAdd(this._lz, round(w.x), round(w.y), Date.now(), brk);
+    this._laserAdd(this._lz, round(w.x), round(w.y), Date.now(), brk, this.laserColor);
     this._lzOut = this._lzOut || [];
     this._lzOut.push(round(w.x), round(w.y));
     if (brk) this._lzOutNew = true;
@@ -4595,7 +4597,7 @@
     var p = this._lzOut || [];
     this._lzOut = [];
     if (!p.length || !this.opts.onLaser || !this.slide) return;
-    var m = { sl: this.slide.id, p: p };
+    var m = { sl: this.slide.id, p: p, c: laserColor(this.laserColor) };
     if (this._lzOutNew) m.n = 1;
     this._lzOutNew = false;
     try { this.opts.onLaser(m); } catch (e) {}
@@ -4807,7 +4809,7 @@
     var now = Date.now(), n = Math.min(m.p.length, 400) >> 1;
     // точки пачки розтягуємо на час, за який їх зібрали, — інакше хвостик згас би весь одразу
     for (var i = 0; i < n; i++) {
-      this._laserAdd(this._lzR, m.p[i * 2], m.p[i * 2 + 1], now - LASER_SEND_MS + (i + 1) * LASER_SEND_MS / n, !!m.n && i === 0);
+      this._laserAdd(this._lzR, m.p[i * 2], m.p[i * 2 + 1], now - LASER_SEND_MS + (i + 1) * LASER_SEND_MS / n, !!m.n && i === 0, m.c);
     }
     this._laserRun();
   };
@@ -4840,6 +4842,11 @@
     return c;
   };
 
+  function rgba(hex, a) {
+    var n = parseInt(laserColor(hex).slice(1), 16);
+    return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a.toFixed(3) + ')';
+  }
+
   Board.prototype._laserRun = function () {
     var self = this;
     if (this._lzRaf) return;
@@ -4870,23 +4877,23 @@
         if (b.b) continue;
         var k = 1 - (now - b.t) / LASER_MS;                  // 1 — щойно, 0 — згасло
         var p = me.toScreen(a.x, a.y), q = me.toScreen(b.x, b.y);
-        ctx.strokeStyle = 'rgba(255,45,60,' + (0.85 * k).toFixed(3) + ')';
+        ctx.strokeStyle = rgba(b.c, 0.85 * k);
         ctx.lineWidth = 1.5 + 5 * k;
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
       }
     }
     function head(q, k) {
       var s = me.toScreen(q.x, q.y);
-      ctx.fillStyle = 'rgba(255,45,60,' + (0.22 * k).toFixed(3) + ')';
+      ctx.fillStyle = rgba(q.c, 0.22 * k);
       ctx.beginPath(); ctx.arc(s.x, s.y, 11, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,45,60,' + k.toFixed(3) + ')';
+      ctx.fillStyle = rgba(q.c, k);
       ctx.beginPath(); ctx.arc(s.x, s.y, 5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,' + (0.9 * k).toFixed(3) + ')';
       ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, Math.PI * 2); ctx.fill();
     }
     trail(this._lz);
     trail(this._lzR);
-    if (held) head(this._lzHead, 1);
+    if (held) head({ x: this._lzHead.x, y: this._lzHead.y, c: this.laserColor }, 1);   // тримають на місці — свого кольору
     else if (this._lz.length) { var l = this._lz[this._lz.length - 1]; head(l, Math.max(0, 1 - (now - l.t) / LASER_MS)); }
     if (this._lzR.length) { var r = this._lzR[this._lzR.length - 1]; head(r, Math.max(0, 1 - (now - r.t) / LASER_MS)); }
     this._laserRun();

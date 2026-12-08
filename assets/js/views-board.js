@@ -36,7 +36,7 @@
     { id: 'numline', icon: 'ruler',      label: 'Числова вісь (N)', opts: 'stroke', group: 'alg' },
 
     // показати, а не написати: точка з хвостиком, що згасає; учень бачить її в себе
-    { id: 'laser',   icon: 'laser',      label: 'Указка — показати учневі (Z)' },
+    { id: 'laser',   icon: 'laser',      label: 'Указка — показати учневі (Z)', opts: 'laser' },
     { id: 'hand',    icon: 'hand',       label: 'Рука — рух по полотну (H)' }
   ];
 
@@ -429,6 +429,7 @@
     };
 
     try { engine.solidKind = localStorage.getItem(SOLID_KIND) || 'cube'; } catch (e) {}
+    try { engine.laserColor = localStorage.getItem(LASER_COLOR) || LASER_COLORS[0]; } catch (e) {}
     engine.setSlide(board.slides[cur.index]);
     cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
     if (cur.said) S.boardOpened(lessonId, cur.said);                     // «відкривали щойно» — для останніх дошок учня
@@ -756,6 +757,12 @@
 
     U.onClick(root, '[data-shape]', function (el) {
       engine.setShape(el.dataset.shape);
+      renderOpts();
+    });
+
+    U.onClick(root, '[data-lzcolor]', function (el) {
+      engine.laserColor = el.dataset.lzcolor;
+      try { localStorage.setItem(LASER_COLOR, engine.laserColor); } catch (e) {}
       renderOpts();
     });
 
@@ -3028,6 +3035,17 @@
 
   /* Які тіла можна поставити — усі з Solids.KINDS. Вибір памʼятається:
      наступне тіло буде того ж виду. */
+  /* Колір указки — свій, окремо від пера: показали зеленим і пишемо далі
+     тим, чим писали. Лише яскраві: темна указка губиться серед написаного. */
+  var LASER_COLOR = 'mathhub.laserColor';
+  var LASER_COLORS = ['#FF2D3C', '#17B26A', '#2E7DFF', '#F79009', '#DD2590', '#7A5AF8'];
+  function laserColorsHtml() {
+    return '<div class="strip-group">' + LASER_COLORS.map(function (c) {
+      return '<button class="dot-btn dot-btn--color' + (c === cur.engine.laserColor ? ' is-active' : '') +
+        '" data-lzcolor="' + c + '" title="Колір указки"><i style="background:' + c + '"></i></button>';
+    }).join('') + '</div>';
+  }
+
   var SOLID_KIND = 'mathhub.solidKind';
   function solidKindsHtml() {
     var K = window.Solids ? Solids.KINDS : {};
@@ -3156,11 +3174,12 @@
       pointSizeHtml() + '<div class="w-sep"></div>' + linkWidthHtml() +
       '<div class="w-sep"></div>' + stripColorsHtml();
     else if (kind === 'text') inner = colorsHtml() + sizesHtml();
+    else if (kind === 'laser') inner = laserColorsHtml();
     else if (kind === 'shape') inner = shapesHtml() + colorsHtml() + widthsHtml();
 
     panel.innerHTML = inner;
     panel.classList.toggle('board-opts--wide', kind === 'shape');
-    panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point' || kind === 'solid');
+    panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point' || kind === 'solid' || kind === 'laser');
     panel.classList.toggle('board-opts--solid', kind === 'solid');
   }
 

@@ -3636,3 +3636,16 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .chart--wide .chart__top { font-size: 13px; }
 .chart--wide .chart__cap { font-size: 12px; }
 @media (max-width: 640px) { .chart--wide { height: 190px; gap: 8px; } }
+
+/* «Тека на компʼютері» біля додавання файлів (forms.js F.fillFolderNotes) */
+.mat-folder { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--blue-50, #f0f5ff);
+  font-size: 13px; color: var(--muted); }
+.mat-folder[hidden] { display: none; }
+.card > .mat-folder { margin: 0 24px 12px; }
+
+/* Видалити матеріал у вікні «Матеріали» на дошці: другим дотиком */
+.bm-item__del { margin-left: auto; flex: none; color: var(--muted); opacity: .7; }
+.bm-item__del:hover { opacity: 1; color: var(--red-600, #e5484d); }
+.bm-item__del.is-armed { opacity: 1; width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center;
+  color: #fff; background: var(--red-600, #e5484d); border-radius: 999px; font-size: 12.5px; font-weight: 700; }

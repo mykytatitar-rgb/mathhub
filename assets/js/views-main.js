@@ -2890,6 +2890,7 @@
     bindRefSearch();
     centerRefNav();
     V.hydratePhotos();
+    F.fillFolderNotes(document);            // «тека на компʼютері» біля додавання файлів
     // карта буває і в «Карті математики», і в картці учня; без неї — прибирає за собою шухляду
     if (V.mountMathmap) V.mountMathmap(route);
     if (V.mountOlymp && route && route.parts && route.parts[0] === 'olymp') V.mountOlymp();

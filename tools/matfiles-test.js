@@ -65,17 +65,29 @@ function world(opts) {
     }
   };
   ctx.window = ctx;
+  ctx.Blob = Blob; ctx.File = File;
+  /* Тека матеріалів (matfolder.js): disk — підключена тека в памʼяті. */
+  var disk = opts.disk ? require('./fakefs').folder('Вектор') : null;
+  if (disk) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
   vm.createContext(ctx);
-  ['utils', 'store', 'components', 'forms'].forEach(function (n) {
+  (disk ? ['matfolder'] : []).concat(['utils', 'store', 'components', 'forms']).forEach(function (n) {
     vm.runInContext(src('assets/js/' + n + '.js'), ctx, { filename: n + '.js' });
   });
   ctx.S.load();
   ctx.S.db().materials.length = 0;
   ctx.U.toast = function (t, kind) { toasts.push((kind || '') + ': ' + t); };
   var st = ctx.S.add('students', { name: 'Родрік', grade: '9 клас', price: 500, schedule: [] });
+  if (disk) {
+    var kv = {};
+    ctx.MatFolder.useStore({
+      get: function (k) { return Promise.resolve(k in kv ? kv[k] : null); },
+      set: function (k, v) { kv[k] = v; return Promise.resolve(); },
+      del: function (k) { delete kv[k]; return Promise.resolve(); }
+    });
+  }
   return {
-    S: ctx.S, F: ctx.F, st: st, toasts: toasts, bytes: bytes, fetched: fetched,
+    S: ctx.S, F: ctx.F, st: st, toasts: toasts, bytes: bytes, fetched: fetched, disk: disk, MF: ctx.MatFolder,
     mats: function () { return ctx.S.db().materials; },
     stored: function () { return Object.keys(bytes).length; }
   };
@@ -223,6 +235,98 @@ scenario('Дошка власної справи — без учня', function 
     same((a[0].students || []).length, 0, 'ні за ким не закріплено');
     same(w.S.materialGroups([], null).map(function (g) { return g.title; }).join(), 'Загальне', 'лежить у «Загальному»');
   });
+});
+
+/* Тека на компʼютері (05.12): книжки в сховищі браузера не трималися,
+   тепер кожен файл учня лягає копією в його теку. */
+function onDisk(w, dir, name) { var d = w.disk.kids[dir]; return !!(d && d.kids[name]); }
+
+scenario('Тека підключена — файл у теці учня, а не в сховищі браузера', function () {
+  var w = world({ disk: true });
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('AA HL 2.pdf', 'книжка')], w.st.id);
+  }).then(function (added) {
+    ok(onDisk(w, 'Родрік', 'AA HL 2.pdf'), 'на диску: Вектор/Родрік/AA HL 2.pdf');
+    same(w.stored(), 0, 'у сховище браузера не кладемо — там книжки й губились');
+    ok(added[0].local, 'як і досі — «лише на компʼютері»');
+    same(w.toasts.length, 0, 'жодних повідомлень');
+  });
+});
+
+scenario('Той самий матеріал для іншого учня — копія і в його теку', function () {
+  var w = world({ disk: true }), anya = w.S.add('students', { name: 'Аня', price: 500, schedule: [] });
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Картка.pdf', 'дроби')], w.st.id);
+  }).then(function () {
+    return w.F.addFiles([pdf('Картка.pdf', 'дроби')], anya.id);
+  }).then(function () {
+    same(w.mats().length, 1, 'матеріал один');
+    ok(onDisk(w, 'Родрік', 'Картка.pdf') && onDisk(w, 'Аня', 'Картка.pdf'), 'на диску — в обох учнів');
+  });
+});
+
+scenario('Теку не підключено — як досі, у сховищі браузера', function () {
+  var w = world({ disk: true });
+  return w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id).then(function () {
+    same(w.stored(), 1, 'у сховищі браузера');
+    same(Object.keys(w.disk.kids).length, 0, 'на диску нічого');
+  });
+});
+
+/* Саме те, що бачив Микита 05.12: книжка значиться, а файлу немає. Додав
+   той самий файл ще раз — він має лягти в теку й далі відкриватися. */
+scenario('Книжки немає на цьому компʼютері — додав її знову, і вона відкривається з теки', function () {
+  var w = world({ disk: true }), key;
+  return w.F.addFiles([pdf('Core HL 1.pdf', 'розвʼязки')], w.st.id).then(function (a) {
+    key = a[0].files[0].key;
+    delete w.bytes[key];                             // браузер файлу не втримав
+    return w.MF.connect();
+  }).then(function () {
+    return w.F.addFiles([pdf('Core HL 1.pdf', 'розвʼязки')], w.st.id);
+  }).then(function () {
+    same(w.mats().length, 1, 'той самий матеріал, без дубля');
+    ok(onDisk(w, 'Родрік', 'Core HL 1.pdf'), 'файл — у теці учня');
+    same(w.stored(), 0, 'у сховище браузера вдруге не пхаємо');
+    return w.MF.read(key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'розвʼязки', 'за старим ключем відкривається з теки');
+  });
+});
+
+scenario('«Вказати файл» для зниклої книжки — у теку учня, за старим ключем', function () {
+  var w = world({ disk: true }), key;
+  return w.F.addFiles([pdf('AA SL 2.pdf', 'книжка')], w.st.id).then(function (a) {
+    key = a[0].files[0].key;
+    delete w.bytes[key];
+    return w.MF.connect();
+  }).then(function () {
+    // людина вказала файл — навіть якщо на диску він називається інакше
+    return w.F.restoreFile(key, pdf('AA SL 2 (копія).pdf', 'книжка'));
+  }).then(function (okd) {
+    ok(okd === true, 'повернуто');
+    ok(onDisk(w, 'Родрік', 'AA SL 2 (копія).pdf'), 'лежить у теці учня, за яким матеріал');
+    return w.MF.read(key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'відкривається за ключем матеріалу');
+  });
+});
+
+scenario('«Вказати файл» без теки — у сховище браузера, як досі', function () {
+  var w = world({ disk: true }), key;
+  return w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id).then(function (a) {
+    key = a[0].files[0].key;
+    delete w.bytes[key];
+    return w.F.restoreFile(key, pdf('Тиждень.pdf', 'x'));
+  }).then(function (okd) {
+    ok(okd === true && !!w.bytes[key], 'у сховищі браузера під тим самим ключем');
+  });
+});
+
+scenario('Без учня — у теку «Бібліотека»', function () {
+  var w = world({ disk: true });
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Довідник.pdf', 'x')], null);
+  }).then(function () { ok(onDisk(w, 'Бібліотека', 'Довідник.pdf'), 'Вектор/Бібліотека/Довідник.pdf'); });
 });
 
 tests.reduce(function (chain, t) {

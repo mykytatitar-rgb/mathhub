@@ -248,6 +248,7 @@
                   icon('plus', 15) + 'Прикріпити</button>' +
               '</div>' +
             '</div>' +
+            (C.handheld() ? '' : F.folderNoteHtml()) +
             (mine.length ? '<div class="list">' + mine.map(function (m) {
               var n = (m.files || []).length;
               return '<div class="list__item">' +

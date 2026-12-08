@@ -1,0 +1,173 @@
+/* Тека матеріалів на компʼютері (assets/js/matfolder.js).
+
+   Запуск:  node tools/matfolder-test.js
+
+   Книжки на сотні мегабайтів у сховищі браузера не трималися: 05.12 у
+   Chrome Микити не було жодного файлу понад 50 МБ, хоча матеріали на
+   459–1230 МБ значились «лише на компʼютері». Тепер файл лягає копією у
+   звичайну теку — окремо для кожного учня, — і кабінет читає його звідти.
+
+   Справжній matfolder.js; файлова система — підставна, у памʼяті, з тим
+   самим набором викликів, що й у Chrome (File System Access API). */
+
+'use strict';
+var fs = require('fs');
+var path = require('path');
+var vm = require('vm');
+
+var ROOT = path.join(__dirname, '..');
+var fails = 0, passes = 0;
+function ok(c, m) { if (c) { passes++; console.log('  ✓ ' + m); } else { fails++; console.log('  ✗ ' + m); } }
+function same(a, b, m) {
+  ok(a === b, m + (a === b ? '' : '   (є ' + JSON.stringify(a) + ', має бути ' + JSON.stringify(b) + ')'));
+}
+
+var folder = require('./fakefs').folder;
+
+function world(opts) {
+  opts = opts || {};
+  var picked = opts.root === undefined ? folder('Вектор') : opts.root;
+  var kv = {};
+  var ctx = {
+    console: { log: console.log, warn: function () {}, error: console.error },
+    Promise: Promise, JSON: JSON, Object: Object, String: String, Error: Error, Blob: Blob, File: File,
+    showDirectoryPicker: opts.unsupported ? undefined : function () {
+      return picked ? Promise.resolve(picked) : Promise.reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+    }
+  };
+  ctx.window = ctx;
+  // сховище браузера — підставне: що є, те й віддає
+  var idb = opts.idb || {};
+  ctx.ImgStore = { get: function (k) { return Promise.resolve(idb[k] || null); } };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'assets/js/matfolder.js'), 'utf8'), ctx, { filename: 'matfolder.js' });
+  var MF = ctx.MatFolder;
+  MF.useStore({
+    get: function (k) { return Promise.resolve(k in kv ? kv[k] : null); },
+    set: function (k, v) { kv[k] = v; return Promise.resolve(); },
+    del: function (k) { delete kv[k]; return Promise.resolve(); }
+  });
+  return { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb };
+}
+
+function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
+function text(f) { return f ? f.text() : Promise.resolve(null); }
+
+var tests = [];
+function scenario(name, fn) { tests.push([name, fn]); }
+
+scenario('Тека ще не вибрана — нічого не пишемо, кабінет працює як досі', function () {
+  var w = world();
+  return w.MF.state().then(function (s) {
+    same(s, 'none', 'стан — теки немає');
+    return w.MF.save('file_a', 'Родрік', pdf('Книга.pdf', 'x'));
+  }).then(function (p) {
+    same(p, null, 'без теки — не записано');
+    same(Object.keys(w.root.kids).length, 0, 'на диску порожньо');
+  });
+});
+
+scenario('Вибрав теку — файл лягає в теку учня й читається звідти', function () {
+  var w = world();
+  return w.MF.connect().then(function (okd) {
+    ok(okd === true, 'тека підключена');
+    return w.MF.save('file_a', 'Родрік', pdf('Книга.pdf', 'корені'));
+  }).then(function (p) {
+    same(p, 'Родрік/Книга.pdf', 'шлях — тека учня й імʼя файлу');
+    ok(!!w.root.kids['Родрік'] && !!w.root.kids['Родрік'].kids['Книга.pdf'], 'на диску: Вектор/Родрік/Книга.pdf');
+    return w.MF.read('file_a');
+  }).then(text).then(function (t) {
+    same(t, 'корені', 'відкривається саме цей файл');
+    return w.MF.state();
+  }).then(function (s) { same(s, 'granted', 'стан — дозволено'); });
+});
+
+scenario('Сховище браузера файлу не має — бере з диска (так відкриваються книжки)', function () {
+  var w = world({ idb: { file_small: new Blob(['з браузера']) } });
+  w.MF.hook(w.IS);
+  return w.MF.connect().then(function () {
+    return w.MF.save('file_big', 'Mila', pdf('AA HL 2.pdf', 'книжка'));
+  }).then(function () {
+    return Promise.all([w.IS.get('file_big').then(text), w.IS.get('file_small').then(text), w.IS.get('nope')]);
+  }).then(function (r) {
+    same(r[0], 'книжка', 'немає в браузері — з диска');
+    same(r[1], 'з браузера', 'є в браузері — як було');
+    same(r[2], null, 'немає ніде — null, як досі');
+  });
+});
+
+scenario('Те саме імʼя в теці учня: той самий розмір — не переписуємо, інший — поруч «(2)»', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.MF.save('k1', 'Аня', pdf('Тиждень.pdf', 'aaaa'));
+  }).then(function () {
+    return w.MF.save('k2', 'Аня', pdf('Тиждень.pdf', 'bbbb'));        // той самий розмір
+  }).then(function (p) {
+    same(p, 'Аня/Тиждень.pdf', 'той самий файл — те саме місце');
+    same(w.root.writes, 1, 'вдруге не переписано (книжку на гігабайт — тим паче)');
+    return w.MF.save('k3', 'Аня', pdf('Тиждень.pdf', 'інший, довший'));
+  }).then(function (p) {
+    same(p, 'Аня/Тиждень (2).pdf', 'інший файл з тим самим імʼям — поруч, нічого не затерто');
+    return w.MF.read('k1').then(text);
+  }).then(function (t) { same(t, 'aaaa', 'перший на місці'); });
+});
+
+scenario('Той самий матеріал для другого учня — копія і в його теку, читається звідти, де лежав', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.MF.save('k', 'Родрік', pdf('Картка.pdf', 'дроби'));
+  }).then(function () {
+    return w.MF.save('k', 'Аня', pdf('Картка.pdf', 'дроби'));
+  }).then(function (p) {
+    same(p, 'Аня/Картка.pdf', 'копія в теці другого учня');
+    same(w.kv['p:k'], 'Родрік/Картка.pdf', 'ключ і далі веде до першої копії');
+  });
+});
+
+scenario('Імена тек: заборонені у Windows знаки прибрано, порожнє — «Бібліотека»', function () {
+  var w = world();
+  same(w.MF.folderName('Миша (València)'), 'Миша (València)', 'звичайне — як є');
+  same(w.MF.folderName('А/Б: "клас"?'), 'А Б клас', 'слеші, двокрапки, лапки — геть');
+  same(w.MF.folderName('Саша. '), 'Саша', 'крапка й пробіл у кінці — геть (Windows їх не любить)');
+  same(w.MF.folderName(''), 'Бібліотека', 'без учня — «Бібліотека»');
+});
+
+scenario('Після перезапуску браузера дозвіл знову питається — до того з диска не читаємо', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.MF.save('k', 'Родрік', pdf('Книга.pdf', 'x'));
+  }).then(function () {
+    w.root.perm = 'prompt';
+    return Promise.all([w.MF.state(), w.MF.read('k'), w.MF.save('k2', 'Родрік', pdf('Інша.pdf', 'y'))]);
+  }).then(function (r) {
+    same(r[0], 'prompt', 'стан — треба дозволити');
+    same(r[1], null, 'без дозволу не читаємо (і не питаємо посеред уроку)');
+    same(r[2], null, 'і не пишемо');
+    return w.MF.connect();
+  }).then(function (okd) {
+    ok(okd === true, 'дотик «Дозволити» — та сама тека, без нового вибору');
+    return w.MF.read('k').then(text);
+  }).then(function (t) { same(t, 'x', 'знову читається'); });
+});
+
+scenario('Браузер без доступу до тек (телефон) чи передумав вибирати — тихо нічого', function () {
+  var a = world({ unsupported: true });
+  var b = world({ root: null });
+  return Promise.all([a.MF.state(), a.MF.connect(), b.MF.connect(), b.MF.state()]).then(function (r) {
+    same(r[0], 'unsupported', 'телефон — не підтримується');
+    same(r[1], false, 'і підключити нічого');
+    same(r[2], false, 'передумав у вікні вибору — false, без помилки');
+    same(r[3], 'none', 'теки як не було');
+  });
+});
+
+(function run(i) {
+  if (i >= tests.length) {
+    console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
+    process.exit(fails ? 1 : 0);
+  }
+  console.log('• ' + tests[i][0]);
+  Promise.resolve().then(tests[i][1]).catch(function (e) {
+    fails++; console.log('  ✗ впало: ' + (e && e.stack || e).toString().split('\n').slice(0, 3).join(' | '));
+  }).then(function () { run(i + 1); });
+})(0);

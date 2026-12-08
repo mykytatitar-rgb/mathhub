@@ -1013,6 +1013,7 @@
         ]
       });
     },
+    'mat-folder': function () { F.connectFolder(); },
     /* Файл із компʼютера — одразу в матеріали учня, без форми (F.addFiles). */
     'stu-mat-file': function (sid) {
       F.pickFiles(function (files) {
@@ -1155,7 +1156,7 @@
         (m.files || []).forEach(function (f) { if (f.key === key) meta = f; });
       });
       window.ImgStore.get(key).then(function (blob) {
-        if (!blob) { U.toast(S.fileMissing(key, (meta && meta.name) || 'файл'), 'err'); return; }
+        if (!blob) { F.fileMissing(key, (meta && meta.name) || 'файл', function () { ACTIONS['mat-file'](key); }); return; }
         giveFile(blob, (meta && meta.name) || 'файл');
       }).catch(function (e) {
         U.toast('Не вдалося відкрити файл: ' + (e && e.message ? e.message : e), 'err');

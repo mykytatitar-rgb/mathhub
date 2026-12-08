@@ -1091,11 +1091,24 @@
      шматками. Не влізе — сховище відмовить, і файл буде названо. */
 
   /** Один файл із цього пристрою — у сховище браузера: {key,name,size,type}. */
-  function keepFile(f) {
+  /* Файл — у теку учня на компʼютері (matfolder.js), а коли теки чи
+     дозволу немає (телефон, ще не вибрали) — у сховище браузера, як досі.
+     В обидва місця разом не кладемо: книжка на гігабайт двічі — забагато,
+     а сховище браузера таких і не тримало. */
+  function keepFile(f, folder) {
     var key = 'file_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    return window.ImgStore.put(key, f).then(function () {
+    var MF = window.MatFolder;
+    return (MF ? MF.save(key, folder, f) : Promise.resolve(null)).then(function (onDisk) {
+      return onDisk ? null : window.ImgStore.put(key, f);
+    }).then(function () {
       return { key: key, name: f.name, size: f.size, type: f.type };
     });
+  }
+
+  /** Тека на компʼютері для файлів учня: його імʼя; без учня — «Бібліотека». */
+  function folderOf(studentId) {
+    var st = studentId && S.get('students', studentId);
+    return st ? st.name : '';
   }
 
   /* По одному, і кожен сам за себе: невдалий не забирає з собою решту, а
@@ -1137,7 +1150,7 @@
 
   /** Матеріал бібліотеки, де цей файл уже лежить, — або null. Імʼя й розмір
       лише відбирають кандидатів, вирішує вміст. */
-  function materialWithFile(f) {
+  function materialWithFile(f, folder) {
     var IS = window.ImgStore, maybe = [];
     S.db().materials.forEach(function (m) {
       (m.files || []).forEach(function (x) {
@@ -1150,12 +1163,108 @@
         // лише копія з цього пристрою: тягнути книжку з сервера, щоб порівняти, — ні
         return (IS.getLocal || IS.get).call(IS, c.key).then(function (blob) {
           if (blob) return sameBytes(blob, f).then(function (eq) { return eq ? c.m : null; });
-          // «лише на компʼютері», а тут його немає (стерли дані сайту, інший компʼютер) — повертаємо на місце
-          return c.m.local ? IS.put(c.key, f).then(function () { return c.m; }) : null;
+          // «лише на компʼютері», а тут його немає (стерли дані сайту, інший компʼютер) — повертаємо на місце:
+          // у теку учня, коли вона є, інакше в сховище браузера
+          if (!c.m.local) return null;
+          var MF = window.MatFolder;
+          return (MF ? MF.save(c.key, folder, f) : Promise.resolve(null)).then(function (onDisk) {
+            return onDisk ? null : IS.put(c.key, f);
+          }).then(function () { return c.m; });
         });
       });
     }, Promise.resolve(null));
   }
+
+  /* Рядок «тека на компʼютері» біля додавання файлів. Видно лише тоді,
+     коли від репетитора щось треба: вибрати теку (раз) чи дозволити
+     знову (після перезапуску браузера, якщо Chrome не запамʼятав).
+     Готово — рядка немає. Місце — '<div data-mat-folder hidden></div>'. */
+  F.folderNoteHtml = function () { return '<div class="mat-folder" data-mat-folder hidden></div>'; };
+
+  F.fillFolderNotes = function (root) {
+    var MF = window.MatFolder;
+    var els = (root || document).querySelectorAll('[data-mat-folder]');
+    if (!MF || !els.length) return;
+    MF.state().then(function (st) {
+      var html = st === 'none'
+        ? '<span>Файли учнів можна тримати в теці на компʼютері — для кожного учня своя.</span>' +
+          '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + 'Вибрати теку</button>'
+        : st === 'prompt'
+          ? '<span>Тека з файлами учнів чекає дозволу.</span>' +
+            '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + 'Дозволити</button>'
+          : '';
+      Array.prototype.forEach.call(els, function (el) { el.innerHTML = html; el.hidden = !html; });
+    });
+  };
+
+  /** Матеріал, у якому лежить файл із цим ключем. */
+  function materialOfKey(key) {
+    return S.db().materials.filter(function (m) {
+      return (m.files || []).some(function (x) { return x.key === key; });
+    })[0] || null;
+  }
+
+  /**
+   * Файл, якого тут немає, людина вказала сама — кладемо під тим самим
+   * ключем: у теку учня, за яким матеріал, а без теки — у сховище браузера.
+   * Імʼя на диску — як у вказаного файлу. true — повернуто.
+   */
+  F.restoreFile = function (key, file) {
+    var m = materialOfKey(key), MF = window.MatFolder;
+    var folder = m && (m.students || [])[0] ? folderOf(m.students[0]) : '';
+    return (MF ? MF.save(key, folder, file) : Promise.resolve(null)).then(function (onDisk) {
+      return onDisk ? true : window.ImgStore.put(key, file).then(function () { return true; });
+    });
+  };
+
+  /**
+   * Файлу немає ні тут, ні на сервері. Для «лише на компʼютері» на
+   * компʼютері — не червоне повідомлення, а вікно «Вказати файл»: раз
+   * показав книжку — далі вона відкривається з теки учня. then(blob) —
+   * що робити, коли файл повернуто (відкрити — вже новим дотиком).
+   */
+  F.fileMissing = function (key, name, reopen) {
+    var m = materialOfKey(key);
+    if (!m || !m.local || C.handheld()) { U.toast(S.fileMissing(key, name), 'err'); return; }
+    var restored = false;
+    C.modal({
+      title: 'Файлу немає на цьому компʼютері',
+      sub: name,
+      body: '<p class="small" style="margin:0 0 12px">Кабінет памʼятає матеріал, але сам файл браузер не втримав ' +
+        '(з великими книжками так буває). Вкажіть його на компʼютері — копія ляже в теку учня, і далі він ' +
+        'відкриватиметься звідти.</p>' + F.folderNoteHtml(),
+      buttons: [
+        { label: 'Закрити', kind: 'btn--ghost', act: 'cancel' },
+        { label: 'Вказати файл', kind: 'btn--primary', icon: 'upload', act: 'pick', close: false,
+          onClick: function (root, close) {
+            // повернуто — та сама кнопка вже «Відкрити»: вкладку браузер відкриває лише з дотику
+            if (restored) { close(); if (reopen) reopen(); return; }
+            F.pickFiles(function (files) {
+              if (!files[0]) return;
+              F.restoreFile(key, files[0]).then(function () {
+                restored = true;
+                if (!reopen) { close(); return; }
+                var btn = root.querySelector('[data-mb="pick"]');
+                if (btn) btn.innerHTML = icon('eye', 16) + 'Відкрити';
+              }, function (e) {
+                U.toast('Не вдалося зберегти файл: ' + ((e && e.message) || e), 'err');
+              });
+            });
+          } }
+      ],
+      onMount: function (root) { F.fillFolderNotes(root); }
+    });
+  };
+
+  /** Дотик «Вибрати теку» / «Дозволити». */
+  F.connectFolder = function () {
+    var MF = window.MatFolder;
+    if (!MF) return Promise.resolve(false);
+    return MF.connect().then(function (ok) {
+      F.fillFolderNotes(document);
+      return ok;
+    });
+  };
 
   /** Вибрати файли з пристрою. Передумали — done не викликається. */
   F.pickFiles = function (done) {
@@ -1180,9 +1289,15 @@
   F.addFiles = function (picked, studentId) {
     adding = adding.then(function () {
       return eachFile(picked, function (f) {
-        return materialWithFile(f).then(function (m) {
-          if (m) { S.pinMaterial(m.id, studentId); return m; }
-          return keepFile(f).then(function (rec) { return S.addFileMaterial(rec, studentId, !C.handheld()); });
+        return materialWithFile(f, folderOf(studentId)).then(function (m) {
+          if (m) {
+            S.pinMaterial(m.id, studentId);
+            // уже є в бібліотеці — копія ще й у теку цього учня
+            var k = (m.files || []).filter(function (x) { return x.name === f.name && x.size === f.size; })[0];
+            var MF = window.MatFolder;
+            return (MF && k ? MF.save(k.key, folderOf(studentId), f) : Promise.resolve()).then(function () { return m; });
+          }
+          return keepFile(f, folderOf(studentId)).then(function (rec) { return S.addFileMaterial(rec, studentId, !C.handheld()); });
         });
       });
     });

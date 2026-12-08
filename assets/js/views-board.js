@@ -7119,7 +7119,7 @@
         return signed.then(function (url) {
           if (url && w && !w.closed) { w.location.href = url; return; }
           if (w) w.close();
-          U.toast(S.fileMissing(f.key, f.name || 'файл'), 'err');
+          F.fileMissing(f.key, f.name || 'файл', function () { openMatFile(f); });
         });
       }
       if (w && !w.closed && kind === 'pdf') {
@@ -7163,7 +7163,9 @@
     return '<div class="bm-item' + (fresh ? ' is-new' : '') + '" data-find="' + U.esc(find) + '">' +
       '<div class="bm-item__h">' + icon(typeIcon[m.type] || 'file', 16) +
         '<span class="bm-item__t">' + U.esc(m.title || 'Без назви') +
-          '<span class="bm-item__pc">' + C.localTag(m) + '</span></span></div>' +
+          '<span class="bm-item__pc">' + C.localTag(m) + '</span></span>' +
+        '<button type="button" class="icon-btn bm-item__del" data-bm-del="' + U.esc(m.id) + '" ' +
+          'title="Видалити матеріал" aria-label="Видалити матеріал">' + icon('trash', 15) + '</button></div>' +
       (m.note ? '<div class="bm-item__note">' + U.esc(m.note) + '</div>' : '') +
       (files.length || m.url
         ? '<div class="file-list">' +
@@ -7223,7 +7225,8 @@
       title: 'Матеріали',
       sub: 'уся бібліотека · файли відкриваються в новій вкладці',
       wide: true,
-      body: '<input class="input bm-search" type="search" data-bm-q placeholder="Пошук: назва, тема, файл" aria-label="Пошук матеріалів">' +
+      body: (C.handheld() ? '' : F.folderNoteHtml()) +
+        '<input class="input bm-search" type="search" data-bm-q placeholder="Пошук: назва, тема, файл" aria-label="Пошук матеріалів">' +
         '<div class="bm-list">' + listHtml() + '</div>',
       buttons: [
         { label: C.handheld() ? 'Додати файл' : 'Додати з компʼютера', kind: 'btn--soft spacer', icon: 'upload', act: 'file', close: false },
@@ -7232,6 +7235,7 @@
       onMount: function (root) {
         var list = root.querySelector('.bm-list');
         var q = root.querySelector('[data-bm-q]');
+        F.fillFolderNotes(root);
         var btn = root.querySelector('[data-mb="file"]');
 
         /* Матеріал, якого в бібліотеці ще немає: вибрав файл (чи кинув його
@@ -7271,9 +7275,34 @@
         });
 
         root.addEventListener('click', function (e) {
+          var d = e.target.closest('[data-bm-del]');
+          if (d) { deleteMaterial(d); return; }
           var b = e.target.closest('[data-mf]');
           if (b) openMatFile(findMatFile(b.getAttribute('data-mf')));
         });
+
+        /* Видалити — другим дотиком: перший робить кошик червоним
+           «Видалити?» на 3 секунди. Друге вікно поверх цього не
+           відкриваємо. Копія в теці на компʼютері лишається — це файли
+           людини, кабінет їх не стирає. */
+        function deleteMaterial(btn) {
+          var id = btn.getAttribute('data-bm-del');
+          if (!btn.classList.contains('is-armed')) {
+            btn.classList.add('is-armed');
+            btn.innerHTML = icon('trash', 15) + '<span>Видалити?</span>';
+            setTimeout(function () {
+              if (!btn.isConnected) return;
+              btn.classList.remove('is-armed');
+              btn.innerHTML = icon('trash', 15);
+            }, 3000);
+            return;
+          }
+          // у списку «відкрито учневі» id лишиться, але S.materialGroups таких і так не показує
+          S.remove('materials', id);
+          S.gcImages();
+          var item = btn.closest('.bm-item');
+          if (item) item.remove();
+        }
         q.addEventListener('input', function () {
           var words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
           var shown = 0;

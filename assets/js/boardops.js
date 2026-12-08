@@ -264,7 +264,14 @@
      Стан дошки
      ============================================================ */
 
-  function sync(board) { return board && board._sync; }
+  /* З яким сервером обмінюємось. Памʼять дошки (_sync) про інший сервер —
+     неправда для цього: 08.12.2026 переїхали з Supabase на Cloudflare, і
+     новий сервер спершу порожній (див. serverswitch.js і prepare нижче). */
+  function server() {
+    var c = window.CLOUD_CONFIG;
+    return ((c && c.url) || '').replace(/\/+$/, '');
+  }
+  function sync(board) { return board && board._sync && board._sync.srv === server() ? board._sync : null; }
   function established(board) { var s = sync(board); return !!(s && s.base); }
 
   /** Дошка, якою її знає сервер, разом із власними діями, що вже в дорозі. */
@@ -348,9 +355,13 @@
   O.prepare = function (board) {
     if (!board) return false;
     var touched = S.ensureItemIds ? S.ensureItemIds(board) : false;
-    if (board._sync) return touched;
-    var lg = legacyBase(board.lessonId);
-    board._sync = { v: 2, ref: lg ? K().strip(lg) : K().strip(board), fly: [], seen: 0 };
+    if (sync(board)) return touched;
+    /* Дошка, відома іншому серверу: усе тут — наше, але якщо новий сервер її
+       вже має (першим переїхав інший пристрій), береться звідти (establish). */
+    var moved = !!board._sync;
+    var lg = moved ? null : legacyBase(board.lessonId);
+    board._sync = { v: 2, srv: server(), ref: lg ? K().strip(lg) : K().strip(board), fly: [], seen: 0 };
+    if (moved) board._sync.adopt = 1;
     return true;
   };
 
@@ -592,7 +603,7 @@
   function establish(board) {
     var id = board.lessonId, k = K();
     var s = board._sync || {};
-    var row = null, T, from = 0, last = 0, atSeen = null;
+    var row = null, T, from = 0, last = 0, atSeen = null, opsN = 0;
     var delItems = {}, delSlides = {};
 
     function noteDeleted(op) {
@@ -608,6 +619,7 @@
       return fetchOps(id, from, null);
     }).then(function (rows) {
       last = from;
+      opsN = rows.length;
       rows.forEach(function (r) {
         if (fold(T, r)) noteDeleted(r.op);
         if (r.id > last) last = r.id;
@@ -618,6 +630,19 @@
       return from > 0 ? fetchDeleted(id, from) : [];
     }).then(function (older) {
       (older || []).forEach(function (r) { noteDeleted(r.op); });
+
+      /* Переїзд: сервер уже має цю дошку від пристрою, що переїхав першим.
+         Його правда — нова; наша копія могла не бачити стертого там, тож
+         не тиснемо нею, а лишаємо її в історії дошки. */
+      if (s.adopt && (row || opsN)) {
+        if (window.BoardHistory && BoardHistory.save) { try { BoardHistory.save(id, board); } catch (e) {} }
+        board._sync = {
+          v: 2, srv: server(), base: T, seen: last, fly: [], recent: s.recent || [], floor: s.floor || 0,
+          atSeen: atSeen, snapRev: row ? row.rev : 0, snapSeen: from, snapAt: 0
+        };
+        if (putContent(board, k.clone(T))) persistNow(id); else persistSoon(id);
+        return true;
+      }
 
       var R = s.ref || { slides: [] };
       var B = k.strip(board);
@@ -658,7 +683,7 @@
       overlay(fresh, loc, B);
 
       board._sync = {
-        v: 2, base: T, seen: last, fly: [], recent: s.recent || [], floor: s.floor || 0,
+        v: 2, srv: server(), base: T, seen: last, fly: [], recent: s.recent || [], floor: s.floor || 0,
         atSeen: atSeen, snapRev: row ? row.rev : 0, snapSeen: from, snapAt: 0
       };
       if (putContent(board, fresh)) persistNow(id); else persistSoon(id);
@@ -1055,7 +1080,7 @@
                 board.updatedAt = r.updated_at;
                 if (!board.slides.length) board.slides.push(S.newSlide());
                 board._sync = {
-                  v: 2, base: K().strip(d), seen: Number(d._seen) || 0, fly: [], recent: [],
+                  v: 2, srv: server(), base: K().strip(d), seen: Number(d._seen) || 0, fly: [], recent: [],
                   floor: Number(d._seen) || 0,
                   atSeen: null, snapRev: r.rev, snapSeen: Number(d._seen) || 0, snapAt: 0
                 };

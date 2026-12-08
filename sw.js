@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v252';
+var VERSION = 'vektor-v254';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -42,6 +42,7 @@ var CODE = [
   './assets/js/store.js',
   './assets/js/vault.js',
   './assets/js/cloudconfig.js',
+  './assets/js/serverswitch.js',
   './assets/js/cloud.js',
   './assets/js/journal.js',
   './assets/js/components.js',

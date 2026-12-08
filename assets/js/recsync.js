@@ -641,16 +641,22 @@
     if (!ready()) return Promise.resolve(0);
     try { if (localStorage.getItem(DONE)) return Promise.resolve(0); } catch (e) {}
 
-    var db = S.db();
-    R.KINDS.forEach(function (kind) {
-      if (kind === 'meta') return;                // налаштування — див. R.pull(full)
-      (db[kind] || []).forEach(function (rec) {
-        if (rec && rec.id) own(kind + '/' + rec.id);
+    /* Переносимо лише те, чого сервер ще не має. Інакше пристрій, що
+       прийшов другим (скажімо, телефон після переїзду на новий сервер),
+       перекрив би свіжі записи першого своїми старими копіями. */
+    return pagedIds('/rest/v1/records?select=kind,id&order=kind.asc,id.asc').then(function (rows) {
+      var have = {};
+      rows.forEach(function (r) { have[r.kind + '/' + r.id] = 1; });
+      var db = S.db();
+      R.KINDS.forEach(function (kind) {
+        if (kind === 'meta') return;              // налаштування — див. R.pull(full)
+        (db[kind] || []).forEach(function (rec) {
+          if (rec && rec.id && !have[kind + '/' + rec.id]) own(kind + '/' + rec.id);
+        });
       });
-    });
-    saveState();
-
-    return R.flush().then(function (sent) {
+      saveState();
+      return R.flush();
+    }).then(function (sent) {
       if (!R.pending()) {
         try { localStorage.setItem(DONE, new Date().toISOString()); } catch (e) {}
       }

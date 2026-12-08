@@ -197,6 +197,7 @@ function Device(name, server, sharedLs) {
     addEventListener: function () {}
   };
   ctx.window = ctx;
+  ctx.CLOUD_CONFIG = { url: 'https://old.example', anonKey: 'k' };
   var dev = this;
   this.name = name;
   this.online = true;
@@ -242,7 +243,7 @@ function Device(name, server, sharedLs) {
         setImmediate(function () {
           if (!dev.online) { reject(new Error('offline')); return; }
           try {
-            var out = server.handle(name, url, opts);
+            var out = dev.server.handle(name, url, opts);
             resolve({ ok: true, status: 200, json: function () { return Promise.resolve(out); } });
           } catch (e) { reject(e); }
         });
@@ -255,6 +256,11 @@ function Device(name, server, sharedLs) {
   this.ctx = ctx;
   this.db = db;
 }
+/* Переїзд на інший сервер: та сама адреса в cloudconfig.js змінилась. */
+Device.prototype.moveTo = function (server, url) {
+  this.server = server;
+  this.ctx.CLOUD_CONFIG.url = url;
+};
 Device.prototype.setOnline = function (on) { this.online = on; this.ctx.navigator.onLine = on; };
 Device.prototype.board = function (id) { return this.ctx.S.getBoard(id); };
 Device.prototype.newBoard = function (id) {
@@ -1112,6 +1118,79 @@ scenario('Знімок складається з журналу, а не з па
     same(C.ids('L1').join(), 'a1,a2', 'новий пристрій бачить те саме, що журнал');
   });
 });
+
+
+scenario('Переїзд на новий сервер: ноутбук наповнює порожній, телефон бере звідти, стерте не воскресає', function () {
+  var old = new Server(), A = new Device('A', old), P = new Device('P', old);
+  A.newBoard('L1');
+  A.draw('L1', 0, 'a1');
+  A.draw('L1', 0, 'a2');
+  return A.sync('L1')
+    .then(function () { return P.ctx.BoardOps.fetchMissing(); })
+    .then(function () { return P.pull('L1'); })
+    .then(function () {
+      same(P.ids('L1').join(), 'a1,a2', 'до переїзду телефон бачить дошку');
+      P.newBoard('L2');
+      P.draw('L2', 0, 'p1');
+      return P.sync('L2');
+    })
+    .then(function () {
+      A.erase('L1', 'a2');                       // телефон цього вже не побачить на старому сервері
+      A.draw('L1', 0, 'a3');
+      return A.sync('L1');
+    })
+    .then(function () {
+      var nw = new Server();
+      A.moveTo(nw, 'https://new.example');
+      P.moveTo(nw, 'https://new.example');
+      return A.sync('L1').then(function () { return nw; });
+    })
+    .then(function (nw) {
+      same(onServerIds(nw, 'L1'), 'a1,a3', 'ноутбук переніс дошку на порожній сервер');
+      return P.sync('L1').then(function () { return nw; });
+    })
+    .then(function (nw) {
+      same(P.ids('L1').join(), 'a1,a3', 'телефон узяв дошку з нового сервера');
+      same(onServerIds(nw, 'L1'), 'a1,a3', 'стерте на ноутбуці не воскресло з телефона');
+      return P.sync('L2').then(function () { return nw; });
+    })
+    .then(function (nw) {
+      same(onServerIds(nw, 'L2'), 'p1', 'дошка, яка була лише на телефоні, теж переїхала');
+    });
+});
+
+scenario('Переїзд на новий сервер: записи ноутбука лягають першими, старе з телефона їх не перекриває', function () {
+  var nw = new Server(), A = new Device('A', nw), P = new Device('P', nw);
+  A.db.students.push({ id: 's1', name: 'Оля нова' });
+  P.db.students.push({ id: 's1', name: 'Оля стара' });
+  P.db.students.push({ id: 's9', name: 'Лише на телефоні' });
+  A.ctx.RecSync.start();
+  return wait(80).then(function () {
+    same(nw.records['students/s1'] && nw.records['students/s1'].data.name, 'Оля нова', 'ноутбук переніс свої записи');
+    P.ctx.RecSync.start();
+    return wait(120);
+  }).then(function () {
+    same(nw.records['students/s1'].data.name, 'Оля нова', 'стара копія з телефона не перекрила новішу');
+    same(nw.records['students/s9'] && nw.records['students/s9'].data.name, 'Лише на телефоні', 'запис, якого сервер не мав, доїхав');
+    var p1 = P.db.students.filter(function (x) { return x.id === 's1'; })[0];
+    same(p1 && p1.name, 'Оля нова', 'телефон узяв запис із сервера');
+  });
+});
+
+function onServerIds(srv, id) {
+  var T = { slides: [] };
+  var snap = srv.boards[id];
+  if (snap && snap.data) T = JSON.parse(JSON.stringify(snap.data));
+  var ids = {};
+  (T.slides || []).forEach(function (s) { (s.items || []).forEach(function (it) { ids[it.id] = 1; }); });
+  srv.ops.filter(function (o) { return o.board === id; }).forEach(function (o) {
+    var op = o.op;
+    if (op.t === 'i+' && op.it) ids[op.it.id] = 1;
+    if (op.t === 's+' && op.sl) (op.sl.items || []).forEach(function (it) { ids[it.id] = 1; });
+    if (op.t === 'i-') (op.ids || []).forEach(function (x) { delete ids[x]; });
+  });
+  return Object.keys(ids).sort().join();
+}
 
 /* ============================================================ */
 

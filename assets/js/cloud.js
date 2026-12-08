@@ -1036,18 +1036,35 @@
      Вхід
      ============================================================ */
 
+  /* Відмова у вході на сервер, де ще ніхто не зареєструвався (щойно
+     переїхали), — це не «невірний пароль», а «акаунта ще немає». Тоді
+     вхід створює його: сервер дозволяє лише першу реєстрацію, тож на
+     зайнятому сервері лишається звичайна відмова. */
+  function enter(email, password) {
+    var base = cfg.url.replace(/\/+$/, '');
+    function post(path) {
+      return fetch(base + path, {
+        method: 'POST',
+        headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, password: password })
+      }).then(function (res) {
+        return res.json().then(function (j) { return { ok: res.ok, status: res.status, j: j }; });
+      });
+    }
+    function why(r, dflt) { return new Error(r.j.error_description || r.j.msg || r.j.message || dflt); }
+    return post('/auth/v1/token?grant_type=password').then(function (r) {
+      if (r.ok) return r.j;
+      if (r.status !== 400) throw why(r, 'Не вдалося увійти');
+      return post('/auth/v1/signup').then(function (s) {
+        if (s.ok && s.j.access_token) return s.j;
+        throw s.status === 403 ? why(r, 'Не вдалося увійти') : why(s, 'Не вдалося увійти');
+      });
+    });
+  }
+
   Cloud.signIn = function (email, password) {
     if (!Cloud.available()) return Promise.reject(new Error('Синхронізація не налаштована'));
-    return fetch(cfg.url.replace(/\/+$/, '') + '/auth/v1/token?grant_type=password', {
-      method: 'POST',
-      headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, password: password })
-    }).then(function (res) {
-      return res.json().then(function (j) {
-        if (!res.ok) throw new Error(j.error_description || j.msg || j.message || 'Не вдалося увійти');
-        return j;
-      });
-    }).then(function (j) {
+    return enter(email, password).then(function (j) {
       setSess({
         access_token: j.access_token,
         refresh_token: j.refresh_token,

@@ -141,6 +141,17 @@ settle().then(function () {
   k.ls['mathhub.before-sync'] = '[]';
   ok(k.Cloud.status().backups === 0, 'копії змінились — стан свіжий');
 }).then(function () {
+  /* Новий сервер (08.12.26) ще не знає репетитора. Вікно входу має лише
+     «Увійти», тож перший вхід на порожній сервер мусить створити акаунт. */
+  console.log('\n• «Увійти» на порожньому сервері створює акаунт, на зайнятому — ні');
+  return signInCase(false).then(function (r) {
+    ok(r.err === null && r.k.Cloud.signedIn(), 'порожній сервер — увійшли (помилка: ' + r.err + ')');
+    return signInCase(true);
+  }).then(function (r) {
+    ok(r.err === 'Невірна пошта або пароль' && !r.k.Cloud.signedIn(),
+      'власник уже є — звичайна відмова (помилка: ' + r.err + ')');
+  });
+}).then(function () {
   console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
   process.exit(fails ? 1 : 0);
 });
@@ -171,6 +182,26 @@ function ensureCases() {
   }).then(function (url) {
     ok(url === null && posts === 1, 'понад стелю сервера — не шлемо по колу');
   });
+}
+
+/* Вхід без збереженої сесії на сервер, де власник є (taken) чи ще ні. */
+function signInCase(taken) {
+  function res(st, body) {
+    return { ok: st >= 200 && st < 300, status: st,
+             json: function () { return Promise.resolve(body || {}); }, text: function () { return Promise.resolve(''); } };
+  }
+  var k = cabinet(function (url) {
+    if (/\/auth\/v1\/token/.test(url)) return res(400, { error_description: 'Невірна пошта або пароль' });
+    if (/\/auth\/v1\/signup/.test(url)) {
+      return taken ? res(403, { error_description: 'Акаунт на цьому сервері вже є — увійдіть' })
+                   : res(200, { access_token: 'a.b.c', refresh_token: 'r', user: { email: 'x@y' } });
+    }
+    return res(200, []);
+  });
+  delete k.ls['mathhub.auth'];
+  var out = { k: k, err: null };
+  k.Cloud.signIn('x@y', 'secret12').then(function () {}, function (e) { out.err = e.message; });
+  return settle().then(settle).then(settle).then(settle).then(function () { return out; });
 }
 
 /* Ключ доступу сплив (401), кабінет іде по новий — а сервер входу відповідає status. */

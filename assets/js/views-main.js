@@ -1223,27 +1223,18 @@
         '</div>' +
       '</div>' +
 
-      '<div class="card card--pad0 mb-3">' +
-        '<div class="card-head" style="padding:22px 24px 8px;margin:0">' +
-          '<div><h2 class="card-title">Баланси учнів</h2>' +
-          '<div class="card-sub">оплачено мінус вартість проведених уроків</div></div>' +
-        '</div>' +
+      foldHead('balances', true, 'mb-3', 'Баланси учнів', 'оплачено мінус вартість проведених уроків') +
         '<div style="overflow-x:auto" tabindex="0"><table class="tbl tbl--bal">' +
           '<thead><tr><th>Учень</th><th class="num">Ціна</th><th class="num">Уроків</th>' +
           '<th class="num">Сплачено</th><th class="num">Баланс</th><th><span class="sr-only">Дії</span></th></tr></thead>' +
           '<tbody>' + (rows || '<tr><td colspan="6" class="center muted" style="padding:30px">Немає учнів</td></tr>') + '</tbody>' +
         '</table></div>' +
-      '</div>' +
+      '</details>' +
 
       /* Згорнуто: майже всі рядки кабінет пише сам («Оплата за урок …»),
          а підсумки вже вище. Лишилось для перевірки й правки окремої
          оплати — тому за одним натиском, а не прибрано. */
-      '<details class="card card--pad0 pays-recent"' + (paysOpen ? ' open' : '') + '>' +
-        '<summary class="card-head pays-recent__h" style="padding:22px 24px;margin:0">' +
-          '<div><h2 class="card-title">Останні оплати</h2>' +
-          '<div class="card-sub">усі валюти разом — тут видно кожну оплату</div></div>' +
-          icon('chevronR', 18) +
-        '</summary>' +
+      foldHead('payments', false, '', 'Останні оплати', 'усі валюти разом — тут видно кожну оплату') +
         '<div style="overflow-x:auto" tabindex="0"><table class="tbl tbl--pays6">' +
           '<thead><tr><th>Дата</th><th>Учень</th><th>Спосіб</th><th>Коментар</th><th class="num">Сума</th><th><span class="sr-only">Дії</span></th></tr></thead>' +
           '<tbody>' + (recent.length ? recent.map(function (p) {
@@ -1629,15 +1620,35 @@
 
   // розгорнуті групи «Матеріалів»: тема → true/false
   var matOpen = {};
-  // «Останні оплати» розгорнуті: після правки оплати сторінка малюється
-  // наново, і без цього список згортався б посеред перевірки
-  var paysOpen = false;
+  /* Картки «Фінансів», які згортаються за заголовком: ключ → розгорнута.
+     Памʼятається між входами: що згорнув, те й лишається згорнутим, а
+     після правки оплати сторінка малюється наново й не закриває список. */
+  var FOLDS = 'mathhub.folds';
+  var folds = (function () {
+    try { return JSON.parse(localStorage.getItem(FOLDS)) || {}; } catch (e) { return {}; }
+  })();
+  function foldOpen(key, byDefault) {
+    return Object.prototype.hasOwnProperty.call(folds, key) ? !!folds[key] : byDefault;
+  }
+  /** Початок картки, що згортається; закрити — '</details>'. */
+  function foldHead(key, byDefault, cls, title, sub) {
+    return '<details class="card card--pad0 fold ' + cls + '" data-fold="' + key + '"' +
+      (foldOpen(key, byDefault) ? ' open' : '') + '>' +
+      '<summary class="card-head fold__h" style="padding:22px 24px;margin:0">' +
+        '<div><h2 class="card-title">' + title + '</h2>' +
+        '<div class="card-sub">' + sub + '</div></div>' +
+        icon('chevronR', 18) +
+      '</summary>';
+  }
   // подія toggle не спливає, тому ловимо на етапі занурення
   document.addEventListener('toggle', function (e) {
     var d = e.target;
     if (!d || !d.classList) return;
     if (d.classList.contains('mat-group')) matOpen[d.getAttribute('data-mg')] = d.open;
-    if (d.classList.contains('pays-recent')) paysOpen = d.open;
+    if (d.classList.contains('fold')) {
+      folds[d.getAttribute('data-fold')] = d.open;
+      try { localStorage.setItem(FOLDS, JSON.stringify(folds)); } catch (er) {}
+    }
   }, true);
 
   /* Довгий перелік файлів — перші кілька, решта за кнопкою. Картка з

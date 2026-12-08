@@ -15,7 +15,7 @@
      Число підіймається разом із версією в sw.js. Панель «Чи все ціле»
      порівнює його з тим, що лежить на сервері, — і питання «я дивлюся на
      старе чи на нове» отримує відповідь на місці. */
-  App.BUILD = 'v247';
+  App.BUILD = 'v249';
   window.APP_BUILD = App.BUILD;
 
   /* Код, потрібний лише на дошці: сам рушій, побудови, графіки, тіла.
@@ -936,6 +936,11 @@
     },
     'lesson-edit': function (arg) { F.lesson(arg); },
     'board-open': function (arg) { App.go('#/board/' + arg); },
+    // розклад: імʼя учня — його дошка, відкрита останньою (слайд — де лишили, див. S.boardStart)
+    'student-last-board': function (sid) {
+      var w = S.studentBoard(sid);
+      if (w) App.go('#/board/' + w.lessonId);
+    },
 
     'hw-add': function (arg) { F.homework(null, { studentId: arg, lockStudent: true }); },
     'hw-edit': function (arg) { F.homework(arg); },
@@ -1014,6 +1019,7 @@
       });
     },
     'mat-folder': function () { F.connectFolder(); },
+    'lesson-sort': function (v) { V.setLessonSort(v); App.render(); },
     /* Файл із компʼютера — одразу в матеріали учня, без форми (F.addFiles). */
     'stu-mat-file': function (sid) {
       F.pickFiles(function (files) {

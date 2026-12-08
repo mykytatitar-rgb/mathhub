@@ -1618,10 +1618,17 @@
     return out;
   };
 
-  S.rememberSlide = function (lessonId, slideId) {
+  S.rememberSlide = function (lessonId, slideId) { markSlide(lessonId, slideId, false); };
+
+  /* Дошку відкрили. Слайд той, на якому вона відкрилась, тож нічий вибір
+     не перебиває, — лише час: «відкривали щойно» (останні дошки учня,
+     перехід з розкладу на останню дошку). */
+  S.boardOpened = function (lessonId, slideId) { markSlide(lessonId, slideId, true); };
+
+  function markSlide(lessonId, slideId, touch) {
     var m = localAt(), rec = boardAtRec(lessonId);
     var known = Math.max(m[lessonId] ? m[lessonId][1] : 0, rec ? Number(rec.at) || 0 : 0);
-    if (m[lessonId] && m[lessonId][0] === slideId && known === m[lessonId][1]) return;
+    if (!touch && m[lessonId] && m[lessonId][0] === slideId && known === m[lessonId][1]) return;
     delete m[lessonId];
     m[lessonId] = [slideId, Math.max(Date.now(), known + 1)];
     var keys = Object.keys(m);
@@ -1629,6 +1636,20 @@
     try { localStorage.setItem(BOARD_AT, JSON.stringify(m)); } catch (e) {}
     slidePending[lessonId] = m[lessonId];
     if (!slideTimer) slideTimer = setTimeout(function () { slideTimer = null; S.flushSlides(); }, SLIDE_SYNC_MS);
+  }
+
+  /** Коли дошку уроку відкривали чи гортали востаннє (мс); не відкривали — 0. */
+  S.boardSeenAt = function (lessonId) {
+    var m = localAt(), rec = boardAtRec(lessonId);
+    return Math.max(m[lessonId] ? Number(m[lessonId][1]) || 0 : 0, rec ? Number(rec.at) || 0 : 0);
+  };
+
+  /** Уроки учня: спершу ті, чию дошку відкривали, — від останньої; далі решта, найновіші спершу. */
+  S.lessonsByBoardUse = function (studentId) {
+    return db.lessons.filter(function (l) { return l.studentId === studentId; })
+      .map(function (l) { return { l: l, at: S.boardSeenAt(l.id) }; })
+      .sort(function (x, y) { return (y.at - x.at) || String(y.l.date).localeCompare(String(x.l.date)); })
+      .map(function (x) { return x.l; });
   };
 
   /** Запамʼятоване тут — у записи для інших пристроїв. */

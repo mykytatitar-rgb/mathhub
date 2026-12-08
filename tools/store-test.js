@@ -720,6 +720,27 @@ scenario('Куди класти учнівське: дошка учня, від�
   void next;
 });
 
+/* 05.12: «в уроках має бути змога відсортувати за останніми відкритими
+   дошками» і «з розкладу — одразу на останню використану дошку». Відкрили
+   дошку й нічого не перемикали — це теж «відкривали». */
+scenario('Дошки учня — від останньої відкритої; просто відкрили — теж рахується', function () {
+  var S = freshStore().S;
+  var r = S.add('students', { name: 'Роман', grade: '9 клас', price: 500, schedule: [] });
+  function L(d) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: 'done' }); }
+  var a = L('2020-05-01T16:00'), b = L('2020-06-01T16:00'), c = L('2020-07-01T16:00');
+  var ba = S.ensureBoard(a.id), bb = S.ensureBoard(b.id);
+  ba.slides.push(S.newSlide('Другий'));
+  S.rememberSlide(a.id, ba.slides[1].id);
+  S.boardOpened(b.id, bb.slides[0].id);
+  same(S.studentBoard(r.id).lessonId, b.id, 'відкрили дошку, нічого не перемикаючи, — вона й остання');
+  S.boardOpened(a.id, ba.slides[1].id);
+  var w = S.studentBoard(r.id);
+  same(w.lessonId + '|' + w.slideId, a.id + '|' + ba.slides[1].id, 'знову відкрили першу — вона, і слайд той самий, де лишили');
+  same(S.lessonsByBoardUse(r.id).map(function (l) { return l.id; }).join(), [a.id, b.id, c.id].join(),
+    'перелік: відкрита щойно, потім раніша, далі без дошки — найновіші спершу');
+  ok(S.boardSeenAt(a.id) >= S.boardSeenAt(b.id) && S.boardSeenAt(c.id) === 0, 'час відкриття є лише в тих, що відкривали');
+});
+
 /* 04.12: час із Telegram (ISO з «Z») показувався на дві години раніше — читався як місцевий. */
 scenario('Дата з поясом (ISO із Z) — справжній момент; без поясу — місцевий час, як і було', function () {
   var U = freshStore().U;

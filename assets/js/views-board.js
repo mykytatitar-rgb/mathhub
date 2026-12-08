@@ -430,6 +430,7 @@
 
     engine.setSlide(board.slides[cur.index]);
     cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
+    if (cur.said) S.boardOpened(lessonId, cur.said);                     // «відкривали щойно» — для останніх дошок учня
     engine.applyCursor();
     watchPubTip(canvas, engine);
     setTimeout(stLogUpdate, 0);              // лічильник на кнопці «Учень»

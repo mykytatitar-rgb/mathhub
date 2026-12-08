@@ -3649,3 +3649,12 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .bm-item__del:hover { opacity: 1; color: var(--red-600, #e5484d); }
 .bm-item__del.is-armed { opacity: 1; width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center;
   color: #fff; background: var(--red-600, #e5484d); border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+
+/* Порядок уроків у картці учня: за датою / останні дошки */
+.lesson-sort { display: inline-flex; padding: 3px; }
+.lesson-sort .seg__btn { flex: none; padding: 6px 12px; font-size: 12.5px; white-space: nowrap; }
+.lesson-seen { margin: 0 0 4px 6px; }
+
+/* Розклад: імʼя учня веде на його останню дошку */
+.ag-ev__name--go { cursor: pointer; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
+@media (hover: hover) { .ag-ev__name--go:hover { text-decoration-color: currentColor; } }

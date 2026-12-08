@@ -1159,6 +1159,36 @@ scenario('Переїзд на новий сервер: ноутбук напов
     });
 });
 
+/* 08.12.26: після переїзду кожна дошка тримала на диску ще одну свою копію —
+   текст усієї першої відправки (запобіжник від повторів), і сховище
+   ноутбука зросло в півтора раза, аж до падіння вкладки. */
+scenario('Переїзд: дошка після першої відправки не тримає другої копії себе', function () {
+  var old = new Server(), A = new Device('A', old);
+  A.newBoard('L1');
+  for (var i = 0; i < 300; i++) A.draw('L1', 0, 'x' + i, { d: [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7] });
+  return A.sync('L1').then(function () {
+    var nw = new Server();
+    A.moveTo(nw, 'https://new.example');
+    return A.sync('L1').then(function () { return nw; });
+  }).then(function (nw) {
+    same(onServerIds(nw, 'L1').split(',').length, 300, 'дошка переїхала вся');
+    var s = A.board('L1')._sync;
+    var extra = JSON.stringify(s).length - JSON.stringify(s.base || {}).length;
+    ok(extra < 2000, 'памʼять дошки про сервер — лише base і дрібниці (зайвого: ' + extra + ' знаків)');
+  });
+});
+
+scenario('Дошки, роздуті до виправлення, худнуть на старті обміну', function () {
+  var A = new Device('A', new Server());
+  var b = A.newBoard('L1');
+  A.draw('L1', 0, 'a1');
+  b._sync.lastSig = new Array(200001).join('x');
+  b._sync.lastSigAt = 1;
+  A.ctx.BoardOps.slim();
+  ok(!b._sync.lastSig || b._sync.lastSig.length < 100, 'зайва копія відправки прибрана');
+  return Promise.resolve();
+});
+
 scenario('Переїзд на новий сервер: записи ноутбука лягають першими, старе з телефона їх не перекриває', function () {
   var nw = new Server(), A = new Device('A', nw), P = new Device('P', nw);
   A.db.students.push({ id: 's1', name: 'Оля нова' });

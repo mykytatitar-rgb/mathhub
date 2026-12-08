@@ -799,6 +799,26 @@
      Запис
      ============================================================ */
 
+  /* Відбиток відправленого, а не сам текст. Текст різниці лежав у _sync і
+     йшов на диск разом із дошкою; після переїзду (08.12.26) перша відправка
+     — це вся дошка, тож кожна дошка носила ще одну свою копію. */
+  function fingerprint(text) {
+    var h = 2166136261;
+    for (var i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return text.length + ':' + (h >>> 0).toString(36);
+  }
+
+  /** Прибрати з дошок копії відправленого, записані до відбитків. */
+  O.slim = function () {
+    (S.db().boards || []).forEach(function (b) {
+      var s = b && b._sync;
+      if (!s || typeof s.lastSig !== 'string' || s.lastSig.length < 100) return;
+      delete s.lastSig;
+      delete s.lastSigAt;
+      persistSoon(b.lessonId);
+    });
+  };
+
   function recordNow(board) {
     var id = board.lessonId, k = K(), s = board._sync;
     var ops = localDiff(board);
@@ -807,7 +827,7 @@
     /* Запобіжник від кола: та сама різниця щойно вже їздила, а стан так і
        не зійшовся (дія чомусь не лягає). Слати її щосекунди нема сенсу —
        вона лишається тут і поїде з наступною справжньою зміною. */
-    var sig = JSON.stringify(ops);
+    var sig = fingerprint(JSON.stringify(ops));
     if (s.lastSig === sig && Date.now() - (s.lastSigAt || 0) < 60000) {
       console.warn('Дошка: та сама різниця не лягає на сервер, пауза', id);
       return Promise.resolve(0);

@@ -224,6 +224,7 @@
   B.start = function () {
     if (started || !O() || !O().ready()) return;
     started = true;
+    if (O().slim) O().slim();               // дошки, роздуті переїздом, — до звичного розміру
     // спершу віддаємо своє, потім забираємо чуже
     O().flush()
       .then(function () { return B.flushDeletes(); })

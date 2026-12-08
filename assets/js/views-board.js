@@ -489,9 +489,18 @@
     }
 
     // поки дошка відкрита — забираємо те, що пише учень за посиланням
+    /* Коли живий канал уроку тримається, він сам кличе pullContributions і
+       pullOps на кожен штрих учня — опитування лише страхує, і раз на 30 с
+       досить. Кожні 3 с було 2400 запитів на годину з однієї відкритої
+       дошки, а в сервера на Cloudflare 100 тисяч на добу на все. */
+    var tick = 0;
     cur.pullTimer = setInterval(function () {
-      pullContributions();
-      pullOps();
+      tick++;
+      var insured = cur && cur.board.share && window.Live && Live.connected();
+      if (!insured || tick % 10 === 0) {
+        pullContributions();
+        pullOps();
+      }
       pollManim();                           // відео Manim у черзі — чи вже готове
       // картинки, що не завантажились, — ще раз: інший пристрій міг довантажити їх на сервер
       if (cur && window.Board && Board.retryFailedImages && Board.retryFailedImages(20000)) {

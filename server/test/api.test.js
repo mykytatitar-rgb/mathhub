@@ -240,3 +240,26 @@ test('відвідування: учень за посиланням і репе
   const rows = await s.call('GET', '/rest/v1/board_visits?select=lesson_id,who&order=started_at.asc', undefined, { token: s.token });
   assert.deepEqual(rows.json.map((r) => r.who).sort(), ['student', 'tutor']);
 });
+
+test('кабінет шле owner/user_id (як для Supabase) — сервер їх пропускає', async () => {
+  const s = await tutor();
+  const r = await s.call('POST', '/rest/v1/shares?on_conflict=token',
+    { token: 'tk9', owner: s.uid, lesson_id: 'L9', title: '', data: '{}', revoked: false, can_write: true },
+    { token: s.token, headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+  assert.equal(r.status, 201);
+  const m = await s.call('POST', '/rest/v1/manim_jobs', { user_id: s.uid, code: 'x', quality: 'm' },
+    { token: s.token, headers: { prefer: 'return=representation' } });
+  assert.equal(m.status, 201);
+  assert.equal(m.json[0].status, 'queued');
+});
+
+test('самоперевірка кабінету: усі таблиці відповідають, фільтр owner не заважає', async () => {
+  const s = await tutor();
+  for (const t of ['records', 'boards', 'board_ops', 'shares', 'share_contributions', 'portals', 'snapshots', 'state']) {
+    const r = await s.call('GET', '/rest/v1/' + t + '?select=*&limit=1', undefined, { token: s.token });
+    assert.equal(r.status, 200, t);
+  }
+  const p = await s.call('GET', '/rest/v1/portals?student_id=eq.s1&owner=eq.' + s.uid + '&select=token,pin,revoked,rev,updated_at',
+    undefined, { token: s.token });
+  assert.equal(p.status, 200);
+});

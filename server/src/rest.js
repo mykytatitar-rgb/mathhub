@@ -23,6 +23,7 @@ export const TABLES = {
     bool: ['merged'], time: ['created_at'] },
   portals: { cols: ['token', 'student_id', 'pin', 'fails', 'revoked', 'data', 'rev', 'updated_at', 'created_at'],
     key: ['token'], bool: ['revoked'], time: ['updated_at', 'created_at'] },
+  state: { cols: ['id', 'rev', 'data', 'device', 'updated_at'], key: ['id'], time: ['updated_at'] },
   snapshots: { cols: ['id', 'rev', 'data', 'device', 'created_at'], key: ['id'], time: ['created_at'] },
   client_log: { cols: ['id', 'at', 'kind', 'msg', 'detail', 'build', 'device', 'page'], key: ['id'],
     json: ['detail'], time: ['at'] },
@@ -37,6 +38,10 @@ export class RestError extends Error {
 }
 
 const OPS = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
+/* Власник у Supabase був стовпцем кожного рядка; тут сервер на одного
+   репетитора, тож кабінет його ще шле, а сервер мовчки пропускає. */
+const OWNER = { owner: 1, user_id: 1 };
+
 const RESERVED = { select: 1, order: 1, limit: 1, offset: 1, on_conflict: 1, or: 1, and: 1, columns: 1 };
 
 function colOf(t, c) {
@@ -71,6 +76,7 @@ function splitTop(s) {
 function cond(t, col, expr, binds) {
   const neg = expr.indexOf('not.') === 0;
   if (neg) expr = expr.slice(4);
+  if (OWNER[col]) return '1';                     // власник тут завжди той самий
   const dot = expr.indexOf('.');
   const op = expr.slice(0, dot), v = expr.slice(dot + 1);
   colOf(t, col);
@@ -192,7 +198,7 @@ export function restPost(db, name, q, body, prefer) {
       const before = merge && keys.every((k) => obj[k] !== undefined)
         ? readRow(db, t, name, keys, keys.map((k) => store(t, k, obj[k]))) : null;
       const row = before ? {} : Object.assign({}, DEFAULTS[name] ? DEFAULTS[name]() : {});
-      Object.keys(obj).forEach((c) => { colOf(t, c); row[c] = store(t, c, obj[c]); });
+      Object.keys(obj).forEach((c) => { if (OWNER[c]) return; colOf(t, c); row[c] = store(t, c, obj[c]); });
       touch(db, name, before, row);
       if (before) {
         writeRow(db, t, name, 'update', row, keys.map((k) => row[k] !== undefined ? row[k] : before[k]), keys);
@@ -255,7 +261,7 @@ export function restPatch(db, name, q, body) {
   db.tx(() => rows.forEach((k) => {
     const before = readRow(db, t, name, t.key, t.key.map((c) => k[c]));
     const row = {};
-    Object.keys(body).forEach((c) => { colOf(t, c); row[c] = store(t, c, body[c]); });
+    Object.keys(body).forEach((c) => { if (OWNER[c]) return; colOf(t, c); row[c] = store(t, c, body[c]); });
     touch(db, name, before, row);
     writeRow(db, t, name, 'update', row, t.key.map((c) => k[c]), t.key);
   }));

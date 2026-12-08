@@ -112,6 +112,14 @@ create table if not exists portals (
   created_at text not null
 );
 
+create table if not exists state (
+  id         text primary key,
+  rev        integer not null default 0,
+  data       text not null,
+  device     text,
+  updated_at text not null
+);
+
 create table if not exists snapshots (
   id         integer primary key autoincrement,
   rev        integer not null,

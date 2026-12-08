@@ -515,7 +515,7 @@
        збережений знімок сторінки. */
     // без синхронізації scheduleRepublish сам запише причину; застарілий урок — перевидає
     if (cur.board.share && cur.board.share.token &&
-        (!(window.Cloud && Cloud.available() && Cloud.signedIn()) || cur.board.share.v !== VIEWER_VERSION)) {
+        (!(window.Cloud && Cloud.available() && Cloud.signedIn()) || !published(cur.board))) {
       scheduleRepublish();
     }
     applyRail();
@@ -941,7 +941,7 @@
             cur.republishedAt = Date.now();
             if (cur.live) cur.live.send('republished', {});
           }
-          shared.v = VIEWER_VERSION;
+          markPublished(shared);
           publogSet(id, true);
         }, function (e) {
           if (cur && cur.lessonId === id) cur.structural = true;   // повернемось — спробуємо ще раз
@@ -1186,6 +1186,19 @@
      Підіймати щоразу, коли міняється VIEWER_SCRIPT або розмітка переглядача. */
   var VIEWER_VERSION = 9;
 
+  /* Сторінка учня опублікована цією версією переглядача — і на цьому
+     сервері. Після переїзду (08.12.26) новий сервер старих сторінок не
+     має: учень за старим посиланням бачив «не знайдено», доки репетитор
+     не змінить щось на дошці. Тепер відкриття дошки перевидає її туди. */
+  function published(board) {
+    var sh = board && board.share;
+    return !!(sh && sh.v === VIEWER_VERSION && sh.srv === (window.Cloud && Cloud.base ? Cloud.base() : ''));
+  }
+  function markPublished(share) {
+    share.v = VIEWER_VERSION;
+    share.srv = window.Cloud && Cloud.base ? Cloud.base() : '';
+  }
+
   /* Стан копії учня на дошці не показується: написи «учень бачить це» і
      «учень бачить старе» на кожен штрих лише відволікали. Оновлення
      повторюється само, а застрягле записується (publogSet) і видно в
@@ -1233,7 +1246,7 @@
           // сторінка учня підхопить нове одразу, не чекаючи свого опитування
           if (cur.live) cur.live.send('republished', {});
         }
-        cur.board.share.v = VIEWER_VERSION;
+        markPublished(cur.board.share);
         publogSet(lessonId, true);
       }).catch(function (e) {
         if (cur && cur.lessonId === lessonId) cur.structural = true;   // спробуємо ще раз терміново
@@ -7526,7 +7539,7 @@
     var st = l ? S.get('students', l.studentId) : null;
 
     return publishLesson(board, l, st, board.share.token).then(function () {
-      board.share.v = VIEWER_VERSION;
+      markPublished(board.share);
       board.share.at = new Date().toISOString();
       S.saveBoard(board);
       publogSet(lessonId, true);
@@ -7555,12 +7568,12 @@
        скільки б не оновлював сторінку: у нього збережений знімок. */
     if (board && board.share && board.share.token) {
       var url = Cloud.shareUrl(board.share.token);
-      if (board.share.v === VIEWER_VERSION) return Promise.resolve(url);
+      if (published(board)) return Promise.resolve(url);
 
       var l0 = S.get('lessons', lessonId);
       var st0 = l0 ? S.get('students', l0.studentId) : null;
       return publishLesson(board, l0, st0, board.share.token).then(function () {
-        board.share.v = VIEWER_VERSION;
+        markPublished(board.share);
         S.saveBoard(board);
         return url;
       }).catch(function () { return url; });   // не вийшло — хай лишається старий
@@ -7577,7 +7590,8 @@
     var token = Cloud.newShareToken();
 
     return publishLesson(board, lesson, student, token).then(function () {
-      board.share = { token: token, at: new Date().toISOString(), materials: [], v: VIEWER_VERSION };
+      board.share = { token: token, at: new Date().toISOString(), materials: [] };
+      markPublished(board.share);
       S.saveBoard(board);
       return Cloud.shareUrl(token);
     });
@@ -7593,8 +7607,9 @@
     return publishLesson(cur.board, l, st, token).then(function (url) {
       var mats = (cur.board.share && cur.board.share.materials) || [];
       cur.board.share = {
-        token: token, at: new Date().toISOString(), materials: mats, v: VIEWER_VERSION
+        token: token, at: new Date().toISOString(), materials: mats
       };
+      markPublished(cur.board.share);
       cur.republishedAt = Date.now();
       publogSet(cur.lessonId, true);
       markDirty(); flushSave();

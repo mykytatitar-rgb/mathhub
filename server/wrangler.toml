@@ -1,0 +1,19 @@
+# Сервер «Вектора»: воркер + Durable Object «Hub» із SQLite (тариф Free, без картки).
+name = "vektor-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+# Секрети (у git їх немає):
+#   JWT_SECRET        — ставить wrangler secret put, випадковий рядок
+#   ANTHROPIC_API_KEY — вставляє репетитор сам у панелі Cloudflare
+#   GEMINI_API_KEY    — необовʼязково, запасний розпізнавач

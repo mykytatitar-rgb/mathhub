@@ -1,0 +1,242 @@
+/* Сервер очима кабінету й сторінки учня: ті самі запити, що шле браузер.
+   Запуск: node --test server/test/ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { nodeSql } from './nodesql.js';
+import { Db } from '../src/db.js';
+import { handle } from '../src/app.js';
+
+const API = 'https://api.test';
+
+function server() {
+  const s = nodeSql();
+  const db = new Db(s.sql, s.tx);
+  const hub = { db, secret: 'test-secret-0123456789', ownerId: () => db.value('select id from users order by created_at limit 1') };
+  const call = async (method, path, body, opts = {}) => {
+    const headers = Object.assign({ apikey: 'anon' }, opts.headers || {});
+    if (opts.token) headers.authorization = 'Bearer ' + opts.token;
+    let b = body;
+    if (body !== undefined && !(body instanceof Uint8Array) && typeof body !== 'string') {
+      b = JSON.stringify(body); headers['content-type'] = 'application/json';
+    }
+    const res = await handle(new Request(API + path, { method, headers, body: b }), hub);
+    const text = res.status === 204 ? '' : await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch (e) { json = text; }
+    return { status: res.status, json, text, res };
+  };
+  return { db, hub, call };
+}
+
+async function tutor() {
+  const s = server();
+  const r = await s.call('POST', '/auth/v1/signup', { email: 'Tutor@Example.com', password: 'secret12' });
+  assert.equal(r.status, 200);
+  s.token = r.json.access_token;
+  s.refresh = r.json.refresh_token;
+  s.uid = r.json.user.id;
+  return s;
+}
+
+test('перший акаунт створюється, другий — ні; вхід паролем і поновлення сесії', async () => {
+  const s = await tutor();
+  const again = await s.call('POST', '/auth/v1/signup', { email: 'x@y.z', password: 'secret12' });
+  assert.equal(again.status, 403);
+
+  const bad = await s.call('POST', '/auth/v1/token?grant_type=password', { email: 'tutor@example.com', password: 'nope' });
+  assert.equal(bad.status, 400);
+  assert.ok(bad.json.error_description);
+
+  const ok = await s.call('POST', '/auth/v1/token?grant_type=password', { email: 'tutor@example.com', password: 'secret12' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.user.email, 'tutor@example.com');
+
+  const r1 = await s.call('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: ok.json.refresh_token });
+  assert.equal(r1.status, 200);
+  const reused = await s.call('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: ok.json.refresh_token });
+  assert.equal(reused.status, 400, 'використаний ключ поновлення вдруге не діє');
+
+  const me = await s.call('GET', '/auth/v1/user', undefined, { token: r1.json.access_token });
+  assert.equal(me.json.id, s.uid);
+});
+
+test('чужий або зіпсований токен — 401, щоб кабінет поновив сесію', async () => {
+  const s = await tutor();
+  const r = await s.call('GET', '/rest/v1/records?select=*', undefined, { token: s.token.slice(0, -2) + 'xx' });
+  assert.equal(r.status, 401);
+});
+
+test('записи: збереження, читання сторінками з or=(…), видалення-позначка', async () => {
+  const s = await tutor();
+  const save = (id, name) => s.call('POST', '/rest/v1/rpc/save_record',
+    { p_kind: 'students', p_id: id, p_data: { id, name }, p_device: 'Win' }, { token: s.token });
+  assert.equal((await save('s1', 'Mila')).json, 1);
+  assert.equal((await save('s1', 'Mila K')).json, 2);
+  await save('s2', 'Sofia');
+
+  const all = await s.call('GET', '/rest/v1/records?select=kind,id,data,rev,deleted,updated_at&order=updated_at.asc,kind.asc,id.asc&limit=1000',
+    undefined, { token: s.token });
+  assert.equal(all.status, 200);
+  assert.deepEqual(all.json.map((r) => [r.id, r.data.name, r.rev, r.deleted]), [['s1', 'Mila K', 2, false], ['s2', 'Sofia', 1, false]]);
+
+  const last = all.json[0];
+  const q = (v) => '"' + v + '"';
+  const or = encodeURIComponent('(updated_at.gt.' + q(last.updated_at) + ',and(updated_at.eq.' + q(last.updated_at) +
+    ',kind.gt.' + q(last.kind) + '),and(updated_at.eq.' + q(last.updated_at) + ',kind.eq.' + q(last.kind) + ',id.gt.' + q(last.id) + '))');
+  const next = await s.call('GET', '/rest/v1/records?select=id&order=updated_at.asc,kind.asc,id.asc&limit=1000&or=' + or,
+    undefined, { token: s.token });
+  assert.deepEqual(next.json.map((r) => r.id), ['s2']);
+
+  const del = await s.call('POST', '/rest/v1/rpc/delete_record', { p_kind: 'students', p_id: 's2' }, { token: s.token });
+  assert.equal(del.json, 2);
+  const gone = await s.call('GET', '/rest/v1/records?select=id&deleted=eq.true', undefined, { token: s.token });
+  assert.deepEqual(gone.json.map((r) => r.id), ['s2']);
+
+  const anon = await s.call('GET', '/rest/v1/records?select=id');
+  assert.equal(anon.status, 401, 'без входу таблиць не видно');
+});
+
+function board(extra) {
+  return Object.assign({
+    id: 'L1', lessonId: 'L1',
+    slides: [
+      { id: 'a', title: '1', items: [{ id: 'p1', t: 'p', d: 'M0 0' }, { id: 'p2', t: 'p', d: 'M1 1' }] },
+      { id: 'h', title: 'секрет', hidden: 1, items: [{ id: 'p3', t: 'p', d: 'M2 2' }] }
+    ]
+  }, extra || {});
+}
+
+async function published() {
+  const s = await tutor();
+  const saved = await s.call('POST', '/rest/v1/rpc/save_board',
+    { p_board: 'L1', p_rev: 0, p_data: board(), p_device: 'Win' }, { token: s.token });
+  assert.equal(saved.json, 1);
+  const share = await s.call('POST', '/rest/v1/shares?on_conflict=token',
+    { token: 'tok1', lesson_id: 'L1', title: 'Урок', can_write: true, data: '{"lesson":"L1"}' },
+    { token: s.token, headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+  assert.equal(share.status, 201);
+  return s;
+}
+
+test('знімок дошки: rev, захист від втрати обʼєктів, читання власником', async () => {
+  const s = await published();
+  const stale = await s.call('POST', '/rest/v1/rpc/save_board', { p_board: 'L1', p_rev: 0, p_data: board() }, { token: s.token });
+  assert.equal(stale.json, -1, 'старий rev — відмова');
+  const fewer = board(); fewer.slides[0].items.pop();
+  const lost = await s.call('POST', '/rest/v1/rpc/save_board', { p_board: 'L1', p_rev: 1, p_data: fewer }, { token: s.token });
+  assert.equal(lost.json, -2, 'менше обʼєктів без force — відмова');
+  const forced = await s.call('POST', '/rest/v1/rpc/save_board', { p_board: 'L1', p_rev: 1, p_data: fewer, p_force: true }, { token: s.token });
+  assert.equal(forced.json, 2);
+
+  const rows = await s.call('GET', '/rest/v1/boards?select=rev,data,updated_at&board_id=eq.L1', undefined, { token: s.token });
+  assert.equal(rows.json[0].rev, 2);
+  assert.equal(rows.json[0].data.slides[0].items.length, 1);
+});
+
+test('учень: бачить дошку без прихованих слайдів, урок і журнал лише видимого', async () => {
+  const s = await published();
+  const sb = await s.call('POST', '/rest/v1/rpc/share_board', { p_token: 'tok1' });
+  assert.equal(sb.status, 200);
+  assert.deepEqual(sb.json[0].data.slides.map((x) => x.id), ['a']);
+  assert.equal(sb.json[0].can_write, true);
+  assert.equal(sb.json[0].owner_id, s.uid);
+
+  const read = await s.call('POST', '/rest/v1/rpc/share_read', { p_token: 'tok1' });
+  assert.equal(read.json[0].data, '{"lesson":"L1"}');
+  assert.equal(read.json[0].rev, 0);
+
+  await s.call('POST', '/rest/v1/rpc/append_board_ops', { p_board: 'L1', p_ops: [
+    { t: 'i+', s: 'a', it: { id: 'p9', t: 'p' } },
+    { t: 'i+', s: 'h', it: { id: 'p8', t: 'p' } },
+    { t: 's+', sl: { id: 'n', hidden: 1 } }
+  ] }, { token: s.token });
+  const ops = await s.call('POST', '/rest/v1/rpc/share_ops_read', { p_token: 'tok1', p_after: 0 });
+  assert.deepEqual(ops.json.map((o) => o.op.it ? o.op.it.id : o.op.t), ['p9'], 'приховане учневі не їде');
+
+  const bad = await s.call('POST', '/rest/v1/rpc/share_read', { p_token: 'nope' });
+  assert.deepEqual(bad.json, []);
+  const bad2 = await s.call('POST', '/rest/v1/rpc/share_board', { p_token: 'nope' });
+  assert.equal(bad2.status, 400);
+});
+
+test('учень пише лише своє і не на прихованому', async () => {
+  const s = await published();
+  const w = (ops) => s.call('POST', '/rest/v1/rpc/share_ops_write', { p_token: 'tok1', p_ops: ops });
+  const mine = await w([{ t: 'i+', s: 'a', it: { id: 'st1', by: 'student', t: 'p' } }]);
+  assert.equal(mine.status, 200);
+  assert.ok(mine.json > 0);
+  assert.equal((await w([{ t: 'i~', s: 'a', it: { id: 'st1', by: 'student', t: 'p', c: 'red' } }])).status, 200);
+  assert.equal((await w([{ t: 'i~', s: 'a', it: { id: 'p1', by: 'student' } }])).status, 400, 'обʼєкт репетитора');
+  assert.equal((await w([{ t: 'i-', s: 'a', ids: ['p1'] }])).status, 400, 'стерти чуже');
+  assert.equal((await w([{ t: 'i-', s: 'a', ids: ['st1'] }])).status, 200, 'стерти своє');
+  assert.equal((await w([{ t: 'i+', s: 'h', it: { id: 'st2', by: 'student' } }])).status, 400, 'прихований слайд');
+  assert.equal((await w([{ t: 's+', sl: { id: 'x' } }])).status, 400, 'учень не додає слайди');
+
+  await s.call('PATCH', '/rest/v1/shares?token=eq.tok1', { can_write: false }, { token: s.token });
+  assert.equal((await w([{ t: 'i+', s: 'a', it: { id: 'st3', by: 'student' } }])).status, 400, 'лише перегляд');
+});
+
+test('зміна сторінки учня піднімає rev; видалення посилання закриває доступ', async () => {
+  const s = await published();
+  await s.call('POST', '/rest/v1/shares?on_conflict=token', { token: 'tok1', lesson_id: 'L1', data: '{"v":2}' },
+    { token: s.token, headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+  assert.equal((await s.call('POST', '/rest/v1/rpc/share_rev', { p_token: 'tok1' })).json, 1);
+  await s.call('DELETE', '/rest/v1/shares?token=eq.tok1', undefined, { token: s.token });
+  assert.equal((await s.call('POST', '/rest/v1/rpc/share_rev', { p_token: 'tok1' })).json, null);
+});
+
+test('файли: свій кошик, публічні сторінки, фото учня, список і HEAD', async () => {
+  const s = await tutor();
+  const bytes = new Uint8Array(2500000).map((_, i) => i % 251);
+  const path = '/storage/v1/object/boards/' + s.uid + '/img_1';
+  const up = await s.call('POST', path, bytes, { token: s.token, headers: { 'content-type': 'image/png', 'x-upsert': 'true' } });
+  assert.equal(up.status, 200);
+  const dup = await s.call('POST', path, bytes, { token: s.token, headers: { 'content-type': 'image/png' } });
+  assert.equal(dup.status, 409);
+
+  const res = await handle(new Request(API + path, { headers: { authorization: 'Bearer ' + s.token } }), s.hub);
+  const back = new Uint8Array(await res.arrayBuffer());
+  assert.equal(back.length, bytes.length);
+  assert.equal(back[2499999], bytes[2499999], 'великий файл збирається зі шматків без втрат');
+
+  assert.equal((await s.call('GET', path)).status, 403, 'без входу — ні');
+  assert.equal((await s.call('GET', '/storage/v1/object/public/boards/' + s.uid + '/img_1')).status, 400, 'boards не публічний');
+
+  const list = await s.call('POST', '/storage/v1/object/list/boards', { prefix: s.uid + '/', limit: 100, offset: 0 }, { token: s.token });
+  assert.deepEqual(list.json.map((r) => [r.name, r.metadata.size]), [['img_1', 2500000]]);
+
+  await s.call('POST', '/rest/v1/shares', { token: 'tok2', lesson_id: 'L2' }, { token: s.token });
+  const photo = await s.call('POST', '/storage/v1/object/uploads/tok2/img_x', new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg' } });
+  assert.equal(photo.status, 200, 'учень із чинним посиланням кладе фото');
+  const stranger = await s.call('POST', '/storage/v1/object/uploads/nope/img_y', new Uint8Array([1]), {});
+  assert.equal(stranger.status, 403);
+  const pub = await s.call('GET', '/storage/v1/object/public/uploads/tok2/img_x');
+  assert.equal(pub.status, 200);
+
+  const sign = await s.call('POST', '/storage/v1/object/sign/boards/' + s.uid + '/img_1', { expiresIn: 60 }, { token: s.token });
+  const signed = await s.call('GET', '/storage/v1' + sign.json.signedURL);
+  assert.equal(signed.status, 200);
+});
+
+test('портал учня: код, лічильник спроб, блокування', async () => {
+  const s = await tutor();
+  await s.call('POST', '/rest/v1/portals?on_conflict=token', { token: 'p1', student_id: 's1', pin: '1234', data: '{"x":1}' },
+    { token: s.token, headers: { prefer: 'resolution=merge-duplicates,return=minimal' } });
+  const gate = await s.call('POST', '/rest/v1/rpc/portal_gate', { p_token: 'p1' });
+  assert.deepEqual(gate.json, [{ needs_pin: true, locked: false }]);
+  assert.deepEqual((await s.call('POST', '/rest/v1/rpc/portal_read', { p_token: 'p1', p_pin: '0000' })).json, []);
+  const ok = await s.call('POST', '/rest/v1/rpc/portal_read', { p_token: 'p1', p_pin: '1234' });
+  assert.equal(ok.json[0].data, '{"x":1}');
+  for (let i = 0; i < 10; i++) await s.call('POST', '/rest/v1/rpc/portal_read', { p_token: 'p1', p_pin: 'bad' });
+  assert.deepEqual((await s.call('POST', '/rest/v1/rpc/portal_gate', { p_token: 'p1' })).json, [{ needs_pin: true, locked: true }]);
+});
+
+test('відвідування: учень за посиланням і репетитор під входом', async () => {
+  const s = await published();
+  assert.equal((await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v1', p_token: 'tok1', p_device: 'phone' })).status, 204);
+  assert.equal((await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v2', p_lesson: 'L1' }, { token: s.token })).status, 204);
+  assert.equal((await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v3', p_lesson: 'L1' })).status, 400);
+  const rows = await s.call('GET', '/rest/v1/board_visits?select=lesson_id,who&order=started_at.asc', undefined, { token: s.token });
+  assert.deepEqual(rows.json.map((r) => r.who).sort(), ['student', 'tutor']);
+});

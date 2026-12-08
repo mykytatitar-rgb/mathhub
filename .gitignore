@@ -30,3 +30,8 @@ tools/books/bank.key
 
 # Особистий хук дозволів Claude Code (див. .claude/settings.local.json)
 .claude/hooks/
+
+# Сервер на Cloudflare: залежності й локальний стан wrangler
+server/node_modules/
+server/.wrangler/
+server/.dev.vars

@@ -16,7 +16,10 @@
 // функцію може тільки той, хто увійшов у кабінет: токен входу перевіряємо
 // самі, навіть якщо шлюз Supabase перевірку JWT уже зробив.
 
-import Anthropic from "npm:@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
+
+// Секрети воркера (ANTHROPIC_API_KEY, GEMINI_API_KEY, GEMINI_MODEL) — ставляться на кожен запит.
+let ENV: Record<string, string | undefined> = {};
 
 const ALLOWED_ORIGINS = [
   "https://mathhub-7dw.pages.dev",
@@ -103,10 +106,12 @@ class RecognizerError extends Error {
   }
 }
 
+function envGet(k: string): string | undefined { return ENV[k]; }
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function viaClaude(image: string): Promise<string> {
-  const client = new Anthropic(); // ANTHROPIC_API_KEY — із секретів функції
+  const client = new Anthropic({ apiKey: envGet("ANTHROPIC_API_KEY") });
   try {
     const response = await client.beta.messages.create({
       /* Переписати рукопис (TeX, каліграфія) — не задача на роздуми, а
@@ -147,7 +152,7 @@ async function viaClaude(image: string): Promise<string> {
 // Найновіша стабільна Flash, а якщо Google її вже прибрав чи перейменував —
 // старша, що точно є на безкоштовному рівні. GEMINI_MODEL у секретах
 // дозволяє задати свою, не чіпаючи коду.
-const GEMINI_MODELS = [Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash", "gemini-2.5-flash"];
+function geminiModels() { return [envGet("GEMINI_MODEL") || "gemini-3.8-flash", "gemini-2.5-flash"]; }
 const GEMINI_BLOCKED = ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY", "RECITATION"];
 
 type GeminiPart = { text?: string; thought?: boolean };
@@ -165,7 +170,7 @@ function googleMessage(body: any): string {
 async function viaGemini(image: string, key: string): Promise<string> {
   const tried: Record<string, string> = {};    // остання відповідь кожної моделі
   let limited = false;
-  for (const model of GEMINI_MODELS) {
+  for (const model of geminiModels()) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -291,7 +296,7 @@ function parseScene(text: string): { title: string; code: string } | null {
 }
 
 async function sceneViaClaude(prompt: string, image: string, code: string, error: string, system = SCENE_SYSTEM): Promise<string> {
-  const client = new Anthropic();
+  const client = new Anthropic({ apiKey: envGet("ANTHROPIC_API_KEY") });
   // deno-lint-ignore no-explicit-any
   const content: any[] = [];
   if (image) content.push({ type: "image", source: { type: "base64", media_type: "image/png", data: image } });
@@ -334,21 +339,17 @@ async function sceneViaClaude(prompt: string, image: string, code: string, error
   }
 }
 
-Deno.serve(async (req) => {
+export async function latex(req: Request, env: Record<string, string | undefined>, caller: string | null): Promise<Response> {
+  ENV = env;
   const origin = req.headers.get("origin");
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
   if (req.method !== "POST") return json({ error: "method" }, 405, origin);
 
-  // хто питає: лише той, хто увійшов у кабінет
-  const auth = req.headers.get("authorization") || "";
-  const apikey = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "";
-  const who = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
-    headers: { Authorization: auth, apikey },
-  });
-  if (!who.ok) return json({ error: "auth" }, 401, origin);
+  // хто питає: лише той, хто увійшов у кабінет (токен перевірено до виклику)
+  if (!caller) return json({ error: "auth" }, 401, origin);
 
-  const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  const anthropicKey = envGet("ANTHROPIC_API_KEY");
+  const geminiKey = envGet("GEMINI_API_KEY");
   if (!anthropicKey && !geminiKey) return json({ error: "no-key" }, 503, origin);
 
   let image = "";
@@ -422,4 +423,4 @@ Deno.serve(async (req) => {
     console.error(error);
     return json({ error: "server", detail: String(error).slice(0, 240) }, 500, origin);
   }
-});
+}

@@ -375,7 +375,7 @@
     var engine = new window.Board(canvas, {
       onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); },
       onViewChange: function () { updateZoom(); updateSelBar(); },
-      onSelect: function () { refreshUndo(); updateSelBar(); },
+      onSelect: function (sel) { if (swapPicked(sel)) return; refreshUndo(); updateSelBar(); },
       onToolChange: function (t) {
         syncToolButtons(t); renderOpts();
         if (t === 'arc') hint('Дуга: натисніть у центрі й ведіть до початку дуги, далі — ведіть по колу');
@@ -3205,6 +3205,20 @@
     return html + '<span class="sel-bar__sep"></span>';
   }
 
+  /* «Поміняти з…» чекає на дотик до іншого обʼєкта. Торкнулись — міняємо
+     й кажемо true (панель уже оновлено). Порожнє місце чи той самий —
+     режим знято, і все йде як завжди. */
+  function swapPicked(sel) {
+    if (!cur || !cur.swapFrom) return false;
+    var from = cur.swapFrom;
+    cur.swapFrom = null;
+    var to = sel.length === 1 ? sel[0] : null;
+    var a = to && to.id !== from && cur.engine.items().filter(function (i) { return i.id === from; })[0];
+    if (!a) return false;
+    cur.engine.swapWith(a, to);
+    return true;
+  }
+
   function updateSelBar() {
     if (!cur) return;
     var bar = document.querySelector('[data-sel-bar]');
@@ -3372,17 +3386,29 @@
     var hasImg = e.selection.some(function (i) { return i.t === 'i'; });
     /* «Поміняти місцями» — поруч із поворотами: обидві дії переставляють
        самі фото, а не вирівнюють групу. Двоє — навхрест, більше — по колу. */
+    var swapIcon = svg('<rect x="1.5" y="5" width="5" height="10" rx="1"/><rect x="13.5" y="5" width="5" height="10" rx="1"/>' +
+      '<path d="M8.5 8h3.5l-1.5-1.5M11.5 12H8l1.5 1.5"/>');
+    /* Одне фото — «Поміняти з…»: натиснули, торкнулись іншого, і вони
+       помінялись. Так міняють далекі фото: рамкою їх двох не виділити,
+       вона захоплює все між ними, а Shift пером не натиснеш. */
     var swapBtn = n >= 2
-      ? '<button class="sel-bar__btn" data-act="board-swap" title="Поміняти місцями">' +
-          svg('<rect x="1.5" y="5" width="5" height="10" rx="1"/><rect x="13.5" y="5" width="5" height="10" rx="1"/>' +
-              '<path d="M8.5 8h3.5l-1.5-1.5M11.5 12H8l1.5 1.5"/>') + '</button>'
-      : '';
+      ? '<button class="sel-bar__btn" data-act="board-swap" title="Поміняти місцями">' + swapIcon + '</button>'
+      : n === 1 && e.selection[0].t === 'i'
+        ? '<button class="sel-bar__btn' + (cur.swapFrom === e.selection[0].id ? ' is-on' : '') +
+          '" data-act="board-swap-pick" title="Поміняти з… — далі торкніться іншого фото">' + swapIcon + '</button>'
+        : '';
+    // одне фото (не відео й не сцена) — зберегти собі на компʼютер
+    var saveImg = n === 1 && e.selection[0].t === 'i' && e.selection[0].k && !e.selection[0].m && !e.selection[0].sc;
     var rotBtns = (hasImg
         ? '<button class="sel-bar__btn" data-act="board-rotate" data-arg="-1" title="Повернути ліворуч на 90°">' +
             icon('rotL', 16) + '</button>' +
           '<button class="sel-bar__btn" data-act="board-rotate" data-arg="1" title="Повернути праворуч на 90°">' +
             icon('rotR', 16) + '</button>'
-        : '') + swapBtn;
+        : '') + swapBtn +
+      (saveImg
+        ? '<button class="sel-bar__btn" data-act="board-img-save" title="Зберегти фото на компʼютер">' +
+            icon('download', 16) + '</button>'
+        : '');
     if (rotBtns) rotBtns += '<span class="sel-bar__sep"></span>';
 
     /* Рукопис → друкований слайд Beamer; а зі слайдів — файл .tex.
@@ -5838,6 +5864,7 @@
     'board-calligraphy': function () { typesetSelection('ink'); },
     'board-tx-edit': function () { if (cur) editTx(cur.engine.selection[0]); },
     'board-tex': function () { downloadTex(); },
+    'board-img-save': function () { saveImageFile(cur && cur.engine.selection[0]); },
     'board-duplicate': function () { cur.engine.duplicateSelection(); },
     'board-delete': function () { cur.engine.deleteSelection(); },
     'board-link-kind': function (arg) { setLinkKindOf(arg); },
@@ -5867,6 +5894,13 @@
       if (!cur) return;
       holdSelBar();                        // по колу — тиснуть кілька разів
       cur.engine.swapSelection();
+    },
+    'board-swap-pick': function () {
+      var it = cur && cur.engine.selection[0];
+      if (!it) return;
+      holdSelBar();
+      cur.swapFrom = cur.swapFrom === it.id ? null : it.id;   // удруге — передумав
+      updateSelBar();
     },
     'board-visualize': function () { visualizeDialog(); },
     'board-scene-text': function () { if (cur && cur.engine.selection[0]) sceneTextDialog(cur.engine.selection[0]); },
@@ -7008,6 +7042,34 @@
       (m.files || []).forEach(function (f) { if (f.key === key) out = f; });
     });
     return out;
+  }
+
+  /* Фото з дошки — файлом на компʼютер. Повернуте на дошці (q — чверті
+     оберту) зберігається так, як його видно, а не як прийшло з телефона. */
+  function saveImageFile(it) {
+    if (!it || it.t !== 'i' || !it.k) return;
+    var lesson = cur && S.get('lessons', cur.lessonId);
+    var base = ((lesson && lesson.topic) || 'фото').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60);
+    window.ImgStore.get(it.k).then(function (blob) {
+      if (!blob) throw new Error('немає');
+      var q = ((it.q || 0) % 4 + 4) % 4;
+      if (!q || !window.createImageBitmap) return blob;
+      return createImageBitmap(blob).then(function (bm) {
+        var c = document.createElement('canvas');
+        c.width = q % 2 ? bm.height : bm.width;
+        c.height = q % 2 ? bm.width : bm.height;
+        var g = c.getContext('2d');
+        g.translate(c.width / 2, c.height / 2);
+        g.rotate(q * Math.PI / 2);
+        g.drawImage(bm, -bm.width / 2, -bm.height / 2);
+        return new Promise(function (res) { c.toBlob(function (b) { res(b || blob); }, 'image/jpeg', 0.92); });
+      });
+    }).then(function (blob) {
+      var ext = (/\/(png|gif|webp|jpe?g|svg)/.exec(blob.type || '') || [, 'jpg'])[1].replace('jpeg', 'jpg');
+      downloadBlob(blob, base + ' ' + it.id.slice(-4) + '.' + ext);
+    }).catch(function () {
+      U.toast('Цього фото тут немає — воно ще не завантажилось на цей пристрій', 'error');
+    });
   }
 
   function downloadBlob(blob, name) {

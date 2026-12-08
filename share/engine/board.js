@@ -3369,6 +3369,15 @@
     if (this.opts.onSelect) this.opts.onSelect(this.selection);
   };
 
+  /** Поміняти місцями саме ці два — далекі, з іншими між ними. Виділеним
+      лишається b: його щойно торкнулись. */
+  Board.prototype.swapWith = function (a, b) {
+    if (this.readOnly || !a || !b || a === b) return;
+    this.selection = [a, b];
+    this.swapSelection();
+    this.setSelection([b]);
+  };
+
   /**
    * Розкладка кількох фото: однакова висота H, рядками зліва направо з
    * проміжком gap; до чотирьох — одним рядком, далі — майже квадратом,

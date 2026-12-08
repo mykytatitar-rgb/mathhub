@@ -4091,7 +4091,9 @@
       this.snapshot();
       var sk = this.solidKind || 'cube';
       var sd = window.Solids && Solids.KINDS[sk];
-      this.draft = { t: 's', id: uid('sl'), c: this.color, w: this.width,
+      /* Ребра не тонші за 3: невидимі малюються ще тонше (×0,62), і з тонким
+         пером каркас ледь видно («кубик тонкий»). Товще — кнопками на панелі. */
+      this.draft = { t: 's', id: uid('sl'), c: this.color, w: Math.max(3, this.width),
                      k: sk, yaw: (sd && sd.yaw0) || 28, pitch: 22, lb: 1, hid: 1,
                      a: [round(w.x), round(w.y), round(w.x), round(w.y)] };
       return;

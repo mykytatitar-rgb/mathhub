@@ -110,17 +110,17 @@
      того самого напрямку, під яким куб показує три грані, тетраедр показує
      одну — і перетворюється на плаский трикутник із пунктиром усередині. */
   S.KINDS = {
-    cube:    { label: 'Куб', yaw0: 28,          make: function () { return boxLike(1, 1); } },
-    box:     { label: 'Прямокутний паралелепіпед', yaw0: 28, make: function () { return boxLike(1.35, 0.75); } },
-    prism3:  { label: 'Трикутна призма', yaw0: 65, make: function () { return prism(3); } },
-    prism6:  { label: 'Шестикутна призма', yaw0: 25, make: function () { return prism(6); } },
-    pyr3:    { label: 'Трикутна піраміда', yaw0: 65, make: function () { return pyramid(3); } },
-    pyr4:    { label: 'Чотирикутна піраміда', yaw0: 28, make: function () { return pyramid(4); } },
-    pyr6:    { label: 'Шестикутна піраміда', yaw0: 25, make: function () { return pyramid(6); } },
-    frust4:  { label: 'Зрізана піраміда', yaw0: 28, make: function () { return frustum(4, 0.55); } },
-    cyl:     { label: 'Циліндр', yaw0: 0,       round: true },
-    cone:    { label: 'Конус', yaw0: 0,         round: true },
-    sphere:  { label: 'Куля', yaw0: 0,          round: true }
+    cube:    { label: 'Куб', short: 'Куб', yaw0: 28,          make: function () { return boxLike(1, 1); } },
+    box:     { label: 'Прямокутний паралелепіпед', short: 'Паралелепіпед', yaw0: 28, make: function () { return boxLike(1.35, 0.75); } },
+    prism3:  { label: 'Трикутна призма', short: 'Призма трикутна', yaw0: 65, make: function () { return prism(3); } },
+    prism6:  { label: 'Шестикутна призма', short: 'Призма шестикутна', yaw0: 25, make: function () { return prism(6); } },
+    pyr3:    { label: 'Трикутна піраміда', short: 'Піраміда трикутна', yaw0: 65, make: function () { return pyramid(3); } },
+    pyr4:    { label: 'Чотирикутна піраміда', short: 'Піраміда чотирикутна', yaw0: 28, make: function () { return pyramid(4); } },
+    pyr6:    { label: 'Шестикутна піраміда', short: 'Піраміда шестикутна', yaw0: 25, make: function () { return pyramid(6); } },
+    frust4:  { label: 'Зрізана піраміда', short: 'Зрізана піраміда', yaw0: 28, make: function () { return frustum(4, 0.55); } },
+    cyl:     { label: 'Циліндр', short: 'Циліндр', yaw0: 0,       round: true },
+    cone:    { label: 'Конус', short: 'Конус', yaw0: 0,         round: true },
+    sphere:  { label: 'Куля', short: 'Куля', yaw0: 0,          round: true }
   };
 
   /* ============================================================
@@ -258,17 +258,20 @@
       }
     }
 
+    /* Осі екрана, як і в многогранників: y — вниз. Тож нижня основа на
+       y = 1, верх — на y = −1. Досі було навпаки, і конус стояв вершиною
+       донизу, а в циліндра пунктиром ішла верхня основа. */
     if (kind === 'cyl') {
-      ellipse(-1, 1, ry, true);                 // нижня основа
-      ellipse(1, 1, ry, false);                 // верхня видна повністю
-      out.visible.push([-1, -1, -1, 1]);
-      out.visible.push([1, -1, 1, 1]);
-      out.labels.push({ name: 'O₁', x: 0.06, y: 1 }, { name: 'O', x: 0.06, y: -1 });
+      ellipse(1, 1, ry, true);                  // нижня основа: задня половина пунктиром
+      ellipse(-1, 1, ry, false);                // верхня видна повністю
+      out.visible.push([-1, 1, -1, -1]);
+      out.visible.push([1, 1, 1, -1]);
+      out.labels.push({ name: 'O₁', x: 0.06, y: -1 }, { name: 'O', x: 0.06, y: 1 });
     } else if (kind === 'cone') {
-      ellipse(-1, 1, ry, true);
-      out.visible.push([-1, -1, 0, 1.15]);
-      out.visible.push([1, -1, 0, 1.15]);
-      out.labels.push({ name: 'S', x: 0.08, y: 1.25 }, { name: 'O', x: 0.08, y: -1 });
+      ellipse(1, 1, ry, true);
+      out.visible.push([-1, 1, 0, -1.15]);
+      out.visible.push([1, 1, 0, -1.15]);
+      out.labels.push({ name: 'S', x: 0.08, y: -1.25 }, { name: 'O', x: 0.08, y: 1 });
     } else if (kind === 'sphere') {
       var N = 72, i, prev = null;
       for (i = 0; i <= N; i++) {
@@ -294,9 +297,10 @@
 
       if (rsec.k === 'parallel') {
         var cy2, rr;
-        if (kind === 'cyl') { cy2 = -1 + 2 * t; rr = 1; }
-        else if (kind === 'cone') { cy2 = -1 + 2.15 * t; rr = 1 - t; }
-        else { cy2 = -1 + 2 * t; rr = Math.sqrt(Math.max(0, 1 - cy2 * cy2)); }
+        // t — від основи (0) до верху (1); вгору на екрані — менший y
+        if (kind === 'cyl') { cy2 = 1 - 2 * t; rr = 1; }
+        else if (kind === 'cone') { cy2 = 1 - 2.15 * t; rr = 1 - t; }
+        else { cy2 = 1 - 2 * t; rr = Math.sqrt(Math.max(0, 1 - cy2 * cy2)); }
 
         if (rr > 0.01) {
           var poly = [], N2 = 64;
@@ -317,7 +321,7 @@
         if (kind === 'cyl') {
           out.fill = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
         } else if (kind === 'cone') {
-          out.fill = [[-1, -1], [1, -1], [0, 1.15]];
+          out.fill = [[-1, 1], [1, 1], [0, -1.15]];
         } else {
           var poly2 = [], N3 = 64;
           for (var q3 = 0; q3 <= N3; q3++) {

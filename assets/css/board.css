@@ -225,6 +225,9 @@
 }
 .board-opts[hidden] { display: none; }
 .board-opts--wide { width: 232px; }
+.board-opts--solid { width: 210px; }
+.board-opts--solid .solid-kinds { grid-template-columns: 1fr !important; gap: 4px; }
+.solid-kinds .shape-btn { width: 100%; font-size: 12.5px; font-weight: 650; padding: 6px 10px; white-space: nowrap; height: auto; justify-content: flex-start; text-align: left; }
 
 /* Панель олівця: угорі шкала товщини, під нею кольори */
 .board-opts--stroke {

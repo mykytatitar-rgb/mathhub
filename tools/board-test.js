@@ -1677,6 +1677,31 @@ function frameOf(b) {
   return el;
 }
 
+/* 05.12: «кубик тонкий, треба мати змогу потовщити ребра, також немає
+   інших 3д фігур». Інструмент ставив лише куб, і ребра — товщиною пера. */
+scenario('Стереометрія: ставиться вибране тіло, ребра помітні навіть з тонким пером', function () {
+  var b = engine().b;
+  b.width = 1.5;
+  b.solidKind = 'cone';
+  b.setTool('solid');
+  pid++;
+  b._pointerDown(ev(200, 200));
+  b._pointerMove(ev(320, 330));
+  b._pointerUp(ev(320, 330));
+  var s = b.items().filter(function (i) { return i.t === 's'; })[0];
+  ok(!!s, 'тіло поставлено');
+  same(s && s.k, 'cone', 'саме вибране — конус, а не куб');
+  ok(s && s.w >= 3, 'ребра не тонші за 3 (було 1,5 — як у пера)');
+  b.width = 6;
+  b.setTool('solid');
+  pid++;
+  b._pointerDown(ev(400, 200));
+  b._pointerMove(ev(520, 330));
+  b._pointerUp(ev(520, 330));
+  var s2 = b.items().filter(function (i) { return i.t === 's'; })[1];
+  same(s2 && s2.w, 6, 'товще перо — така й товщина');
+});
+
 scenario('Сцена: ізольоване вікно поверх обкладинки, код — коли вікно готове', function () {
   var sent = [];
   var b = sceneBoard(sent);

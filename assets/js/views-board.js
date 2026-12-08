@@ -30,7 +30,7 @@
     // як циркулем: центр → початок → по колу; і дуга радіусом, і позначка будь-якого кута
     { id: 'arc',     icon: 'arc',        label: 'Дуга (U)',         opts: 'stroke', group: 'geo' },
     { id: 'arrow',   icon: 'arrowRight', label: 'Стрілка (A)',      opts: 'stroke', group: 'geo' },
-    { id: 'solid',   icon: 'cube3d',     label: 'Стереометрія (J)', opts: 'stroke', group: 'geo' },
+    { id: 'solid',   icon: 'cube3d',     label: 'Стереометрія (J)', opts: 'solid', group: 'geo' },
 
     { id: 'plane',   icon: 'axes',       label: 'Координатна площина (K)', opts: 'stroke', group: 'alg' },
     { id: 'numline', icon: 'ruler',      label: 'Числова вісь (N)', opts: 'stroke', group: 'alg' },
@@ -428,6 +428,7 @@
       shapeGroup: 0
     };
 
+    try { engine.solidKind = localStorage.getItem(SOLID_KIND) || 'cube'; } catch (e) {}
     engine.setSlide(board.slides[cur.index]);
     cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
     if (cur.said) S.boardOpened(lessonId, cur.said);                     // «відкривали щойно» — для останніх дошок учня
@@ -746,6 +747,12 @@
 
     U.onClick(root, '[data-shape]', function (el) {
       engine.setShape(el.dataset.shape);
+      renderOpts();
+    });
+
+    U.onClick(root, '[data-solidkind]', function (el) {
+      engine.solidKind = el.dataset.solidkind;
+      try { localStorage.setItem(SOLID_KIND, engine.solidKind); } catch (e) {}
       renderOpts();
     });
 
@@ -2997,6 +3004,18 @@
       (cur.engine.smoothing ? 'Почерк рівний' : 'Почерк як є') + '</button>';
   }
 
+  /* Які тіла можна поставити — усі з Solids.KINDS. Вибір памʼятається:
+     наступне тіло буде того ж виду. */
+  var SOLID_KIND = 'mathhub.solidKind';
+  function solidKindsHtml() {
+    var K = window.Solids ? Solids.KINDS : {};
+    var on = cur.engine.solidKind || 'cube';
+    return '<div class="shape-grid shape-grid--wide solid-kinds">' + Object.keys(K).map(function (k) {
+      return '<button class="shape-btn' + (k === on ? ' is-active' : '') + '" data-solidkind="' + k +
+        '" title="' + U.esc(K[k].label) + '">' + U.esc(K[k].short || K[k].label) + '</button>';
+    }).join('') + '</div>';
+  }
+
   function shapesHtml() {
     var groups = window.Board.SHAPE_GROUPS;
     var tabs = '<div class="shape-tabs">' + groups.map(function (g, i) {
@@ -3106,6 +3125,9 @@
           ? '<div class="w-sep"></div><div class="w-smooth">' + stripSmoothHtml() + '</div>'
           : '');
     }
+    // тіло: яке ставити (досі — лише куб), товщина ребер, колір
+    else if (kind === 'solid') inner = solidKindsHtml() + '<div class="w-sep"></div>' +
+      strokeWidthHtml() + '<div class="w-sep"></div>' + stripColorsHtml();
     else if (kind === 'point') inner = pointSizeHtml() +
       '<div class="w-sep"></div>' + stripColorsHtml();
     else if (kind === 'link') inner = linkKindsHtml() + '<div class="w-sep"></div>' +
@@ -3116,7 +3138,8 @@
 
     panel.innerHTML = inner;
     panel.classList.toggle('board-opts--wide', kind === 'shape');
-    panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point');
+    panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point' || kind === 'solid');
+    panel.classList.toggle('board-opts--solid', kind === 'solid');
   }
 
   function toggleOpts() {
@@ -3262,9 +3285,11 @@
           icon('checklist', 16) + '</button>' +
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 's') {
+      // ребра тіла — товщі й тонші, як лінії; поруч — вибір тіла, кути й підписи
       extra =
         '<button class="sel-bar__btn" data-act="board-solid" title="Тіло, кути, підписи">' +
           icon('target', 16) + '</button>' +
+        strokeBtns +
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'f') {
       extra =

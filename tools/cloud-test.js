@@ -18,8 +18,8 @@ var fails = 0, passes = 0;
 function ok(cond, msg) { if (cond) { passes++; console.log('  ✓ ' + msg); } else { fails++; console.log('  ✗ ' + msg); } }
 
 /* Годинник у руках сценарію: таймери спрацьовують, коли час «минув». */
-function cabinet(server) {
-  var ls = { 'mathhub.auth': JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', email: 'x@y' }) };
+function cabinet(server, shared) {
+  var ls = shared || {};
   var timers = [], now = 0, calls = [];
   var ctx = {
     console: { log: function () {}, warn: function () {}, info: function () {}, error: console.error },
@@ -54,6 +54,8 @@ function cabinet(server) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(src('assets/js/cloud.js'), ctx, { filename: 'cloud.js' });
+  // увійшли заздалегідь — хіба що сценарій приніс своє сховище
+  if (!shared) ls[ctx.Cloud.authKey] = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', email: 'x@y' });
   return {
     Cloud: ctx.Cloud, calls: calls, ls: ls, ctx: ctx,
     pass: function (ms) {
@@ -146,6 +148,11 @@ settle().then(function () {
   console.log('\n• «Увійти» на порожньому сервері створює акаунт, на зайнятому — ні');
   return signInCase(false).then(function (r) {
     ok(r.err === null && r.k.Cloud.signedIn(), 'порожній сервер — увійшли (помилка: ' + r.err + ')');
+    /* Вкладка старої збірки, що ходить на Supabase, стирає 'mathhub.auth',
+       щойно її ключ там не приймають. Вхід на новий сервер — не її. */
+    delete r.k.ls['mathhub.auth'];
+    var next = cabinet(function () { return new Promise(function () {}); }, r.k.ls);
+    ok(next.Cloud.signedIn(), 'стара вкладка стерла свій вхід — новий лишився (наступне відкриття увійшло)');
     return signInCase(true);
   }).then(function (r) {
     ok(r.err === 'Невірна пошта або пароль' && !r.k.Cloud.signedIn(),
@@ -198,7 +205,7 @@ function signInCase(taken) {
     }
     return res(200, []);
   });
-  delete k.ls['mathhub.auth'];
+  delete k.ls[k.Cloud.authKey];
   var out = { k: k, err: null };
   k.Cloud.signIn('x@y', 'secret12').then(function () {}, function (e) { out.err = e.message; });
   return settle().then(settle).then(settle).then(settle).then(function () { return out; });

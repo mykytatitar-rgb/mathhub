@@ -1013,6 +1013,24 @@
     });
   }
 
+  /**
+   * Знімок дошки на сервер зараз, а не таймером. Для дошок, яких сервер
+   * не знає: 09.12 таких було 15 — дії лежали в журналі, а відкладений
+   * знімок зник із перезавантаженням сторінки, і для інших пристроїв, учня й
+   * «Чи все ціле» дошки не існувало. true — знімок записано.
+   */
+  O.snapshotNow = function (boardId) {
+    var board = S.getBoard(boardId);
+    if (!board || !ready() || !sync(board)) return Promise.resolve(false);
+    return lock(boardId, function () { return writeSnapshot(board, false); }).then(function (did) {
+      if (did && serverIds) serverIds[boardId] = 1;
+      return !!did;
+    }, function (e) {
+      console.warn('Знімок дошки не записався:', boardId, e && e.message);
+      return false;
+    });
+  };
+
   /** Дошку закривають: усе своє — в журнал, свіжий знімок — на сервер. */
   O.leave = function (boardId) {
     var board = S.getBoard(boardId);

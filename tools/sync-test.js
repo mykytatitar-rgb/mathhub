@@ -101,6 +101,7 @@ Server.prototype.handle = function (who, url, opts) {
     return mx;
   }
   if (p === '/rest/v1/rpc/save_board') {
+    self.saves = (self.saves || 0) + 1;
     var cur = self.boards[body.p_board];
     if (!cur) { self.boards[body.p_board] = { rev: 1, data: body.p_data, updated_at: self.now() }; return 1; }
     if (cur.rev !== body.p_rev) return -1;
@@ -836,6 +837,35 @@ scenario('Дошка, відправлена у фоні одразу після
   .then(function () {
     ok(srv.ops.filter(function (o) { return o.board === 'L'; }).length > 0, 'дії в журналі');
     ok(!!srv.boards.L, 'і знімок дошки на сервері — інший пристрій знає, що дошка є');
+  });
+});
+
+/* 09.12: 15 дошок Микити лежали на новому сервері лише журналом. Знімок
+   пишеться при закритті дошки або відкладеним таймером, а таймер зникає з
+   перезавантаженням сторінки. «Чи все ціле» й інші пристрої шукають дошки за
+   знімками, а «Відправити дошки на сервер» слала лише нові дії (їх не було)
+   і казала «На сервері тепер 39 дошок» — сервер не отримав жодного save_board. */
+scenario('«Відправити на сервер»: дошка, що є лише журналом, отримує знімок', function () {
+  var srv = new Server();
+  var A = new Device('A', srv);
+  // сторінку перезавантажено: відкладені знімки так і не відбулися
+  A.ctx.setTimeout = function (fn, ms) { return ms >= 1000 ? 0 : setTimeout(fn, ms); };
+  var OA = A.ctx.BoardOps;
+  A.newBoard('L');
+  A.draw('L', 0, 'a1'); A.draw('L', 0, 'a2');
+  return OA.record('L').then(function () { return wait(100); }).then(function () {
+    var old = new Date(Date.now() - 3600000).toISOString();      // дії давні, як у Микити
+    srv.ops.forEach(function (o) { o.at = old; });
+    ok(srv.ops.some(function (o) { return o.board === 'L'; }), 'дії дошки на сервері є');
+    delete srv.boards.L;                                          // знімка немає
+    srv.saves = 0;
+    return A.ctx.BoardSync.push('L');
+  }).then(function (done) {
+    ok(done === true, 'кнопка каже «готово»');
+    ok(srv.saves > 0, 'кнопка сама записала знімок (save_board), а не чекала таймера');
+    ok(!!srv.boards.L, 'і знімок дошки справді на сервері');
+    var items = srv.boards.L ? (srv.boards.L.data.slides[0].items || []).map(function (i) { return i.id; }).sort().join(' ') : '';
+    same(items, 'a1 a2', 'у знімку обидва обʼєкти');
   });
 });
 

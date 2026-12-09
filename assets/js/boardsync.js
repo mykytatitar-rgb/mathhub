@@ -88,7 +88,12 @@
     if (!O()) return Promise.resolve(false);
     return O().record(boardId).then(function () {
       var st = O().state(boardId);
-      return st.mode === 'sent' || st.mode === 'idle';
+      if (st.mode !== 'sent' && st.mode !== 'idle') return false;
+      /* Дії дійшли, але без знімка дошки для інших пристроїв і учня немає.
+         Писати його лише тим, кого сервер не знає: решті він не потрібен,
+         а кожен коштує читання всього журналу. */
+      if (O().serverHas(boardId) === true || !O().snapshotNow) return true;
+      return O().snapshotNow(boardId).then(function () { return true; });
     });
   };
 
@@ -205,7 +210,7 @@
           (b.slides || []).some(function (sl) { return (sl.items || []).length; });
       }).map(function (b) { return b.lessonId; });
       return ids.reduce(function (chain, id) {
-        return chain.then(function () { return O().record(id); });
+        return chain.then(function () { return B.push(id); });
       }, Promise.resolve()).then(function () { return ids.length; });
     });
   };

@@ -296,6 +296,25 @@ scenario('Книжки немає на цьому компʼютері — до�
   });
 });
 
+/* Та сама вада, що й у «Знайти на компʼютері» (K1), третім шляхом: книжку
+   додали ще раз, а ключ лишився на старій теці, якої вже немає. */
+scenario('Стару теку учня стерли — додав книжку знову, і вона відкривається з нової теки', function () {
+  var w = world({ disk: true }), key;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (a) {
+    key = a[0].files[0].key;
+    w.S.update('students', w.st.id, { name: 'Родрік Л.' });
+    delete w.disk.kids['Родрік'];
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function () {
+    same(w.mats().length, 1, 'той самий матеріал, без дубля');
+    return w.MF.read(key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'відкривається за старим ключем — з теки під новим імʼям');
+  });
+});
+
 scenario('«Вказати файл» для зниклої книжки — у теку учня, за старим ключем', function () {
   var w = world({ disk: true }), key;
   return w.F.addFiles([pdf('AA SL 2.pdf', 'книжка')], w.st.id).then(function (a) {

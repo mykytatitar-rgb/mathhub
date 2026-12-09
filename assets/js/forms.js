@@ -1164,10 +1164,10 @@
         return (IS.getLocal || IS.get).call(IS, c.key).then(function (blob) {
           if (blob) return sameBytes(blob, f).then(function (eq) { return eq ? c.m : null; });
           // «лише на компʼютері», а тут його немає (стерли дані сайту, інший компʼютер) — повертаємо на місце:
-          // у теку учня, коли вона є, інакше в сховище браузера
+          // у теку учня, коли вона є (старий шлях ключа веде в нікуди — на нову копію), інакше в сховище браузера
           if (!c.m.local) return null;
           var MF = window.MatFolder;
-          return (MF ? MF.save(c.key, folder, f) : Promise.resolve(null)).then(function (onDisk) {
+          return (MF ? MF.save(c.key, folder, f, { remap: true }) : Promise.resolve(null)).then(function (onDisk) {
             return onDisk ? null : IS.put(c.key, f);
           }).then(function () { return c.m; });
         });

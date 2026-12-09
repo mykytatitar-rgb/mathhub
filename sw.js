@@ -54,6 +54,7 @@ var CODE = [
   './assets/js/mathfmt.js',
   './assets/js/sheets-data.js',
   './assets/js/imagestore.js',
+  './assets/js/imgrestore.js',
   './assets/js/matfolder.js',
   './assets/js/boardhistory.js',
   './assets/js/boardsync.js',

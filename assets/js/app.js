@@ -1137,6 +1137,32 @@
       inp.click();
     },
 
+    /* Лише картинки з копії: бракує їх — дописуємо, база лишається як є. */
+    'images-from-backup': function (_a, el) {
+      if (!window.ImgRestore || !window.ImgStore || !ImgStore.available()) return;
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'application/json,.json';
+      inp.addEventListener('change', function () {
+        var file = inp.files && inp.files[0];
+        if (!file) return;
+        if (el) { el.disabled = true; el.textContent = 'Читаю копію…'; }
+        ImgRestore.fromBackup(file, { want: S.usedImageKeys() }).then(function (r) {
+          if (window.Board && Board.retryFailedImages) Board.retryFailedImages(0);
+          var eng = V.boardEngine && V.boardEngine();
+          if (eng) { eng.ensureImages(); eng.render(); }
+          U.toast(r.added ? 'Повернуто ' + U.pl(r.added, 'картинку', 'картинки', 'картинок') + ' з копії'
+                          : 'У цій копії немає картинок, яких бракує', r.added ? 'ok' : 'err');
+        }).catch(function (e) {
+          U.toast('Не вдалося прочитати копію: ' + (e && e.message ? e.message : e), 'err');
+        }).then(function () {
+          if (el) { el.disabled = false; el.textContent = 'Картинки з резервної копії'; }
+          if (V.fillHealthAsync) V.fillHealthAsync();
+        });
+      });
+      inp.click();
+    },
+
     'sync-signin': function () {
       var root = document.getElementById('sync-form');
       if (!root || !window.Cloud) return;

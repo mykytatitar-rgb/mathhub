@@ -263,3 +263,18 @@ test('самоперевірка кабінету: усі таблиці від�
     undefined, { token: s.token });
   assert.equal(p.status, 200);
 });
+
+test('журнал: вибірка лише видалень за полем дії (op->>t), як шле кабінет при першому читанні дошки', async () => {
+  const s = await tutor();
+  await s.call('POST', '/rest/v1/rpc/append_board_ops', { p_board: 'L5', p_ops: [
+    { t: 'i+', s: 'a', it: { id: 'x1', t: 'p' } },
+    { t: 'i-', s: 'a', ids: ['x1'] },
+    { t: 's-', s: 'b' }
+  ] }, { token: s.token });
+  const r = await s.call('GET', '/rest/v1/board_ops?select=id,op&board=eq.L5&id=gt.0' +
+    '&op->>t=in.(%22i-%22,%22s-%22)&order=id.asc&limit=1000', undefined, { token: s.token });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.map((x) => x.op.t), ['i-', 's-']);
+  const bad = await s.call('GET', '/rest/v1/board_ops?select=id&op->>t%27)--=eq.x', undefined, { token: s.token });
+  assert.equal(bad.status, 400, 'дивна назва поля — відмова, а не SQL');
+});

@@ -44,7 +44,11 @@ const OWNER = { owner: 1, user_id: 1 };
 
 const RESERVED = { select: 1, order: 1, limit: 1, offset: 1, on_conflict: 1, or: 1, and: 1, columns: 1 };
 
+/* Стовпець або поле JSON у ньому: "op->>t" — як у PostgREST (кабінет так
+   вибирає з журналу лише видалення). Назва поля — лише літери й цифри. */
 function colOf(t, c) {
+  const j = /^([a-z_]+)->>([a-z_][a-z0-9_]*)$/i.exec(c);
+  if (j && t.cols.indexOf(j[1]) >= 0) return "json_extract(" + j[1] + ", '$." + j[2] + "')";
   if (t.cols.indexOf(c) < 0) throw new RestError(400, 'Немає стовпця ' + c, '42703');
   return c;
 }
@@ -79,7 +83,7 @@ function cond(t, col, expr, binds) {
   if (OWNER[col]) return '1';                     // власник тут завжди той самий
   const dot = expr.indexOf('.');
   const op = expr.slice(0, dot), v = expr.slice(dot + 1);
-  colOf(t, col);
+  col = colOf(t, col);
   let sql;
   if (OPS[op]) { sql = col + ' ' + OPS[op] + ' ?'; binds.push(val(t, col, v)); }
   else if (op === 'in') {

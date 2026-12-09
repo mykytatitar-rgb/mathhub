@@ -1206,7 +1206,10 @@
 
   /**
    * Файл, якого тут немає, людина вказала сама — кладемо під тим самим
-   * ключем: у теку учня, за яким матеріал, а без теки — у сховище браузера.
+   * ключем у теку учня, за яким матеріал. Теки немає (не вибрали, чекає
+   * дозволу, перенесли) — помилка, а не сховище браузера: книжкам на
+   * гігабайт там не місце, саме воно їх і губило. Туди — лише в браузері
+   * без доступу до тек (не Chrome), як досі.
    * Імʼя на диску — як у вказаного файлу. Старий шлях ключа вже нікуди не
    * веде (теку перейменували чи стерли) — ключ переходить на нову копію.
    * true — повернуто, тобто за ключем справді відкривається.
@@ -1214,12 +1217,13 @@
   F.restoreFile = function (key, file) {
     var m = materialOfKey(key), MF = window.MatFolder;
     var folder = m && (m.students || [])[0] ? folderOf(m.students[0]) : '';
-    return (MF ? MF.save(key, folder, file, { remap: true }) : Promise.resolve(null)).then(function (onDisk) {
-      if (!onDisk) return window.ImgStore.put(key, file).then(function () { return true; });
-      return MF.read(key).then(function (f) {
-        if (!f) throw new Error('з теки на компʼютері він не відкривається');
-        return true;
-      });
+    if (!MF || !MF.supported()) return window.ImgStore.put(key, file).then(function () { return true; });
+    return MF.save(key, folder, file, { remap: true }).then(function (onDisk) {
+      if (!onDisk) throw new Error('у теку на компʼютері він не ліг');
+      return MF.read(key);
+    }).then(function (f) {
+      if (!f) throw new Error('з теки на компʼютері він не відкривається');
+      return true;
     });
   };
 

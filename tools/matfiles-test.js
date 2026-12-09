@@ -67,12 +67,13 @@ function world(opts) {
   };
   ctx.window = ctx;
   ctx.Blob = Blob; ctx.File = File;
-  /* Тека матеріалів (matfolder.js): disk — підключена тека в памʼяті. */
+  /* Тека матеріалів (matfolder.js): disk — підключена тека в памʼяті;
+     noFolders — браузер без доступу до тек (не Chrome): matfolder.js є, вибору теки немає. */
   var disk = opts.disk ? require('./fakefs').folder('Вектор') : null;
   if (disk) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
   vm.createContext(ctx);
-  (disk ? ['matfolder'] : []).concat(['utils', 'store', 'components', 'forms']).forEach(function (n) {
+  (disk || opts.noFolders ? ['matfolder'] : []).concat(['utils', 'store', 'components', 'forms']).forEach(function (n) {
     vm.runInContext(src('assets/js/' + n + '.js'), ctx, { filename: n + '.js' });
   });
   ctx.S.load();
@@ -434,8 +435,43 @@ scenario('«Знайти на компʼютері»: новий шлях не �
   });
 });
 
-scenario('«Вказати файл» без теки — у сховище браузера, як досі', function () {
-  var w = world({ disk: true }), key;
+/* Рецензія 09.12 (K2): теки ще не вибрано (чи її стерло разом із даними
+   сайту) — і «Знайти на компʼютері» клало гігабайтні книжки в сховище
+   браузера, те саме, що їх і губило. Тепер — ні: спершу тека. */
+scenario('Теки ще не вибрано — «Вказати файл» і «Знайти на компʼютері» не кладуть книжку в сховище браузера', function () {
+  var w = world({ disk: true }), key, err;
+  return w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id).then(function (a) {
+    key = a[0].files[0].key;
+    delete w.bytes[key];
+    return w.F.restoreFile(key, pdf('Тиждень.pdf', 'x')).catch(function (e) { err = e; });
+  }).then(function () {
+    ok(!!err, 'не повернуто — і сказано чому (' + (err && err.message) + ')');
+    ok(!w.bytes[key], 'у сховище браузера не покладено');
+    return w.F.restoreFromPicked([pdf('Тиждень.pdf', 'x')], [key]);
+  }).then(function (r) {
+    same(r.back.length + ' / ' + r.failed.join(), '0 / Тиждень.pdf', 'вибраний файл — серед невдалих');
+    same(w.stored() + ' / ' + Object.keys(w.disk.kids).length, '0 / 0', 'ні в браузері, ні на диску');
+  });
+});
+
+scenario('Тека була, але файл у неї не ліг (теку перенесли чи стерли) — теж не в сховище браузера', function () {
+  var w = world({ disk: true }), key, err;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (a) {
+    key = a[0].files[0].key;
+    w.disk.getDirectoryHandle = function () {
+      return Promise.reject(Object.assign(new Error('gone'), { name: 'NotFoundError' }));
+    };
+    return w.F.restoreFile(key, pdf('Книга.pdf', 'книжка')).catch(function (e) { err = e; });
+  }).then(function () {
+    ok(!!err, 'не повернуто — і сказано чому (' + (err && err.message) + ')');
+    same(w.stored(), 0, 'у сховище браузера не покладено');
+  });
+});
+
+scenario('Браузер без доступу до тек (не Chrome) — «Вказати файл» кладе у сховище браузера, як досі', function () {
+  var w = world({ noFolders: true }), key;
   return w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id).then(function (a) {
     key = a[0].files[0].key;
     delete w.bytes[key];

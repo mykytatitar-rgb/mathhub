@@ -2127,6 +2127,37 @@
       '<span><b>' + U.esc(title) + '</b><br>' + text + '</span></div>';
   }
 
+  /* Чим повертати вкладення, яких бракує, — за станом теки на компʼютері
+     (MatFolder.state). Теки немає (не вибрали, або браузер забув її разом зі
+     своїми даними) чи вона чекає дозволу — спершу тека: без неї «Знайти на
+     компʼютері» книжку нікуди не покладе, а в сховищі браузера гігабайтам не
+     місце. Без доступу до тек (не Chrome) файл ляже назад у сховище браузера. */
+  var FILES_BACK = {
+    granted: { act: 'files-from-computer', label: 'Знайти на компʼютері',
+      text: 'Браузер їх не втримав. Якщо вони є на компʼютері (скажімо, у Завантаженнях) — натисніть ' +
+        'кнопку й виберіть їх усі разом: кабінет сам розпізнає свої й покладе копії в теку учня.' },
+    prompt: { act: 'mat-folder', label: 'Дозволити теку',
+      text: 'Можливо, вони лежать у теці на компʼютері, але браузер чекає дозволу її читати.' },
+    none: { act: 'mat-folder', label: 'Вибрати теку',
+      text: 'Браузер їх не втримав, а теку на компʼютері не вибрано (або браузер забув її разом зі своїми ' +
+        'даними). Книжкам місце там, а не в браузері: виберіть теку — тоді їх можна буде знайти на ' +
+        'компʼютері й покласти в теку учня.' },
+    unsupported: { act: 'files-from-computer', label: 'Знайти на компʼютері',
+      text: 'Браузер їх не втримав. Якщо вони є на компʼютері (скажімо, у Завантаженнях) — натисніть ' +
+        'кнопку й виберіть їх усі разом: кабінет сам розпізнає свої й поверне їх у сховище браузера.' }
+  };
+
+  /** Рядок «Бракує N файлів матеріалів»: lost — [{key, name}], st — стан теки. */
+  function lostFilesRow(lost, st) {
+    var names = [];
+    lost.forEach(function (f) { if (names.indexOf(f.name) < 0) names.push(f.name); });
+    var back = FILES_BACK[st] || FILES_BACK.unsupported;
+    return healthRow('off', 'Бракує ' + U.pl(lost.length, 'файлу матеріалів', 'файлів матеріалів', 'файлів матеріалів'),
+      U.esc(names.slice(0, 4).join(', ')) + (names.length > 4 ? ' та інші' : '') + '. ' + back.text +
+      '<div class="mt-2"><button class="btn btn--ghost btn--sm" data-act="' + back.act + '">' +
+      back.label + '</button></div>');
+  }
+
   /**
    * Яка версія лежить на сервері.
    *
@@ -2427,25 +2458,7 @@
         var lostImages = lostKeys.filter(function (k) { return !attached[k]; });
         var lostFiles = lostKeys.filter(function (k) { return attached[k]; });
         if (lostFiles.length) {
-          var lostNames = [];
-          lostFiles.forEach(function (k) {
-            if (lostNames.indexOf(attached[k].name) < 0) lostNames.push(attached[k].name);
-          });
-          /* Тека чекає дозволу (після перезапуску Chrome) — книжки в ній є, але
-             не читаються. Вибір файлів тут поклав би їх у сховище браузера, а
-             гігабайтам там не місце: спершу дозвіл, далі видно, чого справді бракує. */
-          var waits = disk && disk.st === 'prompt';
-          out += healthRow('off', 'Бракує ' + U.pl(lostFiles.length, 'файлу матеріалів', 'файлів матеріалів', 'файлів матеріалів'),
-            U.esc(lostNames.slice(0, 4).join(', ')) + (lostNames.length > 4 ? ' та інші' : '') + '. ' +
-            (waits
-              ? 'Можливо, вони лежать у теці на компʼютері, але браузер чекає дозволу її читати.' +
-                '<div class="mt-2"><button class="btn btn--ghost btn--sm" data-act="mat-folder">' +
-                'Дозволити теку</button></div>'
-              : 'Браузер їх не втримав. Якщо вони є на компʼютері (скажімо, у Завантаженнях) — ' +
-                'натисніть кнопку й виберіть їх усі разом: кабінет сам розпізнає свої й покладе ' +
-                'копії в теку учня.' +
-                '<div class="mt-2"><button class="btn btn--ghost btn--sm" data-act="files-from-computer">' +
-                'Знайти на компʼютері</button></div>'));
+          out += lostFilesRow(lostFiles.map(function (k) { return attached[k]; }), disk ? disk.st : 'unsupported');
         }
 
         /* Кнопка тут завжди, а не лише коли чогось бракує. Вона не просто

@@ -1130,12 +1130,14 @@
 
     /* Книжки, яких браузер не втримав, а оригінали є на компʼютері: людина
        вибирає їх усі разом, кабінет сам розпізнає свої (імʼя + розмір) і
-       кладе в теку учня під старими ключами. Чужі файли не чіпаються. */
+       кладе в теку учня під старими ключами (без доступу до тек — назад у
+       сховище браузера, тож і напис на кнопці про теку не каже). Чужі файли
+       не чіпаються. */
     'files-from-computer': function (_a, el) {
       F.pickFiles(function (files) {
         if (!files.length) return;
         var label = el && el.textContent;
-        if (el) { el.disabled = true; el.textContent = 'Кладу в теку…'; }
+        if (el) { el.disabled = true; el.textContent = 'Повертаю…'; }
         F.absentKeys(S.imageKeysHere(C.handheld())).then(function (absent) {
           return F.restoreFromPicked(files, absent || []);
         }).then(function (r) {

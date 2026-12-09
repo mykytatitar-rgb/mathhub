@@ -1,0 +1,171 @@
+/* Картка «Чи все ціле» (V.fillHealthAsync, assets/js/views-main.js): рядки
+   про файли матеріалів — чого бракує, що чекає теки й яка кнопка повертає.
+
+   Запуск:  node tools/health-test.js
+
+   Справжні matfolder.js, diskcopy.js, utils.js, store.js, components.js,
+   forms.js і views-main.js; сховище браузера (ImgStore) і тека на диску —
+   підставні, у памʼяті (tools/fakefs.js). Перевіряємо те, що бачить
+   репетитор: заголовок рядка, текст і кнопки. */
+
+'use strict';
+var fs = require('fs');
+var path = require('path');
+var vm = require('vm');
+
+var ROOT = path.join(__dirname, '..');
+function src(p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); }
+
+var fails = 0, passes = 0;
+function ok(c, m) { if (c) { passes++; console.log('  ✓ ' + m); } else { fails++; console.log('  ✗ ' + m); } }
+function same(a, b, m) {
+  ok(a === b, m + (a === b ? '' : '   (є ' + JSON.stringify(a) + ', має бути ' + JSON.stringify(b) + ')'));
+}
+
+/* Світ: кабінет на компʼютері з одним учнем. folders: false — браузер без
+   доступу до тек (не Chrome). Теку вибирає w.MF.connect(). */
+function world(opts) {
+  opts = opts || {};
+  var ls = {}, bytes = {};
+  var box = { className: '', innerHTML: '' };
+  var el = function () { return { appendChild: function () {}, remove: function () {}, style: {}, setAttribute: function () {} }; };
+  var ctx = {
+    console: { log: console.log, warn: function () {}, info: function () {}, error: console.error },
+    setTimeout: function () { return 0; }, clearTimeout: function () {},
+    setInterval: function () { return 0; }, clearInterval: function () {},
+    Promise: Promise, JSON: JSON, Math: Math, Date: Date, Object: Object, Array: Array,
+    String: String, Number: Number, RegExp: RegExp, Error: Error, Intl: Intl, Uint8Array: Uint8Array,
+    Blob: Blob, File: File,
+    localStorage: {
+      getItem: function (k) { return k in ls ? ls[k] : null; },
+      setItem: function (k, v) { ls[k] = String(v); },
+      removeItem: function (k) { delete ls[k]; },
+      key: function (i) { return Object.keys(ls)[i] || null; },
+      get length() { return Object.keys(ls).length; }
+    },
+    navigator: { onLine: true },
+    location: { hash: '#/' },
+    document: {
+      addEventListener: function () {},
+      querySelector: function (q) { return q === '[data-health]' ? box : null; },
+      querySelectorAll: function () { return []; },
+      getElementById: el, createElement: el
+    },
+    addEventListener: function () {},
+    matchMedia: function () { return { matches: false }; },
+    // версія на сервері та сама, що тут
+    fetch: function () { return Promise.resolve({ ok: true, text: function () { return Promise.resolve("var V='vektor-v0'"); } }); },
+    APP_BUILD: 'v0',
+    icon: function () { return ''; },
+    ImgStore: {
+      available: function () { return true; },
+      put: function (k, f) { bytes[k] = f; return Promise.resolve(k); },
+      get: function (k) { return Promise.resolve(bytes[k] || null); },
+      keys: function () { return Promise.resolve(Object.keys(bytes)); }
+    }
+  };
+  ctx.window = ctx;
+  var disk = require('./fakefs').folder('Вектор');
+  if (opts.folders !== false) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
+  ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
+  vm.createContext(ctx);
+  ['matfolder', 'diskcopy', 'utils', 'store', 'components', 'forms', 'views-main'].forEach(function (n) {
+    vm.runInContext(src('assets/js/' + n + '.js'), ctx, { filename: n + '.js' });
+  });
+  ctx.S.load();
+  ctx.S.db().materials.length = 0;
+  var kv = {};
+  ctx.MatFolder.useStore({
+    get: function (k) { return Promise.resolve(k in kv ? kv[k] : null); },
+    set: function (k, v) { kv[k] = v; return Promise.resolve(); },
+    del: function (k) { delete kv[k]; return Promise.resolve(); }
+  });
+  var st = ctx.S.add('students', { name: 'Родрік', price: 500, schedule: [] });
+  return {
+    ctx: ctx, S: ctx.S, F: ctx.F, MF: ctx.MatFolder, bytes: bytes, disk: disk, kv: kv, st: st,
+    /* Картка, як її бачить репетитор: рядки з тоном, заголовком, текстом і кнопками. */
+    card: function () {
+      box.innerHTML = '';
+      ctx.V.fillHealthAsync();
+      return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return rows(box.innerHTML); });
+    }
+  };
+}
+
+function rows(html) {
+  return html.split('<div class="guard guard--').slice(1).map(function (row) {
+    var buttons = [];
+    row.replace(/<button[^>]*data-act="([^"]+)"[^>]*>([^<]*)<\/button>/g, function (_, act, label) {
+      buttons.push({ act: act, label: label });
+    });
+    return {
+      tone: row.slice(0, row.indexOf('"')),
+      title: (/<b>([^<]*)<\/b>/.exec(row) || [])[1] || '',
+      text: row.slice(row.indexOf('<br>') + 4).replace(/<button[\s\S]*?<\/button>/g, ' ')
+        .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+      buttons: buttons
+    };
+  });
+}
+
+/* Рядок «Бракує N файлів матеріалів» або null. */
+function filesRow(rs) { return rs.filter(function (r) { return /^Бракує .*файл/.test(r.title); })[0] || null; }
+function acts(row) { return row ? row.buttons.map(function (b) { return b.act + ' «' + b.label + '»'; }).join(', ') : '—'; }
+
+function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
+
+var tests = [];
+function scenario(name, fn) { tests.push([name, fn]); }
+
+scenario('Тека дозволена, книжку з неї стерли — «Знайти на компʼютері» покладе її в теку учня', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function () {
+    delete w.disk.kids['Родрік'].kids['Книга.pdf'];
+    return w.card();
+  }).then(function (rs) {
+    var row = filesRow(rs);
+    same(row && row.title, 'Бракує 1 файлу матеріалів', 'рядок про файли');
+    same(acts(row), 'files-from-computer «Знайти на компʼютері»', 'кнопка — знайти на компʼютері');
+    ok(row && /теку учня/.test(row.text), 'і сказано, куди ляже: ' + (row && row.text));
+  });
+});
+
+/* Рецензія 09.12 (K2): після стирання даних Chrome тека забувається
+   («none»), а картка пропонувала «Знайти на компʼютері» — і книжки на
+   гігабайт лягли б у сховище браузера, що їх і губило. */
+scenario('Теки не вибрано, книжки бракує — рядок пропонує вибрати теку, а не «Знайти на компʼютері»', function () {
+  var w = world();
+  return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id).then(function (a) {
+    delete w.bytes[a[0].files[0].key];                   // браузер не втримав
+    return w.card();
+  }).then(function (rs) {
+    var row = filesRow(rs);
+    same(row && row.title, 'Бракує 1 файлу матеріалів', 'рядок про файли');
+    same(acts(row), 'mat-folder «Вибрати теку»', 'кнопка — вибрати теку');
+    ok(row && /не вибрано/.test(row.text), 'і пояснено, що теки немає: ' + (row && row.text));
+  });
+});
+
+scenario('Браузер без доступу до тек — «Знайти на компʼютері» без обіцянки теки учня', function () {
+  var w = world({ folders: false });
+  return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id).then(function (a) {
+    delete w.bytes[a[0].files[0].key];
+    return w.card();
+  }).then(function (rs) {
+    var row = filesRow(rs);
+    same(acts(row), 'files-from-computer «Знайти на компʼютері»', 'кнопка — знайти на компʼютері');
+    ok(row && !/тек/.test(row.text), 'про теку ні слова: ' + (row && row.text));
+  });
+});
+
+tests.reduce(function (chain, t) {
+  return chain.then(function () {
+    console.log('\n• ' + t[0]);
+    return Promise.resolve().then(t[1]).catch(function (e) { fails++; console.log('  ✗ впало: ' + (e && e.stack || e)); });
+  });
+}, Promise.resolve()).then(function () {
+  console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
+  process.exit(fails ? 1 : 0);
+});

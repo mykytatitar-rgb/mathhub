@@ -20,6 +20,15 @@ function folder(name, perm) {
       }
       return Promise.resolve(d.kids[n]);
     },
+    /* Як у Chrome: асинхронний перелік імен у теці. */
+    keys: function () {
+      var names = Object.keys(d.kids), i = 0;
+      return {
+        next: function () {
+          return Promise.resolve(i < names.length ? { value: names[i++], done: false } : { value: undefined, done: true });
+        }
+      };
+    },
     getFileHandle: function (n, o) {
       if (!d.kids[n]) {
         if (!(o && o.create)) return Promise.reject(notFound());

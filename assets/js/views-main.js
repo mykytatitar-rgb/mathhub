@@ -2156,11 +2156,15 @@
         ? ImgStore.keys() : Promise.resolve(null),
       serverBuild(),
       window.BoardSync && BoardSync.serverBoards
-        ? BoardSync.serverBoards() : Promise.resolve(null)
+        ? BoardSync.serverBoards() : Promise.resolve(null),
+      window.MatFolder && window.DiskCopy
+        ? MatFolder.state().then(function (st) {
+            return MatFolder.dir().then(function (d) { return { st: st, name: d && d.name }; });
+          }) : Promise.resolve(null)
     ];
 
     Promise.all(jobs).then(function (res) {
-      var hist = res[0], localKeys = res[1], onServer = res[2], srv = res[3];
+      var hist = res[0], localKeys = res[1], onServer = res[2], srv = res[3], disk = res[4];
       var out = '';
 
       /* Найважливіше — вгору. Якщо сховище не прочиталося, все інше на цій
@@ -2387,6 +2391,24 @@
         out += healthRow('on', 'Уроки в учнів свіжі',
           U.pl(shared.length, 'урок відправлено', 'уроки відправлено', 'уроків відправлено') +
           ' без помилок.');
+      }
+
+      /* Копія на компʼютері (diskcopy.js): картинки й щоденна база у звичайній
+         теці. Браузер може загубити своє сховище — 09.12 так зникли 1252
+         картинки, — тож без теки тут червоне, а не сіре. */
+      if (disk && disk.st !== 'unsupported') {
+        if (disk.st === 'granted') {
+          out += healthRow('on', 'Копія на компʼютері',
+            'Картинки дошок і щоденна копія бази лягають у теку «' + U.esc(disk.name || 'Вектор') +
+            '»: підтеки «Картинки дошок» і «Копії бази».');
+        } else {
+          out += healthRow('off', disk.st === 'prompt' ? 'Тека на компʼютері чекає дозволу' : 'Копії на компʼютері немає',
+            'Зараз картинки дошок живуть лише в браузері, а він може їх загубити. ' +
+            'Виберіть теку (скажімо, «Вектор» у Документах) — туди ляже кожна картинка ' +
+            'й раз на день уся база.' +
+            '<div class="mt-2"><button class="btn btn--primary btn--sm" data-act="mat-folder">' +
+            (disk.st === 'prompt' ? 'Дозволити' : 'Вибрати теку') + '</button></div>');
+        }
       }
 
       /* 4. Картинки. Місцева нестача ще не втрата: якщо синхронізація

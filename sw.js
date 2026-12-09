@@ -56,6 +56,7 @@ var CODE = [
   './assets/js/imagestore.js',
   './assets/js/imgrestore.js',
   './assets/js/matfolder.js',
+  './assets/js/diskcopy.js',
   './assets/js/boardhistory.js',
   './assets/js/boardsync.js',
   './share/engine/ops.js',

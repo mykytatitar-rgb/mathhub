@@ -1,0 +1,188 @@
+/* Копія на компʼютері: картинки дошок і щоденна копія бази.
+
+   Чому. 09.12 у Chrome не стало 1252 з 2419 картинок дошок. 894 повернула
+   резервна копія від 12.11, а додані пізніше жили лише в браузері й на
+   Supabase, який заблоковано. Сховище браузера — не місце, де щось має
+   жити в одному примірнику.
+
+   Як. Тека та сама, що для файлів учнів (matfolder.js): її вибирають один
+   раз, Chrome памʼятає дозвіл. У ній дві підтеки:
+     «Картинки дошок» — кожна картинка файлом <ключ>.png; нові пишуться
+       одразу, наявні переносяться у фоні по одній;
+     «Копії бази»     — раз на день уся база, сім файлів за днями тижня.
+   Не знайшовши картинки в браузері, кабінет бере її з теки й кладе назад.
+
+   Без дозволу на теку тут нічого не пишеться й не читається, і ніщо не
+   питає посеред уроку. */
+(function () {
+  'use strict';
+
+  var DC = {};
+  var IMG_DIR = 'Картинки дошок';
+  var DB_DIR = 'Копії бази';
+  var SNAP = 'mathhub.diskSnap';            // день останньої копії бази
+  var DAYS = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', 'пʼятниця', 'субота'];
+  var EXT = {
+    'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp',
+    'image/gif': '.gif', 'image/svg+xml': '.svg', 'application/pdf': '.pdf'
+  };
+  var EXTS = ['.png', '.jpg', '.webp', '.gif', '.svg', '.pdf', ''];
+
+  var IS = window.ImgStore;
+  var rawGet = null, rawPut = null;         // читання й запис браузера без цієї копії
+  var sweeping = null;
+
+  function warn(fallback) {
+    return function (e) {
+      if (window.console) console.warn('Копія на компʼютері:', e && e.message ? e.message : e);
+      return fallback;
+    };
+  }
+
+  function sub(name) {
+    var MF = window.MatFolder;
+    if (!MF || !MF.dir) return Promise.resolve(null);
+    return MF.dir().then(function (root) {
+      return root ? root.getDirectoryHandle(name, { create: true }) : null;
+    });
+  }
+
+  function fileName(key, blob) { return key + (EXT[blob && blob.type] || ''); }
+
+  function write(dir, name, blob) {
+    return dir.getFileHandle(name, { create: true }).then(function (h) {
+      return h.createWritable();
+    }).then(function (w) {
+      return w.write(blob).then(function () { return w.close(); });
+    });
+  }
+
+  function exists(dir, name) {
+    return dir.getFileHandle(name).then(function () { return true; }, function () { return false; });
+  }
+
+  /** Покласти картинку файлом у теку. true — записано, false — вже є або теки немає. */
+  DC.keepImage = function (key, blob) {
+    if (!blob) return Promise.resolve(false);
+    return sub(IMG_DIR).then(function (dir) {
+      if (!dir) return false;
+      var name = fileName(key, blob);
+      return exists(dir, name).then(function (has) {
+        return has ? false : write(dir, name, blob).then(function () { return true; });
+      });
+    }).catch(warn(false));
+  };
+
+  /** Картинка з теки за ключем або null. */
+  DC.readImage = function (key) {
+    return sub(IMG_DIR).then(function (dir) {
+      if (!dir) return null;
+      return EXTS.reduce(function (p, ext) {
+        return p.then(function (got) {
+          return got || dir.getFileHandle(key + ext).then(function (h) { return h.getFile(); }, function () { return null; });
+        });
+      }, Promise.resolve(null));
+    }).catch(function () { return null; });
+  };
+
+  /** Сховище браузера пише й на диск, а не знайшовши в себе — читає з диска. */
+  DC.hook = function (store) {
+    if (!store || store._diskCopy) return;
+    rawGet = store.get; rawPut = store.put;
+    store.put = function (key, blob) {
+      return rawPut.call(store, key, blob).then(function (r) { DC.keepImage(key, blob); return r; });
+    };
+    store.get = function (key) {
+      return rawGet.call(store, key).then(function (b) {
+        if (b) return b;
+        return DC.readImage(key).then(function (f) {
+          if (!f) return null;
+          return rawPut.call(store, key, f).then(function () { return f; }, function () { return f; });
+        });
+      });
+    };
+    store._diskCopy = true;
+  };
+
+  function stems(dir) {
+    var have = {}, it = dir.keys();
+    function step() {
+      return it.next().then(function (r) {
+        if (r.done) return have;
+        have[String(r.value).replace(/\.[a-z]+$/i, '')] = 1;
+        return step();
+      });
+    }
+    return step();
+  }
+
+  /**
+   * Перенести на диск усе, що вже лежить у браузері, а на диску ще немає.
+   * По одній: тисячі картинок разом забрали б памʼять. Скільки перенесено.
+   */
+  DC.sweep = function () {
+    if (sweeping) return sweeping;
+    sweeping = sub(IMG_DIR).then(function (dir) {
+      if (!dir || !IS) return 0;
+      return stems(dir).then(function (have) {
+        return IS.keys().then(function (keys) {
+          return (keys || []).filter(function (k) { return !have[k]; }).reduce(function (p, k) {
+            return p.then(function (n) {
+              return (rawGet || IS.get).call(IS, k).then(function (b) {
+                return b ? write(dir, fileName(k, b), b).then(function () { return n + 1; }) : n;
+              }).catch(function () { return n; });
+            });
+          }, Promise.resolve(0));
+        });
+      });
+    }).catch(warn(0)).then(function (n) { sweeping = null; return n; });
+    return sweeping;
+  };
+
+  function dayOf(d) {
+    function two(x) { return (x < 10 ? '0' : '') + x; }
+    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  }
+
+  /* Порожня чи непрочитана база в копію не йде: файл дня тижня
+     перезаписується, і така «копія» затерла б добру тижневої давності. */
+  function worthKeeping() {
+    var S = window.S;
+    if (!S || !S.exportJSON || !S.db) return false;
+    var failed = (S.readFailed && S.readFailed()) || {};
+    if (failed.doc || failed.boards) return false;
+    var db = S.db();
+    return !!(db && db.students && db.students.length);
+  }
+
+  /** Раз на день — уся база файлом «база (середа).json». true — записано. */
+  DC.snapshot = function (now) {
+    now = now || new Date();
+    var day = dayOf(now);
+    if (localStorage.getItem(SNAP) === day || !worthKeeping()) return Promise.resolve(false);
+    return sub(DB_DIR).then(function (dir) {
+      if (!dir) return false;
+      var blob = new Blob([window.S.exportJSON()], { type: 'application/json' });
+      return write(dir, 'база (' + DAYS[now.getDay()] + ').json', blob).then(function () {
+        localStorage.setItem(SNAP, day);
+        return true;
+      });
+    }).catch(warn(false));
+  };
+
+  DC.run = function () {
+    return DC.sweep().then(function () { return DC.snapshot(); });
+  };
+
+  DC.start = function () {
+    setTimeout(DC.run, 15000);                  // коли кабінет уже відкрився
+    setInterval(DC.run, 30 * 60000);
+  };
+
+  window.DiskCopy = DC;
+  if (IS) DC.hook(IS);
+  if (window.document) {
+    if (document.readyState === 'complete') DC.start();
+    else window.addEventListener('load', DC.start);
+  }
+})();

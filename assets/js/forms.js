@@ -1207,13 +1207,19 @@
   /**
    * Файл, якого тут немає, людина вказала сама — кладемо під тим самим
    * ключем: у теку учня, за яким матеріал, а без теки — у сховище браузера.
-   * Імʼя на диску — як у вказаного файлу. true — повернуто.
+   * Імʼя на диску — як у вказаного файлу. Старий шлях ключа вже нікуди не
+   * веде (теку перейменували чи стерли) — ключ переходить на нову копію.
+   * true — повернуто, тобто за ключем справді відкривається.
    */
   F.restoreFile = function (key, file) {
     var m = materialOfKey(key), MF = window.MatFolder;
     var folder = m && (m.students || [])[0] ? folderOf(m.students[0]) : '';
-    return (MF ? MF.save(key, folder, file) : Promise.resolve(null)).then(function (onDisk) {
-      return onDisk ? true : window.ImgStore.put(key, file).then(function () { return true; });
+    return (MF ? MF.save(key, folder, file, { remap: true }) : Promise.resolve(null)).then(function (onDisk) {
+      if (!onDisk) return window.ImgStore.put(key, file).then(function () { return true; });
+      return MF.read(key).then(function (f) {
+        if (!f) throw new Error('з теки на компʼютері він не відкривається');
+        return true;
+      });
     });
   };
 

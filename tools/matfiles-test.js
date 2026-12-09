@@ -79,18 +79,20 @@ function world(opts) {
   ctx.S.db().materials.length = 0;
   ctx.U.toast = function (t, kind) { toasts.push((kind || '') + ': ' + t); };
   var st = ctx.S.add('students', { name: 'Родрік', grade: '9 клас', price: 500, schedule: [] });
+  var lostPaths = false;              // сховище шляхів мовчки не зберігає нових (w.losePaths)
   if (disk) {
     var kv = {};
     ctx.MatFolder.useStore({
       get: function (k) { return Promise.resolve(k in kv ? kv[k] : null); },
-      set: function (k, v) { kv[k] = v; return Promise.resolve(); },
+      set: function (k, v) { if (!(lostPaths && /^p:/.test(k))) kv[k] = v; return Promise.resolve(); },
       del: function (k) { delete kv[k]; return Promise.resolve(); }
     });
   }
   return {
     S: ctx.S, F: ctx.F, st: st, toasts: toasts, bytes: bytes, fetched: fetched, disk: disk, MF: ctx.MatFolder,
     mats: function () { return ctx.S.db().materials; },
-    stored: function () { return Object.keys(bytes).length; }
+    stored: function () { return Object.keys(bytes).length; },
+    losePaths: function () { lostPaths = true; }
   };
 }
 
@@ -346,6 +348,70 @@ scenario('«Знайти на компʼютері»: кілька зникли�
     return w.MF.read(keys.hl);
   }).then(function (f) { return f && f.text(); }).then(function (t) {
     same(t, 'книжка 1', 'відкривається за старим ключем');
+  });
+});
+
+/* Рецензія 09.12 (K1): книжка лежала в теці учня, а тоді учня перейменували
+   (чи відкріпили) і стару теку стерли. «Знайти на компʼютері» казало
+   «Повернуто», а ключ і далі вів у стару теку — картка лишалась червоною. */
+scenario('«Знайти на компʼютері»: учня перейменували, стару теку стерли — ключ переходить на нову копію', function () {
+  var w = world({ disk: true }), key;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (a) {
+    key = a[0].files[0].key;
+    w.S.update('students', w.st.id, { name: 'Родрік Л.' });
+    delete w.disk.kids['Родрік'];
+    return w.F.absentKeys([key]);
+  }).then(function (absent) {
+    same(absent.length, 1, 'до того — бракує');
+    return w.F.restoreFromPicked([pdf('Книга.pdf', 'книжка')], absent);
+  }).then(function (r) {
+    same(r.back.join(), 'Книга.pdf', 'повернуто');
+    return w.F.absentKeys([key]);
+  }).then(function (absent) {
+    same(absent.length, 0, 'і справді більше не бракує');
+    return w.MF.read(key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'відкривається за старим ключем — з теки під новим імʼям');
+  });
+});
+
+scenario('«Знайти на компʼютері»: учня відкріпили, його теку стерли — ключ переходить на копію в теці іншого учня', function () {
+  var w = world({ disk: true }), anya = w.S.add('students', { name: 'Аня', price: 500, schedule: [] }), key, mat, writes;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (a) {
+    mat = a[0]; key = mat.files[0].key;
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], anya.id);       // копія й у теці Ані
+  }).then(function () {
+    w.S.update('materials', mat.id, { students: [anya.id] });
+    delete w.disk.kids['Родрік'];
+    writes = w.disk.writes;
+    return w.F.restoreFromPicked([pdf('Книга.pdf', 'книжка')], [key]);
+  }).then(function (r) {
+    same(r.back.join(), 'Книга.pdf', 'повернуто');
+    same(w.disk.writes, writes, 'книжку вдруге не переписано: у теці Ані вона вже є');
+    return w.MF.read(key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'відкривається за старим ключем — з теки Ані');
+  });
+});
+
+/* «Повернуто» — лише коли за ключем справді відкривається, хай що
+   завадило (тут сховище шляхів мовчки не зберегло нового шляху). */
+scenario('«Знайти на компʼютері»: новий шлях не запамʼятався — файл серед невдалих, а не «повернуто»', function () {
+  var w = world({ disk: true }), key;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (a) {
+    key = a[0].files[0].key;
+    w.S.update('students', w.st.id, { name: 'Родрік Л.' });
+    delete w.disk.kids['Родрік'];
+    w.losePaths();
+    return w.F.restoreFromPicked([pdf('Книга.pdf', 'книжка')], [key]);
+  }).then(function (r) {
+    same(r.back.length + ' / ' + r.failed.join(), '0 / Книга.pdf', 'не «повернуто», а «не вдалося зберегти»');
   });
 });
 

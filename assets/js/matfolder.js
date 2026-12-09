@@ -152,8 +152,11 @@
    * Покласти копію файлу в теку учня. Шлях — 'Учень/імʼя' або null, коли
    * теки чи дозволу немає (тоді лишається сховище браузера, як досі).
    * Ключ веде до першої копії; копії для інших учнів — лише на диску.
+   * opts.remap — файл повертають, бо за ключем його не знайшли: старий шлях
+   * веде в нікуди (теку учня перейменували чи стерли), тож ключ — на цю копію.
    */
-  MF.save = function (key, folder, file) {
+  MF.save = function (key, folder, file, opts) {
+    var remap = !!(opts && opts.remap);
     return granted().then(function (h) {
       if (!h || !file) return null;
       var dirName = MF.folderName(folder);
@@ -163,7 +166,7 @@
         return (spot.have ? Promise.resolve() : write(spot.h, file)).then(function () {
           var p = dirName + '/' + spot.name;
           return kv().get('p:' + key).then(function (old) {
-            return old ? p : kv().set('p:' + key, p).then(function () { return p; });
+            return old && !remap ? p : kv().set('p:' + key, p).then(function () { return p; });
           });
         });
       });

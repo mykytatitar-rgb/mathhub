@@ -2127,6 +2127,11 @@
       '<span><b>' + U.esc(title) + '</b><br>' + text + '</span></div>';
   }
 
+  /* Та сама кнопка, що й у рядку картинок: читання перехоплене синхронізацією,
+     тож усе, що є на сервері, дорогою повертається в цей браузер. */
+  var CHECK_IMAGES = '<button class="btn btn--ghost btn--sm" data-act="check-images">' +
+    'Перевірити й повернути картинки</button>';
+
   /* Чим повертати вкладення, яких бракує, — за станом теки на компʼютері
      (MatFolder.state). Теки немає (не вибрали, або браузер забув її разом зі
      своїми даними) чи вона чекає дозволу — спершу тека: без неї «Знайти на
@@ -2134,28 +2139,35 @@
      місце. Без доступу до тек (не Chrome) файл ляже назад у сховище браузера. */
   var FILES_BACK = {
     granted: { act: 'files-from-computer', label: 'Знайти на компʼютері',
-      text: 'Браузер їх не втримав. Якщо вони є на компʼютері (скажімо, у Завантаженнях) — натисніть ' +
-        'кнопку й виберіть їх усі разом: кабінет сам розпізнає свої й покладе копії в теку учня.' },
+      text: 'Якщо вони є на компʼютері (скажімо, у Завантаженнях) — натисніть «Знайти на компʼютері» ' +
+        'й виберіть їх усі разом: кабінет сам розпізнає свої й покладе копії в теку учня.' },
     prompt: { act: 'mat-folder', label: 'Дозволити теку',
       text: 'Можливо, вони лежать у теці на компʼютері, але браузер чекає дозволу її читати.' },
     none: { act: 'mat-folder', label: 'Вибрати теку',
-      text: 'Браузер їх не втримав, а теку на компʼютері не вибрано (або браузер забув її разом зі своїми ' +
-        'даними). Книжкам місце там, а не в браузері: виберіть теку — тоді їх можна буде знайти на ' +
-        'компʼютері й покласти в теку учня.' },
+      text: 'Теку на компʼютері не вибрано (або браузер забув її разом зі своїми даними), а книжкам місце ' +
+        'там, а не в браузері: виберіть теку — тоді їх можна буде знайти на компʼютері й покласти в теку учня.' },
     unsupported: { act: 'files-from-computer', label: 'Знайти на компʼютері',
-      text: 'Браузер їх не втримав. Якщо вони є на компʼютері (скажімо, у Завантаженнях) — натисніть ' +
-        'кнопку й виберіть їх усі разом: кабінет сам розпізнає свої й поверне їх у сховище браузера.' }
+      text: 'Якщо вони є на компʼютері (скажімо, у Завантаженнях) — натисніть «Знайти на компʼютері» ' +
+        'й виберіть їх усі разом: кабінет сам розпізнає свої й поверне їх у сховище браузера.' }
   };
 
-  /** Рядок «Бракує N файлів матеріалів»: lost — [{key, name}], st — стан теки. */
+  /**
+   * Рядок «Бракує N файлів матеріалів»: lost — [{key, name, server}], st —
+   * стан теки. server — файл міг доїхати на сервер (справа, звичайний
+   * матеріал, не завеликий для сервера): тоді й кнопка перевірки — тут же,
+   * а не лише в рядку картинок, якого без картинок на дошках немає.
+   */
   function lostFilesRow(lost, st) {
     var names = [];
     lost.forEach(function (f) { if (names.indexOf(f.name) < 0) names.push(f.name); });
     var back = FILES_BACK[st] || FILES_BACK.unsupported;
+    var server = lost.some(function (f) { return f.server; });
     return healthRow('off', 'Бракує ' + U.pl(lost.length, 'файлу матеріалів', 'файлів матеріалів', 'файлів матеріалів'),
-      U.esc(names.slice(0, 4).join(', ')) + (names.length > 4 ? ' та інші' : '') + '. ' + back.text +
-      '<div class="mt-2"><button class="btn btn--ghost btn--sm" data-act="' + back.act + '">' +
-      back.label + '</button></div>');
+      U.esc(names.slice(0, 4).join(', ')) + (names.length > 4 ? ' та інші' : '') + '. ' +
+      (server ? 'Ті, що встигли поїхати на сервер, повернуться самі — натисніть «Перевірити й повернути картинки». '
+              : 'Браузер їх не втримав. ') + back.text +
+      '<div class="mt-2">' + (server ? CHECK_IMAGES + ' ' : '') +
+      '<button class="btn btn--ghost btn--sm" data-act="' + back.act + '">' + back.label + '</button></div>');
   }
 
   /**
@@ -2444,29 +2456,36 @@
 
       /* 4. Картинки й файли. Місцева нестача ще не втрата: якщо синхронізація
          увімкнена, файл приїде з сервера при першому ж відкритті. «На місці» —
-         значить на цьому компʼютері: у сховищі браузера або в теці
-         матеріалів, де книжки й живуть (F.absentKeys). */
+         значить на цьому компʼютері: у сховищі браузера, у теці матеріалів,
+         де книжки й живуть, чи в «Картинках дошок» (F.absentKeys). */
       if (!lostKeys) {
         out += healthRow('warn', 'Сховище картинок недоступне',
           'Картинки на дошках у цьому браузері не збережуться.');
       } else {
         /* Вкладення матеріалів і справ — окремим рядком: це книжки, принесені
-           з компʼютера, і повертаються вони звідти ж, а не з копій дошок. */
+           з компʼютера, і повертаються вони звідти ж чи з сервера, а не з
+           копій дошок. */
         var attached = {};
         S.attachedFiles().forEach(function (f) { attached[f.key] = f; });
         var images = used.filter(function (k) { return !attached[k]; });
         var lostImages = lostKeys.filter(function (k) { return !attached[k]; });
         var lostFiles = lostKeys.filter(function (k) { return attached[k]; });
+        /* Що могло доїхати на сервер: не «лише на компʼютері» й не завелике
+           для нього (CloudImages.tooBig). */
+        var big = (window.CloudImages && CloudImages.tooBig) ? CloudImages.tooBig() : [];
+        var toServer = {};
+        S.serverImageKeys().forEach(function (k) { if (big.indexOf(k) < 0) toServer[k] = 1; });
         if (lostFiles.length) {
-          out += lostFilesRow(lostFiles.map(function (k) { return attached[k]; }), disk ? disk.st : 'unsupported');
+          out += lostFilesRow(lostFiles.map(function (k) {
+            return { key: k, name: attached[k].name, server: !!toServer[k] };
+          }), disk ? disk.st : 'unsupported');
         }
 
         /* Кнопка тут завжди, а не лише коли чогось бракує. Вона не просто
            рахує: читання картинок перехоплене синхронізацією, тож кожна,
            що є на сервері, дорогою повертається в цей браузер. Це не
            діагностика, це відновлення — і воно має бути під рукою. */
-        var fix = '<div class="mt-2"><button class="btn btn--ghost btn--sm" data-act="check-images">' +
-          'Перевірити й повернути картинки</button> ' +
+        var fix = '<div class="mt-2">' + CHECK_IMAGES + ' ' +
           '<button class="btn btn--ghost btn--sm" data-act="images-from-backup" ' +
           'title="Дописати з файлу копії лише картинки, яких тут бракує; уроки й записи не змінюються">' +
           'Картинки з резервної копії</button> ' +
@@ -2504,7 +2523,6 @@
             ' за наявності інтернету. Нічого робити не треба.');
         }
 
-        var big = (window.CloudImages && CloudImages.tooBig) ? CloudImages.tooBig() : [];
         if (big.length) {
           var names = [];
           S.db().materials.forEach(function (m) {

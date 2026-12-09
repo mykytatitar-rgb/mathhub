@@ -179,6 +179,41 @@ scenario('Книжка, якої браузер не втримав, лежит�
   }).then(function (b) { ok(!!b, 'і справді відкривається'); });
 });
 
+/* Рецензія 09.12 (K3): файл, що міг доїхати на сервер (справа, звичайний
+   матеріал), отримував лише «Браузер їх не втримав … Знайти на компʼютері».
+   Кнопка перевірки сервера жила тільки в рядку картинок — а без картинок на
+   дошках («Картинок ще немає») її в картці не було взагалі. */
+scenario('Файлу справи тут немає — «повернуться самі» й кнопка перевірки в самому рядку, хоч картинок немає', function () {
+  var w = world();
+  w.S.addDeskItem({ title: 'Справа', files: [{ key: 'file_desk1', name: 'Конспект.pdf', size: 10, type: 'application/pdf' }] });
+  return w.MF.connect().then(function () { return w.card(); }).then(function (rs) {
+    var row = filesRow(rs);
+    ok(row && /Ті, що встигли поїхати на сервер, повернуться самі/.test(row.text),
+      'сказано, що з сервера повернеться саме: ' + (row && row.text));
+    same(acts(row), 'check-images «Перевірити й повернути картинки», files-from-computer «Знайти на компʼютері»',
+      'кнопка перевірки — у рядку, поруч і компʼютер');
+    ok(rs.some(function (r) { return r.title === 'Картинок ще немає' && !r.buttons.length; }),
+      'рядок картинок — «Картинок ще немає», без кнопок');
+  });
+});
+
+scenario('Звичайний матеріал — теж «повернуться самі»; завеликий для сервера — лише компʼютер', function () {
+  var far = world(), big = world();
+  big.ctx.CloudImages = { tooBig: function () { return ['file_big']; } };
+  far.S.add('materials', { title: 'З телефона', type: 'file', topic: 'Загальне', students: [],
+    files: [{ key: 'file_far', name: 'Фото.pdf', size: 3 }] });
+  big.S.add('materials', { title: 'Підручник', type: 'file', topic: 'Загальне', students: [],
+    files: [{ key: 'file_big', name: 'Підручник.pdf', size: 90 * 1048576 }] });
+  return Promise.all([far.MF.connect(), big.MF.connect()]).then(function () {
+    return Promise.all([far.card(), big.card()]);
+  }).then(function (r) {
+    same(acts(filesRow(r[0])), 'check-images «Перевірити й повернути картинки», files-from-computer «Знайти на компʼютері»',
+      'звичайний — і сервер, і компʼютер');
+    same(acts(filesRow(r[1])), 'files-from-computer «Знайти на компʼютері»', 'завеликий — лише компʼютер');
+    ok(!/сервер/.test(filesRow(r[1]).text), 'і про сервер не обіцяно: ' + filesRow(r[1]).text);
+  });
+});
+
 tests.reduce(function (chain, t) {
   return chain.then(function () {
     console.log('\n• ' + t[0]);

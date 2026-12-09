@@ -475,6 +475,16 @@
     });
   }
 
+  /* Картинки щойно повернулись (з копії чи старого сервера): дошка, що
+     показувала «картинку не знайдено», пробує ще раз, а «Чи все ціле»
+     перераховує. */
+  function imagesCameBack() {
+    if (window.Board && Board.retryFailedImages) Board.retryFailedImages(0);
+    var eng = V.boardEngine && V.boardEngine();
+    if (eng) { eng.ensureImages(); eng.render(); }
+    if (V.fillHealthAsync) V.fillHealthAsync();
+  }
+
   /* Кабінет на телефоні — лише у браузері, не застосунком (09.12): маніфест
      і картку «Встановити» прибрано. Колись встановлений лишається, доки його
      не видалять з екрана; для нього — службове в налаштуваннях. */
@@ -1105,9 +1115,7 @@
         if (!file) return;
         if (el) { el.disabled = true; el.textContent = 'Читаю копію…'; }
         ImgRestore.fromBackup(file, { want: S.usedImageKeys() }).then(function (r) {
-          if (window.Board && Board.retryFailedImages) Board.retryFailedImages(0);
-          var eng = V.boardEngine && V.boardEngine();
-          if (eng) { eng.ensureImages(); eng.render(); }
+          imagesCameBack();
           U.toast(r.added ? 'Повернуто ' + U.pl(r.added, 'картинку', 'картинки', 'картинок') + ' з копії'
                           : 'У цій копії немає картинок, яких бракує', r.added ? 'ok' : 'err');
         }).catch(function (e) {
@@ -1118,6 +1126,48 @@
         });
       });
       inp.click();
+    },
+
+    /* Картинки зі старого сервера (Supabase до 08.12): пароль людина вводить
+       сама, він ніде не зберігається. Знайдене — в ImgStore, звідти на новий
+       сервер і в теку на диску. */
+    'images-from-old': function () {
+      if (!window.OldServer || !window.ImgStore || !ImgStore.available()) return;
+      C.modal({
+        title: 'Картинки зі старого сервера',
+        sub: 'Supabase, на якому кабінет працював до 08.12',
+        body: '<p class="muted" style="margin:0 0 12px">Заберу лише картинки, яких тут бракує. ' +
+          'Потрібні пошта й пароль, якими ви входили в кабінет до переїзду. Пароль нікуди не зберігається.</p>' +
+          C.field('Пошта', C.input('email', '', 'type="email" autocomplete="username"')) +
+          C.field('Пароль від старого входу', C.input('password', '', 'type="password" autocomplete="current-password"')),
+        buttons: [
+          { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
+          { label: 'Забрати', kind: 'btn--primary', act: 'go', onClick: function (wrap, close) {
+            var v = C.readForm(wrap);
+            if (!v.email || !v.password) { U.toast('Вкажіть пошту й пароль', 'err'); return false; }
+            var btn = wrap.querySelector('[data-mb="go"]');
+            btn.disabled = true; btn.textContent = 'Забираю…';
+            OldServer.fetchMissing({
+              email: v.email, password: v.password, want: S.usedImageKeys(), boards: S.db().boards,
+              onProgress: function (r) { btn.textContent = 'Забрано ' + r.found + ' з ' + r.total; }
+            }).then(function (r) {
+              close();
+              imagesCameBack();
+              U.toast(r.found
+                ? 'Повернуто ' + U.pl(r.found, 'картинку', 'картинки', 'картинок') + ' зі старого сервера' +
+                  (r.missing.length ? '; там немає ще ' + r.missing.length : '')
+                : (r.total ? 'На старому сервері цих картинок теж немає' : 'Тут нічого не бракує'),
+                r.found ? 'ok' : 'err');
+            }, function (e) {
+              btn.disabled = false; btn.textContent = 'Забрати';
+              var got = e && e.result && e.result.found;
+              if (got) imagesCameBack();
+              U.toast((got ? 'Повернуто ' + got + ', далі зупинилось: ' : '') + (e && e.message ? e.message : e), 'err');
+            });
+            return false;
+          } }
+        ]
+      });
     },
 
     'sync-signin': function () {

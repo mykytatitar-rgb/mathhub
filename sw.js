@@ -54,6 +54,7 @@ var CODE = [
   './assets/js/sheets-data.js',
   './assets/js/imagestore.js',
   './assets/js/imgrestore.js',
+  './assets/js/oldserver.js',
   './assets/js/matfolder.js',
   './assets/js/diskcopy.js',
   './assets/js/boardhistory.js',

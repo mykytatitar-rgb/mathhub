@@ -85,8 +85,21 @@
     });
   };
 
+  /* Без fetch: правила сайту (connect-src у _headers) не пускають запити
+     на data:-адреси, і досі кожна картинка з копії падала «Failed to fetch» —
+     імпорт відновлював базу, а картинки мовчки губив. */
   IS.fromDataURL = function (dataURL) {
-    return fetch(dataURL).then(function (r) { return r.blob(); });
+    return new Promise(function (resolve) {
+      var s = String(dataURL);
+      var comma = s.indexOf(',');
+      var head = s.slice(5, comma);                       // після "data:"
+      var type = head.split(';')[0] || 'application/octet-stream';
+      var body = s.slice(comma + 1);
+      if (!/;base64$/.test(head)) { resolve(new Blob([decodeURIComponent(body)], { type: type })); return; }
+      var bin = atob(body), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      resolve(new Blob([bytes], { type: type }));
+    });
   };
 
   /* ---------- Прийом файлу ---------- */

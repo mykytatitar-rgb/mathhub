@@ -52,6 +52,26 @@ var runs = [3, 7, 64, 1 << 20].map(function (chunk) {
   };
 });
 
+/* Справжнє ImgStore.fromDataURL у браузері, де CSP (connect-src) не пускає
+   fetch на data: — як на сайті: 09.12 саме так кнопка дала «Failed to fetch». */
+runs.push(function () {
+  console.log('\n• data:-адреса → файл без мережі (CSP забороняє fetch на data:)');
+  var ctx = {
+    Promise: Promise, Uint8Array: Uint8Array, Blob: Blob, atob: atob, indexedDB: {},
+    fetch: function () { return Promise.reject(new TypeError('Failed to fetch')); }
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets/js/imagestore.js'), 'utf8'), ctx);
+  var bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 255, 7]);
+  return ctx.ImgStore.fromDataURL('data:image/png;base64,' + bytes.toString('base64')).then(function (b) {
+    ok(b && b.type === 'image/png', 'тип файлу збережено (image/png)');
+    return b.arrayBuffer().then(function (ab) {
+      ok(Buffer.from(ab).equals(bytes), 'байти ті самі, що в копії');
+    });
+  }, function (e) { ok(false, 'впало: ' + (e && e.message)); });
+});
+
 runs.push(function () {
   console.log('\n• не копія — відмова без запису');
   var t = load({});

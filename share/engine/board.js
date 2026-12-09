@@ -4278,7 +4278,9 @@
       var el = document.createElement('div');
       el.className = 'board-peers';
       el.setAttribute('aria-hidden', 'true');
-      el.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:6';
+      /* Шар розміром із полотно й обрізаний по ньому: курсор учня далеко за
+         краєм екрана інакше роздував область прокрутки дошки на тисячі пікселів. */
+      el.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;pointer-events:none;z-index:6';
       host.appendChild(el);
       this._peersEl = el;
       return el;
@@ -4333,6 +4335,8 @@
     var cv = this.canvas;
     host.style.left = (cv.offsetLeft || 0) + 'px';
     host.style.top = (cv.offsetTop || 0) + 'px';
+    host.style.width = (this.cssW || 0) + 'px';
+    host.style.height = (this.cssH || 0) + 'px';
     var s = this.toScreen(p.x, p.y);
     var known = isFinite(s.x) && isFinite(s.y);
     var here = !!this.slide && p.sl === this.slide.id;

@@ -2242,6 +2242,21 @@
       компʼютері» й не має бути — не шукаємо їх там. */
   S.imageKeysHere = function (touch) { return touch ? S.serverImageKeys() : S.usedImageKeys(); };
 
+  /** Вкладення матеріалів і власних справ: {key, name, size} — те, що
+      людина приносить файлами (книжки, PDF), на відміну від картинок дошок. */
+  S.attachedFiles = function () {
+    var out = [];
+    if (!db) return out;
+    function take(list) {
+      (list || []).forEach(function (f) {
+        if (f && f.key) out.push({ key: f.key, name: f.name || 'файл', size: f.size });
+      });
+    }
+    db.materials.forEach(function (m) { take(m.files); });
+    (db.desk || []).forEach(function (d) { take(d.files); });
+    return out;
+  };
+
   function imageKeys(wanted) {
     var keys = [];
     if (!db) return keys;               // база ще не прочитана (Disk вантажиться) — нічого не знаємо

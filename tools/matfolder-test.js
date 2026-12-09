@@ -124,6 +124,26 @@ scenario('Той самий матеріал для другого учня — 
   });
 });
 
+/* Перевірка «Чи все ціле» питає саме це: книжки з теки в сховищі браузера
+   немає — і не має бути, — але на компʼютері вона є й відкривається. */
+scenario('Що відкривається з теки: є шлях і сам файл; без шляху, без файлу чи без дозволу — ні', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.MF.save('file_a', 'Родрік', pdf('Книга.pdf', 'x'));
+  }).then(function () {
+    return w.MF.save('file_b', 'Родрік', pdf('Зошит.pdf', 'y'));
+  }).then(function () {
+    delete w.root.kids['Родрік'].kids['Зошит.pdf'];          // файл стерли з диска руками
+    return w.MF.present(['file_a', 'file_b', 'file_c']);
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'лише той, що справді лежить у теці');
+    w.root.perm = 'prompt';                                     // після перезапуску Chrome
+    return w.MF.present(['file_a']);
+  }).then(function (keys) {
+    same(keys.length, 0, 'без дозволу — нічого не обіцяємо');
+  });
+});
+
 scenario('Імена тек: заборонені у Windows знаки прибрано, порожнє — «Бібліотека»', function () {
   var w = world();
   same(w.MF.folderName('Миша (València)'), 'Миша (València)', 'звичайне — як є');

@@ -1218,6 +1218,51 @@
   };
 
   /**
+   * З цих ключів — ті, яких на цьому компʼютері немає: ні в сховищі
+   * браузера, ні в теці матеріалів. null — сховище браузера недоступне.
+   * Одне місце для питання «чого бракує», яке ставлять і «Чи все ціле»,
+   * і «Знайти на компʼютері».
+   */
+  F.absentKeys = function (keys) {
+    var IS = window.ImgStore, MF = window.MatFolder;
+    if (!IS || !IS.available()) return Promise.resolve(null);
+    return IS.keys().then(function (local) {
+      var here = {};
+      local.forEach(function (k) { here[k] = 1; });
+      var rest = keys.filter(function (k) { return !here[k]; });
+      return (MF && rest.length ? MF.present(rest) : Promise.resolve([])).then(function (onDisk) {
+        var disk = {};
+        onDisk.forEach(function (k) { disk[k] = 1; });
+        return rest.filter(function (k) { return !disk[k]; });
+      });
+    });
+  };
+
+  /**
+   * «Знайти на компʼютері»: людина вибрала кілька файлів разом. Кожен, що
+   * іменем і розміром до байта збігся з відсутнім вкладенням, лягає під його
+   * старим ключем (F.restoreFile) — чужий файл з тим самим імʼям не
+   * підміниться. По одному: книжки бувають на гігабайт.
+   * → {back: [імена], unmatched: [імена], failed: [імена]}.
+   */
+  F.restoreFromPicked = function (picked, missingKeys) {
+    var want = {};
+    (missingKeys || []).forEach(function (k) { want[k] = 1; });
+    var gone = S.attachedFiles().filter(function (f) { return want[f.key]; });
+    var res = { back: [], unmatched: [], failed: [] };
+    return (picked || []).reduce(function (chain, file) {
+      var hits = gone.filter(function (f) { return f.name === file.name && f.size === file.size; });
+      if (!hits.length) { res.unmatched.push(file.name); return chain; }
+      return chain.then(function () {
+        return hits.reduce(function (c, f) {
+          return c.then(function () { return F.restoreFile(f.key, file); });
+        }, Promise.resolve()).then(function () { res.back.push(file.name); },
+          function () { res.failed.push(file.name); });
+      });
+    }, Promise.resolve()).then(function () { return res; });
+  };
+
+  /**
    * Файлу немає ні тут, ні на сервері. Для «лише на компʼютері» на
    * компʼютері — не червоне повідомлення, а вікно «Вказати файл»: раз
    * показав книжку — далі вона відкривається з теки учня. then(blob) —

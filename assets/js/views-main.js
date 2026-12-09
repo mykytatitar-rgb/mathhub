@@ -2149,11 +2149,11 @@
     if (!box) return;
 
     var db = S.db();
+    var used = S.imageKeysHere(C.handheld());
     var jobs = [
       window.BoardHistory && BoardHistory.available()
         ? BoardHistory.stats() : Promise.resolve(null),
-      window.ImgStore && ImgStore.available()
-        ? ImgStore.keys() : Promise.resolve(null),
+      F.absentKeys(used),
       serverBuild(),
       window.BoardSync && BoardSync.serverBoards
         ? BoardSync.serverBoards() : Promise.resolve(null),
@@ -2164,7 +2164,7 @@
     ];
 
     Promise.all(jobs).then(function (res) {
-      var hist = res[0], localKeys = res[1], onServer = res[2], srv = res[3], disk = res[4];
+      var hist = res[0], lostKeys = res[1], onServer = res[2], srv = res[3], disk = res[4];
       var out = '';
 
       /* Найважливіше — вгору. Якщо сховище не прочиталося, все інше на цій
@@ -2411,16 +2411,34 @@
         }
       }
 
-      /* 4. Картинки. Місцева нестача ще не втрата: якщо синхронізація
-         увімкнена, файл приїде з сервера при першому ж відкритті. */
-      var used = S.imageKeysHere(C.handheld());
-      if (!localKeys) {
+      /* 4. Картинки й файли. Місцева нестача ще не втрата: якщо синхронізація
+         увімкнена, файл приїде з сервера при першому ж відкритті. «На місці» —
+         значить на цьому компʼютері: у сховищі браузера або в теці
+         матеріалів, де книжки й живуть (F.absentKeys). */
+      if (!lostKeys) {
         out += healthRow('warn', 'Сховище картинок недоступне',
           'Картинки на дошках у цьому браузері не збережуться.');
       } else {
-        var have = {};
-        localKeys.forEach(function (k) { have[k] = 1; });
-        var absent = used.filter(function (k) { return !have[k]; });
+        /* Вкладення матеріалів і справ — окремим рядком: це книжки, принесені
+           з компʼютера, і повертаються вони звідти ж, а не з копій дошок. */
+        var attached = {};
+        S.attachedFiles().forEach(function (f) { attached[f.key] = f; });
+        var images = used.filter(function (k) { return !attached[k]; });
+        var lostImages = lostKeys.filter(function (k) { return !attached[k]; });
+        var lostFiles = lostKeys.filter(function (k) { return attached[k]; });
+        if (lostFiles.length) {
+          var lostNames = [];
+          lostFiles.forEach(function (k) {
+            if (lostNames.indexOf(attached[k].name) < 0) lostNames.push(attached[k].name);
+          });
+          out += healthRow('off', 'Бракує ' + U.pl(lostFiles.length, 'файлу матеріалів', 'файлів матеріалів', 'файлів матеріалів'),
+            U.esc(lostNames.slice(0, 4).join(', ')) + (lostNames.length > 4 ? ' та інші' : '') + '. ' +
+            'Браузер їх не втримав. Якщо вони є на компʼютері (скажімо, у Завантаженнях) — ' +
+            'натисніть кнопку й виберіть їх усі разом: кабінет сам розпізнає свої й покладе ' +
+            'копії в теку учня.' +
+            '<div class="mt-2"><button class="btn btn--ghost btn--sm" data-act="files-from-computer">' +
+            'Знайти на компʼютері</button></div>');
+        }
 
         /* Кнопка тут завжди, а не лише коли чогось бракує. Вона не просто
            рахує: читання картинок перехоплене синхронізацією, тож кожна,
@@ -2491,18 +2509,17 @@
             'Ліміт піднімається в налаштуваннях сховища Supabase.');
         }
 
-        if (!used.length) {
+        if (!images.length) {
           out += healthRow('on', 'Картинок ще немає', 'Перевіряти нічого.');
-        } else if (!absent.length) {
+        } else if (!lostImages.length) {
           out += healthRow('on', 'Усі картинки на місці',
-            U.pl(used.length, 'файл', 'файли', 'файлів') + ' у сховищі браузера.' + fix);
+            U.pl(images.length, 'файл', 'файли', 'файлів') + ' у сховищі браузера.' + fix);
         } else {
           out += healthRow('off', 'Частини картинок у цьому браузері немає',
-            'Не знайшлося ' + absent.length + ' з ' + used.length + '. ' +
+            'Не знайшлося ' + lostImages.length + ' з ' + images.length + '. ' +
             'Ті, що встигли поїхати на сервер, повернуться самі — натисніть кнопку. ' +
-            'Решту — з файлу резервної копії або зі старого сервера Supabase: він ' +
-            'заблокований до початку свого місяця (~26.12), тоді натисніть ' +
-            '«Забрати зі старого сервера».' + fix);
+            'Решту — з файлу резервної копії або зі старого сервера Supabase ' +
+            '(«Забрати зі старого сервера»).' + fix);
         }
       }
 

@@ -60,6 +60,7 @@ function world(opts) {
         return Promise.resolve(k);
       },
       getLocal: function (k) { return Promise.resolve(bytes[k] || null); },
+      keys: function () { return Promise.resolve(Object.keys(bytes)); },
       // звичайний get тягне з сервера те, чого тут немає (cloudimages.js)
       get: function (k) { fetched.push(k); return Promise.resolve(bytes[k] || null); }
     }
@@ -308,6 +309,43 @@ scenario('«Вказати файл» для зниклої книжки — у 
     return w.MF.read(key);
   }).then(function (f) { return f && f.text(); }).then(function (t) {
     same(t, 'книжка', 'відкривається за ключем матеріалу');
+  });
+});
+
+/* 09.12: після стирання даних Chrome 04.12 бракувало 10 книжок (4–1230 МБ),
+   а оригінали лежали в Завантаженнях. По одній через «Вказати файл» — довго,
+   а три з них цього вікна взагалі не мали (не «лише на компʼютері»). */
+scenario('«Знайти на компʼютері»: кілька зниклих книжок за один вибір — кожна у свою теку за старим ключем', function () {
+  var w = world({ disk: true }), keys = {}, before;
+  var other = w.S.add('students', { name: 'Аня', price: 500, schedule: [] });
+  return w.F.addFiles([pdf('AA HL 2.pdf', 'книжка 1'), pdf('Core SL 1.pdf', 'книжка 2')], w.st.id).then(function (a) {
+    keys.hl = a[0].files[0].key; keys.sl = a[1].files[0].key;
+    return w.F.addFiles([pdf('Розвʼязки.pdf', 'книжка 3')], other.id);
+  }).then(function (a) {
+    keys.sol = a[0].files[0].key;
+    [keys.hl, keys.sl, keys.sol].forEach(function (k) { delete w.bytes[k]; });   // браузер їх не втримав
+    before = w.mats().length;
+    return w.MF.connect();
+  }).then(function () {
+    return w.F.absentKeys([keys.hl, keys.sl, keys.sol]);
+  }).then(function (absent) {
+    same(absent.length, 3, 'до того бракує всіх трьох');
+    return w.F.restoreFromPicked([
+      pdf('AA HL 2.pdf', 'книжка 1'), pdf('Розвʼязки.pdf', 'книжка 3'),
+      pdf('Core SL 1.pdf', 'інше видання, інший розмір'),   // те саме імʼя — але не та книжка
+      pdf('Відпустка.jpg', 'не з кабінету')
+    ], absent);
+  }).then(function (r) {
+    same(r.back.join(', '), 'AA HL 2.pdf, Розвʼязки.pdf', 'повернуто ті, що збіглися іменем і розміром');
+    same(r.unmatched.join(', '), 'Core SL 1.pdf, Відпустка.jpg', 'решту названо поіменно');
+    same(w.mats().length, before, 'нових матеріалів не зʼявилось');
+    ok(onDisk(w, 'Родрік', 'AA HL 2.pdf') && onDisk(w, 'Аня', 'Розвʼязки.pdf'), 'кожна — у теці свого учня');
+    return w.F.absentKeys([keys.hl, keys.sl, keys.sol]);
+  }).then(function (absent) {
+    same(absent.join(), keys.sl, 'на компʼютері бракує лише тієї, що не збіглася');
+    return w.MF.read(keys.hl);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка 1', 'відкривається за старим ключем');
   });
 });
 

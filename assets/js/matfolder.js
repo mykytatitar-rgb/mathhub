@@ -190,6 +190,15 @@
     }).catch(function () { return null; });
   };
 
+  /** З цих ключів — ті, що відкриваються з теки: є шлях, дозвіл і сам файл.
+      Книжок із теки в сховищі браузера немає за задумом, тож «Чи все ціле»
+      без цього вважало б їх зниклими. */
+  MF.present = function (keys) {
+    return Promise.all((keys || []).map(function (k) {
+      return MF.read(k).then(function (f) { return f ? k : null; });
+    })).then(function (found) { return found.filter(Boolean); });
+  };
+
   /** Сховище браузера, не знайшовши файлу, питає теку. */
   MF.hook = function (IS) {
     if (!IS || IS._matFolder) return;

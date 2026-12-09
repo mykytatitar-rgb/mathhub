@@ -15,7 +15,7 @@
      Число підіймається разом із версією в sw.js. Панель «Чи все ціле»
      порівнює його з тим, що лежить на сервері, — і питання «я дивлюся на
      старе чи на нове» отримує відповідь на місці. */
-  App.BUILD = 'v263';
+  App.BUILD = 'v264';
   window.APP_BUILD = App.BUILD;
 
   /* Код, потрібний лише на дошці: сам рушій, побудови, графіки, тіла.
@@ -471,28 +471,13 @@
           '<span class="more-tile__top">' + icon(n.icon, 22) +
           (cnt ? '<span class="more-tile__n">' + cnt + '</span>' : '') + '</span>' +
           '<span class="more-tile__l">' + U.esc(n.label) + '</span></button>';
-      }).join('') + '</div>' + installCard()
+      }).join('') + '</div>'
     });
   }
 
-  /* ---------- Встановлення на телефон ----------
-
-     Без адресного рядка й зі своєю іконкою кабінет відкривається як
-     застосунок. Chrome на Android пропонує це сам (подія
-     beforeinstallprompt) — ловимо її й показуємо тиху картку в «Ще» й у
-     налаштуваннях, без смуг і спливних підказок. iPhone такої події не має:
-     там лише через «Поділитися», тож картка це й підказує. */
-  var installEvt = null;
-
-  window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault();
-    installEvt = e;
-  });
-  window.addEventListener('appinstalled', function () {
-    installEvt = null;
-    if (S.db()) App.render();
-  });
-
+  /* Кабінет на телефоні — лише у браузері, не застосунком (09.12): маніфест
+     і картку «Встановити» прибрано. Колись встановлений лишається, доки його
+     не видалять з екрана; для нього — службове в налаштуваннях. */
   /** Відкрито як встановлений застосунок, а не у вкладці браузера. */
   App.standalone = function () {
     try {
@@ -500,27 +485,6 @@
     } catch (e) {}
     return window.navigator.standalone === true;
   };
-
-  function isIOS() {
-    var n = window.navigator;
-    return /iPhone|iPad|iPod/.test(n.userAgent) || (n.platform === 'MacIntel' && n.maxTouchPoints > 1);
-  }
-
-  function installCard() {
-    if (App.standalone() || !C.touchy()) return '';
-    var ios = isIOS();
-    if (!installEvt && !ios) return '';
-    return '<div class="install-card">' +
-      '<span class="install-card__i">' + icon('download', 20) + '</span>' +
-      '<div class="install-card__t"><b>Застосунок на телефоні</b>' +
-      '<span>' + (installEvt
-        ? 'Своя іконка на екрані й повний екран без адресного рядка.'
-        : 'Поділитися → «На початковий екран». Після встановлення увійдіть ще раз — у застосунку окреме сховище.') +
-      '</span></div>' +
-      (installEvt ? '<button class="btn btn--primary btn--sm" data-act="app-install">Встановити</button>' : '') +
-    '</div>';
-  }
-  App.installCard = installCard;
 
   /* Телефон: назва сторінки — у верхній смузі, як у звичайних застосунках.
      Банер із великою назвою на телефоні ховається (див. app.css), а все,
@@ -892,18 +856,6 @@
           });
         }
       });
-    },
-
-    'app-install': function () {
-      if (!installEvt) return;
-      var ev = installEvt;
-      ev.prompt();
-      ev.userChoice.then(function () {
-        installEvt = null;
-        // картка могла лишитися у відкритій шторці «Ще» — пропозиція вже використана
-        U.$$('.install-card').forEach(function (el) { el.remove(); });
-        App.render();
-      }, function () {});
     },
 
     'sidebar-toggle': function () {

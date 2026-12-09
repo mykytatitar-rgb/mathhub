@@ -2738,15 +2738,13 @@
               '<details class="tech-zone mt-2"><summary>Запасний спосіб — підписка посиланням (оновлюється повільно)</summary>' +
                 V.calendarCard() + '</details>'
             : V.gcalCard() + V.calendarCard()) +
-          /* У встановленому застосунку немає адресного рядка, і службову
-             сторінку за адресою вже не відкрити — а там копії, «Чи все
-             ціле», експорт і оновлення на свіжий код. Тому лише там —
-             згорнутий вхід; у браузері на компʼютері, як і було, нічого. */
-          (window.App && App.standalone && App.standalone()
-            ? '<details class="tech-zone"><summary>Службове: копії, перевірки, експорт</summary>' +
-                '<button class="btn btn--ghost btn--block" data-act="nav" data-arg="#/settings/tech">Відкрити</button>' +
-              '</details>'
-            : '') +
+          /* Службова сторінка: «Чи все ціле», копії, експорт. Досі вхід був
+             лише у встановленому застосунку (там немає адресного рядка), а на
+             компʼютері — тільки за адресою; 09.12 Микита її не знайшов саме
+             тоді, коли треба було повертати картинки. Згорнуто й тихо. */
+          '<details class="tech-zone"><summary>Службове: «Чи все ціле», копії, експорт</summary>' +
+            '<button class="btn btn--ghost btn--block" data-act="nav" data-arg="#/settings/tech">Відкрити</button>' +
+          '</details>' +
         '</div>' +
       '</div>' +
     '</div>';

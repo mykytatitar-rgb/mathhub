@@ -90,7 +90,7 @@ function world(opts) {
     });
   }
   return {
-    S: ctx.S, F: ctx.F, st: st, toasts: toasts, bytes: bytes, fetched: fetched, disk: disk, MF: ctx.MatFolder,
+    S: ctx.S, F: ctx.F, C: ctx.C, st: st, toasts: toasts, bytes: bytes, fetched: fetched, disk: disk, MF: ctx.MatFolder,
     mats: function () { return ctx.S.db().materials; },
     stored: function () { return Object.keys(bytes).length; },
     losePaths: function () { lostPaths = true; }
@@ -478,6 +478,23 @@ scenario('Браузер без доступу до тек (не Chrome) — «�
     return w.F.restoreFile(key, pdf('Тиждень.pdf', 'x'));
   }).then(function (okd) {
     ok(okd === true && !!w.bytes[key], 'у сховищі браузера під тим самим ключем');
+  });
+});
+
+/* Без доступу до тек «Вказати файл» кладе файл назад у сховище браузера —
+   отже, й теки учня не обіцяє. */
+scenario('Вікно «Файлу немає на цьому компʼютері» обіцяє теку учня лише там, де вона буває', function () {
+  var a = world({ disk: true }), b = world({ noFolders: true }), said = {};
+  a.C.modal = function (o) { said.folder = o.body; };
+  b.C.modal = function (o) { said.browser = o.body; };
+  return Promise.all([
+    a.F.addFiles([pdf('Книга.pdf', 'x')], a.st.id), b.F.addFiles([pdf('Книга.pdf', 'x')], b.st.id)
+  ]).then(function (r) {
+    a.F.fileMissing(r[0][0].files[0].key, 'Книга.pdf');
+    b.F.fileMissing(r[1][0].files[0].key, 'Книга.pdf');
+    ok(/теку учня/.test(said.folder || ''), 'де тека буває — «копія ляже в теку учня»');
+    ok(!!said.browser && !/теку учня/.test(said.browser),
+      'без доступу до тек — без цієї обіцянки: ' + String(said.browser).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
   });
 });
 

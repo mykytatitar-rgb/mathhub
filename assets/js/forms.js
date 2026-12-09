@@ -1282,12 +1282,15 @@
     var m = materialOfKey(key);
     if (!m || !m.local || C.handheld()) { U.toast(S.fileMissing(key, name), 'err'); return; }
     var restored = false;
+    // без доступу до тек (не Chrome) файл ляже назад у сховище браузера (F.restoreFile)
+    var toFolder = window.MatFolder && MatFolder.supported();
     C.modal({
       title: 'Файлу немає на цьому компʼютері',
       sub: name,
       body: '<p class="small" style="margin:0 0 12px">Кабінет памʼятає матеріал, але сам файл браузер не втримав ' +
-        '(з великими книжками так буває). Вкажіть його на компʼютері — копія ляже в теку учня, і далі він ' +
-        'відкриватиметься звідти.</p>' + F.folderNoteHtml(),
+        '(з великими книжками так буває). Вкажіть його на компʼютері — ' +
+        (toFolder ? 'копія ляже в теку учня, і далі він відкриватиметься звідти.'
+                  : 'копія знову ляже в сховище браузера.') + '</p>' + F.folderNoteHtml(),
       buttons: [
         { label: 'Закрити', kind: 'btn--ghost', act: 'cancel' },
         { label: 'Вказати файл', kind: 'btn--primary', icon: 'upload', act: 'pick', close: false,

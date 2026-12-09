@@ -90,6 +90,23 @@ function scenario(name, fn) {
   try { fn(); } catch (e) { fails++; console.log('  ✗ впало: ' + (e && e.stack || e)); }
 }
 
+/* Годинник сховища, що йде лише тоді, коли скажуть: tick() — секунда минула.
+   Дії в тесті йдуть за мікросекунди, а «що відкрили пізніше» кабінет рахує до
+   мілісекунди — без цього дві дії потрапляли в одну мілісекунду, і тест падав
+   раз на кілька десятків прогонів. */
+function stepClock(f) {
+  var RealDate = Date, t = RealDate.now();
+  function D() {
+    return arguments.length
+      ? new (Function.prototype.bind.apply(RealDate, [null].concat([].slice.call(arguments))))()
+      : new RealDate(t);
+  }
+  D.now = function () { return t; };
+  D.parse = RealDate.parse; D.UTC = RealDate.UTC; D.prototype = RealDate.prototype;
+  f.ctx.Date = D;
+  return function tick() { t += 1000; };
+}
+
 function pad(n) { return ('0' + n).slice(-2); }
 function isoIn(days, hhmm) {
   var d = new Date(); d.setDate(d.getDate() + days);
@@ -702,7 +719,7 @@ scenario('Дошка відкривається на слайді, де був �
 });
 /* 04.12: фото учня з Telegram — «зазвичай на дошку, яка вже була відкрита, і на слайд, який був останній». */
 scenario('Куди класти учнівське: дошка учня, відкрита востаннє, і її останній слайд', function () {
-  var S = freshStore().S;
+  var f = freshStore(), S = f.S, tick = stepClock(f);
   var r = S.add('students', { name: 'Роман', grade: '9 клас', price: 500, schedule: [] });
   var o = S.add('students', { name: 'Оля', grade: '9 клас', price: 500, schedule: [] });
   function L(st, d, status) { return S.add('lessons', { studentId: st.id, date: d, duration: 60, price: 500, status: status || 'done' }); }
@@ -711,11 +728,11 @@ scenario('Куди класти учнівське: дошка учня, від�
   same(S.studentBoard(r.id).lessonId, past.id, 'дошок ще немає — урок, що вже був, найпізніший');
   var b1 = S.ensureBoard(older.id), b2 = S.ensureBoard(past.id), ob = S.ensureBoard(L(o, '2020-06-02T16:00').id);
   b1.slides.push(S.newSlide('Другий'));
-  S.rememberSlide(older.id, b1.slides[1].id);
-  S.rememberSlide(ob.lessonId, ob.slides[0].id);
+  tick(); S.rememberSlide(older.id, b1.slides[1].id);
+  tick(); S.rememberSlide(ob.lessonId, ob.slides[0].id);
   var w = S.studentBoard(r.id);
   same(w.lessonId + '|' + w.slideId, older.id + '|' + b1.slides[1].id, 'дошка учня, відкрита останньою (а не чужа), і слайд, де лишили');
-  S.rememberSlide(past.id, b2.slides[0].id);
+  tick(); S.rememberSlide(past.id, b2.slides[0].id);
   same(S.studentBoard(r.id).lessonId, past.id, 'відкрили іншу — тепер вона');
   void next;
 });
@@ -724,21 +741,46 @@ scenario('Куди класти учнівське: дошка учня, від�
    дошками» і «з розкладу — одразу на останню використану дошку». Відкрили
    дошку й нічого не перемикали — це теж «відкривали». */
 scenario('Дошки учня — від останньої відкритої; просто відкрили — теж рахується', function () {
-  var S = freshStore().S;
+  var f = freshStore(), S = f.S, tick = stepClock(f);
   var r = S.add('students', { name: 'Роман', grade: '9 клас', price: 500, schedule: [] });
   function L(d) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: 'done' }); }
   var a = L('2020-05-01T16:00'), b = L('2020-06-01T16:00'), c = L('2020-07-01T16:00');
   var ba = S.ensureBoard(a.id), bb = S.ensureBoard(b.id);
   ba.slides.push(S.newSlide('Другий'));
-  S.rememberSlide(a.id, ba.slides[1].id);
-  S.boardOpened(b.id, bb.slides[0].id);
+  tick(); S.rememberSlide(a.id, ba.slides[1].id);
+  tick(); S.boardOpened(b.id, bb.slides[0].id);
   same(S.studentBoard(r.id).lessonId, b.id, 'відкрили дошку, нічого не перемикаючи, — вона й остання');
-  S.boardOpened(a.id, ba.slides[1].id);
+  tick(); S.boardOpened(a.id, ba.slides[1].id);
   var w = S.studentBoard(r.id);
   same(w.lessonId + '|' + w.slideId, a.id + '|' + ba.slides[1].id, 'знову відкрили першу — вона, і слайд той самий, де лишили');
   same(S.lessonsByBoardUse(r.id).map(function (l) { return l.id; }).join(), [a.id, b.id, c.id].join(),
     'перелік: відкрита щойно, потім раніша, далі без дошки — найновіші спершу');
   ok(S.boardSeenAt(a.id) >= S.boardSeenAt(b.id) && S.boardSeenAt(c.id) === 0, 'час відкриття є лише в тих, що відкривали');
+});
+
+/* 09.12: «не працює кнопка останні дошки» — у Musaed дошка Trial (05.12)
+   стояла в самому низу, під 16 уроками без дошок, а імʼя в розкладі вело на
+   порожню сьогоднішню. Записи «відкривали» ведуться лише з 08.12; дошка, з
+   якою працювали раніше, рахувалась «ніколи не відкритою». А кожна дошка сама
+   знає, коли її востаннє змінювали (updatedAt). */
+scenario('Останні дошки: дошка без запису «відкривали» — за останньою зміною, вище уроків без дошок', function () {
+  var S = freshStore().S;
+  var r = S.add('students', { name: 'Мусаед', grade: 'дорослий', price: 500, schedule: [] });
+  function L(d, status) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: status }); }
+  var older = L('2026-12-01T19:00', 'done'), trial = L('2026-12-05T18:00', 'done');
+  var today = L('2026-12-09T15:00', 'planned'), later = L('2027-01-30T18:00', 'planned');
+  var bo = S.ensureBoard(older.id), bt = S.ensureBoard(trial.id);
+  bo.updatedAt = '2026-12-01T19:55:00.000Z';
+  bt.updatedAt = '2026-12-05T18:16:06.483Z';         // працювали до 08.12 — записів «відкривали» немає
+  function order() { return S.lessonsByBoardUse(r.id).map(function (l) { return l.id; }).join(); }
+  same(order(), [trial.id, older.id, later.id, today.id].join(), 'спершу дошки — від останньої зміни, далі уроки без дошок');
+  same(S.boardSeenAt(trial.id), Date.parse(bt.updatedAt), 'час — остання зміна дошки');
+  same(S.boardSeenAt(today.id), 0, 'урок без дошки — без часу');
+  same(S.studentBoard(r.id).lessonId, trial.id, 'імʼя в розкладі — на цю ж дошку, а не на порожню сьогоднішню');
+  S.boardOpened(older.id, bo.slides[0].id);
+  same(order().split(',')[0], older.id, 'щойно відкрита — першою, хоч змінювали її давно');
+  var w = S.studentBoard(r.id);
+  same(w.lessonId + '|' + w.slideId, older.id + '|' + bo.slides[0].id, 'і з розкладу — на неї, на той самий слайд');
 });
 
 /* 04.12: час із Telegram (ISO з «Z») показувався на дві години раніше — читався як місцевий. */

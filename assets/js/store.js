@@ -1638,13 +1638,18 @@
     if (!slideTimer) slideTimer = setTimeout(function () { slideTimer = null; S.flushSlides(); }, SLIDE_SYNC_MS);
   }
 
-  /** Коли дошку уроку відкривали чи гортали востаннє (мс); не відкривали — 0. */
+  /* Коли з дошкою уроку востаннє працювали (мс): відкривали чи гортали — або
+     змінювали. Записи «відкривали» ведуться лише з 08.12.26, а дошка, з якою
+     працювали раніше (чи яку змінив учень, Telegram, інший пристрій), знає час
+     своєї останньої зміни. Без нього вона рахувалась «ніколи не відкритою» й
+     опинялась під уроками без дошок. Дошки й запису немає — 0. */
   S.boardSeenAt = function (lessonId) {
-    var m = localAt(), rec = boardAtRec(lessonId);
-    return Math.max(m[lessonId] ? Number(m[lessonId][1]) || 0 : 0, rec ? Number(rec.at) || 0 : 0);
+    var m = localAt(), rec = boardAtRec(lessonId), b = S.getBoard(lessonId);
+    return Math.max(m[lessonId] ? Number(m[lessonId][1]) || 0 : 0, rec ? Number(rec.at) || 0 : 0,
+      b ? Date.parse(b.updatedAt) || 0 : 0);
   };
 
-  /** Уроки учня: спершу ті, чию дошку відкривали, — від останньої; далі решта, найновіші спершу. */
+  /** Уроки учня: спершу ті, з чиєю дошкою працювали, — від останньої; далі решта, найновіші спершу. */
   S.lessonsByBoardUse = function (studentId) {
     return db.lessons.filter(function (l) { return l.studentId === studentId; })
       .map(function (l) { return { l: l, at: S.boardSeenAt(l.id) }; })
@@ -1703,18 +1708,17 @@
   };
 
   /**
-   * Куди класти учневе (фото з Telegram): дошка цього учня, яку відкривали
-   * востаннє на цьому пристрої, і слайд, де її лишили. Не відкривали —
-   * останній урок, що вже був, а як нема — найближчий. {lessonId, slideId} або null.
+   * Остання дошка учня — та сама, що перша в «Останніх дошках» (S.boardSeenAt):
+   * імʼя в розкладі, перелік дошок на дошці, куди класти фото з Telegram. Слайд —
+   * де її лишили. Дошок немає — останній урок, що вже був, а як нема —
+   * найближчий. {lessonId, slideId} або null.
    */
   S.studentBoard = function (studentId) {
-    var seen = S.boardStarts(), keys = Object.keys(seen);
-    for (var i = keys.length - 1; i >= 0; i--) {
-      var l = S.get('lessons', keys[i]);
-      if (!l || l.studentId !== studentId) continue;
-      var b = S.getBoard(l.id);
-      var has = b && (b.slides || []).some(function (x) { return x.id === seen[l.id]; });
-      return { lessonId: l.id, slideId: has ? seen[l.id] : null };
+    var last = S.lessonsByBoardUse(studentId)[0];
+    if (last && S.boardSeenAt(last.id) > 0) {
+      var sl = S.boardStarts()[last.id], b = S.getBoard(last.id);
+      var has = b && (b.slides || []).some(function (x) { return x.id === sl; });
+      return { lessonId: last.id, slideId: has ? sl : null };
     }
     var now = U.ymd(new Date()) + 'T23:59';
     var mine = db.lessons.filter(function (x) { return x.studentId === studentId && x.status !== 'cancelled'; });

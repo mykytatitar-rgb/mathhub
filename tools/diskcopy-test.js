@@ -116,6 +116,24 @@ scenario('Картинки, що вже були в браузері, перен
   });
 });
 
+/* «Чи все ціле» питає, що з бракованого в браузері лежить на диску. Картинок
+   там тисячі — тека перелічується раз на запит, а не на кожен ключ. */
+scenario('Які ключі мають копію в «Картинках дошок»: тека перелічується раз, без дозволу — жодного', function () {
+  var w = world({ idb: { img_f1: png('1'), img_f2: png('2') } }), listed = 0;
+  return w.connect().then(function () {
+    return w.DC.sweep();
+  }).then(function () {
+    var dir = w.root.kids['Картинки дошок'], keys = dir.keys;
+    dir.keys = function () { listed++; return keys.call(dir); };
+    return w.DC.present(['img_f1', 'img_nope', 'img_f2']);
+  }).then(function (have) {
+    same(have.join(), 'img_f1,img_f2', 'лише ті, що лежать у теці');
+    same(listed, 1, 'тека перелічена один раз');
+    w.root.perm = 'prompt';                               // після перезапуску Chrome
+    return w.DC.present(['img_f1']);
+  }).then(function (have) { same(have.length, 0, 'без дозволу — нічого не обіцяємо'); });
+});
+
 scenario('Теки немає — кабінет працює як досі, на диск нічого', function () {
   var w = world({ noFolder: true });
   return w.IS.put('img_d1', png('x')).then(flush).then(function () {

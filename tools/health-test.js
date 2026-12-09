@@ -160,6 +160,25 @@ scenario('Браузер без доступу до тек — «Знайти н
   });
 });
 
+/* Рецензія 09.12 (K3): книжку, додану ще до вибору теки, копія на
+   компʼютері перенесла в «Картинки дошок». Браузер її загубив, але
+   ImgStore.get бере її звідти — а картка казала «Бракує». */
+scenario('Книжка, якої браузер не втримав, лежить у «Картинках дошок» — її не бракує', function () {
+  var w = world(), key;
+  return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id).then(function (a) {
+    key = a[0].files[0].key;                            // теки ще не було — у сховищі браузера
+    return w.MF.connect();
+  }).then(function () {
+    return w.ctx.DiskCopy.sweep();
+  }).then(function () {
+    delete w.bytes[key];
+    return w.card();
+  }).then(function (rs) {
+    same(filesRow(rs), null, 'рядка «Бракує» немає');
+    return w.ctx.ImgStore.get(key);
+  }).then(function (b) { ok(!!b, 'і справді відкривається'); });
+});
+
 tests.reduce(function (chain, t) {
   return chain.then(function () {
     console.log('\n• ' + t[0]);

@@ -1228,25 +1228,30 @@
   };
 
   /**
-   * З цих ключів — ті, яких на цьому компʼютері немає: ні в сховищі
-   * браузера, ні в теці матеріалів. null — сховище браузера недоступне.
-   * Одне місце для питання «чого бракує», яке ставлять і «Чи все ціле»,
-   * і «Знайти на компʼютері».
+   * З цих ключів — ті, яких на цьому компʼютері ніщо не відкриє: ні сховище
+   * браузера, ні тека матеріалів, ні копія в «Картинках дошок» (diskcopy.js) —
+   * ті самі місця й тим самим порядком, що й ImgStore.get, лише без сервера.
+   * null — сховище браузера недоступне. Одне місце для питання «чого
+   * бракує», яке ставлять і «Чи все ціле», і «Знайти на компʼютері».
    */
   F.absentKeys = function (keys) {
-    var IS = window.ImgStore, MF = window.MatFolder;
+    var IS = window.ImgStore, MF = window.MatFolder, DC = window.DiskCopy;
     if (!IS || !IS.available()) return Promise.resolve(null);
-    return IS.keys().then(function (local) {
-      var here = {};
-      local.forEach(function (k) { here[k] = 1; });
-      var rest = keys.filter(function (k) { return !here[k]; });
-      return (MF && rest.length ? MF.present(rest) : Promise.resolve([])).then(function (onDisk) {
-        var disk = {};
-        onDisk.forEach(function (k) { disk[k] = 1; });
-        return rest.filter(function (k) { return !disk[k]; });
+    var places = [function () { return IS.keys(); }];      // кожне: ключі → ті з них, що там є
+    if (MF) places.push(MF.present);
+    if (DC) places.push(DC.present);
+    return places.reduce(function (chain, place) {
+      return chain.then(function (rest) {
+        return rest.length ? place(rest).then(function (found) { return without(rest, found); }) : rest;
       });
-    });
+    }, Promise.resolve(keys));
   };
+
+  function without(keys, found) {
+    var have = {};
+    (found || []).forEach(function (k) { have[k] = 1; });
+    return keys.filter(function (k) { return !have[k]; });
+  }
 
   /**
    * «Знайти на компʼютері»: людина вибрала кілька файлів разом. Кожен, що

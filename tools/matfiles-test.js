@@ -484,6 +484,34 @@ scenario('«Знайти на компʼютері»: повідомлення �
   });
 });
 
+scenario('«Знайти на компʼютері»: у повідомленні числа й переліки — як годиться', function () {
+  var w = world({ disk: true }), keys = [];
+  function many(n, name, text) {
+    var out = [];
+    for (var i = 1; i <= n; i++) out.push(pdf(name + ' ' + i + (name === 'Фото' ? '.jpg' : '.pdf'), text + ' ' + i));
+    return out;
+  }
+  var books = function (n) { return many(n, 'Книга', 'книжка'); }, others = function (n) { return many(n, 'Фото', 'не з кабінету'); };
+  return w.F.addFiles(books(5), w.st.id).then(function (a) {
+    a.forEach(function (m) { keys.push(m.files[0].key); delete w.bytes[m.files[0].key]; });   // теки ще немає — і браузер їх не втримав
+    return w.F.restoreFromPicked(books(2), keys);
+  }).then(function (r) {
+    same(w.F.restoreToast(r).text, 'Не вдалося зберегти: Книга 1.pdf, Книга 2.pdf', 'невдалі — усі поіменно');
+    return w.MF.connect();
+  }).then(function () {
+    return w.F.restoreFromPicked(books(5).concat(others(4)), keys);
+  }).then(function (r) {
+    same(w.F.restoreToast(r).text, 'Повернуто 5 файлів. Не підійшли: Фото 1.jpg, Фото 2.jpg, Фото 3.jpg та інші',
+      'пʼять повернуто; із чотирьох зайвих названо три');
+    delete w.disk.kids['Родрік'].kids['Книга 1.pdf'];
+    delete w.disk.kids['Родрік'].kids['Книга 2.pdf'];      // дві знову зникли
+    return w.F.restoreFromPicked(books(2).concat(others(3)), keys);
+  }).then(function (r) {
+    same(w.F.restoreToast(r).text, 'Повернуто 2 файли. Не підійшли: Фото 1.jpg, Фото 2.jpg, Фото 3.jpg',
+      'три зайві — усі три, без «та інші»');
+  });
+});
+
 scenario('Тека була, але файл у неї не ліг (теку перенесли чи стерли) — теж не в сховище браузера', function () {
   var w = world({ disk: true }), key, err;
   return w.MF.connect().then(function () {

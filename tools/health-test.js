@@ -23,7 +23,8 @@ function same(a, b, m) {
 }
 
 /* Світ: кабінет на компʼютері з одним учнем. folders: false — браузер без
-   доступу до тек (не Chrome). Теку вибирає w.MF.connect(). */
+   доступу до тек (не Chrome); noStore — браузер не дає сховища для файлів.
+   Теку вибирає w.MF.connect(). */
 function world(opts) {
   opts = opts || {};
   var ls = {}, bytes = {};
@@ -58,7 +59,7 @@ function world(opts) {
     APP_BUILD: 'v0',
     icon: function () { return ''; },
     ImgStore: {
-      available: function () { return true; },
+      available: function () { return !opts.noStore; },
       put: function (k, f) { bytes[k] = f; return Promise.resolve(k); },
       get: function (k) { return Promise.resolve(bytes[k] || null); },
       keys: function () { return Promise.resolve(Object.keys(bytes)); }
@@ -152,6 +153,8 @@ scenario('Теки не вибрано, книжки бракує — рядок
     same(row && row.title, 'Бракує 1 файлу матеріалів', 'рядок про файли');
     same(acts(row), 'mat-folder «Вибрати теку»', 'кнопка — вибрати теку');
     ok(row && /не вибрано/.test(row.text), 'і пояснено, що теки немає: ' + (row && row.text));
+    var folder = titled(rs, 'Копії на компʼютері немає');
+    ok(folder && /уся база\.$/.test(folder.text), 'у рядку теки про файли в ній — ні слова (їх там немає): ' + (folder && folder.text));
   });
 });
 
@@ -266,7 +269,7 @@ scenario('Тека чекає дозволу — книжки з неї не «�
     var row = filesRow(rs), folder = titled(rs, 'Тека на компʼютері чекає дозволу');
     same(row && row.title, 'Бракує 1 файлу матеріалів', 'бракує лише книжки, якої в теці не було');
     ok(row && /^Стара\.pdf\./.test(row.text), 'і названо саме її: ' + (row && row.text));
-    ok(folder && /3 файли матеріалів: вони не зникли, лише чекають дозволу/.test(folder.text),
+    ok(folder && /уся база\. У ній 3 файли матеріалів: вони не зникли, лише чекають дозволу\.$/.test(folder.text),
       'про три з теки сказано в рядку теки: ' + (folder && folder.text));
     same(acts(folder), 'mat-folder «Дозволити»', 'там же й кнопка дозволу');
   });
@@ -296,9 +299,56 @@ scenario('Браузер забув теку, а шляхи книжок у ні
   }).then(function (rs) {
     var folder = titled(rs, 'Копії на компʼютері немає');
     same(filesRow(rs), null, 'рядка «Бракує» немає');
-    ok(folder && /1 файл матеріалів: виберіть ту саму теку, і він відкриватиметься звідти/.test(folder.text),
+    ok(folder && /уся база\. Кабінет памʼятає в теці на компʼютері 1 файл матеріалів: виберіть ту саму теку, і він відкриватиметься звідти\.$/.test(folder.text),
       'рядок теки каже, що книжка в ній і як її відкрити: ' + (folder && folder.text));
     same(acts(folder), 'mat-folder «Вибрати теку»', 'кнопка — вибрати теку');
+  });
+});
+
+scenario('Рядок теки рахує як годиться: 1 файл, 2 файли, 5 файлів — і поки чекає дозволу, і коли теку забуто', function () {
+  var want = {
+    prompt: ['У ній 1 файл матеріалів: він не зник, лише чекає дозволу.',
+             'У ній 2 файли матеріалів: вони не зникли, лише чекають дозволу.',
+             'У ній 5 файлів матеріалів: вони не зникли, лише чекають дозволу.'],
+    none: ['Кабінет памʼятає в теці на компʼютері 1 файл матеріалів: виберіть ту саму теку, і він відкриватиметься звідти.',
+           'Кабінет памʼятає в теці на компʼютері 2 файли матеріалів: виберіть ту саму теку, і вони відкриватимуться звідти.',
+           'Кабінет памʼятає в теці на компʼютері 5 файлів матеріалів: виберіть ту саму теку, і вони відкриватимуться звідти.']
+  };
+  var title = { prompt: 'Тека на компʼютері чекає дозволу', none: 'Копії на компʼютері немає' };
+  var cases = [];
+  ['prompt', 'none'].forEach(function (st) { [1, 2, 5].forEach(function (n, i) { cases.push([st, n, want[st][i]]); }); });
+  return cases.reduce(function (chain, c) {
+    return chain.then(function () {
+      var w = world(), books = [];
+      for (var i = 1; i <= c[1]; i++) books.push(pdf(i + '.pdf', 'книжка ' + i));
+      return w.MF.connect().then(function () { return w.F.addFiles(books, w.st.id); }).then(function () {
+        if (c[0] === 'prompt') w.askPermission(); else w.forgetFolder();
+        return w.card();
+      }).then(function (rs) {
+        var text = (titled(rs, title[c[0]]) || {}).text || '';
+        same(text.slice(text.indexOf('уся база.') + 10), c[2], c[0] + ', ' + c[1]);
+      });
+    });
+  }, Promise.resolve());
+});
+
+scenario('Браузер не дає сховища для файлів — так і сказано, без «Бракує» й без рядка картинок', function () {
+  var w = world({ noStore: true });
+  w.S.addDeskItem({ title: 'Справа', files: [{ key: 'file_desk1', name: 'Конспект.pdf', size: 10, type: 'application/pdf' }] });
+  return w.MF.connect().then(function () { return w.card(); }).then(function (rs) {
+    ok(!!titled(rs, 'Сховище картинок недоступне'), 'рядок «Сховище картинок недоступне»');
+    same(filesRow(rs), null, 'рядка «Бракує» немає');
+    same(titled(rs, 'Картинок ще немає'), null, 'і рядка картинок теж');
+  });
+});
+
+/* Картинки дошок — свій рядок; у «Бракує … файлів матеріалів» їм не місце. */
+scenario('Картинки дошки тут немає — це рядок картинок, а не «Бракує файлів матеріалів»', function () {
+  var w = world();
+  w.S.db().boards.push({ lessonId: 'l_img', slides: [{ items: [{ t: 'i', k: 'img_gone' }] }] });
+  return w.MF.connect().then(function () { return w.card(); }).then(function (rs) {
+    same(filesRow(rs), null, 'рядка «Бракує» немає');
+    ok(!!titled(rs, 'Частини картинок у цьому браузері немає'), 'про картинку — у рядку картинок');
   });
 });
 

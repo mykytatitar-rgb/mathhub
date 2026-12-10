@@ -2166,6 +2166,26 @@
   };
 
   /**
+   * Вкладення матеріалів і справ, яких тут ніщо не відкриває (lostKeys — з
+   * F.absentKeys; attached — {ключ: вкладення}). Поки теку не дозволено чи
+   * браузер її забув (disk.st — prompt, none), ті з них, що мають у ній шлях
+   * (mapped — MatFolder.mapped), не зникли, а чекають теки: про них каже
+   * рядок теки (folderNote), а «Бракує» — лише про решту (lost). З
+   * дозволеною текою нечитане за шляхом справді зникло (стерли з диска,
+   * перейменували теку).
+   */
+  function lostAttachments(lostKeys, attached, disk, mapped) {
+    var st = disk && disk.st, inFolder = {}, out = { lost: [], waits: 0 };
+    if (FOLDER_WAITS[st]) mapped.forEach(function (k) { inFolder[k] = 1; });
+    (lostKeys || []).forEach(function (k) {
+      if (!attached[k]) return;
+      if (inFolder[k]) out.waits++; else out.lost.push(k);
+    });
+    out.folderNote = out.waits ? ' ' + FOLDER_WAITS[st](out.waits) : '';
+    return out;
+  }
+
+  /**
    * Рядок «Бракує N файлів матеріалів»: lost — [{key, name, server}], st —
    * стан теки. server — файл міг доїхати на сервер (справа, звичайний
    * матеріал, не завеликий для сервера): тоді й кнопка перевірки — тут же,
@@ -2452,20 +2472,11 @@
           ' без помилок.');
       }
 
-      /* Вкладення матеріалів і справ, яких тут ніщо не відкриває. Поки теку
-         не дозволено чи браузер її забув, ті з них, що мають у ній шлях,
-         не зникли, а чекають теки: про них каже рядок теки, а «Бракує» — лише
-         про решту. З дозволеною текою нечитане за шляхом справді зникло
-         (стерли з диска, перейменували теку). */
+      /* Вкладення, яких тут ніщо не відкриває: що чекає теки — у рядку теки,
+         решта — «Бракує» (lostAttachments). */
       var attached = {};
       S.attachedFiles().forEach(function (f) { attached[f.key] = f; });
-      var inFolder = {};
-      if (disk && FOLDER_WAITS[disk.st]) mapped.forEach(function (k) { inFolder[k] = 1; });
-      var lostFiles = [], waits = 0;
-      (lostKeys || []).forEach(function (k) {
-        if (!attached[k]) return;
-        if (inFolder[k]) waits++; else lostFiles.push(k);
-      });
+      var files = lostAttachments(lostKeys, attached, disk, mapped);
 
       /* Копія на компʼютері (diskcopy.js): картинки й щоденна база у звичайній
          теці. Браузер може загубити своє сховище — 09.12 так зникли 1252
@@ -2479,7 +2490,7 @@
           out += healthRow('off', disk.st === 'prompt' ? 'Тека на компʼютері чекає дозволу' : 'Копії на компʼютері немає',
             'Зараз картинки дошок живуть лише в браузері, а він може їх загубити. ' +
             'Виберіть теку (скажімо, «Вектор» у Документах) — туди ляже кожна картинка ' +
-            'й раз на день уся база.' + (waits ? ' ' + FOLDER_WAITS[disk.st](waits) : '') +
+            'й раз на день уся база.' + files.folderNote +
             '<div class="mt-2"><button class="btn btn--primary btn--sm" data-act="mat-folder">' +
             (disk.st === 'prompt' ? 'Дозволити' : 'Вибрати теку') + '</button></div>');
         }
@@ -2493,7 +2504,7 @@
         out += healthRow('warn', 'Сховище картинок недоступне',
           'Картинки на дошках у цьому браузері не збережуться.');
       } else {
-        /* Вкладення матеріалів і справ — окремим рядком (lostFiles, вище): це
+        /* Вкладення матеріалів і справ — окремим рядком (files.lost, вище): це
            книжки, принесені з компʼютера, і повертаються вони звідти ж чи з
            сервера, а не з копій дошок. */
         var images = used.filter(function (k) { return !attached[k]; });
@@ -2503,8 +2514,8 @@
         var big = (window.CloudImages && CloudImages.tooBig) ? CloudImages.tooBig() : [];
         var toServer = {};
         S.serverImageKeys().forEach(function (k) { if (big.indexOf(k) < 0) toServer[k] = 1; });
-        if (lostFiles.length) {
-          out += lostFilesRow(lostFiles.map(function (k) {
+        if (files.lost.length) {
+          out += lostFilesRow(files.lost.map(function (k) {
             return { key: k, name: attached[k].name, server: !!toServer[k] };
           }), disk ? disk.st : 'unsupported');
         }

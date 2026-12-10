@@ -197,6 +197,36 @@ scenario('Файлу справи тут немає — «повернуться
   });
 });
 
+/* Рецензія 09.12 (K4): книжку стерли з теки руками, а тоді учневі додали
+   іншу з тим самим імʼям — вона лягла на звільнене місце. Ключ старої вів
+   до нової, і картка була зелена, хоч старий матеріал відкривав чужий файл. */
+scenario('За шляхом книжки лежить інша з тим самим імʼям, іншого розміру — «Бракує», а не зелене', function () {
+  var w = world(), keyA;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'старе видання')], w.st.id);
+  }).then(function (a) {
+    keyA = a[0].files[0].key;
+    delete w.disk.kids['Родрік'].kids['Книга.pdf'];          // стерли з теки руками
+    return w.F.addFiles([pdf('Книга.pdf', 'нове видання, інший розмір')], w.st.id);
+  }).then(function () {
+    same(w.kv['p:' + keyA], 'Родрік/Книга.pdf', 'ключ старої веде туди, де тепер нова');
+    return w.card();
+  }).then(function (rs) {
+    var row = filesRow(rs);
+    same(row && row.title, 'Бракує 1 файлу матеріалів', 'старої книжки бракує');
+    same(acts(row), 'files-from-computer «Знайти на компʼютері»', 'кнопка — знайти на компʼютері');
+    return w.F.restoreFromPicked([pdf('Книга.pdf', 'старе видання')], [keyA]);
+  }).then(function (r) {
+    same(r.back.join(), 'Книга.pdf', 'знайдена на компʼютері — повернуто');
+    return w.card();
+  }).then(function (rs) {
+    same(filesRow(rs), null, 'і тепер нічого не бракує');
+    return w.MF.read(keyA);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'старе видання', 'старий матеріал відкриває свою книжку, а не нову');
+  });
+});
+
 scenario('Звичайний матеріал — теж «повернуться самі»; завеликий для сервера — лише компʼютер', function () {
   var far = world(), big = world();
   big.ctx.CloudImages = { tooBig: function () { return ['file_big']; } };

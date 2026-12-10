@@ -1231,14 +1231,17 @@
    * З цих ключів — ті, яких на цьому компʼютері ніщо не відкриє: ні сховище
    * браузера, ні тека матеріалів, ні копія в «Картинках дошок» (diskcopy.js) —
    * ті самі місця й тим самим порядком, що й ImgStore.get, лише без сервера.
+   * Файл у теці іншого розміру, ніж записано при додаванні, — не той файл.
    * null — сховище браузера недоступне. Одне місце для питання «чого
    * бракує», яке ставлять і «Чи все ціле», і «Знайти на компʼютері».
    */
   F.absentKeys = function (keys) {
     var IS = window.ImgStore, MF = window.MatFolder, DC = window.DiskCopy;
     if (!IS || !IS.available()) return Promise.resolve(null);
+    var sizes = {};
+    S.attachedFiles().forEach(function (f) { sizes[f.key] = f.size; });
     var places = [function () { return IS.keys(); }];      // кожне: ключі → ті з них, що там є
-    if (MF) places.push(MF.present);
+    if (MF) places.push(function (rest) { return MF.present(rest, sizes); });
     if (DC) places.push(DC.present);
     return places.reduce(function (chain, place) {
       return chain.then(function (rest) {

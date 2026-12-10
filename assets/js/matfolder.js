@@ -195,10 +195,13 @@
 
   /** З цих ключів — ті, що відкриваються з теки: є шлях, дозвіл і сам файл.
       Книжок із теки в сховищі браузера немає за задумом, тож «Чи все ціле»
-      без цього вважало б їх зниклими. */
-  MF.present = function (keys) {
+      без цього вважало б їх зниклими. sizes — {ключ: розмір}, коли відомо,
+      який файл там має бути: за шляхом лежить файл іншого розміру — це вже
+      не він (свій стерли, а на звільнене імʼя ліг інший). */
+  MF.present = function (keys, sizes) {
     return Promise.all((keys || []).map(function (k) {
-      return MF.read(k).then(function (f) { return f ? k : null; });
+      var want = sizes && sizes[k];
+      return MF.read(k).then(function (f) { return f && (want == null || f.size === want) ? k : null; });
     })).then(function (found) { return found.filter(Boolean); });
   };
 

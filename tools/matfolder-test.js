@@ -160,6 +160,27 @@ scenario('Що відкривається з теки: є шлях і сам ф�
   });
 });
 
+/* Рецензія 09.12 (K4): книжку A стерли з теки руками, а тоді додали іншу з
+   тим самим імʼям — вона лягла на звільнене місце, і ключ A тепер веде до
+   чужого файлу. Видає це розмір, записаний при додаванні. */
+scenario('Що відкривається з теки: за шляхом лежить файл іншого розміру — це вже не той файл', function () {
+  var w = world(), oldBook = pdf('Книга.pdf', 'старе видання'), newBook = pdf('Книга.pdf', 'нове видання, інший розмір');
+  return w.MF.connect().then(function () {
+    return w.MF.save('file_a', 'Родрік', oldBook);
+  }).then(function () {
+    delete w.root.kids['Родрік'].kids['Книга.pdf'];          // стерли з теки руками
+    return w.MF.save('file_b', 'Родрік', newBook);           // інша книжка — на звільнене імʼя
+  }).then(function () {
+    same(w.kv['p:file_a'], w.kv['p:file_b'], 'обидва ключі ведуть на той самий шлях');
+    return w.MF.present(['file_a', 'file_b', 'file_c'], { file_a: oldBook.size, file_b: newBook.size });
+  }).then(function (keys) {
+    same(keys.join(), 'file_b', 'відкривається лише той, чий розмір збігся');
+    return w.MF.present(['file_a']);
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'розміру не дали — як досі, вистачає самого файлу');
+  });
+});
+
 scenario('Імена тек: заборонені у Windows знаки прибрано, порожнє — «Бібліотека»', function () {
   var w = world();
   same(w.MF.folderName('Миша (València)'), 'Миша (València)', 'звичайне — як є');

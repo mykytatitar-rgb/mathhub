@@ -205,6 +205,15 @@
     })).then(function (found) { return found.filter(Boolean); });
   };
 
+  /** З цих ключів — ті, що мають шлях у теці. Саму теку не читає, тож
+      відповідає й без дозволу: після перезапуску Chrome книжки з теки не
+      зникли, вони чекають дозволу (так і каже «Чи все ціле»). */
+  MF.mapped = function (keys) {
+    return Promise.all((keys || []).map(function (k) {
+      return kv().get('p:' + k).then(function (p) { return p ? k : null; }, function () { return null; });
+    })).then(function (found) { return found.filter(Boolean); });
+  };
+
   /** Сховище браузера, не знайшовши файлу, питає теку. */
   MF.hook = function (IS) {
     if (!IS || IS._matFolder) return;

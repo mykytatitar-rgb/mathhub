@@ -2151,6 +2151,20 @@
         'й виберіть їх усі разом: кабінет сам розпізнає свої й поверне їх у сховище браузера.' }
   };
 
+  /* Що сказати в рядку теки про вкладення, які лежать у ній, поки теку не
+     дозволено (prompt) чи браузер її забув (none): n — скільки їх. Вони не
+     зникли, тож це не «Бракує». */
+  var FOLDER_WAITS = {
+    prompt: function (n) {
+      return 'У ній ' + U.pl(n, 'файл матеріалів', 'файли матеріалів', 'файлів матеріалів') + ': ' +
+        U.plural(n, 'він не зник, лише чекає', 'вони не зникли, лише чекають', 'вони не зникли, лише чекають') + ' дозволу.';
+    },
+    none: function (n) {
+      return 'Кабінет памʼятає в теці на компʼютері ' + U.pl(n, 'файл матеріалів', 'файли матеріалів', 'файлів матеріалів') +
+        ': виберіть ту саму теку, і ' + U.plural(n, 'він відкриватиметься', 'вони відкриватимуться', 'вони відкриватимуться') + ' звідти.';
+    }
+  };
+
   /**
    * Рядок «Бракує N файлів матеріалів»: lost — [{key, name, server}], st —
    * стан теки. server — файл міг доїхати на сервер (справа, звичайний
@@ -2203,11 +2217,13 @@
       window.MatFolder && window.DiskCopy
         ? MatFolder.state().then(function (st) {
             return MatFolder.dir().then(function (d) { return { st: st, name: d && d.name }; });
-          }) : Promise.resolve(null)
+          }) : Promise.resolve(null),
+      window.MatFolder
+        ? MatFolder.mapped(S.attachedFiles().map(function (f) { return f.key; })) : Promise.resolve([])
     ];
 
     Promise.all(jobs).then(function (res) {
-      var hist = res[0], lostKeys = res[1], onServer = res[2], srv = res[3], disk = res[4];
+      var hist = res[0], lostKeys = res[1], onServer = res[2], srv = res[3], disk = res[4], mapped = res[5];
       var out = '';
 
       /* Найважливіше — вгору. Якщо сховище не прочиталося, все інше на цій
@@ -2436,6 +2452,21 @@
           ' без помилок.');
       }
 
+      /* Вкладення матеріалів і справ, яких тут ніщо не відкриває. Поки теку
+         не дозволено чи браузер її забув, ті з них, що мають у ній шлях,
+         не зникли, а чекають теки: про них каже рядок теки, а «Бракує» — лише
+         про решту. З дозволеною текою нечитане за шляхом справді зникло
+         (стерли з диска, перейменували теку). */
+      var attached = {};
+      S.attachedFiles().forEach(function (f) { attached[f.key] = f; });
+      var inFolder = {};
+      if (disk && FOLDER_WAITS[disk.st]) mapped.forEach(function (k) { inFolder[k] = 1; });
+      var lostFiles = [], waits = 0;
+      (lostKeys || []).forEach(function (k) {
+        if (!attached[k]) return;
+        if (inFolder[k]) waits++; else lostFiles.push(k);
+      });
+
       /* Копія на компʼютері (diskcopy.js): картинки й щоденна база у звичайній
          теці. Браузер може загубити своє сховище — 09.12 так зникли 1252
          картинки, — тож без теки тут червоне, а не сіре. */
@@ -2448,7 +2479,7 @@
           out += healthRow('off', disk.st === 'prompt' ? 'Тека на компʼютері чекає дозволу' : 'Копії на компʼютері немає',
             'Зараз картинки дошок живуть лише в браузері, а він може їх загубити. ' +
             'Виберіть теку (скажімо, «Вектор» у Документах) — туди ляже кожна картинка ' +
-            'й раз на день уся база.' +
+            'й раз на день уся база.' + (waits ? ' ' + FOLDER_WAITS[disk.st](waits) : '') +
             '<div class="mt-2"><button class="btn btn--primary btn--sm" data-act="mat-folder">' +
             (disk.st === 'prompt' ? 'Дозволити' : 'Вибрати теку') + '</button></div>');
         }
@@ -2462,14 +2493,11 @@
         out += healthRow('warn', 'Сховище картинок недоступне',
           'Картинки на дошках у цьому браузері не збережуться.');
       } else {
-        /* Вкладення матеріалів і справ — окремим рядком: це книжки, принесені
-           з компʼютера, і повертаються вони звідти ж чи з сервера, а не з
-           копій дошок. */
-        var attached = {};
-        S.attachedFiles().forEach(function (f) { attached[f.key] = f; });
+        /* Вкладення матеріалів і справ — окремим рядком (lostFiles, вище): це
+           книжки, принесені з компʼютера, і повертаються вони звідти ж чи з
+           сервера, а не з копій дошок. */
         var images = used.filter(function (k) { return !attached[k]; });
         var lostImages = lostKeys.filter(function (k) { return !attached[k]; });
-        var lostFiles = lostKeys.filter(function (k) { return attached[k]; });
         /* Що могло доїхати на сервер: не «лише на компʼютері» й не завелике
            для нього (CloudImages.tooBig). */
         var big = (window.CloudImages && CloudImages.tooBig) ? CloudImages.tooBig() : [];

@@ -181,6 +181,23 @@ scenario('Що відкривається з теки: за шляхом леж�
   });
 });
 
+/* Рецензія 09.12 (K5): після перезапуску Chrome тека чекає дозволу, і
+   прочитати з неї не можна нічого — але книжки там є. Чи має ключ шлях у
+   теці, видно й без дозволу. */
+scenario('Які ключі мають шлях у теці — видно й без дозволу, і дозволу ніхто не питає', function () {
+  var w = world(), asked = 0;
+  return w.MF.connect().then(function () {
+    return w.MF.save('file_a', 'Родрік', pdf('Книга.pdf', 'x'));
+  }).then(function () {
+    w.root.perm = 'prompt';                                     // після перезапуску Chrome
+    w.root.requestPermission = function () { asked++; return Promise.resolve('granted'); };
+    return w.MF.mapped(['file_a', 'file_b']);
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'лише той, що має шлях');
+    same(asked + ' / ' + w.root.perm, '0 / prompt', 'дозволу не питали');
+  });
+});
+
 scenario('Імена тек: заборонені у Windows знаки прибрано, порожнє — «Бібліотека»', function () {
   var w = world();
   same(w.MF.folderName('Миша (València)'), 'Миша (València)', 'звичайне — як є');

@@ -75,14 +75,19 @@ function world(opts) {
   ctx.S.load();
   ctx.S.db().materials.length = 0;
   var kv = {};
-  ctx.MatFolder.useStore({
+  var store = {
     get: function (k) { return Promise.resolve(k in kv ? kv[k] : null); },
     set: function (k, v) { kv[k] = v; return Promise.resolve(); },
     del: function (k) { delete kv[k]; return Promise.resolve(); }
-  });
+  };
+  ctx.MatFolder.useStore(store);
   var st = ctx.S.add('students', { name: 'Родрік', price: 500, schedule: [] });
   return {
     ctx: ctx, S: ctx.S, F: ctx.F, MF: ctx.MatFolder, bytes: bytes, disk: disk, kv: kv, st: st,
+    /* Після перезапуску Chrome: тека памʼятається, але читати її треба дозволити. */
+    askPermission: function () { disk.perm = 'prompt'; },
+    /* Браузер забув саму теку (стан «none»), а шляхи файлів у ній памʼятає. */
+    forgetFolder: function () { delete kv.root; ctx.MatFolder.useStore(store); },
     /* Картка, як її бачить репетитор: рядки з тоном, заголовком, текстом і кнопками. */
     card: function () {
       box.innerHTML = '';
@@ -110,6 +115,8 @@ function rows(html) {
 
 /* Рядок «Бракує N файлів матеріалів» або null. */
 function filesRow(rs) { return rs.filter(function (r) { return /^Бракує .*файл/.test(r.title); })[0] || null; }
+/* Рядок із цим заголовком або null. */
+function titled(rs, title) { return rs.filter(function (r) { return r.title === title; })[0] || null; }
 function acts(row) { return row ? row.buttons.map(function (b) { return b.act + ' «' + b.label + '»'; }).join(', ') : '—'; }
 
 function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
@@ -224,6 +231,60 @@ scenario('За шляхом книжки лежить інша з тим сам�
     return w.MF.read(keyA);
   }).then(function (f) { return f && f.text(); }).then(function (t) {
     same(t, 'старе видання', 'старий матеріал відкриває свою книжку, а не нову');
+  });
+});
+
+/* Рецензія 09.12 (K5): після перезапуску Chrome тека чекає дозволу — це
+   звичайний стан, — а картка рахувала кожну книжку з неї як «Бракує».
+   Справді зниклу (шляху в теці немає) від тих, що чекають, було не
+   відрізнити. */
+scenario('Тека чекає дозволу — книжки з неї не «Бракує», а чекають дозволу; бракує лише тієї, якої в теці не було', function () {
+  var w = world();
+  return w.F.addFiles([pdf('Стара.pdf', 'до вибору теки')], w.st.id).then(function (a) {
+    delete w.bytes[a[0].files[0].key];                   // додана до вибору теки — і браузер її не втримав
+    return w.MF.connect();
+  }).then(function () {
+    return w.F.addFiles([pdf('А.pdf', 'a'), pdf('Б.pdf', 'b'), pdf('В.pdf', 'c')], w.st.id);
+  }).then(function () {
+    w.askPermission();
+    return w.card();
+  }).then(function (rs) {
+    var row = filesRow(rs), folder = titled(rs, 'Тека на компʼютері чекає дозволу');
+    same(row && row.title, 'Бракує 1 файлу матеріалів', 'бракує лише книжки, якої в теці не було');
+    ok(row && /^Стара\.pdf\./.test(row.text), 'і названо саме її: ' + (row && row.text));
+    ok(folder && /3 файли матеріалів: вони не зникли, лише чекають дозволу/.test(folder.text),
+      'про три з теки сказано в рядку теки: ' + (folder && folder.text));
+    same(acts(folder), 'mat-folder «Дозволити»', 'там же й кнопка дозволу');
+  });
+});
+
+scenario('Тека чекає дозволу, а всі книжки в ній — рядка «Бракує» немає', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('А.pdf', 'a'), pdf('Б.pdf', 'b'), pdf('В.pdf', 'c')], w.st.id);
+  }).then(function () {
+    w.askPermission();
+    return w.card();
+  }).then(function (rs) {
+    same(filesRow(rs), null, 'рядка «Бракує» немає');
+    ok(/3 файли матеріалів/.test((titled(rs, 'Тека на компʼютері чекає дозволу') || {}).text),
+      'а рядок теки їх рахує');
+  });
+});
+
+scenario('Браузер забув теку, а шляхи книжок у ній памʼятає — не «Бракує», а «виберіть ту саму теку»', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function () {
+    w.forgetFolder();
+    return w.card();
+  }).then(function (rs) {
+    var folder = titled(rs, 'Копії на компʼютері немає');
+    same(filesRow(rs), null, 'рядка «Бракує» немає');
+    ok(folder && /1 файл матеріалів: виберіть ту саму теку, і він відкриватиметься звідти/.test(folder.text),
+      'рядок теки каже, що книжка в ній і як її відкрити: ' + (folder && folder.text));
+    same(acts(folder), 'mat-folder «Вибрати теку»', 'кнопка — вибрати теку');
   });
 });
 

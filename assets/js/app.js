@@ -1141,13 +1141,8 @@
         F.absentKeys(S.imageKeysHere(C.handheld())).then(function (absent) {
           return F.restoreFromPicked(files, absent || []);
         }).then(function (r) {
-          var msg = r.back.length ? 'Повернуто ' + U.pl(r.back.length, 'файл', 'файли', 'файлів')
-                                  : 'Жоден із вибраних файлів не з тих, яких бракує';
-          if (r.unmatched.length && r.back.length) {
-            msg += '. Не підійшли: ' + r.unmatched.slice(0, 3).join(', ') + (r.unmatched.length > 3 ? ' та інші' : '');
-          }
-          if (r.failed.length) msg += '. Не вдалося зберегти: ' + r.failed.join(', ');
-          U.toast(msg, r.back.length && !r.failed.length ? 'ok' : 'err');
+          var say = F.restoreToast(r);
+          U.toast(say.text, say.kind);
         }).catch(function (e) {
           U.toast('Не вдалося повернути файли: ' + (e && e.message ? e.message : e), 'err');
         }).then(function () {

@@ -454,6 +454,36 @@ scenario('Теки ще не вибрано — «Вказати файл» і �
   });
 });
 
+/* Рецензія 09.12 (K6): вибрана книжка збіглася з тією, якої бракує, але не
+   збереглася, — а повідомлення починалося з «Жоден із вибраних файлів не з
+   тих, яких бракує» і тут же казало «Не вдалося зберегти» про неї ж. */
+scenario('«Знайти на компʼютері»: повідомлення — з того, що сталося; збіглий, але не збережений файл — не «не з тих»', function () {
+  var w = world({ disk: true }), key;
+  var book = function () { return pdf('Тиждень.pdf', 'x'); }, other = function () { return pdf('Відпустка.jpg', 'не з кабінету'); };
+  return w.F.addFiles([book()], w.st.id).then(function (a) {
+    key = a[0].files[0].key;
+    delete w.bytes[key];                                  // теки ще не вибрано — книжці нема куди лягти
+    return w.F.restoreFromPicked([book()], [key]);
+  }).then(function (r) {
+    var say = w.F.restoreToast(r);
+    same(say.text + ' / ' + say.kind, 'Не вдалося зберегти: Тиждень.pdf / err', 'збіглась, але не збереглась — так і сказано');
+    return w.F.restoreFromPicked([book(), other()], [key]);
+  }).then(function (r) {
+    same(w.F.restoreToast(r).text, 'Не вдалося зберегти: Тиждень.pdf. Не підійшли: Відпустка.jpg',
+      'спершу — що не збереглося, тоді — що не підійшло');
+    return w.F.restoreFromPicked([other()], [key]);
+  }).then(function (r) {
+    var say = w.F.restoreToast(r);
+    same(say.text + ' / ' + say.kind, 'Жоден із вибраних файлів не з тих, яких бракує / err', 'не підійшов жоден — так і сказано');
+    return w.MF.connect();
+  }).then(function () {
+    return w.F.restoreFromPicked([book(), other()], [key]);
+  }).then(function (r) {
+    var say = w.F.restoreToast(r);
+    same(say.text + ' / ' + say.kind, 'Повернуто 1 файл. Не підійшли: Відпустка.jpg / ok', 'повернуто — зелене, зайве названо');
+  });
+});
+
 scenario('Тека була, але файл у неї не ліг (теку перенесли чи стерли) — теж не в сховище браузера', function () {
   var w = world({ disk: true }), key, err;
   return w.MF.connect().then(function () {

@@ -631,6 +631,12 @@
     try { localStorage.setItem(IMGMAP, JSON.stringify(m)); } catch (e) {}
   }
 
+  /** З цих картинок — ті, що за цим посиланням ще не лежать (наскільки памʼятає цей пристрій). */
+  Cloud.notShared = function (token, keys) {
+    var sent = sentImages()[token] || {};
+    return keys.filter(function (k) { return !sent['img/' + k]; });
+  };
+
   Cloud.shareImageUrl = function (token, key, folder) {
     return Cloud.base() + '/storage/v1/object/public/shares/' +
            encodeURIComponent(Cloud.userId()) + '/' + encodeURIComponent(token) +

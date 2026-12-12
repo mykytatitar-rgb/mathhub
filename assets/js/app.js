@@ -1344,30 +1344,22 @@
       });
     },
 
-    /* Полагодити «учень бачить старе» одним натисканням.
-
-       Раніше тут писало «відкрийте дошку такого уроку». Це працює, але
-       перекладає роботу на людину саме тоді, коли вона й так дізналася про
-       чужу помилку — і на кожен урок треба окреме відкриття й очікування. */
+    /* «Учень бачить старе» — не чекати, поки кабінет дошле сам (V.resendStale). */
     'fix-publish': function (_a, el) {
-      if (!V.staleForStudents) return;
-      var ids = V.staleForStudents();
-      if (!ids.length) { U.toast('Усе вже відправлено', 'ok'); return; }
-
-      if (el) { el.disabled = true; el.textContent = 'Надсилаю…'; }
+      el.disabled = true; el.textContent = 'Надсилаю…';
       var ok = 0, fail = 0, lastErr = '';
 
-      ids.reduce(function (chain, id) {
-        return chain.then(function () {
-          return V.republishLesson(id).then(function () { ok++; },
-            function (e) { fail++; lastErr = (e && e.message) || 'немає звʼязку'; });
-        });
-      }, Promise.resolve()).then(function () {
-        if (el) { el.disabled = false; el.textContent = 'Надіслати ще раз'; }
-        if (ok && !fail) U.toast('Учні бачать свіже: ' + U.pl(ok, 'урок', 'уроки', 'уроків'), 'ok');
-        else if (ok) U.toast('Відправлено ' + ok + ', не вийшло ' + fail + ': ' + lastErr, 'err');
-        else U.toast('Не вдалося відправити: ' + lastErr, 'err');
-        if (V.fillHealthAsync) V.fillHealthAsync();
+      V.staleForStudents().then(function (rows) {
+        return rows.reduce(function (chain, x) {
+          return chain.then(function () {
+            return V.republishLesson(x.lessonId).then(function () { ok++; },
+              function (e) { fail++; lastErr = (e && e.message) || 'немає звʼязку'; });
+          });
+        }, Promise.resolve());
+      }).catch(function (e) { fail++; lastErr = (e && e.message) || ''; }).then(function () {
+        if (!fail) U.toast(ok ? 'Учні бачать свіже: ' + U.pl(ok, 'урок', 'уроки', 'уроків') : 'Усе вже відправлено', 'ok');
+        else U.toast((ok ? 'Відправлено ' + ok + ', не вийшло ' + fail : 'Не вдалося відправити') + ': ' + lastErr, 'err');
+        V.fillHealthAsync();
       });
     },
 
@@ -1851,6 +1843,8 @@
          дошку, намальовану на іншому пристрої, треба спершу побачити. */
       if (window.BoardSync && BoardSync.pullAll) BoardSync.pullAll().then(go, go);
       else go();
+      // урок, що не дійшов до учня, доходить сам
+      setInterval(V.resendStale, 60000);
     });
   } else {
     fillAhead();

@@ -425,6 +425,29 @@ scenario('Звичайний матеріал — теж «повернутьс�
   });
 });
 
+/* 12.12: панель казала «Cannot read properties of null», а про 11 посилань,
+   що не відкривались після переїзду, не казала нічого. */
+scenario('Учень бачить старе: названо урок і причину, і сказано, що кабінет дошле сам', function () {
+  var w = world(), l = w.S.add('lessons', { studentId: w.st.id, date: '2026-08-01T18:00:00', topic: 'Вектори', status: 'done' });
+  w.S.ensureBoard(l.id).share = { token: 'код' };
+  var stale = [{ lessonId: l.id, why: 'сторінка лишилась на старому сервері, посилання не відкривається' }];
+  w.ctx.V.staleForStudents = function () { return Promise.resolve(stale); };
+  return w.card().then(function (rs) {
+    var row = titled(rs, 'Учень бачить старе: 1 урок');
+    ok(row && /Родрік — Вектори, 01\.08\.26 \(сторінка лишилась на старому сервері/.test(row.text), 'хто, який урок і чому: ' + (row && row.text));
+    ok(row && /дошле .*сам/.test(row.text), 'чекати нічого не треба робити');
+    same(acts(row), 'fix-publish «Надіслати зараз»', 'а хто не хоче чекати — кнопка');
+    stale = [];
+    return w.card();
+  }).then(function (rs) {
+    same((titled(rs, 'Уроки в учнів свіжі') || {}).tone, 'on', 'дійшло — зелене');
+    w.ctx.V.staleForStudents = function () { return Promise.reject(new Error('не завантажився рушій дошки')); };
+    return w.card();
+  }).then(function (rs) {
+    ok(!titled(rs, 'Уроки в учнів свіжі') && rs.length > 3, 'не вдалося перевірити — зеленого не кажемо, решта картки на місці');
+  });
+});
+
 tests.reduce(function (chain, t) {
   return chain.then(function () {
     console.log('\n• ' + t[0]);

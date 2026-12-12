@@ -2245,11 +2245,14 @@
             return MatFolder.dir().then(function (d) { return { st: st, name: d && d.name }; });
           }) : Promise.resolve(null),
       window.MatFolder
-        ? MatFolder.mapped(S.attachedFiles().map(function (f) { return f.key; })) : Promise.resolve([])
+        ? MatFolder.mapped(S.attachedFiles().map(function (f) { return f.key; })) : Promise.resolve([]),
+      // null — не вдалося перевірити (не завантажився рушій дошки)
+      V.staleForStudents ? V.staleForStudents().catch(function () { return null; }) : Promise.resolve([])
     ];
 
     Promise.all(jobs).then(function (res) {
-      var hist = res[0], lostKeys = res[1], onServer = res[2], srv = res[3], disk = res[4], mapped = res[5];
+      var hist = res[0], lostKeys = res[1], onServer = res[2], srv = res[3], disk = res[4], mapped = res[5],
+        stale = res[6];
       var out = '';
 
       /* Найважливіше — вгору. Якщо сховище не прочиталося, все інше на цій
@@ -2449,29 +2452,29 @@
       }
 
       /* 3. Що бачить учень. Найгірша з відомих поломок була саме тут:
-         репетитор малює, учень дивиться на старе, і жоден не знає. */
+         репетитор малює, учень дивиться на старе, і жоден не знає. Що саме
+         вважати старим, вирішує V.staleForStudents, і воно ж досилається
+         саме (V.resendStale) — кнопка лише для того, хто не хоче чекати. */
       var shared = db.boards.filter(function (b) { return b.share && b.share.token; });
-      var log = V.publishLog ? V.publishLog() : {};
-      var bad = shared.filter(function (b) {
-        var r = log[b.lessonId];
-        return r && !r.ok;
-      });
 
       if (!shared.length) {
         out += healthRow('on', 'Посилань учням не видано',
           'Перевіряти нічого.');
-      } else if (bad.length) {
+      } else if (!stale) {
+        out += healthRow('warn', 'Чи бачать учні свіже — перевірити не вдалося',
+          'Не завантажився рушій дошки. Оновіть сторінку.');
+      } else if (stale.length) {
         out += healthRow('off', 'Учень бачить старе: ' +
-          U.pl(bad.length, 'урок', 'уроки', 'уроків'),
-          bad.map(function (b) {
-            var l = S.get('lessons', b.lessonId);
+          U.pl(stale.length, 'урок', 'уроки', 'уроків'),
+          stale.map(function (x) {
+            var l = S.get('lessons', x.lessonId);
             var st = l ? S.get('students', l.studentId) : null;
-            var r = log[b.lessonId];
-            return '· ' + U.esc((st ? st.name + ' — ' : '') + (l ? (l.topic || 'урок') : 'урок')) +
-              ' <span class="muted">(' + U.esc(r.err || 'не дійшло') + ')</span>';
+            return '· ' + U.esc((st ? st.name + ' — ' : '') + (l ? (l.topic || 'урок') + ', ' + U.fmtDate(l.date) : 'урок')) +
+              ' <span class="muted">(' + U.esc(x.why) + ')</span>';
           }).join('<br>') +
+          '<br>Кабінет дошле їх сам: по одному за хвилину, поки жодної дошки не відкрито.' +
           '<div class="mt-2"><button class="btn btn--primary btn--sm" data-act="fix-publish">' +
-          'Надіслати ще раз</button></div>');
+          'Надіслати зараз</button></div>');
       } else {
         out += healthRow('on', 'Уроки в учнів свіжі',
           U.pl(shared.length, 'урок відправлено', 'уроки відправлено', 'уроків відправлено') +

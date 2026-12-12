@@ -935,22 +935,7 @@
       if (cur.board.share && cur.republishTimer) {
         clearTimeout(cur.republishTimer);
         cur.republishTimer = null;
-        var l = S.get('lessons', cur.lessonId);
-        var st = l ? S.get('students', l.studentId) : null;
-        var id = cur.lessonId, shared = cur.board.share;
-        cur.structural = false;
-        publishLesson(cur.board, l, st, shared.token).then(function () {
-          // так само, як після звичайного перевидання (scheduleRepublish)
-          if (cur && cur.lessonId === id) {
-            cur.republishedAt = Date.now();
-            if (cur.live) cur.live.send('republished', {});
-          }
-          markPublished(shared);
-          publogSet(id, true);
-        }, function (e) {
-          if (cur && cur.lessonId === id) cur.structural = true;   // повернемось — спробуємо ще раз
-          publogSet(id, false, e && e.message ? e.message : 'немає звʼязку');
-        });
+        resend();
       }
     };
     document.addEventListener('visibilitychange', cur.onHide);
@@ -1013,18 +998,7 @@
        оновлюємо його негайно, не чекаючи хвилинної паузи: саме тепер
        учень і піде дивитися. */
     if (cur.republishTimer) { clearTimeout(cur.republishTimer); cur.republishTimer = null; }
-    if (cur.board.share && window.Cloud && Cloud.available() && Cloud.signedIn()) {
-      var board = cur.board;
-      var l = S.get('lessons', cur.lessonId);
-      var st = l ? S.get('students', l.studentId) : null;
-      var leavingId = cur.lessonId;
-      publishLesson(board, l, st, board.share.token).then(function () {
-        publogSet(leavingId, true);
-      }, function (e) {
-        publogSet(leavingId, false, e && e.message ? e.message : 'немає звʼязку');
-        console.warn('Не вдалося оновити урок для учня при виході:', e && e.message);
-      });
-    }
+    if (cur.board.share && window.Cloud && Cloud.available() && Cloud.signedIn()) resend();
 
     cur.engine.destroy();
     cur = null;
@@ -1203,6 +1177,54 @@
     share.srv = window.Cloud && Cloud.base ? Cloud.base() : '';
   }
 
+  /* Дошка уроку зараз: та, в якій малюють, або з бази. Після відправки —
+     лише так, а не взята до неї: поки сторінка їхала, базу могли
+     перечитати, і той обʼєкт уже нічий. */
+  function boardOf(id) { return cur && cur.lessonId === id ? cur.board : S.getBoard(id); }
+
+  /**
+   * Надіслати урок учневі — з відкритої дошки, при виході з неї, фоном і з
+   * панелі «Чи все ціле». Одна на всіх: поки сторінка їде, репетитор може
+   * вийти з дошки чи відкрити дошку іншого учня, тож усе, що записуємо
+   * після відправки, — про цей урок, а не про відкритий.
+   */
+  function sendLesson(board, share) {
+    var id = board.lessonId;
+    var l = S.get('lessons', id), st = l ? S.get('students', l.studentId) : null;
+    return publishLesson(board, l, st, share.token).then(function (url) {
+      var b = boardOf(id);
+      // відкликали, поки сторінка їхала: вона дійшла останньою й знову відкривалась би
+      if (!b || !b.share || b.share.token !== share.token) return Cloud.revokeShare(share.token);
+      publogSet(id, true);
+      if (!published(b)) {
+        markPublished(b.share);
+        /* Без S.saveBoard: це не правка дошки. Інакше давній урок, дісланий
+           фоном, ставав би в учня «останньою дошкою». */
+        S.touchBoards(id);
+        S.saveBoards();
+        if (window.BoardSync) BoardSync.mark(id);
+      }
+      if (cur && cur.lessonId === id) {
+        cur.republishedAt = Date.now();
+        if (cur.live) cur.live.send('republished', {});   // сторінка учня підхопить нове одразу, не чекаючи свого опитування
+      }
+      return url;
+    }, function (e) {
+      /* Не лише в консоль: застрягле видно в «Чи все ціле», інакше репетитор
+         упевнений, що учень бачить свіже, хоча в того старий знімок. */
+      publogSet(id, false, e && e.message ? e.message : 'немає звʼязку');
+      console.warn('Не вдалося оновити урок для учня:', e && e.message);
+      if (cur && cur.lessonId === id) cur.structural = true;   // спробуємо ще раз терміново
+      throw e;
+    });
+  }
+
+  /** Відкрита дошка → учневі. Невдачу вже записано (sendLesson), далі її досилає V.resendStale. */
+  function resend() {
+    cur.structural = false;
+    sendLesson(cur.board, cur.board.share).catch(function () {});
+  }
+
   /* Стан копії учня на дошці не показується: написи «учень бачить це» і
      «учень бачить старе» на кожен штрих лише відволікали. Оновлення
      повторюється само, а застрягле записується (publogSet) і видно в
@@ -1239,26 +1261,7 @@
     cur.republishUrgent = urgent;
     cur.republishTimer = setTimeout(function () {
       cur.republishTimer = null;
-      if (!cur || !cur.board.share) return;
-      var lessonId = cur.lessonId;
-      var l = S.get('lessons', lessonId);
-      var st = l ? S.get('students', l.studentId) : null;
-      cur.structural = false;
-      publishLesson(cur.board, l, st, cur.board.share.token).then(function () {
-        if (cur && cur.lessonId === lessonId) {
-          cur.republishedAt = Date.now();
-          // сторінка учня підхопить нове одразу, не чекаючи свого опитування
-          if (cur.live) cur.live.send('republished', {});
-        }
-        markPublished(cur.board.share);
-        publogSet(lessonId, true);
-      }).catch(function (e) {
-        if (cur && cur.lessonId === lessonId) cur.structural = true;   // спробуємо ще раз терміново
-        /* Не лише в консоль: застрягле видно в «Чи все ціле», інакше
-           репетитор упевнений, що учень бачить свіже, хоча в того старий знімок. */
-        publogSet(lessonId, false, e && e.message ? e.message : 'немає звʼязку');
-        console.warn('Не вдалося оновити урок для учня:', e && e.message);
-      });
+      if (cur.board.share) resend();
     }, wait);
   }
 
@@ -1794,8 +1797,6 @@
     m[lessonId] = { at: new Date().toISOString(), ok: ok ? 1 : 0, err: err || '' };
     try { localStorage.setItem(PUBLOG, JSON.stringify(m)); } catch (e) {}
   }
-
-  V.publishLog = publogAll;
 
   /** Повертає обіцянку: знімок уже в сховищі. Потрібно тим, хто одразу читає список. */
   function snapshot(force) {
@@ -7399,12 +7400,7 @@
   function afterHomeworkChange() {
     updateHwCount();
     if (!cur || !cur.board.share) return;
-    if (!(window.Cloud && Cloud.available() && Cloud.signedIn())) return;
-    var l = S.get('lessons', cur.lessonId);
-    var st = l ? S.get('students', l.studentId) : null;
-    publishLesson(cur.board, l, st, cur.board.share.token).catch(function (e) {
-      console.warn('Не вдалося оновити урок для учня:', e && e.message);
-    });
+    if (window.Cloud && Cloud.available() && Cloud.signedIn()) resend();
   }
 
   /* Вибір матеріалів, які поїдуть учневі разом з уроком.
@@ -7531,14 +7527,9 @@
   };
 
   /**
-   * Перевидати урок, не відкриваючи дошку.
-   *
-   * Потрібне панелі «Чи все ціле»: якщо відправлення колись не дійшло —
-   * скажімо, тоді скінчилася сесія, — лагодити це має одна кнопка, а не
-   * «відкрийте по черзі кожну дошку й почекайте».
-   *
-   * На відміну від publishLessonBoard, шле беззастережно: тут ми вже
-   * знаємо, що в учня старе, і причина не у версії переглядача.
+   * Перевидати урок, не відкриваючи дошку: кнопка в «Чи все ціле» і
+   * V.resendStale. На відміну від publishLessonBoard, шле беззастережно:
+   * тут ми вже знаємо, що в учня старе.
    */
   /* Перевидання «запікає» фігури рушієм дошки, а його на старті кабінету
      немає — він підвантажується окремо (App.need у app.js). */
@@ -7556,28 +7547,59 @@
     if (!(window.Cloud && Cloud.available() && Cloud.signedIn())) {
       return Promise.reject(new Error('Немає входу в синхронізацію'));
     }
-
-    var l = S.get('lessons', lessonId);
-    var st = l ? S.get('students', l.studentId) : null;
-
-    return publishLesson(board, l, st, board.share.token).then(function () {
-      markPublished(board.share);
-      board.share.at = new Date().toISOString();
-      S.saveBoard(board);
-      publogSet(lessonId, true);
-      return true;
-    }, function (e) {
-      publogSet(lessonId, false, e && e.message ? e.message : 'немає звʼязку');
-      throw e;
-    });
+    return sendLesson(board, board.share);
   });
 
-  /** Уроки, у яких останнє відправлення учневі не вдалося. */
-  V.staleForStudents = function () {
-    var log = publogAll();
-    return (S.db().boards || []).filter(function (b) {
-      return b.share && b.share.token && log[b.lessonId] && !log[b.lessonId].ok;
-    }).map(function (b) { return b.lessonId; });
+  /* Чому за посиланням не те, що на дошці, — або ''. */
+  function whyStale(board, sent) {
+    if (!published(board)) {
+      return board.share.srv === Cloud.base()
+        ? 'сторінка зі старої версії кабінету'
+        : 'сторінка лишилась на старому сервері, посилання не відкривається';
+    }
+    if (!sent || sent.ok) return '';
+    return /fetch|network|abort/i.test(sent.err || '') ? 'останнього разу не було звʼязку' : sent.err || 'не дійшло';
+  }
+
+  /**
+   * Уроки, де учень бачить не те, що на дошці: → [{lessonId, why}].
+   * Сторінки немає на цьому сервері; остання відправка зірвалась; картинка
+   * тут є, а до учня не поїхала (повернули її чи дотягли вже після
+   * відправки). Картинка, якої немає й тут, — не причина: слати нічого.
+   */
+  V.staleForStudents = withEngine(function () {
+    var log = publogAll(), rows = [];
+    return (S.db().boards || []).filter(function (b) { return b.share && b.share.token; }).reduce(function (chain, b) {
+      return chain.then(function () {
+        var why = whyStale(b, log[b.lessonId]);
+        if (why) { rows.push({ lessonId: b.lessonId, why: why }); return null; }
+        var left = Cloud.notShared(b.share.token, window.Board.imageKeysIn(b.slides.filter(function (s) { return !s.hidden; })));
+        return left.length && F.absentKeys(left).then(function (absent) {
+          var n = absent ? left.length - absent.length : 0;
+          if (n) rows.push({ lessonId: b.lessonId, why: U.pl(n, 'картинка не дійшла', 'картинки не дійшли', 'картинок не дійшло') });
+        });
+      });
+    }, Promise.resolve()).then(function () { return rows; });
+  });
+
+  var resendPause = U.pauses(60000, 6 * 3600000), resending = false;
+
+  /**
+   * Досилаємо самі, без жодної кнопки: по одному уроку за раз, лише коли
+   * жодної дошки не відкрито (збірка великої сторінки забирає процесор), а
+   * той самий урок — дедалі рідше. Кличе app.js щохвилини.
+   */
+  V.resendStale = function () {
+    var idle = !resending && !cur && Cloud.available() && Cloud.signedIn() && navigator.onLine !== false &&
+      document.visibilityState === 'visible' && !C.handheld();
+    if (!idle) return Promise.resolve();
+    resending = true;
+    return V.staleForStudents().then(function (rows) {
+      var next = rows.filter(function (r) { return !resendPause.left(r.lessonId); })[0];
+      if (!next || cur) return null;                // дошку відкрили, поки ми дивились
+      resendPause.miss(next.lessonId);
+      return V.republishLesson(next.lessonId);
+    }).catch(function () {}).then(function () { resending = false; });
   };
 
   V.publishLessonBoard = withEngine(function (lessonId) {
@@ -7592,13 +7614,7 @@
       var url = Cloud.shareUrl(board.share.token);
       if (published(board)) return Promise.resolve(url);
 
-      var l0 = S.get('lessons', lessonId);
-      var st0 = l0 ? S.get('students', l0.studentId) : null;
-      return publishLesson(board, l0, st0, board.share.token).then(function () {
-        markPublished(board.share);
-        S.saveBoard(board);
-        return url;
-      }).catch(function () { return url; });   // не вийшло — хай лишається старий
+      return sendLesson(board, board.share).catch(function () { return url; });   // не вийшло — хай лишається старий
     }
 
     // порожній урок відкривати нема сенсу — учень побачить білий аркуш
@@ -7620,23 +7636,17 @@
   });
 
   /** Опублікувати урок і покласти посилання в буфер обміну. */
-  function publishShare(l, st, token, isUpdate, root) {
-    if (root) {
-      cur.board.share = cur.board.share || { token: token, at: new Date().toISOString() };
-      cur.board.share.materials = readPicked(root, st && st.id);
-    }
+  function publishShare(st, token, isUpdate, root) {
+    var id = cur.lessonId, share = cur.board.share || { token: token, at: new Date().toISOString() };
+    share.materials = readPicked(root, st && st.id);
+    /* Посилання — на свою дошку ще до відправки: що відкриють тим часом,
+       неважливо, а зірветься відправка — її дошле V.resendStale. */
+    cur.board.share = share;
+    S.saveBoard(cur.board);
     U.toast(isUpdate ? 'Оновлюю урок…' : 'Готую урок для учня…');
-    return publishLesson(cur.board, l, st, token).then(function (url) {
-      var mats = (cur.board.share && cur.board.share.materials) || [];
-      cur.board.share = {
-        token: token, at: new Date().toISOString(), materials: mats
-      };
-      markPublished(cur.board.share);
-      cur.republishedAt = Date.now();
-      publogSet(cur.lessonId, true);
-      markDirty(); flushSave();
+    return sendLesson(cur.board, share).then(function (url) {
+      if (!cur || cur.lessonId !== id) return url;        // уже на іншій сторінці: посилання чекає у вікні «Надіслати учню»
       joinLive();
-      if (cur.live) cur.live.send('republished', {});
       /* Телефон: iPhone не дає писати в буфер після мережевого запиту —
          дотик, що його дозволяв, уже «прохолов», і посилання не копіювалось.
          Тож нове посилання показуємо у вікні з «Поділитися…»: це свіжий
@@ -7658,13 +7668,13 @@
       }
       return url;
     }).catch(function (e) {
-      publogSet(cur && cur.lessonId, false, e && e.message ? e.message : 'немає звʼязку');
       U.toast('Не вдалося опублікувати: ' + (e && e.message ? e.message : e), 'err');
     });
   }
 
   function shareDialog() {
     flushSave();
+    var id = cur.lessonId;
     var l = S.get('lessons', cur.lessonId);
     var st = l ? S.get('students', l.studentId) : null;
     var filled = cur.board.slides.filter(function (s) { return (s.items || []).length; }).length;
@@ -7728,13 +7738,21 @@
                  порожньо, і лише потім питаємо. */
               window.Cloud.shareContributions(share.token).then(function (rows) {
                 var n = (rows || []).length;
+                /* З дошки посилання зникає ще до запиту: інакше вихід із неї
+                   встигав надіслати сторінку знову — вже після відкликання. */
+                function keep(link) {
+                  var b = boardOf(id);
+                  if (!b) return;
+                  if (link) b.share = link; else delete b.share;
+                  S.saveBoard(b);
+                  if (cur && cur.lessonId === id) { leaveLive(); joinLive(); }
+                }
                 function doRevoke() {
+                  keep(null);
                   window.Cloud.revokeShare(share.token).then(function () {
-                    delete cur.board.share;
-                    leaveLive();
-                    markDirty(); flushSave();
                     U.toast('Посилання більше не працює', 'ok');
                   }).catch(function (e) {
+                    keep(share);
                     U.toast('Не вдалося відкликати: ' + (e && e.message ? e.message : e), 'err');
                   });
                 }
@@ -7747,7 +7765,7 @@
               });
             } },
           { label: 'Оновити', kind: phoneShare() ? 'btn--ghost' : 'btn--primary', act: 'go', icon: 'refresh',
-            onClick: function (root) { publishShare(l, st, share.token, true, root); } },
+            onClick: function (root) { publishShare(st, share.token, true, root); } },
           /* Телефон: посилання — одразу в Telegram чи Viber системним
              «Поділитися», без копіювання з поля. Вікно лишається: якщо
              людина передумала в системному меню, посилання на місці. */
@@ -7781,7 +7799,7 @@
         { label: 'Зібрати файл', kind: 'btn--ghost', act: 'file', icon: 'download',
           onClick: function () { downloadViewer(l, st); } },
         { label: 'Створити посилання', kind: 'btn--primary', act: 'go', icon: 'share',
-          onClick: function (root) { publishShare(l, st, window.Cloud.newShareToken(), false, root); } }
+          onClick: function (root) { publishShare(st, window.Cloud.newShareToken(), false, root); } }
       ]
     });
   }

@@ -490,14 +490,16 @@
     }
 
     // поки дошка відкрита — забираємо те, що пише учень за посиланням
-    /* Коли живий канал уроку тримається, він сам кличе pullContributions і
-       pullOps на кожен штрих учня — опитування лише страхує, і раз на 30 с
-       досить. Кожні 3 с було 2400 запитів на годину з однієї відкритої
-       дошки, а в сервера на Cloudflare 100 тисяч на добу на все. */
+    /* Про нове кажуть самі живі канали: канал уроку — про учня (на кожен
+       його штрих кличе pullContributions і pullOps), свій (joinOwn) — про
+       інші ваші пристрої. Опитування лише страхує, і раз на 30 с досить.
+       Кожні 3 с — це 1200 запитів на годину з однієї відкритої дошки, навіть
+       якщо її нікому не надіслано, а в сервера на Cloudflare 100 тисяч на
+       добу на все. */
     var tick = 0;
     cur.pullTimer = setInterval(function () {
       tick++;
-      var insured = cur && cur.board.share && window.Live && Live.connected();
+      var insured = cur && cur.own && (cur.live || !cur.board.share) && window.Live && Live.connected();
       if (!insured || tick % 10 === 0) {
         pullContributions();
         pullOps();

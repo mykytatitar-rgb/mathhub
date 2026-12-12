@@ -243,11 +243,12 @@ function absentCase() {
    відкритих місцях: копія в уроці й файл від учня. Обидва питались що 20
    секунд — на дошці з 211 такими картинками 76 тисяч запитів за годину. */
 function publicFileCase() {
+  function type(t) { return { get: function (name) { return /^content-type$/i.test(name) ? t : null; } }; }
   console.log('\n• Картинка за відкритою адресою: немає — питаємо дедалі рідше, зʼявилась — беремо');
   var asked = [], there = false;
   var k = cabinet(function (url, opts) {
     asked.push(((opts && opts.method) || 'GET') + ' ' + url);
-    return { ok: there, status: there ? 200 : 404, headers: { get: function () { return there ? 'image/png' : null; } },
+    return { ok: there, status: there ? 200 : 404, headers: type(there ? 'image/png' : null),
              blob: function () { return Promise.resolve({ size: 9, type: 'image/png' }); } };
   });
   var url = k.Cloud.shareImageUrl('tok', 'img_lost');
@@ -269,7 +270,7 @@ function publicFileCase() {
     ok(!!b, 'файл зʼявився — узяли');
     k = cabinet(function (url2) {              // за адресою щось інше, не картинка
       asked.push(url2);
-      return { ok: true, status: 200, headers: { get: function () { return 'text/html'; } } };
+      return { ok: true, status: 200, headers: type('text/html') };
     });
     asked.length = 0;
     return board(60);

@@ -31,8 +31,10 @@ function world(opts) {
   var ctx = {
     console: { log: console.log, warn: function () {}, error: console.error },
     Promise: Promise, JSON: JSON, Object: Object, String: String, Error: Error, Blob: Blob, File: File,
-    showDirectoryPicker: opts.unsupported ? undefined : function () {
-      return picked ? Promise.resolve(picked) : Promise.reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+    showDirectoryPicker: opts.unsupported ? undefined : function (o) {
+      if (!picked) return Promise.reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+      if (!o || o.mode !== 'readwrite') picked.perm = 'prompt';      // просили лише читати — писати ще не можна
+      return Promise.resolve(picked);
     }
   };
   ctx.window = ctx;
@@ -178,6 +180,9 @@ scenario('Що відкривається з теки: за шляхом леж�
     return w.MF.present(['file_a']);
   }).then(function (keys) {
     same(keys.join(), 'file_a', 'розміру не дали — як досі, вистачає самого файлу');
+    return w.MF.present(['file_a'], { file_a: undefined, file_b: newBook.size });
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'розмір не записано — звинувачувати нема в чому');
   });
 });
 
@@ -202,6 +207,26 @@ scenario('Теку перенесли чи стерли — її просять 
     same(st, 'granted', 'підключено');
     return w.MF.read('file_a');
   }).then(function (f) { return f && f.text(); }).then(function (t) { same(t, 'книжка', 'книжка відкривається за старим ключем'); });
+});
+
+scenario('Теку не вдалося прочитати, бо диск зайнятий, — вона є, вибирати знову не просимо', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    w.root.keys = function () {
+      return { next: function () { return Promise.reject(Object.assign(new Error('busy'), { name: 'NotReadableError' })); } };
+    };
+    return w.MF.state();
+  }).then(function (st) { same(st, 'granted', 'стан — підключено'); });
+});
+
+scenario('На «дозволити теку?» сказали «Ні» — не підключено, і вікна вибору теки не показуємо', function () {
+  var w = world(), picks = 0;
+  return w.MF.connect().then(function () {
+    w.root.perm = 'prompt';                                     // після перезапуску Chrome
+    w.root.refuse = true;
+    w.ctx.showDirectoryPicker = function () { picks++; return Promise.resolve(w.root); };
+    return w.MF.connect();
+  }).then(function (did) { same(did + ' / ' + picks, 'false / 0', 'відмова — це відмова'); });
 });
 
 /* Рецензія 10.12: помітки, зроблені в книжці просто в теці, міняють її

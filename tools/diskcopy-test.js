@@ -112,6 +112,10 @@ scenario('Картинки, що вже були в браузері, перен
     return w.DC.sweep().then(function (n2) {
       same(n2, 0, 'вдруге нічого не переносить');
       same(w.root.writes, before, 'і нічого не перезаписує');
+      w.root.opens = 0;
+      return w.DC.sweep();
+    }).then(function () {
+      same(w.root.opens, 0, 'і файлів, що вже на диску, не відкриває: їх там тисячі, а обхід що пів години');
     });
   });
 });

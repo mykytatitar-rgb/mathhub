@@ -138,9 +138,9 @@ Server.prototype.handle = function (who, url, opts) {
         rows = rows.filter(function (o) { return expr(o); });
       }
     });
-    rows.sort(function (a, b) { return a.id - b.id; });
-    var lim = Number(get('limit')[0] || 1000);
-    return rows.slice(0, lim).map(function (o) {
+    // порядок і розмір сторінки — лише ті, що просили: без order SQLite нічого не обіцяє
+    rows.sort(function (a, b) { return get('order')[0] === 'id.asc' ? a.id - b.id : b.id - a.id; });
+    return rows.slice(0, Number(get('limit')[0]) || rows.length).map(function (o) {
       return { id: o.id, op: JSON.parse(JSON.stringify(o.op)), author: o.author, at: o.at };
     });
   }
@@ -626,8 +626,8 @@ scenario('Трафік: свій же знімок дошки вдруге не 
 });
 
 /* Відкрита дошка питає «що нового» щокілька секунд і після кожного штриха.
-   На Cloudflare (09.12.26) таке питання перечитувало весь журнал дошки —
-   тисячі рядків заради нуля нових, і урок зʼїдав добовий ліміт читань. */
+   На Cloudflare таке питання перечитувало весь журнал дошки — тисячі рядків
+   заради нуля нових, а на добу їх дозволено 5 мільйонів. */
 scenario('Трафік: питання «що нового» не перечитує журналу дошки', function () {
   var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
   A.newBoard('L1');
@@ -650,6 +650,40 @@ scenario('Трафік: питання «що нового» не перечит
   .then(function () {
     same(srv.walked, 4, 'дві нові дії — два рядки на кожен із двох пристроїв');
     same(B.ids('L1').length, 43, 'і обидві на місці');
+  });
+});
+
+scenario('Трафік: новий пристрій бере знімок, а журнал — лише після нього', function () {
+  var srv = new Server(), A = new Device('A', srv), C = new Device('C', srv);
+  A.newBoard('L1');
+  var chain = Promise.resolve();
+  for (var i = 0; i < 12; i++) (function (i) {
+    chain = chain.then(function () { A.draw('L1', 0, 'a' + i); return A.sync('L1'); });
+  })(i);
+  return chain.then(function () { return A.ctx.BoardOps.leave('L1'); })
+  .then(function () { A.draw('L1', 0, 'late'); return A.send('L1'); })
+  .then(function () { srv.walked = 0; return C.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return C.pull('L1'); })
+  .then(function () {
+    same(C.ids('L1').length, 13, 'дошка вся');
+    same(srv.walked, 2, 'з журналу — лише намальоване після знімка: раз прочитати й раз звірити');
+  });
+});
+
+/* Сервер віддає журнал сторінками по 1000 дій. Пристрій, що довго був без
+   мережі, має дочитати все за раз, а не показувати дошку шматками. */
+scenario('Журнал довший за сторінку: за одне читання приходить усе', function () {
+  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
+  A.newBoard('L1'); A.draw('L1', 0, 'first');
+  return A.sync('L1').then(function () { return B.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () {
+    for (var i = 0; i < 2100; i++) A.draw('L1', 0, 'p' + i);
+    return A.send('L1');
+  }).then(function () { return B.pull('L1'); })
+  .then(function () {
+    same(B.ids('L1').length, 2101, 'усі обʼєкти на місці');
+    same(B.content('L1'), A.content('L1'), 'і в тому ж порядку');
   });
 });
 
@@ -1106,7 +1140,7 @@ scenario('Звірка: пристрій пропустив чуже — при�
   .then(function () { A.draw('L1', 0, 'a2'); return A.sync('L1'); })
   .then(function () {
     var s = B.board('L1')._sync;
-    s.seen = srv.nextId + 5; s.floor = s.seen;       // памʼять B «уже прочитала» a2, хоч не бачила
+    s.seen = srv.nextId + 5;                         // памʼять B «уже прочитала» a2, хоч не бачила
     return B.pull('L1');
   }).then(function () {
     same(B.ids('L1').join(), 'a1', 'звичайне читання a2 не приносить');

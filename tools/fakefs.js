@@ -16,8 +16,15 @@ function folder(name, perm) {
     kind: 'directory', name: name, kids: {}, perm: perm || 'granted', writes: 0,
     full: false,                                     // на кореневій теці: місце на диску скінчилося
     gone: false,                                     // на кореневій теці: її перенесли чи стерли (дозвіл Chrome памʼятає)
+    refuse: false,                                   // на питання про дозвіл людина каже «Ні»
+    opens: 0,                                        // на кореневій теці: скільки разів відкривали файли
     queryPermission: function () { return Promise.resolve(d.perm); },
-    requestPermission: function () { d.perm = 'granted'; return Promise.resolve('granted'); },
+    // писати можна лише тоді, коли просили саме 'readwrite'
+    requestPermission: function (o) {
+      if (d.refuse || !o || o.mode !== 'readwrite') return Promise.resolve('denied');
+      d.perm = 'granted';
+      return Promise.resolve('granted');
+    },
     getDirectoryHandle: function (n, o) {
       if (d.gone) return Promise.reject(notFound());
       if (!d.kids[n]) {
@@ -43,6 +50,7 @@ function folder(name, perm) {
       return Promise.resolve();
     },
     getFileHandle: function (n, o) {
+      (d.root || d).opens++;
       if (!d.kids[n]) {
         if (!(o && o.create)) return Promise.reject(notFound());
         var h = d.kids[n] = {

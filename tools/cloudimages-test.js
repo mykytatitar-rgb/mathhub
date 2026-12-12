@@ -125,6 +125,38 @@ Promise.resolve().then(function () {
     ok(w.CI.pending() === 0, 'усе зрештою відправлено');
   });
 }).then(function () {
+  console.log('• Вдала відправка забуває минулі невдачі: наступна знову коштує хвилину, а не вісім');
+  var files = { file_e: blob(1000) }, n = 0;
+  var w = world(files, function () { n++; return { status: n <= 3 || n === 5 ? 402 : 200 }; });   // 3 невдачі, вдача, невдача, вдача
+  return w.flush().then(function () { return w.pass(30 * 60000); }).then(function () {
+    ok(n === 4 && w.CI.pending() === 0, 'з четвертої спроби поїхало (' + n + ')');
+    files.file_f = blob(1000);
+    return w.pass(20000);                       // нову картинку помічено, і сервер відмовив
+  }).then(function () {
+    ok(n === 5, 'нова картинка — відмова (' + n + ')');
+    return w.pass(2 * 60000);
+  }).then(function () {
+    ok(w.CI.pending() === 0, 'за дві хвилини вона вже на сервері (' + n + ')');
+  });
+}).then(function () {
+  console.log('• Черга їде одна за одною, а не по картинці раз на 20 секунд');
+  var files = {};
+  for (var i = 0; i < 10; i++) files['img_q' + i] = blob(1000);
+  var w = world(files, function () { return { status: 200 }; });
+  return w.flush().then(function () { return w.pass(10000); }).then(function () {
+    ok(w.sent.length === 10, '10 картинок за 10 секунд (' + w.sent.length + ')');
+  });
+}).then(function () {
+  console.log('• Звірка зі сховищем: позначене відправленим, а там немає, — їде знову; що там є — ні');
+  var w = world({ img_gone: blob(1000), img_kept: blob(1000) }, function () { return { status: 200 }; });
+  return w.flush().then(function () { return w.pass(10000); }).then(function () {
+    w.sent.length = 0;
+    w.remote = ['img_kept'];
+    return w.CI.verify();
+  }).then(function () { return w.pass(10000); }).then(function () {
+    ok(w.sent.join() === 'img_gone', 'поїхала лише загублена на сервері (' + w.sent.join() + ')');
+  });
+}).then(function () {
   console.log('• Матеріал «лише на компʼютері» — на сервер не йде, поки позначку не зняли');
   var local = { file_pc: 1 };
   var w = world({ file_pc: blob(2 * MB), file_lib: blob(2 * MB) }, function () { return { status: 200 }; }, local);
@@ -149,9 +181,8 @@ Promise.resolve().then(function () {
     });
   });
 }).then(function () {
-  /* 09.12.26: дошка з 211 картинками, яких немає ніде, питала про кожну
-     щохвилини — понад 12 тисяч запитів за годину, і Cloudflare попередив
-     про 90 % добового ліміту. */
+  /* Дошка з 211 картинками, яких немає ніде, питала про кожну щохвилини —
+     понад 12 тисяч запитів за годину, а Cloudflare дає 100 тисяч на добу. */
   console.log('• Картинки немає ніде: відкрита дошка питає сервер дедалі рідше');
   var w = world({}, function () { return { status: 404 }; });
   return boardOpen(w, 'img_lost', 8 * 3600000).then(function (t) {

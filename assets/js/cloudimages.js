@@ -113,29 +113,27 @@
      щоденна перевірка кожні 20 с запускала drain повз паузу, а кожна
      невдача додавала ще один ланцюжок таймерів — спроби множилися (402
      від сервера давав тисячу спроб за пів години). */
-  var FAIL_MIN = 60000, FAIL_MAX = 3600000;
-  var failPause = 0, nextTry = 0, waking = false;
+  var refused = U.pauses(60000, 3600000), SENDING = 'відправка', waking = false;
 
   function drain() {
     if (busy || !queue.length || !ready() || !navigator.onLine) return;
-    if (Date.now() < nextTry) return;
+    if (refused.left(SENDING)) return;
     busy = true;
     var key = queue.shift();
     uploadOne(key)
-      .then(function () { failPause = 0; nextTry = 0; },
+      .then(function () { refused.clear(SENDING); },
             function (e) {
               // не вдалося — повертаємо в кінець черги, спробуємо пізніше
               console.warn('Картинка не поїхала (' + key + '):', e.message);
               if (queue.indexOf(key) < 0) queue.push(key);
-              failPause = Math.min(failPause ? failPause * 2 : FAIL_MIN, FAIL_MAX);
-              nextTry = Date.now() + failPause;
+              refused.miss(SENDING);
             })
       .then(function () {
         busy = false;
         // по одній, щоб не забивати канал; один таймер на всіх
         if (!queue.length || waking) return;
         waking = true;
-        setTimeout(function () { waking = false; drain(); }, Math.max(300, nextTry - Date.now()));
+        setTimeout(function () { waking = false; drain(); }, Math.max(300, refused.left(SENDING)));
       });
   }
 

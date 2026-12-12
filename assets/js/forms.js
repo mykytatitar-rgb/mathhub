@@ -1181,6 +1181,11 @@
      Готово — рядка немає. Місце — '<div data-mat-folder hidden></div>'. */
   F.folderNoteHtml = function () { return '<div class="mat-folder" data-mat-folder hidden></div>'; };
 
+  /* Chrome питає дозвіл після кожного перезапуску, поки не вибрати цього
+     варіанта. Доти копії картинок і щоденна база чекають (12.12.26 виявилось,
+     що останню записано 09.12). Напис — з українського Chrome 158. */
+  F.ALLOW_ALWAYS = 'Щоб Chrome більше не питав, виберіть у його вікні «Дозволити під час кожного відвідування».';
+
   F.fillFolderNotes = function (root) {
     var MF = window.MatFolder;
     var els = (root || document).querySelectorAll('[data-mat-folder]');
@@ -1190,7 +1195,7 @@
         ? '<span>Файли учнів можна тримати в теці на компʼютері — для кожного учня своя.</span>' +
           '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + 'Вибрати теку</button>'
         : st === 'prompt'
-          ? '<span>Тека з файлами учнів чекає дозволу.</span>' +
+          ? '<span>Тека з файлами учнів чекає дозволу. ' + F.ALLOW_ALWAYS + '</span>' +
             '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + 'Дозволити</button>'
           : '';
       Array.prototype.forEach.call(els, function (el) { el.innerHTML = html; el.hidden = !html; });
@@ -1306,7 +1311,7 @@
     none: { label: 'Вибрати теку', icon: 'folder',
       say: LOST + 'Виберіть на компʼютері теку для файлів учнів: туди ляже копія, і далі він відкриватиметься звідти.' },
     prompt: { label: 'Дозволити', icon: 'folder',
-      say: 'Тека з файлами учнів чекає дозволу. Якщо файл у ній — він одразу знайдеться.' },
+      say: 'Тека з файлами учнів чекає дозволу. Якщо файл у ній — він одразу знайдеться. ' + F.ALLOW_ALWAYS },
     granted: { label: 'Вказати файл', icon: 'upload',
       say: LOST + 'Вкажіть його — копія ляже в теку на компʼютері, і далі він відкриватиметься звідти.' },
     // без доступу до тек (не Chrome) файл лягає назад у сховище браузера (F.restoreFile)

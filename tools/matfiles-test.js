@@ -601,6 +601,7 @@ scenario('«Файлу немає», тека чекає дозволу, а кн
     return lostWindow(w, key);
   }).then(function (win) {
     ok(/Дозволити/.test(win.label()) && /чекає дозволу/.test(win.says()), 'просить дозвіл і каже чому: ' + win.label());
+    ok(/«Дозволити під час кожного відвідування»/.test(win.says()), 'і як зробити, щоб Chrome більше не питав');
     return win.press().then(function () {
       same(win.label(), 'Відкрити', 'книжка знайшлася сама');
       return win.press();

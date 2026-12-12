@@ -1,6 +1,7 @@
 /* Сторінка без браузера — рівно стільки, щоб у перевірках працювало
    справжнє вікно C.modal (assets/js/components.js). Розмітку не
-   розбираємо: елемент у вікні «є», коли його селектор трапляється в HTML.
+   розбираємо: елемент «є», коли його селектор трапляється в HTML вікна,
+   а те, що всередині нього, шукаємо там само.
    Вікно для тесту — те, що бачить і чого торкається людина: заголовок,
    кнопки за написами, хрестик, Esc. Перевірки: tools/matfiles-test.js. */
 
@@ -15,17 +16,17 @@ function has(html, sel) {
   return !!cls && new RegExp('class="([^"]* )?' + cls[1] + '[ "]').test(html);
 }
 
-function node() {
+function node(html) {
   var found = {}, on = {};
   var n = {
-    style: {}, value: '', innerHTML: '', children: [], isConnected: true,
+    style: {}, value: '', innerHTML: html || '', children: [], isConnected: true,
     setAttribute: noop, remove: noop,
     appendChild: function (x) { n.children.push(x); },
     insertBefore: function (x) { n.children.push(x); },
     contains: function () { return true; },
     addEventListener: function (type, fn) { (on[type] = on[type] || []).push(fn); },
     fire: function (type, e) { (on[type] || []).forEach(function (fn) { fn(e || { target: n }); }); },
-    querySelector: function (sel) { return has(n.innerHTML, sel) ? (found[sel] = found[sel] || node()) : null; },
+    querySelector: function (sel) { return has(n.innerHTML, sel) ? (found[sel] = found[sel] || node(n.innerHTML)) : null; },
     querySelectorAll: function (sel) { var x = n.querySelector(sel); return x ? [x] : []; }
   };
   return n;
@@ -65,7 +66,7 @@ function page(shown) {
     querySelector: function () { return null; },
     querySelectorAll: function () { return []; },
     getElementById: function (id) { return id === 'modal-root' ? root : node(); },
-    createElement: node
+    createElement: function () { return node(); }
   };
 }
 

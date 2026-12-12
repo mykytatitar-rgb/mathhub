@@ -656,7 +656,8 @@
   }
 
   /**
-   * opts: { title, sub, body, wide, autofocus, buttons: [{label, kind, act, close}], onMount(root, close) }
+   * opts: { title, sub, body, wide, autofocus, buttons: [{label, kind, act, close}], onMount(root, close), onClose() }
+   * onClose — вікно закрилось, хоч чим: кнопкою, хрестиком, Esc чи «Назад».
    * Повертає функцію закриття.
    */
   C.modal = function (opts) {
@@ -722,6 +723,7 @@
         document.documentElement.classList.remove('modal-open');
       }
       if (!modalStack.length) ovClosed(fromPop === true);
+      if (opts.onClose) opts.onClose();
     }
 
     /* Введене не зникає від випадкового дотику. На телефоні затемнення

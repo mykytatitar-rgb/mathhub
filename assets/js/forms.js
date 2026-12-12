@@ -1086,21 +1086,35 @@
   }
 
   /* Власної стелі тут немає (було 200 МБ — і підручник на 250 не додавався):
-     скільки влізе, вирішує сховище браузера, а там гігабайти. Файл лягає
-     на диск, у памʼять цілим не береться; переглядач теж читає його
-     шматками. Не влізе — сховище відмовить, і файл буде названо. */
+     скільки влізе, вирішує саме місце (putFile). Файл лягає на диск, у
+     памʼять цілим не береться; переглядач теж читає його шматками. Не
+     влізе — файл буде названо. */
 
-  /** Один файл із цього пристрою — у сховище браузера: {key,name,size,type}. */
-  /* Файл — у теку учня на компʼютері (matfolder.js), а коли теки чи
-     дозволу немає (телефон, ще не вибрали) — у сховище браузера, як досі.
-     В обидва місця разом не кладемо: книжка на гігабайт двічі — забагато,
-     а сховище браузера таких і не тримало. */
+  /* Чи місце файлів — лише тека на компʼютері (matfolder.js): так у Chrome
+     на компʼютері. Сховище браузера 04.12 книжки втратило, а гігабайтні ще
+     й валили сторінку. Воно лишається там, де теки не буває: інші браузери
+     доступу до тек не дають, а з телефона файл їде на сервер. */
+  function folderOnly() {
+    return !!window.MatFolder && MatFolder.supported() && !C.handheld();
+  }
+
+  var NOT_IN_FOLDER = 'у теку на компʼютері він не ліг';
+
+  /* Покласти файл під ключем — в одне місце, не в обидва: книжка на гігабайт
+     двічі — забагато. Не ліг у теку, де лише їй і місце, — помилка. */
+  function putFile(key, folder, f, opts) {
+    var MF = window.MatFolder;
+    return (MF ? MF.save(key, folder, f, opts) : Promise.resolve(null)).then(function (onDisk) {
+      if (onDisk) return;
+      if (folderOnly()) throw new Error(NOT_IN_FOLDER);
+      return window.ImgStore.put(key, f);
+    });
+  }
+
+  /** Один файл із цього пристрою: {key,name,size,type}. */
   function keepFile(f, folder) {
     var key = 'file_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    var MF = window.MatFolder;
-    return (MF ? MF.save(key, folder, f) : Promise.resolve(null)).then(function (onDisk) {
-      return onDisk ? null : window.ImgStore.put(key, f);
-    }).then(function () {
+    return putFile(key, folder, f).then(function () {
       return { key: key, name: f.name, size: f.size, type: f.type };
     });
   }
@@ -1111,20 +1125,72 @@
     return st ? st.name : '';
   }
 
-  /* По одному, і кожен сам за себе: невдалий не забирає з собою решту, а
-     названий поіменно — мовчки втрачати файли не можна. Повертає те, що
-     вдалося. */
+  /* Що сказати про теку, якою ще не можна користуватися, — за її станом
+     (MatFolder.state): рядком біля додавання (note) і вікном перед ним. */
+  var FOLDER_ASK = {
+    none: { button: 'Вибрати теку',
+      note: 'Файли учнів можна тримати в теці на компʼютері — для кожного учня своя.',
+      title: 'Теку для файлів учнів ще не вибрано',
+      text: 'Файли кожного учня лежать у ній окремою текою. Виберіть її, скажімо «Вектор» у Документах ' +
+        '(якщо вже була — ту саму), і файли ляжуть туди.' },
+    prompt: { button: 'Дозволити',
+      note: 'Тека з файлами учнів чекає дозволу.',
+      title: 'Тека з файлами учнів чекає дозволу',
+      text: 'Так буває після перезапуску Chrome. Дозвольте — і файли ляжуть туди.' }
+  };
+
+  /* Тека чекає дозволу (так після перезапуску Chrome) чи ще не вибрана —
+     перед додаванням вікно з однією кнопкою: про теку Chrome питає лише з
+     дотику людини, а вибір файлів ним не є. true — є куди класти. Вікно
+     закрили — false; Chrome теку не дозволив — вікно лишається. */
+  function folderReady() {
+    if (!folderOnly()) return Promise.resolve(true);
+    return MatFolder.state().then(function (st) {
+      if (st === 'granted') return true;
+      var ask = FOLDER_ASK[st];
+      return new Promise(function (resolve) {
+        C.modal({
+          title: ask.title,
+          body: '<p class="small" style="margin:0 0 12px">' + ask.text + '</p>',
+          buttons: [
+            { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
+            { label: ask.button, kind: 'btn--primary', icon: 'folder', act: 'folder', close: false,
+              onClick: function (root, close) {
+                F.connectFolder().then(function (ok) { if (ok) { resolve(true); close(); } });
+              } }
+          ],
+          onClose: function () { resolve(false); }
+        });
+      });
+    });
+  }
+
+  /* Чому файл не додався — коли причина щось каже людині (решта — в консолі). */
+  function whyNot(e) {
+    var said = (e && (e.name + e.message)) || '';
+    return /quota/i.test(said) ? ' (на диску не вистачає місця)'
+      : said.indexOf(NOT_IN_FOLDER) >= 0 ? ' (' + NOT_IN_FOLDER + ')' : '';
+  }
+
+  /** Вибрані файли — через take(файл); те, що вдалося. Нема куди класти — нічого. */
   function eachFile(picked, take) {
     if (!window.ImgStore || !window.ImgStore.available()) {
       U.toast('Браузер не дає зберігати файли', 'err');
       return Promise.resolve([]);
     }
+    return folderReady().then(function (ready) { return ready ? oneByOne(picked, take) : []; });
+  }
+
+  /* По одному, і кожен сам за себе: невдалий не забирає з собою решту, а
+     названий поіменно — мовчки втрачати файли не можна. Повертає те, що
+     вдалося. */
+  function oneByOne(picked, take) {
     var out = [], bad = [];
     return picked.reduce(function (chain, f) {
       return chain.then(function () { return take(f); }).then(
         function (r) { out.push(r); },
         function (e) {
-          bad.push('«' + f.name + '»' + (/quota/i.test((e && (e.name + e.message)) || '') ? ' (на диску не вистачає місця)' : ''));
+          bad.push('«' + f.name + '»' + whyNot(e));
           console.warn('Файл не додався:', f.name, e && e.message);
         });
     }, Promise.resolve()).then(function () {
@@ -1163,13 +1229,10 @@
         // лише копія з цього пристрою: тягнути книжку з сервера, щоб порівняти, — ні
         return (IS.getLocal || IS.get).call(IS, c.key).then(function (blob) {
           if (blob) return sameBytes(blob, f).then(function (eq) { return eq ? c.m : null; });
-          // «лише на компʼютері», а тут його немає (стерли дані сайту, інший компʼютер) — повертаємо на місце:
-          // у теку учня, коли вона є (старий шлях ключа веде в нікуди — на нову копію), інакше в сховище браузера
+          // «лише на компʼютері», а тут його немає (стерли дані сайту, інший компʼютер) — повертаємо на місце;
+          // старий шлях ключа в теці веде в нікуди — на нову копію
           if (!c.m.local) return null;
-          var MF = window.MatFolder;
-          return (MF ? MF.save(c.key, folder, f, { remap: true }) : Promise.resolve(null)).then(function (onDisk) {
-            return onDisk ? null : IS.put(c.key, f);
-          }).then(function () { return c.m; });
+          return putFile(c.key, folder, f, { remap: true }).then(function () { return c.m; });
         });
       });
     }, Promise.resolve(null));
@@ -1186,13 +1249,9 @@
     var els = (root || document).querySelectorAll('[data-mat-folder]');
     if (!MF || !els.length) return;
     MF.state().then(function (st) {
-      var html = st === 'none'
-        ? '<span>Файли учнів можна тримати в теці на компʼютері — для кожного учня своя.</span>' +
-          '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + 'Вибрати теку</button>'
-        : st === 'prompt'
-          ? '<span>Тека з файлами учнів чекає дозволу.</span>' +
-            '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + 'Дозволити</button>'
-          : '';
+      var ask = FOLDER_ASK[st];
+      var html = ask ? '<span>' + ask.note + '</span>' +
+        '<button type="button" class="btn btn--soft btn--sm" data-act="mat-folder">' + icon('folder', 15) + ask.button + '</button>' : '';
       Array.prototype.forEach.call(els, function (el) { el.innerHTML = html; el.hidden = !html; });
     });
   };
@@ -1399,8 +1458,7 @@
 
   /**
    * Вкладення матеріалу. files — масив {key,name,size,type}, змінюється на місці.
-   * Файли лежать у тому самому сховищі, що й картинки дошки: там на порядки
-   * більше місця, ніж у звичайному сховищі браузера.
+   * Куди лягає сам файл — putFile.
    */
   function mountFileStrip(root, files, onAdd) {
     var strip = root.querySelector('[data-fstrip]');

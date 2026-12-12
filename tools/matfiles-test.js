@@ -99,6 +99,12 @@ function world(opts) {
     losePaths: function () { lostPaths = true; },
     /* Після перезапуску Chrome: тека памʼятається, але її треба дозволити. */
     restart: function () { disk.perm = 'prompt'; },
+    /* Теку на диску перенесли чи стерли: дозвіл є, а покласти в неї не можна. */
+    moveFolder: function () {
+      disk.getDirectoryHandle = function () {
+        return Promise.reject(Object.assign(new Error('gone'), { name: 'NotFoundError' }));
+      };
+    },
     /* Матеріали, додані ще до теки: тоді файл лягав у сховище браузера. Так
        у Chrome більше не додається, але такі книжки в кабінеті є. */
     oldBooks: function (files, studentId) {
@@ -116,6 +122,10 @@ function world(opts) {
 function press(label) { return function (win) { win.press(label); }; }
 function cross(win) { win.cross(); }
 function esc(win) { win.esc(); }
+/* Які вікна бачила людина: «заголовок [кнопки]». */
+function seen(w) { return w.windows.map(function (x) { return x.title + ' [' + x.buttons.join(', ') + ']'; }).join(' | '); }
+/* Дати довершитись тому, що вікно чи форма запустили самі. */
+function settle() { return new Promise(function (r) { setTimeout(r, 30); }); }
 
 function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
 function titles(list) { return list.map(function (m) { return m.title; }).join(', '); }
@@ -289,12 +299,149 @@ scenario('Той самий матеріал для іншого учня — к
   });
 });
 
-scenario('Теку не підключено — як досі, у сховищі браузера', function () {
+/* 12.12: після перезапуску Chrome тека чекає дозволу, і доданий файл тихо
+   лягав у сховище браузера — книжка на гігабайт теж, а саме воно їх і
+   губило. Рішення Микити: вікно з однією кнопкою, і файли — в теку. */
+scenario('Тека чекає дозволу — одне вікно «Дозволити», і всі файли в теці учня, а не в браузері', function () {
   var w = world({ disk: true });
-  return w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id).then(function () {
-    same(w.stored(), 1, 'у сховищі браузера');
-    same(Object.keys(w.disk.kids).length, 0, 'на диску нічого');
+  return w.MF.connect().then(function () {
+    w.restart();
+    w.answer = press('Дозволити');
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка'), pdf('Картка.pdf', 'дроби')], w.st.id);
+  }).then(function (added) {
+    same(seen(w), 'Тека з файлами учнів чекає дозволу [Скасувати, Дозволити]', 'вікно — одне на всі файли');
+    same(titles(added), 'Книга, Картка', 'обидва додано: вибирати їх удруге не треба');
+    ok(onDisk(w, 'Родрік', 'Книга.pdf') && onDisk(w, 'Родрік', 'Картка.pdf'), 'на диску — в теці учня');
+    same(w.stored(), 0, 'у сховищі браузера — нічого');
+    ok(w.windows.length && !w.windows[0].isOpen(), 'вікно закрилось саме');
+    same(w.toasts.length, 0, 'жодних повідомлень');
+    return w.MF.read(added[0].files[0].key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'за ключем відкривається з теки');
   });
+});
+
+scenario('Теки ще не вибрано — вікно «Вибрати теку», і файли лягають у неї', function () {
+  var w = world({ disk: true });
+  w.answer = press('Вибрати теку');
+  return Promise.all([
+    w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id), w.F.addFiles([pdf('Картка.pdf', 'y')], w.st.id)
+  ]).then(function (r) {
+    same(seen(w), 'Теку для файлів учнів ще не вибрано [Скасувати, Вибрати теку]', 'вікно одне, хоч додавань два');
+    same(titles(r[0].concat(r[1])), 'Тиждень, Картка', 'обидва додано');
+    ok(onDisk(w, 'Родрік', 'Тиждень.pdf') && onDisk(w, 'Родрік', 'Картка.pdf'), 'на диску — в теці учня');
+    same(w.stored(), 0, 'у сховищі браузера — нічого');
+  });
+});
+
+scenario('Вікно про теку закрили — нічого не додано й нікуди не записано, а додавати можна й далі', function () {
+  var w = world({ disk: true });
+  function closed(how, answer) {
+    w.answer = answer;
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id).then(function (added) {
+      same([added.length, w.mats().length, w.stored(), w.disk.writes].join('/'), '0/0/0/0',
+        how + ' — ні матеріалу, ні файлу в браузері, ні на диску');
+    });
+  }
+  return w.MF.connect().then(function () {
+    w.restart();
+    return closed('«Скасувати»', press('Скасувати'));
+  }).then(function () { return closed('хрестик', cross); }).then(function () { return closed('Esc', esc); }).then(function () {
+    same(w.windows.length + '/' + w.toasts.length, '3/0', 'щоразу питали, і без повідомлень: людина сама передумала');
+    w.answer = press('Дозволити');
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (added) { same(titles(added), 'Книга', 'наступне додавання не застрягло'); });
+});
+
+scenario('Chrome теку не дозволив — вікно лишається; закрили — нічого не додано', function () {
+  var w = world({ disk: true }), stays;
+  return w.MF.connect().then(function () {
+    w.restart();
+    w.disk.requestPermission = function () { return Promise.resolve('denied'); };
+    w.answer = function (win) {
+      win.press('Дозволити');
+      settle().then(function () { stays = win.isOpen(); win.cross(); });
+    };
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (added) {
+    same(stays, true, 'вікно лишилось: можна дозволити ще раз');
+    same(added.length + '/' + w.stored(), '0/0', 'ні матеріалу, ні файлу в браузері');
+  });
+});
+
+/* Та сама дірка другим шляхом: додана знову книжка лягала в сховище
+   браузера під своїм старим ключем. */
+scenario('Книжку стерли з теки, а тека чекає дозволу — додана знову, вона в теці за старим ключем', function () {
+  var w = world({ disk: true }), key;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function (a) {
+    key = a[0].files[0].key;
+    delete w.disk.kids['Родрік'].kids['Книга.pdf'];
+    w.restart();
+    w.answer = press('Дозволити');
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function () {
+    same(w.mats().length + '/' + w.stored(), '1/0', 'той самий матеріал, у браузер нічого');
+    return w.MF.read(key);
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'відкривається за старим ключем — з теки');
+  });
+});
+
+scenario('Тека дозволена, а файли в неї не лягли (її перенесли чи стерли) — названо, чому, і в браузер нічого', function () {
+  var w = world({ disk: true });
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Стара.pdf', 'книжка')], w.st.id);
+  }).then(function () {
+    w.moveFolder();
+    return w.F.addFiles([pdf('Стара.pdf', 'книжка'), pdf('Нова.pdf', 'інша')], w.st.id);
+  }).then(function (added) {
+    same([added.length, w.mats().length, w.stored()].join('/'), '0/1/0', 'не додано; матеріалу без файлу не зʼявилось; у браузері нічого');
+    same(w.toasts.join(), 'err: Не вдалося додати «Стара.pdf» (у теку на компʼютері він не ліг), ' +
+      '«Нова.pdf» (у теку на компʼютері він не ліг)', 'сказано, які й чому');
+  });
+});
+
+/* Свіжий Chrome на Android теж уміє теки, але теки кабінету на телефоні
+   немає: звідти файл їде на сервер, а для цього він потрібен у браузері. */
+scenario('Телефон, що вміє теки, — без вікна: файл у сховищі браузера і їде на сервер', function () {
+  var w = world({ disk: true, touch: true });
+  return w.F.addFiles([pdf('А.pdf', 'x')], w.st.id).then(function (a) {
+    same(w.windows.length + '/' + w.stored(), '0/1', 'вікна немає, файл у сховищі браузера');
+    ok(!a[0].local && w.S.serverImageKeys().indexOf(a[0].files[0].key) >= 0, 'і їде на сервер');
+  });
+});
+
+scenario('«Додати файл» у формі («Моя справа») — те саме вікно й та сама тека', function () {
+  var w = world({ disk: true });
+  w.answer = function (form) {
+    w.answer = press('Вибрати теку');                       // наступне вікно — вже про теку
+    var input = form.find('[data-file-input]');
+    input.files = [pdf('Стаття.pdf', 'границя')];
+    input.fire('change');
+  };
+  w.F.deskItem(null);
+  return settle().then(function () {
+    same(seen(w), 'Нова справа [Скасувати, Створити] | Теку для файлів учнів ще не вибрано [Скасувати, Вибрати теку]', 'спершу — тека');
+    ok(onDisk(w, 'Бібліотека', 'Стаття.pdf'), 'файл — у теці «Бібліотека»');
+    same(w.stored(), 0, 'у сховищі браузера — нічого');
+    var rows = w.windows[0].find('[data-fstrip]').children.map(function (x) { return x.innerHTML; });
+    ok(rows.length === 1 && /Стаття\.pdf/.test(rows[0]), 'і рядок файлу — у формі, що лишилась відкритою');
+  });
+});
+
+scenario('Рядок про теку біля додавання: не вибрано, чекає дозволу, готова', function () {
+  var w = world({ disk: true }), el = {};
+  function note(want, when) {
+    w.F.fillFolderNotes({ querySelectorAll: function () { return [el]; } });
+    return settle().then(function () {
+      same(el.hidden ? '—' : el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), want, when);
+    });
+  }
+  return note('Файли учнів можна тримати в теці на компʼютері — для кожного учня своя. Вибрати теку', 'не вибрано')
+    .then(w.MF.connect).then(function () { return note('—', 'готова — рядка немає'); })
+    .then(function () { w.restart(); return note('Тека з файлами учнів чекає дозволу. Дозволити', 'чекає дозволу'); });
 });
 
 /* Саме те, що бачив Микита 05.12: книжка значиться, а файлу немає. Додав
@@ -538,9 +685,7 @@ scenario('Тека була, але файл у неї не ліг (теку п�
     return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
   }).then(function (a) {
     key = a[0].files[0].key;
-    w.disk.getDirectoryHandle = function () {
-      return Promise.reject(Object.assign(new Error('gone'), { name: 'NotFoundError' }));
-    };
+    w.moveFolder();
     return w.F.restoreFile(key, pdf('Книга.pdf', 'книжка')).catch(function (e) { err = e; });
   }).then(function () {
     ok(!!err, 'не повернуто — і сказано чому (' + (err && err.message) + ')');

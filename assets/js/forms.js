@@ -1101,13 +1101,14 @@
   var NOT_IN_FOLDER = 'у теку на компʼютері він не ліг';
 
   /* Покласти файл під ключем — в одне місце, не в обидва: книжка на гігабайт
-     двічі — забагато. Не ліг у теку, де лише їй і місце, — помилка. */
+     двічі — забагато. Не ліг у теку, де лише їй і місце, — помилка.
+     → true — у теці, false — у сховищі браузера. */
   function putFile(key, folder, f, opts) {
     var MF = window.MatFolder;
     return (MF ? MF.save(key, folder, f, opts) : Promise.resolve(null)).then(function (onDisk) {
-      if (onDisk) return;
+      if (onDisk) return true;
       if (folderOnly()) throw new Error(NOT_IN_FOLDER);
-      return window.ImgStore.put(key, f);
+      return window.ImgStore.put(key, f).then(function () { return false; });
     });
   }
 
@@ -1266,20 +1267,16 @@
   /**
    * Файл, якого тут немає, людина вказала сама — кладемо під тим самим
    * ключем у теку учня, за яким матеріал. Теки немає (не вибрали, чекає
-   * дозволу, перенесли) — помилка, а не сховище браузера: книжкам на
-   * гігабайт там не місце, саме воно їх і губило. Туди — лише в браузері
-   * без доступу до тек (не Chrome), як досі.
+   * дозволу, перенесли) — помилка (putFile).
    * Імʼя на диску — як у вказаного файлу. Старий шлях ключа вже нікуди не
    * веде (теку перейменували чи стерли) — ключ переходить на нову копію.
    * true — повернуто, тобто за ключем справді відкривається.
    */
   F.restoreFile = function (key, file) {
-    var m = materialOfKey(key), MF = window.MatFolder;
+    var m = materialOfKey(key);
     var folder = m && (m.students || [])[0] ? folderOf(m.students[0]) : '';
-    if (!MF || !MF.supported()) return window.ImgStore.put(key, file).then(function () { return true; });
-    return MF.save(key, folder, file, { remap: true }).then(function (onDisk) {
-      if (!onDisk) throw new Error('у теку на компʼютері він не ліг');
-      return MF.read(key);
+    return putFile(key, folder, file, { remap: true }).then(function (onDisk) {
+      return onDisk ? MatFolder.read(key) : true;
     }).then(function (f) {
       if (!f) throw new Error('з теки на компʼютері він не відкривається');
       return true;
@@ -1369,7 +1366,7 @@
     if (!m || !m.local || C.handheld()) { U.toast(S.fileMissing(key, name), 'err'); return; }
     var restored = false;
     // без доступу до тек (не Chrome) файл ляже назад у сховище браузера (F.restoreFile)
-    var toFolder = window.MatFolder && MatFolder.supported();
+    var toFolder = folderOnly();
     C.modal({
       title: 'Файлу немає на цьому компʼютері',
       sub: name,

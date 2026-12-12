@@ -298,6 +298,35 @@ scenario('Список учнів у формі містить учня запи
   ok(C.studentSelect('studentId', active.id).indexOf('· архів') < 0, 'для активного учня архівних у списку немає');
 });
 
+/* «Щоб на дошці теж можна було одразу помітити проведене заняття»: позначка
+   в шапці дошки. Дошка не перемальовується, тож напис на ній буває старий. */
+scenario('Позначка «Проведено» на дошці: ставить і знімає те саме, що галочка в розкладі', function () {
+  var t = freshStore(), S = t.S, C = t.C;
+  var st = S.add('students', { name: 'Дошка', grade: '9 клас', price: 500, schedule: [] });
+  var id = S.add('lessons', { studentId: st.id, date: isoIn(0, '10:00'), status: 'planned', price: 500 }).id;
+  function pays() { return S.db().payments.filter(function (p) { return p.lessonId === id; }).length; }
+  function state() { return S.get('lessons', id).status + ' / ' + pays(); }
+  function shown() { return (/aria-checked="(\w+)"/.exec(C.lessonDone(S.get('lessons', id))) || [])[1]; }
+
+  same(shown(), 'false', 'запланований — без галочки');
+  S.setLessonDone(id, true);
+  same(state() + ' / ' + shown(), 'done / 1 / true', 'дотик — проведено, оплату зараховано, галочка стоїть');
+  S.setLessonDone(id, true);
+  same(state(), 'done / 1', 'відмітили ще й деінде — друга оплата не зʼявилась і нічого не знялось');
+  S.setLessonDone(id, false);
+  same(state() + ' / ' + shown(), 'planned / 0 / false', 'зняли — знову запланований, без оплати');
+  S.setLessonDone(id, false);
+  same(state(), 'planned / 0', 'і вдруге — те саме');
+
+  S.completeLesson(id, false);                        // у картці уроку: проведено, а платять потім
+  S.setLessonDone(id, true);
+  same(state(), 'done / 0', 'урок, відмічений без оплати, оплаченим сам не стає');
+  ok(/ще не оплачено/.test(C.lessonDone(S.get('lessons', id))), 'і підказка на кнопці про це каже');
+  S.update('lessons', id, { status: 'cancelled' });
+  S.setLessonDone(id, false);
+  same(state(), 'cancelled / 0', 'скасований деінде зі старої дошки запланованим не стає');
+});
+
 scenario('Курс заморожується лише справжній курс того дня', function () {
   var t = freshStore({ historic: function () { return false; } });   // архівного ще немає
   var S = t.S;

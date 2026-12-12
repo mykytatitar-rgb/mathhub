@@ -157,6 +157,7 @@
             : U.esc('Моя справа' + (deskItem.tag ? ' · ' + deskItem.tag : ''))) +
           '</div>' +
         '</div>' +
+        (lesson ? C.lessonDone(lesson) : '') +
 
         '<div class="spacer row board-top__acts" style="gap:8px;flex-wrap:wrap">' +
           '<button class="board-top__saved" data-saved data-act="board-saved" hidden></button>' +
@@ -5915,6 +5916,12 @@
     },
     'board-history': function () { historyDialog(); },
     'board-measures': function () { toggleMeasures(); },
+    // міняється лише сама позначка: дошку посеред уроку не перемальовуємо й нічим не перекриваємо
+    'board-done': function (id, el) {
+      S.setLessonDone(id, el.getAttribute('aria-checked') !== 'true');
+      var l = S.get('lessons', id);
+      if (l) el.outerHTML = C.lessonDone(l);
+    },
     'board-copy': function (_a, el) {
       // на телефоні клавіш немає — коротко підсвічуємо саму кнопку, без повідомлення
       if (cur.engine.copySelection() && el) {

@@ -27,6 +27,16 @@
     return C.badge(cfg.label, cfg.badge);
   };
 
+  /** Позначка «Проведено» в шапці дошки (S.setLessonDone). */
+  C.lessonDone = function (l) {
+    var on = l.status === 'done';
+    return '<button class="board-done' + (on ? ' is-on' : '') + '" data-act="board-done" data-arg="' + l.id + '" ' +
+      'role="checkbox" aria-checked="' + on + '" aria-label="Проведено" title="' +
+      (on ? 'Проведено' + (l.paid ? ' й оплачено' : ', ще не оплачено') + ' — натисніть, щоб скасувати'
+          : 'Провести й відмітити оплату') + '">' +
+      '<i class="board-done__box">' + icon('check', 13) + '</i><span class="board-done__txt">Проведено</span></button>';
+  };
+
   /** Дописка до опису матеріалу, файли якого на сервер не йдуть (m.local). */
   C.localTag = function (m) { return m && m.local ? ' · лише на компʼютері' : ''; };
 

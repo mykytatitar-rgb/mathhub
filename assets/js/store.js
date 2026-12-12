@@ -2220,6 +2220,18 @@
     return true;
   };
 
+  /**
+   * Позначка «Проведено» на дошці: поставити (разом з оплатою, як галочка в
+   * розкладі) чи зняти. Саме «зробити таким», а не «перемкнути»: дошка не
+   * перемальовується, і урок уже могли відмітити в іншій вкладці — дотик до
+   * старої позначки тоді нічого не міняє, а не знімає оплату.
+   */
+  S.setLessonDone = function (lessonId, on) {
+    var l = S.get('lessons', lessonId);
+    if (!l || (l.status === 'done') === on) return false;
+    return on ? S.completeLesson(lessonId, true) : S.uncompleteLesson(lessonId);
+  };
+
   /** Постійне посилання на зустріч: у учня власне, інакше спільне з налаштувань. */
   S.meetUrlFor = function (studentId) {
     var st = studentId ? S.get('students', studentId) : null;

@@ -67,6 +67,23 @@
 .board-peer.is-away { border-color: rgba(229, 72, 77, .45); color: #B42318; }
 @media (hover: hover) { .board-peer:hover { border-color: rgba(229, 72, 77, .6); } }
 
+/* «Проведено»: порожній кружечок — ще ні, зелений з галочкою — так */
+.board-done {
+  display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto;
+  padding: 5px 11px 5px 6px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff;
+  font-family: inherit; font-size: 12.5px; font-weight: 650; color: var(--ink-2);
+  white-space: nowrap; cursor: pointer;
+}
+.board-done__box {
+  width: 19px; height: 19px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1.5px solid rgba(23, 22, 58, .28); color: transparent;
+}
+.board-done.is-on { color: var(--green); border-color: var(--green); }
+.board-done.is-on .board-done__box { background: var(--green); border-color: var(--green); color: #fff; }
+@media (hover: hover) { .board-done:hover { border-color: var(--green); } }
+
 /* ---------- Робоча область ---------- */
 
 .board-body { flex: 1; position: relative; overflow: hidden; min-height: 0; }
@@ -182,6 +199,8 @@
   /* учень — лише кружечком з першою літерою: ім'я забирало б місце в назви */
   .board-peer { padding: 0; border: 0; background: none; width: 38px; height: 38px; justify-content: center; flex: 0 0 38px; }
   .board-peer__txt { display: none; }
+  .board-done { padding: 0; border: 0; background: none; width: 38px; height: 38px; justify-content: center; }
+  .board-done__txt { display: none; }
   .board-top { flex-wrap: nowrap; gap: 6px; padding: 6px 8px; }
   /* лежачи телефон ширший за 640 px, і загальне «38 px під палець» сюди не діє */
   .board-top .icon-btn { min-width: 38px; min-height: 38px; }

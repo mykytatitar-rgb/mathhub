@@ -234,7 +234,48 @@ function absentCase() {
   }).then(function () {
     there = true;                              // інший пристрій довантажив її за 3 хвилини
     return lesson(5);
-  }).then(function (url) { ok(!!url, 'довантажив інший пристрій — учень бачить її за лічені хвилини'); });
+  }).then(function (url) {
+    ok(!!url, 'довантажив інший пристрій — учень бачить її за лічені хвилини');
+  }).then(publicFileCase);
+}
+
+/* Картинку, якої немає ні тут, ні у своєму сховищі, дошка шукає ще у двох
+   відкритих місцях: копія в уроці й файл від учня. Обидва питались що 20
+   секунд — на дошці з 211 такими картинками 76 тисяч запитів за годину. */
+function publicFileCase() {
+  console.log('\n• Картинка за відкритою адресою: немає — питаємо дедалі рідше, зʼявилась — беремо');
+  var asked = [], there = false;
+  var k = cabinet(function (url, opts) {
+    asked.push(((opts && opts.method) || 'GET') + ' ' + url);
+    return { ok: there, status: there ? 200 : 404, headers: { get: function () { return there ? 'image/png' : null; } },
+             blob: function () { return Promise.resolve({ size: 9, type: 'image/png' }); } };
+  });
+  var url = k.Cloud.shareImageUrl('tok', 'img_lost');
+  function board(min) {                        // відкрита дошка пробує що 20 секунд
+    var left = min * 3;
+    function step() { return k.Cloud.publicFile(url).then(function (b) { k.pass(20000); return b || --left <= 0 ? b : step(); }); }
+    return step();
+  }
+  return board(60).then(function (b) {
+    ok(b === null, 'файлу немає — null');
+    ok(asked.length <= 7, 'за годину не більше 7 питань, а не 180 (було ' + asked.length + ')');
+    asked.length = 0;
+    return k.Cloud.shareHas('tok', 'img_lost');
+  }).then(function (has) {
+    ok(has === false && asked.length === 0, 'перевидання про той самий файл удруге не питає (' + asked.length + ')');
+    there = true;
+    return board(60);
+  }).then(function (b) {
+    ok(!!b, 'файл зʼявився — узяли');
+    k = cabinet(function (url2) {              // за адресою щось інше, не картинка
+      asked.push(url2);
+      return { ok: true, status: 200, headers: { get: function () { return 'text/html'; } } };
+    });
+    asked.length = 0;
+    return board(60);
+  }).then(function (b) {
+    ok(b === null && asked.length <= 7, 'відповідь не картинка — так само дедалі рідше (було ' + asked.length + ')');
+  });
 }
 
 /* Вхід без збереженої сесії на сервер, де власник є (taken) чи ще ні. */

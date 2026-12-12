@@ -324,13 +324,7 @@
       if (token) urls.push(pub + 'uploads/' + encodeURIComponent(token) + '/' + encodeURIComponent(key));
 
       return urls.reduce(function (chain, url) {
-        return chain.then(function (got) {
-          if (got) return got;
-          return fetch(url).then(function (r) {
-            var ct = r.headers.get('content-type') || '';
-            return r.ok && ct.indexOf('image/') === 0 ? r.blob() : null;
-          }).catch(function () { return null; });
-        });
+        return chain.then(function (got) { return got || Cloud.publicFile(url); });
       }, Promise.resolve(null)).then(function (got) {
         if (got) ImgStore.put(key, got).catch(function () {});
         return got;

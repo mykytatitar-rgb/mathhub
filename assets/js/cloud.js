@@ -694,20 +694,30 @@
    * відправити ще раз, — вкладка падала. Тепер спершу питаємо сервер
    * заголовком (HEAD): кілька байтів замість файлу.
    */
-  var notThere = U.pauses(60000, 3600000);   // файл, якого там немає, — питати дедалі рідше
+  var notThere = U.pauses(60000, 3600000);   // адреси, де файлу немає, — питати дедалі рідше
   Cloud.shareHas = function (token, key, folder) {
     folder = folder || 'img';
     var mark = folder + '/' + key;
     var m = sentImages();
     if (m[token] && m[token][mark]) return Promise.resolve(true);
-    var id = token + '/' + mark;
-    if (notThere.left(id)) return Promise.resolve(false);
-    return timedFetch(Cloud.shareImageUrl(token, key, folder), { method: 'HEAD' }, REQ_MS)
+    var url = Cloud.shareImageUrl(token, key, folder);
+    if (notThere.left(url)) return Promise.resolve(false);
+    return timedFetch(url, { method: 'HEAD' }, REQ_MS)
       .then(function (res) {
         if (res && res.ok) { rememberImage(token, mark); return true; }
-        notThere.miss(id);
+        notThere.miss(url);
         return false;
       }, function () { return false; });
+  };
+
+  /** Картинка за відкритою адресою (копія в уроці, файл від учня) або null. */
+  Cloud.publicFile = function (url) {
+    if (notThere.left(url)) return Promise.resolve(null);
+    return fetch(url).then(function (r) {
+      var image = r.ok && (r.headers.get('content-type') || '').indexOf('image/') === 0;
+      if (!image) { notThere.miss(url); return null; }
+      return r.blob();
+    }).catch(function () { return null; });
   };
 
   /**

@@ -1242,7 +1242,7 @@
     S.attachedFiles().forEach(function (f) { sizes[f.key] = f.size; });
     var places = [function () { return IS.keys(); }];      // кожне: ключі → ті з них, що там є
     if (MF) places.push(function (rest) { return MF.present(rest, sizes); });
-    if (DC) places.push(DC.present);
+    if (DC) places.push(function (rest) { return DC.present(rest, sizes); });
     return places.reduce(function (chain, place) {
       return chain.then(function (rest) {
         return rest.length ? place(rest).then(function (found) { return without(rest, found); }) : rest;
@@ -1299,53 +1299,73 @@
     return { text: said.join('. '), kind: r.back.length && !r.failed.length ? 'ok' : 'err' };
   };
 
+  /* Вікно «Файлу немає на цьому компʼютері»: чого бракує — те й просить
+     головна кнопка. Ключі — MatFolder.state() і «here»: файл уже на місці. */
+  var LOST = 'Кабінет памʼятає матеріал, але сам файл браузер не втримав (з великими книжками так буває). ';
+  var LOST_STEPS = {
+    none: { label: 'Вибрати теку', icon: 'folder',
+      say: LOST + 'Виберіть на компʼютері теку для файлів учнів: туди ляже копія, і далі він відкриватиметься звідти.' },
+    prompt: { label: 'Дозволити', icon: 'folder',
+      say: 'Тека з файлами учнів чекає дозволу. Якщо файл у ній — він одразу знайдеться.' },
+    granted: { label: 'Вказати файл', icon: 'upload',
+      say: LOST + 'Вкажіть його — копія ляже в теку на компʼютері, і далі він відкриватиметься звідти.' },
+    // без доступу до тек (не Chrome) файл лягає назад у сховище браузера (F.restoreFile)
+    unsupported: { label: 'Вказати файл', icon: 'upload',
+      say: LOST + 'Вкажіть його на компʼютері — копія знову ляже в сховище браузера.' },
+    here: { label: 'Відкрити', icon: 'eye', say: 'Файл на місці.' }
+  };
+
   /**
    * Файлу немає ні тут, ні на сервері. Для «лише на компʼютері» на
-   * компʼютері — не червоне повідомлення, а вікно «Вказати файл»: раз
-   * показав книжку — далі вона відкривається з теки учня. then(blob) —
-   * що робити, коли файл повернуто (відкрити — вже новим дотиком).
+   * компʼютері — не червоне повідомлення, а вікно, яке веде до файлу: тека
+   * (коли її не вибрано чи вона чекає дозволу), тоді сам файл, тоді
+   * reopen() — відкрити, вже новим дотиком: вкладку браузер відкриває лише
+   * з нього. Раз показав книжку — далі вона відкривається з теки учня.
    */
   F.fileMissing = function (key, name, reopen) {
-    var m = materialOfKey(key);
+    var m = materialOfKey(key), MF = window.MatFolder;
     if (!m || !m.local || C.handheld()) { U.toast(S.fileMissing(key, name), 'err'); return; }
-    var restored = false;
-    // без доступу до тек (не Chrome) файл ляже назад у сховище браузера (F.restoreFile)
-    var toFolder = window.MatFolder && MatFolder.supported();
-    C.modal({
-      title: 'Файлу немає на цьому компʼютері',
-      sub: name,
-      body: '<p class="small" style="margin:0 0 12px">Кабінет памʼятає матеріал, але сам файл браузер не втримав ' +
-        '(з великими книжками так буває). Вкажіть його на компʼютері — ' +
-        (toFolder ? 'копія ляже в теку учня, і далі він відкриватиметься звідти.'
-                  : 'копія знову ляже в сховище браузера.') + '</p>' + F.folderNoteHtml(),
-      buttons: [
-        { label: 'Закрити', kind: 'btn--ghost', act: 'cancel' },
-        { label: 'Вказати файл', kind: 'btn--primary', icon: 'upload', act: 'pick', close: false,
-          onClick: function (root, close) {
-            // повернуто — та сама кнопка вже «Відкрити»: вкладку браузер відкриває лише з дотику
-            if (restored) { close(); if (reopen) reopen(); return; }
-            F.pickFiles(function (files) {
-              if (!files[0]) return;
-              F.restoreFile(key, files[0]).then(function () {
-                restored = true;
-                if (!reopen) { close(); return; }
-                var btn = root.querySelector('[data-mb="pick"]');
-                if (btn) btn.innerHTML = icon('eye', 16) + 'Відкрити';
-              }, function (e) {
-                U.toast('Не вдалося зберегти файл: ' + ((e && e.message) || e), 'err');
+    (MF ? MF.state() : Promise.resolve('unsupported')).then(function (step) {
+      function turn(root, close, next) {
+        if (next === 'here' && !reopen) { close(); return; }
+        step = next;
+        root.querySelector('[data-mb="pick"]').innerHTML = icon(LOST_STEPS[step].icon, 16) + LOST_STEPS[step].label;
+        root.querySelector('[data-lost-say]').textContent = LOST_STEPS[step].say;
+      }
+      C.modal({
+        title: 'Файлу немає на цьому компʼютері',
+        sub: name,
+        body: '<p class="small" style="margin:0" data-lost-say>' + LOST_STEPS[step].say + '</p>',
+        buttons: [
+          { label: 'Закрити', kind: 'btn--ghost', act: 'cancel' },
+          { label: LOST_STEPS[step].label, kind: 'btn--primary', icon: LOST_STEPS[step].icon, act: 'pick', close: false,
+            onClick: function (root, close) {
+              if (step === 'here') { close(); reopen(); return; }
+              if (step === 'none' || step === 'prompt') {
+                F.connectFolder().then(function (ok) {
+                  // книжка могла весь цей час лежати в теці
+                  return ok && window.ImgStore.get(key).then(function (f) { turn(root, close, f ? 'here' : 'granted'); });
+                });
+                return;
+              }
+              F.pickFiles(function (files) {
+                if (!files[0]) return;
+                F.restoreFile(key, files[0]).then(function () { turn(root, close, 'here'); }, function (e) {
+                  U.toast('Не вдалося зберегти файл: ' + ((e && e.message) || e), 'err');
+                });
               });
-            });
-          } }
-      ],
-      onMount: function (root) { F.fillFolderNotes(root); }
+            } }
+        ]
+      });
     });
   };
 
-  /** Дотик «Вибрати теку» / «Дозволити». */
+  /** Дотик «Вибрати теку» / «Дозволити» — де б він не стався. */
   F.connectFolder = function () {
     var MF = window.MatFolder;
     if (!MF) return Promise.resolve(false);
     return MF.connect().then(function (ok) {
+      if (ok && window.DiskCopy) DiskCopy.run();
       F.fillFolderNotes(document);
       return ok;
     });

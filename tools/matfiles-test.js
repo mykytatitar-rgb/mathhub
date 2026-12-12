@@ -57,7 +57,8 @@ function world(opts) {
     ImgStore: {
       available: function () { return !opts.noStore; },
       put: function (k, f) {
-        if (opts.full && opts.full(f)) return Promise.reject(new Error('QuotaExceededError'));
+        var refused = opts.refuse && opts.refuse[f.name];      // імʼя файлу → помилка сховища
+        if (refused) return Promise.reject(new Error(refused));
         bytes[k] = f;
         return Promise.resolve(k);
       },
@@ -233,14 +234,13 @@ scenario('Файл «лише на компʼютері» зник із брау
 });
 
 scenario('Що не додалося — сказано поіменно, решта додана', function () {
-  var w = world({ full: function (f) { return f.name === 'Не влізло.pdf'; } });
+  var w = world({ refuse: { 'Не влізло.pdf': 'QuotaExceededError', 'Зник.pdf': 'NotReadableError' } });
   var huge = { name: 'Відео.mp4', size: 350 * MB, type: 'video/mp4' };
-  return w.F.addFiles([huge, pdf('Не влізло.pdf', 'x'), pdf('Добрий.pdf', 'y')], w.st.id).then(function (a) {
+  return w.F.addFiles([huge, pdf('Не влізло.pdf', 'x'), pdf('Зник.pdf', 'z'), pdf('Добрий.pdf', 'y')], w.st.id).then(function (a) {
     same(titles(a), 'Відео, Добрий', 'добрі файли на місці, і 350-мегабайтний теж');
     same(w.mats().length, 2, 'матеріалів без файлу не лишилось');
-    ok(w.toasts.length && w.toasts.every(function (t) { return /^err: /.test(t); }), 'лише повідомлення про невдачу');
-    var all = w.toasts.join(' | ');
-    ok(all.indexOf('Відео') < 0 && all.indexOf('«Не влізло.pdf» (на диску не вистачає місця)') >= 0, 'названо той, що не вліз, з причиною (' + all + ')');
+    same(w.toasts.join(' | '), 'err: Не вдалося додати «Не влізло.pdf» (на диску не вистачає місця), «Зник.pdf»',
+      'одне повідомлення, лише про невдалі; причина — де вона відома');
   });
 });
 
@@ -432,19 +432,23 @@ scenario('«Додати файл» у формі («Моя справа») — 
     same(w.stored(), 0, 'у сховищі браузера — нічого');
     var rows = w.windows[0].find('[data-fstrip]').children.map(function (x) { return x.innerHTML; });
     ok(rows.length === 1 && /Стаття\.pdf/.test(rows[0]), 'і рядок файлу — у формі, що лишилась відкритою');
+    w.windows[0].press('Скасувати');
+    ok(!w.windows[0].isOpen(), 'а форма закривається, як і раніше');
   });
 });
 
 /* Файли учня з Telegram додає той самий F.addFiles. Не додався — далі чекає
    у «Від учнів»: звідти він зникав, ніби опублікований, хоч не ліг нікуди. */
 scenario('Файли учня з Telegram: не додано — далі чекають у «Від учнів», додано — вже ні', function () {
-  var w = world({ disk: true, telegram: true }), open = w.disk.getDirectoryHandle;
+  var w = world({ disk: true, telegram: true }), open = w.disk.getDirectoryHandle, offline = '';
   w.S.update('students', w.st.id, { tgId: 7 });
   ['Домашка.pdf', 'Чернетка.pdf'].forEach(function (name, i) {
     w.S.add('tginbox', { id: 'tg' + i, kind: 'business', chat: 7, at: '2026-12-12T09:00:0' + i + 'Z',
       file: { id: 'f' + i, name: name, size: 14 } });
   });
-  w.TG.fileBlob = function (it) { return Promise.resolve(pdf(it.file.name, it.id)); };      // без мережі
+  w.TG.fileBlob = function (it) {      // без мережі
+    return it.id === offline ? Promise.reject(new Error('немає звʼязку')) : Promise.resolve(pdf(it.file.name, it.id));
+  };
   /* «Опублікувати позначене» у вікні «Від учнів»; обидва файли позначено.
      → скільки їх чекає / скільки матеріалів. */
   function publish(answer) {
@@ -469,6 +473,13 @@ scenario('Файли учня з Telegram: не додано — далі чек
     same(r, '2/0', 'у теку не лягли — теж чекають');
     same(w.toasts.join(), 'err: Не вдалося додати «Домашка.pdf» (у теку на компʼютері він не ліг)', 'і сказано чому');
     w.disk.getDirectoryHandle = open;
+    w.toasts.length = 0;
+    offline = 'tg0';
+    return publish(null);
+  }).then(function (r) {
+    same(r, '1/1', 'один не завантажився з Telegram — чекає лише він, другий додано');
+    same(w.toasts.join(), 'err: Не додалось: «Домашка.pdf»: немає звʼязку', 'і його названо');
+    offline = '';
     return publish(null);
   }).then(function (r) {
     same(r, '0/2', 'додано — у «Від учнів» їх уже немає');
@@ -481,12 +492,13 @@ scenario('Рядок про теку біля додавання: не вибр�
   function note(want, when) {
     w.F.fillFolderNotes({ querySelectorAll: function () { return [el]; } });
     return settle().then(function () {
-      same(el.hidden ? '—' : el.innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), want, when);
+      same(el.hidden ? '—' : el.innerHTML.replace(/<button[^>]*data-act="([^"]*)"[^>]*>/g, ' $1: ').replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ').trim(), want, when);
     });
   }
-  return note('Файли учнів можна тримати в теці на компʼютері — для кожного учня своя. Вибрати теку', 'не вибрано')
+  return note('Файли учнів можна тримати в теці на компʼютері — для кожного учня своя. mat-folder: Вибрати теку', 'не вибрано')
     .then(w.MF.connect).then(function () { return note('—', 'готова — рядка немає'); })
-    .then(function () { w.restart(); return note('Тека з файлами учнів чекає дозволу. Дозволити', 'чекає дозволу'); });
+    .then(function () { w.restart(); return note('Тека з файлами учнів чекає дозволу. mat-folder: Дозволити', 'чекає дозволу'); });
 });
 
 /* Саме те, що бачив Микита 05.12: книжка значиться, а файлу немає. Додав

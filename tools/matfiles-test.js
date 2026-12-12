@@ -70,18 +70,22 @@ function world(opts) {
   ctx.window = ctx;
   ctx.Blob = Blob; ctx.File = File;
   /* Тека матеріалів (matfolder.js): disk — підключена тека в памʼяті;
-     noFolders — браузер без доступу до тек (не Chrome): matfolder.js є, вибору теки немає. */
+     noFolders — браузер без доступу до тек (не Chrome): matfolder.js є, вибору теки немає.
+     telegram — ще й скринька бота з вікном «Від учнів» (tginbox.js, views-tg.js). */
   var disk = opts.disk ? require('./fakefs').folder('Вектор') : null;
   if (disk) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
+  ctx.V = {};
   vm.createContext(ctx);
-  (disk || opts.noFolders ? ['matfolder'] : []).concat(['utils', 'store', 'components', 'forms']).forEach(function (n) {
+  (disk || opts.noFolders ? ['matfolder'] : []).concat(['utils', 'store', 'components', 'forms'],
+    opts.telegram ? ['tginbox', 'views-tg'] : []).forEach(function (n) {
     vm.runInContext(src('assets/js/' + n + '.js'), ctx, { filename: n + '.js' });
   });
   ctx.S.load();
   ctx.S.db().materials.length = 0;
   ctx.U.toast = function (t, kind) { toasts.push((kind || '') + ': ' + t); };
   var st = ctx.S.add('students', { name: 'Родрік', grade: '9 клас', price: 500, schedule: [] });
+  if (opts.telegram) ctx.S.db().tutor.tg = { token: 'токен', bot: 'bot' };
   var lostPaths = false;              // сховище шляхів мовчки не зберігає нових (w.losePaths)
   if (disk) {
     var kv = {};
@@ -93,7 +97,7 @@ function world(opts) {
   }
   w = {
     S: ctx.S, F: ctx.F, C: ctx.C, st: st, toasts: toasts, bytes: bytes, fetched: fetched, disk: disk, MF: ctx.MatFolder,
-    windows: windows, answer: null,
+    V: ctx.V, TG: ctx.TgInbox, windows: windows, answer: null,
     mats: function () { return ctx.S.db().materials; },
     stored: function () { return Object.keys(bytes).length; },
     losePaths: function () { lostPaths = true; },
@@ -428,6 +432,47 @@ scenario('«Додати файл» у формі («Моя справа») — 
     same(w.stored(), 0, 'у сховищі браузера — нічого');
     var rows = w.windows[0].find('[data-fstrip]').children.map(function (x) { return x.innerHTML; });
     ok(rows.length === 1 && /Стаття\.pdf/.test(rows[0]), 'і рядок файлу — у формі, що лишилась відкритою');
+  });
+});
+
+/* Файли учня з Telegram додає той самий F.addFiles. Не додався — далі чекає
+   у «Від учнів»: звідти він зникав, ніби опублікований, хоч не ліг нікуди. */
+scenario('Файли учня з Telegram: не додано — далі чекають у «Від учнів», додано — вже ні', function () {
+  var w = world({ disk: true, telegram: true }), open = w.disk.getDirectoryHandle;
+  w.S.update('students', w.st.id, { tgId: 7 });
+  ['Домашка.pdf', 'Чернетка.pdf'].forEach(function (name, i) {
+    w.S.add('tginbox', { id: 'tg' + i, kind: 'business', chat: 7, at: '2026-12-12T09:00:0' + i + 'Z',
+      file: { id: 'f' + i, name: name, size: 14 } });
+  });
+  w.TG.fileBlob = function (it) { return Promise.resolve(pdf(it.file.name, it.id)); };      // без мережі
+  /* «Опублікувати позначене» у вікні «Від учнів»; обидва файли позначено.
+     → скільки їх чекає / скільки матеріалів. */
+  function publish(answer) {
+    var section = { querySelectorAll: function () { return ['tg0', 'tg1'].map(function (id) { return { checked: true, dataset: { tgPick: id } }; }); } };
+    var go = { dataset: { tgGo: '7' }, closest: function () { return section; } };
+    w.answer = function (win) {
+      w.answer = answer;
+      win.find('[data-tg-box]').fire('click', { target: { closest: function (sel) { return sel === '[data-tg-go]' ? go : null; } } });
+    };
+    w.V.tgStudents();
+    return settle().then(function () { return w.TG.waiting(w.TG.list(), w.TG.ignored()) + '/' + w.mats().length; });
+  }
+  return publish(press('Скасувати')).then(function (r) {
+    same(r, '2/0', 'вікно про теку закрили — чекають і далі');
+    same(w.windows.length, 2, 'і про теку спитано раз, а не на кожен файл');      // перше вікно — «Від учнів»
+    w.answer = null;
+    return w.MF.connect();
+  }).then(function () {
+    w.moveFolder();
+    return publish(null);
+  }).then(function (r) {
+    same(r, '2/0', 'у теку не лягли — теж чекають');
+    same(w.toasts.join(), 'err: Не вдалося додати «Домашка.pdf» (у теку на компʼютері він не ліг)', 'і сказано чому');
+    w.disk.getDirectoryHandle = open;
+    return publish(null);
+  }).then(function (r) {
+    same(r, '0/2', 'додано — у «Від учнів» їх уже немає');
+    ok(onDisk(w, 'Родрік', 'Домашка.pdf') && onDisk(w, 'Родрік', 'Чернетка.pdf'), 'лежать у теці учня');
   });
 });
 

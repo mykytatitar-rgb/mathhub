@@ -221,12 +221,15 @@
       it.links.forEach(function (u) { addLink(u, it.note, g.student); });
       done.push(it.id);
     });
-    var chain = Promise.resolve();
+    /* Не додався (вікно про теку закрили, у теку не ліг) — він і решта далі
+       чекають тут: те саме вікно не питає на кожен файл. */
+    var chain = Promise.resolve(), stop = false;
     files.forEach(function (it) {
       chain = chain.then(function () {
+        if (stop) return;
         return TgInbox.fileBlob(it)
           .then(function (file) { return F.addFiles([file], g.student); })
-          .then(function () { done.push(it.id); },
+          .then(function (added) { if (added.length) done.push(it.id); else stop = true; },
                 function (e) { failed.push('«' + it.file.name + '»: ' + ((e && e.message) || 'не взявся')); });
       });
     });

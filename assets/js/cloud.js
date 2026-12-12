@@ -694,14 +694,18 @@
    * відправити ще раз, — вкладка падала. Тепер спершу питаємо сервер
    * заголовком (HEAD): кілька байтів замість файлу.
    */
+  var notThere = U.pauses(60000, 3600000);   // файл, якого там немає, — питати дедалі рідше
   Cloud.shareHas = function (token, key, folder) {
     folder = folder || 'img';
     var mark = folder + '/' + key;
     var m = sentImages();
     if (m[token] && m[token][mark]) return Promise.resolve(true);
+    var id = token + '/' + mark;
+    if (notThere.left(id)) return Promise.resolve(false);
     return timedFetch(Cloud.shareImageUrl(token, key, folder), { method: 'HEAD' }, REQ_MS)
       .then(function (res) {
         if (res && res.ok) { rememberImage(token, mark); return true; }
+        notThere.miss(id);
         return false;
       }, function () { return false; });
   };

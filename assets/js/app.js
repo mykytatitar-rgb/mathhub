@@ -1584,7 +1584,8 @@
           step();
         }, function () { missing.push(k); step(); });
       }
-      step();
+      // спершу перелік сервера: що там є — береться одразу, хоч би яка пауза після «немає» (CloudImages.verify)
+      (window.CloudImages ? CloudImages.verify() : Promise.resolve()).then(step, step);
     },
 
     'vault-restore': function (id) {

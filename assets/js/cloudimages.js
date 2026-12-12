@@ -18,15 +18,15 @@
 
   var BUCKET = 'boards';
   var SYNCED = 'mathhub.imgcloud';   // які ключі вже на сервері
+  var U = window.U;
   var IS = window.ImgStore;
   var CI = {};
 
   var synced = {};       // { ключ: true }
   var queue = [];        // ключі, що чекають відправки
   var busy = false;
-  var missing = {};      // ключ → коли сервер сказав «немає»: не питати щосекунди
+  var missing = U.pauses(60000, 3600000);   // сервер сказав «немає» — питати дедалі рідше
   var absent = {};       // ключ → коли файлу не було тут: відправимо, щойно зʼявиться
-  var MISSING_MS = 60000;
   var ABSENT_MS = 120000;
 
   function loadSynced() {
@@ -174,7 +174,7 @@
       list.forEach(function (r) { remote[r.key] = 1; });
       var redo = 0;
       S.serverImageKeys().forEach(function (k) {
-        if (remote[k]) { synced[k] = true; delete missing[k]; return; }
+        if (remote[k]) { synced[k] = true; missing.clear(k); return; }
         if (synced[k]) { delete synced[k]; redo++; }
       });
       saveSynced();
@@ -239,9 +239,9 @@
 
   function download(key) {
     if (!ready() || !navigator.onLine) return Promise.resolve(null);
-    if (missing[key] && Date.now() - missing[key] < MISSING_MS) return Promise.resolve(null);
+    if (missing.left(key)) return Promise.resolve(null);
     return Cloud.request(objectPath(key), { method: 'GET' }).then(function (res) {
-      if (res.status === 404 || res.status === 400) { missing[key] = Date.now(); return null; }
+      if (res.status === 404 || res.status === 400) { missing.miss(key); return null; }
       if (!res.ok) return null;
       return res.blob();
     }).catch(function () { return null; });

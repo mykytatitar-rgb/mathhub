@@ -20,10 +20,15 @@ function ok(cond, msg) { if (cond) { passes++; console.log('  ✓ ' + msg); } el
 /* Годинник у руках сценарію: таймери спрацьовують, коли час «минув». */
 function cabinet(server, shared) {
   var ls = shared || {};
-  var timers = [], now = 0, calls = [];
+  var timers = [], now = 0, calls = [], T0 = Date.now();
+  // час іде так само, як таймери: лише коли сценарій його прокрутить
+  class Clock extends Date {
+    constructor() { if (arguments.length) super(...arguments); else super(T0 + now); }
+    static now() { return T0 + now; }
+  }
   var ctx = {
     console: { log: function () {}, warn: function () {}, info: function () {}, error: console.error },
-    Promise: Promise, JSON: JSON, Math: Math, Date: Date, Object: Object, Array: Array, String: String,
+    Promise: Promise, JSON: JSON, Math: Math, Date: Clock, Object: Object, Array: Array, String: String,
     Number: Number, RegExp: RegExp, Error: Error, TypeError: TypeError, isNaN: isNaN,
     parseInt: parseInt, parseFloat: parseFloat, encodeURIComponent: encodeURIComponent,
     decodeURIComponent: decodeURIComponent, escape: escape, atob: function (s) { return Buffer.from(s, 'base64').toString('binary'); },
@@ -40,7 +45,7 @@ function cabinet(server, shared) {
     document: { addEventListener: function () {}, visibilityState: 'visible' },
     addEventListener: function () {},
     CLOUD_CONFIG: { url: 'https://db.example', anonKey: 'k' },
-    U: {}, S: {},
+    S: {},
     // сервер, що не відповідає: обіцянка чекає вічно, хіба що запит скасують
     fetch: function (url, opts) {
       calls.push(url);
@@ -53,7 +58,7 @@ function cabinet(server, shared) {
   };
   ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(src('assets/js/cloud.js'), ctx, { filename: 'cloud.js' });
+  ['utils.js', 'cloud.js'].forEach(function (f) { vm.runInContext(src('assets/js/' + f), ctx, { filename: f }); });
   // увійшли заздалегідь — хіба що сценарій приніс своє сховище
   if (!shared) ls[ctx.Cloud.authKey] = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', email: 'x@y' });
   return {
@@ -188,7 +193,48 @@ function ensureCases() {
     return k.Cloud.ensureShareFile('tok', 'heavy', 'mat', function () { return { size: 90 * 1048576 }; });
   }).then(function (url) {
     ok(url === null && posts === 1, 'понад стелю сервера — не шлемо по колу');
+  }).then(absentCase);
+}
+
+/* Сторінка учня перевидається під час малювання щокілька секунд, і про
+   кожну картинку, якої немає ніде, щоразу питали сервер (HEAD). Дошка з 211
+   такими картинками (09.12.26) давала десятки тисяч питань за урок. */
+function absentCase() {
+  console.log('\n• Перевидання сторінки учня: про файл, якого немає ніде, питаємо дедалі рідше');
+  var heads = 0, here = false, there = false;
+  var k = cabinet(function (url, opts) {
+    var m = (opts && opts.method) || 'GET';
+    if (m === 'HEAD') heads++;
+    var yes = m === 'POST' || there;
+    return { ok: yes, status: yes ? 200 : 404,
+             json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(''); } };
   });
+  function local() { return Promise.resolve(here ? { size: 9, type: 'image/png' } : null); }
+  function publish() { return k.Cloud.ensureShareFile('tok', 'img_lost', 'img', local); }
+  function lesson(min) {                       // урок: перевидання що 20 секунд
+    var left = min * 3;
+    function step() { return publish().then(function (url) { k.pass(20000); return url || --left <= 0 ? url : step(); }); }
+    return step();
+  }
+  return lesson(60).then(function (url) {
+    ok(url === null, 'картинки немає — адреси учневі не даємо');
+    ok(heads <= 7, 'за годину уроку не більше 7 питань, а не 180 (було ' + heads + ')');
+    here = true;                               // файл повернули на комп'ютер
+    return publish();
+  }).then(function (url) {
+    ok(!!url, 'зʼявилась тут — їде учневі одразу, паузи не чекає');
+    k = cabinet(function (url2, opts) {
+      var m = (opts && opts.method) || 'GET';
+      if (m === 'HEAD') heads++;
+      return { ok: there, status: there ? 200 : 404,
+               json: function () { return Promise.resolve({}); }, text: function () { return Promise.resolve(''); } };
+    });
+    here = false;
+    return lesson(3);
+  }).then(function () {
+    there = true;                              // інший пристрій довантажив її за 3 хвилини
+    return lesson(5);
+  }).then(function (url) { ok(!!url, 'довантажив інший пристрій — учень бачить її за лічені хвилини'); });
 }
 
 /* Вхід без збереженої сесії на сервер, де власник є (taken) чи ще ні. */

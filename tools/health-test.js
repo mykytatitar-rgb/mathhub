@@ -66,7 +66,7 @@ function world(opts) {
     }
   };
   ctx.window = ctx;
-  var disk = require('./fakefs').folder('Вектор');
+  var fakefs = require('./fakefs'), disk = fakefs.folder('Вектор');
   if (opts.folders !== false) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
   vm.createContext(ctx);
@@ -83,7 +83,7 @@ function world(opts) {
   };
   ctx.MatFolder.useStore(store);
   var st = ctx.S.add('students', { name: 'Родрік', price: 500, schedule: [] });
-  return {
+  var w = {
     ctx: ctx, S: ctx.S, F: ctx.F, MF: ctx.MatFolder, bytes: bytes, disk: disk, kv: kv, st: st,
     /* Після перезапуску Chrome: тека памʼятається, але читати її треба дозволити. */
     askPermission: function () { disk.perm = 'prompt'; },
@@ -96,6 +96,8 @@ function world(opts) {
     },
     /* Браузер забув саму теку (стан «none»), а шляхи файлів у ній памʼятає. */
     forgetFolder: function () { delete kv.root; ctx.MatFolder.useStore(store); },
+    /* Теку на диску перенесли; у вікні вибору людина вкаже нове місце. */
+    moveFolder: function () { disk = w.disk = fakefs.move(disk); },
     /* Картка, як її бачить репетитор: рядки з тоном, заголовком, текстом і кнопками. */
     card: function () {
       box.innerHTML = '';
@@ -103,6 +105,7 @@ function world(opts) {
       return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return rows(box.innerHTML); });
     }
   };
+  return w;
 }
 
 function rows(html) {
@@ -160,6 +163,26 @@ scenario('Теки не вибрано, книжки бракує — рядок
     ok(row && /не вибрано/.test(row.text), 'і пояснено, що теки немає: ' + (row && row.text));
     var folder = titled(rs, 'Копії на компʼютері немає');
     ok(folder && /уся база\.$/.test(folder.text), 'у рядку теки про файли в ній — ні слова (їх там немає): ' + (folder && folder.text));
+  });
+});
+
+/* 12.12: дозвіл Chrome переживає саму теку — і картка зеленим казала «копії
+   лягають у теку», хоч її на диску вже не було й не лягало нічого. */
+scenario('Теку перенесли на диску — картка просить вибрати її, а не каже, що копії лягають туди', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id);
+  }).then(function () {
+    w.moveFolder();
+    return w.card();
+  }).then(function (rs) {
+    var row = titled(rs, 'Копії на компʼютері немає');
+    same(acts(row), 'mat-folder «Вибрати теку»', 'рядок теки — з кнопкою вибору');
+    ok(row && /памʼятає в теці на компʼютері 1 файл матеріалів: виберіть ту саму теку/.test(row.text), 'і книжка в ній не забута');
+    same(filesRow(rs), null, '«Бракує» про неї не сказано');
+    return w.MF.connect().then(w.card);
+  }).then(function (rs) {
+    ok(!!titled(rs, 'Копія на компʼютері') && !filesRow(rs), 'вибрали на новому місці — зелене, і нічого не бракує');
   });
 });
 

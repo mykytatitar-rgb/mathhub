@@ -75,35 +75,42 @@
     return h.queryPermission ? h.queryPermission({ mode: 'readwrite' }) : Promise.resolve('granted');
   }
 
-  /** 'unsupported' | 'none' (теку не вибрано) | 'prompt' (треба дозволити) | 'granted' */
-  MF.state = function () {
+  /* Дозвіл на теку, яку памʼятаємо. Чи вона ще є на диску, питає MF.state,
+     а не тут: це — на кожну картинку й книжку. */
+  function access() {
     if (!MF.supported()) return Promise.resolve('unsupported');
     return rootHandle().then(function (h) {
       if (!h) return 'none';
       return permission(h).then(function (p) { return p === 'granted' ? 'granted' : 'prompt'; });
     }).catch(function () { return 'none'; });
+  }
+
+  /** 'unsupported' | 'none' (теку не вибрано, або на старому місці її вже
+      немає) | 'prompt' (треба дозволити) | 'granted'. Дозвіл Chrome лишається
+      й тоді, коли теку перенесли, перейменували чи стерли, — тому заглядаємо. */
+  MF.state = function () {
+    return access().then(function (st) {
+      if (st !== 'granted') return st;
+      return root.keys().next().then(function () { return st; }, function () { return 'none'; });
+    });
   };
 
   function granted() {
-    return MF.state().then(function (s) { return s === 'granted' ? root : null; });
+    return access().then(function (st) { return st === 'granted' ? root : null; });
   }
 
   /** Тека, коли її вибрано й дозволено; інакше null. Для копії на диску (diskcopy.js). */
   MF.dir = granted;
 
   /**
-   * Лише з дотику людини: теку вже вибрано — дозволити знову; ні —
+   * Лише з дотику людини: тека чекає дозволу — дозволити знову; її немає —
    * вибрати. true — можна писати. Передумав у вікні — false, без помилки.
    */
   MF.connect = function () {
     if (!MF.supported()) return Promise.resolve(false);
-    return rootHandle().then(function (h) {
-      if (h) {
-        return permission(h).then(function (p) {
-          if (p === 'granted') return true;
-          return h.requestPermission({ mode: 'readwrite' }).then(function (q) { return q === 'granted'; });
-        });
-      }
+    return MF.state().then(function (st) {
+      if (st === 'granted') return true;
+      if (st === 'prompt') return root.requestPermission({ mode: 'readwrite' }).then(function (q) { return q === 'granted'; });
       return window.showDirectoryPicker({ id: 'vektor-materials', mode: 'readwrite', startIn: 'documents' })
         .then(function (picked) {
           root = picked;

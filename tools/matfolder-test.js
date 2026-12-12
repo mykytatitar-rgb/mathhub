@@ -22,7 +22,7 @@ function same(a, b, m) {
   ok(a === b, m + (a === b ? '' : '   (є ' + JSON.stringify(a) + ', має бути ' + JSON.stringify(b) + ')'));
 }
 
-var folder = require('./fakefs').folder;
+var fakefs = require('./fakefs'), folder = fakefs.folder;
 
 function world(opts) {
   opts = opts || {};
@@ -32,6 +32,7 @@ function world(opts) {
     console: { log: console.log, warn: function () {}, error: console.error },
     Promise: Promise, JSON: JSON, Object: Object, String: String, Error: Error, Blob: Blob, File: File,
     showDirectoryPicker: opts.unsupported ? undefined : function () {
+      w.picks++;
       return picked ? Promise.resolve(picked) : Promise.reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
     }
   };
@@ -47,7 +48,10 @@ function world(opts) {
     set: function (k, v) { kv[k] = v; return Promise.resolve(); },
     del: function (k) { delete kv[k]; return Promise.resolve(); }
   });
-  return { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb };
+  var w = { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb, picks: 0,      // скільки разів відкривали вибір теки
+    /* Теку на диску перенесли; у вікні вибору людина вкаже нове місце. */
+    move: function () { picked = w.root = fakefs.move(picked); } };
+  return w;
 }
 
 function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
@@ -217,11 +221,32 @@ scenario('Після перезапуску браузера дозвіл зно
     same(r[0], 'prompt', 'стан — треба дозволити');
     same(r[1], null, 'без дозволу не читаємо (і не питаємо посеред уроку)');
     same(r[2], null, 'і не пишемо');
-    return w.MF.connect();
-  }).then(function (okd) {
-    ok(okd === true, 'дотик «Дозволити» — та сама тека, без нового вибору');
+    return w.MF.connect().then(function (a) {
+      return w.MF.connect().then(function (b) { return [a, b, w.picks].join(); });
+    });
+  }).then(function (r) {
+    same(r, 'true,true,1', 'дотик «Дозволити» (і ще один) — та сама тека, без нового вибору');
     return w.MF.read('k').then(text);
   }).then(function (t) { same(t, 'x', 'знову читається'); });
+});
+
+/* 12.12: дозвіл Chrome переживає саму теку. Перенесену чи перейменовану
+   кабінет далі вважав готовою: файли нікуди не лягали, а показати нове
+   місце було нічим — «Вибрати теку» відповідало, що вже дозволено. */
+scenario('Теку перенесли — її «не вибрано»; вибрали на новому місці — книжки знов відкриваються', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    return w.MF.save('k', 'Родрік', pdf('Книга.pdf', 'корені'));
+  }).then(function () {
+    w.move();
+    return w.MF.state();
+  }).then(function (s) {
+    same(s, 'none', 'дозвіл лишився, а теки немає');
+    return w.MF.connect();
+  }).then(function (okd) {
+    ok(okd === true, 'вибрали на новому місці');
+    return Promise.all([w.MF.state(), w.MF.read('k').then(text)]);
+  }).then(function (r) { same(r.join(' / '), 'granted / корені', 'готова, і книжка відкривається за старим ключем'); });
 });
 
 scenario('Браузер без доступу до тек (телефон) чи передумав вибирати — тихо нічого', function () {

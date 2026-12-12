@@ -73,7 +73,7 @@ function world(opts) {
   /* Тека матеріалів (matfolder.js): disk — підключена тека в памʼяті;
      noFolders — браузер без доступу до тек (не Chrome): matfolder.js є, вибору теки немає.
      telegram — ще й скринька бота з вікном «Від учнів» (tginbox.js, views-tg.js). */
-  var disk = opts.disk ? require('./fakefs').folder('Вектор') : null;
+  var fakefs = require('./fakefs'), disk = opts.disk ? fakefs.folder('Вектор') : null;
   if (disk) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
   ctx.V = {};
@@ -104,12 +104,8 @@ function world(opts) {
     losePaths: function () { lostPaths = true; },
     /* Після перезапуску Chrome: тека памʼятається, але її треба дозволити. */
     restart: function () { disk.perm = 'prompt'; },
-    /* Теку на диску перенесли чи стерли: дозвіл є, а покласти в неї не можна. */
-    moveFolder: function () {
-      disk.getDirectoryHandle = function () {
-        return Promise.reject(Object.assign(new Error('gone'), { name: 'NotFoundError' }));
-      };
-    },
+    /* Теку на диску перенесли; у вікні вибору людина вкаже нове місце. */
+    moveFolder: function () { disk = w.disk = fakefs.move(disk); },
     /* Матеріали, додані ще до теки: тоді файл лягав у сховище браузера. Так
        у Chrome більше не додається, але такі книжки в кабінеті є. */
     oldBooks: function (files, studentId) {
@@ -331,7 +327,7 @@ scenario('Теки ще не вибрано — вікно «Вибрати те
   return Promise.all([
     w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id), w.F.addFiles([pdf('Картка.pdf', 'y')], w.st.id)
   ]).then(function (r) {
-    same(seen(w), 'Теку для файлів учнів ще не вибрано [Скасувати, Вибрати теку]', 'вікно одне, хоч додавань два');
+    same(seen(w), 'Виберіть теку для файлів учнів [Скасувати, Вибрати теку]', 'вікно одне, хоч додавань два');
     same(titles(r[0].concat(r[1])), 'Тиждень, Картка', 'обидва додано');
     ok(onDisk(w, 'Родрік', 'Тиждень.pdf') && onDisk(w, 'Родрік', 'Картка.pdf'), 'на диску — в теці учня');
     same(w.stored(), 0, 'у сховищі браузера — нічого');
@@ -393,12 +389,34 @@ scenario('Книжку стерли з теки, а тека чекає дозв
   });
 });
 
-scenario('Тека дозволена, а файли в неї не лягли (її перенесли чи стерли) — названо, чому, і в браузер нічого', function () {
+/* Дозвіл Chrome переживає саму теку: перенесена, вона вважалася готовою, і
+   жоден файл не додався б, а показати нове місце було б нічим. */
+scenario('Chrome перезапустили, а теку перенесли — спершу «Дозволити», тоді «Вибрати теку», і файл уже на новому місці', function () {
+  var w = world({ disk: true }), old;
+  return w.MF.connect().then(function () {
+    return w.F.addFiles([pdf('Стара.pdf', 'була')], w.st.id);
+  }).then(function (a) {
+    old = a[0].files[0].key;
+    w.restart();
+    w.moveFolder();
+    w.answer = function (win) { win.press(win.buttons[1]); };
+    return w.F.addFiles([pdf('Нова.pdf', 'нова')], w.st.id);
+  }).then(function (added) {
+    same(seen(w), 'Тека з файлами учнів чекає дозволу [Скасувати, Дозволити] | Виберіть теку для файлів учнів [Скасувати, Вибрати теку]',
+      'дозволили, а теки там уже немає — питає, де вона');
+    same(titles(added) + ' / ' + w.stored() + ' / ' + w.toasts.length, 'Нова / 0 / 0', 'додано, не вибираючи файл удруге; у браузері нічого');
+    ok(onDisk(w, 'Родрік', 'Нова.pdf'), 'лежить у теці учня на новому місці');
+    return w.MF.read(old);
+  }).then(function (f) { return f && f.text(); }).then(function (t) { same(t, 'була', 'і стара книжка відкривається звідти'); });
+});
+
+scenario('Тека на місці, а файли в неї не лягли (диск лише для читання) — названо, чому, і в браузер нічого', function () {
   var w = world({ disk: true });
   return w.MF.connect().then(function () {
     return w.F.addFiles([pdf('Стара.pdf', 'книжка')], w.st.id);
   }).then(function () {
-    w.moveFolder();
+    delete w.disk.kids['Родрік'].kids['Стара.pdf'];          // стерли з теки руками
+    w.disk.locked = true;
     return w.F.addFiles([pdf('Стара.pdf', 'книжка'), pdf('Нова.pdf', 'інша')], w.st.id);
   }).then(function (added) {
     same([added.length, w.mats().length, w.stored()].join('/'), '0/1/0', 'не додано; матеріалу без файлу не зʼявилось; у браузері нічого');
@@ -427,7 +445,7 @@ scenario('«Додати файл» у формі («Моя справа») — 
   };
   w.F.deskItem(null);
   return settle().then(function () {
-    same(seen(w), 'Нова справа [Скасувати, Створити] | Теку для файлів учнів ще не вибрано [Скасувати, Вибрати теку]', 'спершу — тека');
+    same(seen(w), 'Нова справа [Скасувати, Створити] | Виберіть теку для файлів учнів [Скасувати, Вибрати теку]', 'спершу — тека');
     ok(onDisk(w, 'Бібліотека', 'Стаття.pdf'), 'файл — у теці «Бібліотека»');
     same(w.stored(), 0, 'у сховищі браузера — нічого');
     var rows = w.windows[0].find('[data-fstrip]').children.map(function (x) { return x.innerHTML; });
@@ -440,7 +458,7 @@ scenario('«Додати файл» у формі («Моя справа») — 
 /* Файли учня з Telegram додає той самий F.addFiles. Не додався — далі чекає
    у «Від учнів»: звідти він зникав, ніби опублікований, хоч не ліг нікуди. */
 scenario('Файли учня з Telegram: не додано — далі чекають у «Від учнів», додано — вже ні', function () {
-  var w = world({ disk: true, telegram: true }), open = w.disk.getDirectoryHandle, offline = '';
+  var w = world({ disk: true, telegram: true }), offline = '';
   w.S.update('students', w.st.id, { tgId: 7 });
   ['Домашка.pdf', 'Чернетка.pdf'].forEach(function (name, i) {
     w.S.add('tginbox', { id: 'tg' + i, kind: 'business', chat: 7, at: '2026-12-12T09:00:0' + i + 'Z',
@@ -467,12 +485,12 @@ scenario('Файли учня з Telegram: не додано — далі чек
     w.answer = null;
     return w.MF.connect();
   }).then(function () {
-    w.moveFolder();
+    w.disk.locked = true;
     return publish(null);
   }).then(function (r) {
     same(r, '2/0', 'у теку не лягли — теж чекають');
     same(w.toasts.join(), 'err: Не вдалося додати «Домашка.pdf» (у теку на компʼютері він не ліг)', 'і сказано чому');
-    w.disk.getDirectoryHandle = open;
+    w.disk.locked = false;
     w.toasts.length = 0;
     offline = 'tg0';
     return publish(null);

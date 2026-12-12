@@ -22,7 +22,7 @@ function same(a, b, m) {
   ok(a === b, m + (a === b ? '' : '   (є ' + JSON.stringify(a) + ', має бути ' + JSON.stringify(b) + ')'));
 }
 
-var fakefs = require('./fakefs'), folder = fakefs.folder;
+var folder = require('./fakefs').folder;
 
 function world(opts) {
   opts = opts || {};
@@ -31,9 +31,10 @@ function world(opts) {
   var ctx = {
     console: { log: console.log, warn: function () {}, error: console.error },
     Promise: Promise, JSON: JSON, Object: Object, String: String, Error: Error, Blob: Blob, File: File,
-    showDirectoryPicker: opts.unsupported ? undefined : function () {
-      w.picks++;
-      return picked ? Promise.resolve(picked) : Promise.reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+    showDirectoryPicker: opts.unsupported ? undefined : function (o) {
+      if (!picked) return Promise.reject(Object.assign(new Error('abort'), { name: 'AbortError' }));
+      if (!o || o.mode !== 'readwrite') picked.perm = 'prompt';      // просили лише читати — писати ще не можна
+      return Promise.resolve(picked);
     }
   };
   ctx.window = ctx;
@@ -48,10 +49,7 @@ function world(opts) {
     set: function (k, v) { kv[k] = v; return Promise.resolve(); },
     del: function (k) { delete kv[k]; return Promise.resolve(); }
   });
-  var w = { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb, picks: 0,      // скільки разів відкривали вибір теки
-    /* Теку на диску перенесли; у вікні вибору людина вкаже нове місце. */
-    move: function () { picked = w.root = fakefs.move(picked); } };
-  return w;
+  return { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb, ctx: ctx };
 }
 
 function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
@@ -182,7 +180,70 @@ scenario('Що відкривається з теки: за шляхом леж�
     return w.MF.present(['file_a']);
   }).then(function (keys) {
     same(keys.join(), 'file_a', 'розміру не дали — як досі, вистачає самого файлу');
+    return w.MF.present(['file_a'], { file_a: undefined, file_b: newBook.size });
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'розмір не записано — звинувачувати нема в чому');
   });
+});
+
+/* Рецензія 10.12: «Вектор» перенесли в інше місце. Chrome памʼятає дозвіл
+   на стару теку, тож кабінет вважав її підключеною: нічого не читалось, а
+   вибрати нову було ніде. */
+scenario('Теку перенесли чи стерли — її просять вибрати знову, і після вибору книжки на місці', function () {
+  var w = world(), moved, picks = 0;
+  return w.MF.connect().then(function () { return w.MF.save('file_a', 'Родрік', pdf('Книга.pdf', 'книжка')); }).then(function () {
+    moved = folder('Вектор');
+    moved.kids = w.root.kids;
+    w.root.gone = true;
+    w.ctx.showDirectoryPicker = function () { picks++; return Promise.resolve(moved); };
+    return w.MF.state();
+  }).then(function (st) {
+    same(st, 'none', 'стан — «теки немає», а не «підключено»');
+    return w.MF.connect();
+  }).then(function (did) {
+    same(did + ' / ' + picks, 'true / 1', 'відкрилось вікно вибору теки');
+    return w.MF.state();
+  }).then(function (st) {
+    same(st, 'granted', 'підключено');
+    return w.MF.read('file_a');
+  }).then(function (f) { return f && f.text(); }).then(function (t) { same(t, 'книжка', 'книжка відкривається за старим ключем'); });
+});
+
+scenario('Теку не вдалося прочитати, бо диск зайнятий, — вона є, вибирати знову не просимо', function () {
+  var w = world();
+  return w.MF.connect().then(function () {
+    w.root.keys = function () {
+      return { next: function () { return Promise.reject(Object.assign(new Error('busy'), { name: 'NotReadableError' })); } };
+    };
+    return w.MF.state();
+  }).then(function (st) { same(st, 'granted', 'стан — підключено'); });
+});
+
+scenario('На «дозволити теку?» сказали «Ні» — не підключено, і вікна вибору теки не показуємо', function () {
+  var w = world(), picks = 0;
+  return w.MF.connect().then(function () {
+    w.root.perm = 'prompt';                                     // після перезапуску Chrome
+    w.root.refuse = true;
+    w.ctx.showDirectoryPicker = function () { picks++; return Promise.resolve(w.root); };
+    return w.MF.connect();
+  }).then(function (did) { same(did + ' / ' + picks, 'false / 0', 'відмова — це відмова'); });
+});
+
+/* Рецензія 10.12: помітки, зроблені в книжці просто в теці, міняють її
+   розмір — і вона назавжди лишалась «Бракує», хоч і відкривалась. */
+scenario('Що відкривається з теки: книжку дописали просто в теці — інший розмір, але це вона; порожня — ні', function () {
+  var w = world(), book = pdf('Книга.pdf', 'книжка'), file;
+  return w.MF.connect().then(function () {
+    return w.MF.save('file_a', 'Родрік', book);
+  }).then(function () { return w.MF.save('file_b', 'Родрік', pdf('Зошит.pdf', 'інший файл')); }).then(function () {
+    file = w.root.kids['Родрік'].kids['Книга.pdf'];
+    file.data = new Blob(['книжка з помітками на полях']);
+    return w.MF.present(['file_a'], { file_a: book.size, file_b: 10 });
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'на її місце ніхто інший не претендує — отже, вона');
+    file.data = new Blob([]);
+    return Promise.all([w.MF.present(['file_a'], { file_a: book.size }), w.MF.read('file_a')]);
+  }).then(function (r) { same(r[0].length + ' / ' + r[1], '0 / null', 'порожній файл книжкою не є — і порожнім не відкривається'); });
 });
 
 /* Рецензія 09.12 (K5): після перезапуску Chrome тека чекає дозволу, і
@@ -221,32 +282,11 @@ scenario('Після перезапуску браузера дозвіл зно
     same(r[0], 'prompt', 'стан — треба дозволити');
     same(r[1], null, 'без дозволу не читаємо (і не питаємо посеред уроку)');
     same(r[2], null, 'і не пишемо');
-    return w.MF.connect().then(function (a) {
-      return w.MF.connect().then(function (b) { return [a, b, w.picks].join(); });
-    });
-  }).then(function (r) {
-    same(r, 'true,true,1', 'дотик «Дозволити» (і ще один) — та сама тека, без нового вибору');
-    return w.MF.read('k').then(text);
-  }).then(function (t) { same(t, 'x', 'знову читається'); });
-});
-
-/* 12.12: дозвіл Chrome переживає саму теку. Перенесену чи перейменовану
-   кабінет далі вважав готовою: файли нікуди не лягали, а показати нове
-   місце було нічим — «Вибрати теку» відповідало, що вже дозволено. */
-scenario('Теку перенесли — її «не вибрано»; вибрали на новому місці — книжки знов відкриваються', function () {
-  var w = world();
-  return w.MF.connect().then(function () {
-    return w.MF.save('k', 'Родрік', pdf('Книга.pdf', 'корені'));
-  }).then(function () {
-    w.move();
-    return w.MF.state();
-  }).then(function (s) {
-    same(s, 'none', 'дозвіл лишився, а теки немає');
     return w.MF.connect();
   }).then(function (okd) {
-    ok(okd === true, 'вибрали на новому місці');
-    return Promise.all([w.MF.state(), w.MF.read('k').then(text)]);
-  }).then(function (r) { same(r.join(' / '), 'granted / корені', 'готова, і книжка відкривається за старим ключем'); });
+    ok(okd === true, 'дотик «Дозволити» — та сама тека, без нового вибору');
+    return w.MF.read('k').then(text);
+  }).then(function (t) { same(t, 'x', 'знову читається'); });
 });
 
 scenario('Браузер без доступу до тек (телефон) чи передумав вибирати — тихо нічого', function () {

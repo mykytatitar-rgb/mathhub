@@ -46,8 +46,6 @@
      лише скорочує читання для нового пристрою; а дошка, відкрита на двох
      пристроях, при 20 с щоразу тягнула чужий знімок цілим (трафік). */
   var SNAP_MS = 120000;
-  var OVERLAP_MS = 20000;     // дочитуємо трохи назад: дії, що зʼявились у базі із запізненням
-  var RECENT = 1500;          // скільки номерів прочитаних дій памʼятати для цього
   var RETRY_MS = 15000;
 
   /* ============================================================
@@ -505,29 +503,24 @@
   }
 
   /**
-   * Дії після номера after — і ще ті, що після floor зʼявились у базі за
-   * останні секунди (див. OVERLAP_MS). Нижче floor не дивимось ніколи: усе
-   * до нього вже є в стані, і повтор старої дії відкотив би новіше.
+   * Дії після номера after. Журнал на сервері пише один виконавець, по черзі
+   * (server/src/index.js), тож хто бачив дію N, бачив і всі до неї: назад не
+   * дивимось. Досі дочитували ще й «за останні 20 секунд» — для Supabase, де
+   * дія з меншим номером могла зʼявитись пізніше; на Cloudflare така умова
+   * щоразу перечитувала весь журнал дошки — тисячі рядків кожні кілька
+   * секунд, а на добу їх дозволено 5 мільйонів.
    */
-  function fetchOps(id, after, overlapFrom, floor) {
+  function fetchOps(id, after) {
     var out = [];
-    function page(from, first) {
-      var q = '/rest/v1/board_ops?select=id,op,author,at&board=eq.' + enc(id) +
-              '&order=id.asc&limit=1000';
-      if (first && overlapFrom && (floor || 0) < from) {
-        q += '&or=(id.gt.' + from + ',and(id.gt.' + (floor || 0) + ',at.gt.' + enc(overlapFrom) + '))';
-      } else {
-        q += '&id=gt.' + from;
-      }
-      return req(q).then(function (rows) {
+    function page(from) {
+      return req('/rest/v1/board_ops?select=id,op,author,at&board=eq.' + enc(id) +
+                 '&id=gt.' + from + '&order=id.asc&limit=1000').then(function (rows) {
         rows = rows || [];
         out = out.concat(rows);
-        if (rows.length < 1000) return out;
-        var last = rows[rows.length - 1].id;
-        return page(Math.max(last, from), false);
+        return rows.length < 1000 ? out : page(rows[rows.length - 1].id);
       });
     }
-    return page(after || 0, true);
+    return page(after || 0);
   }
 
   /** Номери всього, що колись стерли, — до номера upTo включно. */
@@ -559,7 +552,7 @@
       row = r;
       T = r && r.data ? k.strip(r.data) : { slides: [] };
       from = r && r.data && r.data._seen ? Number(r.data._seen) || 0 : 0;
-      return fetchOps(id, from, null);
+      return fetchOps(id, from);
     }).then(function (rows) {
       var last = from;
       // від годинника пристрою: якщо він відстає, дії просто дозрівають пізніше
@@ -603,7 +596,7 @@
   function establish(board) {
     var id = board.lessonId, k = K();
     var s = board._sync || {};
-    var row = null, T, from = 0, last = 0, atSeen = null, opsN = 0;
+    var row = null, T, from = 0, last = 0, opsN = 0;
     var delItems = {}, delSlides = {};
 
     function noteDeleted(op) {
@@ -616,17 +609,14 @@
       row = r;
       T = row && row.data ? k.strip(row.data) : { slides: [] };
       from = row && row.data && row.data._seen ? Number(row.data._seen) || 0 : 0;
-      return fetchOps(id, from, null);
+      return fetchOps(id, from);
     }).then(function (rows) {
       last = from;
       opsN = rows.length;
       rows.forEach(function (r) {
         if (fold(T, r)) noteDeleted(r.op);
         if (r.id > last) last = r.id;
-        if (r.at && (!atSeen || r.at > atSeen)) atSeen = r.at;
       });
-      s.recent = rows.slice(-RECENT).map(function (r) { return r.id; });
-      s.floor = rows.length > RECENT ? rows[rows.length - RECENT - 1].id : from;
       return from > 0 ? fetchDeleted(id, from) : [];
     }).then(function (older) {
       (older || []).forEach(function (r) { noteDeleted(r.op); });
@@ -637,8 +627,8 @@
       if (s.adopt && (row || opsN)) {
         if (window.BoardHistory && BoardHistory.save) { try { BoardHistory.save(id, board); } catch (e) {} }
         board._sync = {
-          v: 2, srv: server(), base: T, seen: last, fly: [], recent: s.recent || [], floor: s.floor || 0,
-          atSeen: atSeen, snapRev: row ? row.rev : 0, snapSeen: from, snapAt: 0
+          v: 2, srv: server(), base: T, seen: last, fly: [],
+          snapRev: row ? row.rev : 0, snapSeen: from, snapAt: 0
         };
         if (putContent(board, k.clone(T))) persistNow(id); else persistSoon(id);
         return true;
@@ -683,8 +673,8 @@
       overlay(fresh, loc, B);
 
       board._sync = {
-        v: 2, srv: server(), base: T, seen: last, fly: [], recent: s.recent || [], floor: s.floor || 0,
-        atSeen: atSeen, snapRev: row ? row.rev : 0, snapSeen: from, snapAt: 0
+        v: 2, srv: server(), base: T, seen: last, fly: [],
+        snapRev: row ? row.rev : 0, snapSeen: from, snapAt: 0
       };
       if (putContent(board, fresh)) persistNow(id); else persistSoon(id);
       return true;
@@ -697,15 +687,9 @@
 
   function pullNow(board) {
     var id = board.lessonId, k = K(), s = board._sync;
-    s.recent = s.recent || [];
     s.fly = s.fly || [];
-    var overlapFrom = s.atSeen
-      ? new Date(new Date(s.atSeen).getTime() - OVERLAP_MS).toISOString() : null;
 
-    return fetchOps(id, s.seen || 0, overlapFrom, s.floor || 0).then(function (rows) {
-      var recent = {};
-      (s.recent || []).forEach(function (x) { recent[x] = 1; });
-      rows = rows.filter(function (r) { return r.id > (s.floor || 0) && !recent[r.id]; });
+    return fetchOps(id, s.seen || 0).then(function (rows) {
       if (!rows.length) return 0;
 
       /* Лише свої ж дії повернулися з журналу — так буває після кожної
@@ -722,18 +706,10 @@
       var sent = s.fly.slice();                      // своє, що вже в дорозі
 
       rows.forEach(function (r) {
-        s.recent.push(r.id);
-        if (r.id > (s.seen || 0)) s.seen = r.id;
-        if (r.at && (!s.atSeen || r.at > s.atSeen)) s.atSeen = r.at;
+        s.seen = r.id;
         fold(s.base, r);
         if (r.op && r.op.u) s.fly = s.fly.filter(function (f) { return f.u !== r.op.u; });
       });
-      if (s.recent.length > RECENT) {
-        // забуті номери опускаються нижче floor — до них більше не повертаємось
-        var cut = s.recent.length - RECENT;
-        for (var c = 0; c < cut; c++) if (s.recent[c] > (s.floor || 0)) s.floor = s.recent[c];
-        s.recent = s.recent.slice(cut);
-      }
       // запобіжник: дія, чий номер уже позаду, точно прочитана
       s.fly = s.fly.filter(function (f) { return !(f._upto && s.seen >= f._upto); });
       touchBase(s);
@@ -1118,9 +1094,8 @@
                 board.updatedAt = r.updated_at;
                 if (!board.slides.length) board.slides.push(S.newSlide());
                 board._sync = {
-                  v: 2, srv: server(), base: K().strip(d), seen: Number(d._seen) || 0, fly: [], recent: [],
-                  floor: Number(d._seen) || 0,
-                  atSeen: null, snapRev: r.rev, snapSeen: Number(d._seen) || 0, snapAt: 0
+                  v: 2, srv: server(), base: K().strip(d), seen: Number(d._seen) || 0, fly: [],
+                  snapRev: r.rev, snapSeen: Number(d._seen) || 0, snapAt: 0
                 };
                 S.db().boards.push(board);
                 stale.push(r.board_id);          // дочитати журнал після знімка
@@ -1304,7 +1279,7 @@
   O.rebuild = function (boardId) {
     if (!ready() || !boardId) return Promise.resolve(null);
     var out = { slides: [] };
-    return fetchOps(boardId, 0, null).then(function (rows) {
+    return fetchOps(boardId, 0).then(function (rows) {
       rows.forEach(function (row) {
         var op = row.op;
         if (!op || op.t === 's-' || op.t === 'i-') return;

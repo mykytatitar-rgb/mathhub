@@ -15,7 +15,7 @@
      Число підіймається разом із версією в sw.js. Панель «Чи все ціле»
      порівнює його з тим, що лежить на сервері, — і питання «я дивлюся на
      старе чи на нове» отримує відповідь на місці. */
-  App.BUILD = 'v269';
+  App.BUILD = 'v271';
   window.APP_BUILD = App.BUILD;
 
   /* Код, потрібний лише на дошці: сам рушій, побудови, графіки, тіла.
@@ -981,10 +981,7 @@
       });
     },
     'mat-folder': function () {
-      F.connectFolder().then(function (ok) {
-        if (ok && window.DiskCopy) DiskCopy.run();
-        if (V.fillHealthAsync) V.fillHealthAsync();
-      });
+      F.connectFolder().then(function () { if (V.fillHealthAsync) V.fillHealthAsync(); });
     },
     'lesson-sort': function (v) { V.setLessonSort(v); App.render(); },
     /* Файл із компʼютера — одразу в матеріали учня, без форми (F.addFiles). */
@@ -1584,7 +1581,8 @@
           step();
         }, function () { missing.push(k); step(); });
       }
-      step();
+      // спершу перелік сервера: що там є — береться одразу, хоч би яка пауза після «немає» (CloudImages.verify)
+      (window.CloudImages ? CloudImages.verify() : Promise.resolve()).then(step, step);
     },
 
     'vault-restore': function (id) {

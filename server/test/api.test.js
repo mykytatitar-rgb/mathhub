@@ -278,3 +278,40 @@ test('журнал: вибірка лише видалень за полем д�
   const bad = await s.call('GET', '/rest/v1/board_ops?select=id&op->>t%27)--=eq.x', undefined, { token: s.token });
   assert.equal(bad.status, 400, 'дивна назва поля — відмова, а не SQL');
 });
+
+/* Адреса, якою відкрита дошка питає «що нового» (assets/js/boardops.js, fetchOps). */
+const newer = (board, after) => '/rest/v1/board_ops?select=id,op,author,at&board=eq.' + board +
+  '&id=gt.' + after + '&order=id.asc&limit=1000';
+
+test('журнал дошки: хто бачив дію N, бачив і всі до неї — навіть коли пишуть і репетитор, і учень', async () => {
+  const s = await published();
+  const got = [];
+  const read = async () => {
+    const r = await s.call('GET', newer('L1', got[got.length - 1] || 0), undefined, { token: s.token });
+    r.json.forEach((o) => got.push(o.id));
+  };
+  const jobs = [];
+  for (let i = 0; i < 12; i++) {
+    jobs.push(s.call('POST', '/rest/v1/rpc/append_board_ops',
+      { p_board: 'L1', p_ops: [{ t: 'i+', s: 'a', it: { id: 't' + i } }, { t: 'i+', s: 'a', it: { id: 'u' + i } }] }, { token: s.token }));
+    jobs.push(s.call('POST', '/rest/v1/rpc/share_ops_write',
+      { p_token: 'tok1', p_ops: [{ t: 'i+', s: 'a', it: { id: 's' + i, by: 'student' } }] }));
+    if (i % 3 === 0) await read();
+  }
+  await Promise.all(jobs);
+  await read();
+  const all = await s.call('GET', newer('L1', 0), undefined, { token: s.token });
+  assert.equal(all.json.length, 36);
+  assert.deepEqual(got, all.json.map((o) => o.id), 'читаючи лише новіше за останнє бачене, не пропустили нічого');
+});
+
+test('журнал дошки: «що нового» йде за індексом від номера, а не з початку журналу', async () => {
+  const s = await published();
+  const sql = s.db.sql, exec = sql.exec.bind(sql);
+  let asked = null;
+  sql.exec = (q, ...b) => { if (/from board_ops/.test(q)) asked = [q, b]; return exec(q, ...b); };
+  await s.call('GET', newer('L1', 5), undefined, { token: s.token });
+  const plan = exec('explain query plan ' + asked[0], ...asked[1]).toArray().map((r) => r.detail).join('; ');
+  assert.match(plan, /SEARCH .*\(board=\? AND id>\?\)/, plan);
+  assert.doesNotMatch(plan, /TEMP B-TREE/, plan);
+});

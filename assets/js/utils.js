@@ -204,6 +204,30 @@
 
   U.clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
 
+  /* Питати про те саме дедалі рідше.
+
+     Картинка, якої немає ніде, лишається на дошці назавжди, і кожне «а
+     тепер є?» — окремий запит. Дошка з 211 такими картинками, надіслана
+     учневі, питала про кожну 6 разів на хвилину: 76 тисяч запитів за
+     годину, а Cloudflare дає 100 тисяч на добу.
+     Після кожного «немає» пауза подвоюється: хвилина, дві, чотири… до
+     години. Те, що саме їде з іншого пристрою, знайдеться за лічені
+     хвилини, а загублене вже майже нічого не коштує. */
+  U.pauses = function (min, max) {
+    var m = {};
+    return {
+      /** Скільки мс ще не питати про key; 0 — можна. */
+      left: function (key) { return m[key] ? Math.max(0, m[key].until - Date.now()) : 0; },
+      /** Знову «немає» — наступна пауза вдвічі довша. */
+      miss: function (key) {
+        var ms = m[key] ? Math.min(m[key].ms * 2, max) : min;
+        m[key] = { ms: ms, until: Date.now() + ms };
+      },
+      /** Знайшлось — паузи немає. */
+      clear: function (key) { delete m[key]; }
+    };
+  };
+
   U.sum = function (arr, fn) {
     return arr.reduce(function (a, x) { return a + (fn ? (Number(fn(x)) || 0) : (Number(x) || 0)); }, 0);
   };

@@ -1,7 +1,7 @@
 // Відправка файлів дошок у сховище.  node tools/cloudimages-test.js
 'use strict';
 var fs = require('fs'), vm = require('vm'), path = require('path');
-var SRC = fs.readFileSync(path.join(__dirname, '../assets/js/cloudimages.js'), 'utf8');
+function src(f) { return fs.readFileSync(path.join(__dirname, '../assets/js', f), 'utf8'); }
 
 var fails = 0, passes = 0;
 function ok(c, m) { if (c) { passes++; console.log('  ✓ ' + m); } else { fails++; console.log('  ✗ ' + m); } }
@@ -12,7 +12,7 @@ var MB = 1048576;
 function world(files, answer, local) {
   local = local || {};
   var now = Date.parse('2026-11-25T16:00:00Z'), timers = [], ls = {};
-  var sent = [];
+  var sent = [], asked = [];       // відправлене й питання «чи є такий файл»
   var win = {
     ImgStore: {
       available: function () { return true; },
@@ -23,10 +23,14 @@ function world(files, answer, local) {
       available: function () { return true; }, signedIn: function () { return true; },
       userId: function () { return 'u1'; },
       request: function (p, o) {
-        if ((o && o.method) === 'POST' && p.indexOf('/object/list/') < 0) sent.push(p.split('/').pop());
-        var a = answer(p.split('/').pop());
+        var key = p.split('/').pop(), list = p.indexOf('/object/list/') >= 0;
+        if (o && o.method === 'POST' && !list) sent.push(key);
+        if (o && o.method === 'GET') asked.push(key);
+        var a = list ? { status: 200 } : answer(key);
         return Promise.resolve({ ok: a.status === 200, status: a.status,
-          text: function () { return Promise.resolve(a.body || ''); } });
+          text: function () { return Promise.resolve(a.body || ''); },
+          blob: function () { return Promise.resolve(blob(1000)); },
+          json: function () { return Promise.resolve((w.remote || []).map(function (k) { return { name: k, id: k, metadata: { size: 1000 } }; })); } });
       }
     },
     S: {
@@ -48,10 +52,13 @@ function world(files, answer, local) {
     setInterval: function (fn, ms) { return timer(fn, ms, true); },
     JSON: JSON, Object: Object, Math: Math, Promise: Promise, Error: Error
   };
-  vm.runInNewContext(SRC, ctx);
+  vm.createContext(ctx);
+  ['utils.js', 'cloudimages.js'].forEach(function (f) { vm.runInContext(src(f), ctx, { filename: f }); });
   function flush() { return new Promise(function (r) { setImmediate(r); }).then(function () { return new Promise(function (r) { setImmediate(r); }); }); }
-  return {
-    CI: win.CloudImages, sent: sent, flush: flush,
+  var w = {
+    CI: win.CloudImages, sent: sent, asked: asked, flush: flush,
+    remote: null,                    // що лежить у сховищі (перелік)
+    get: function (k) { return win.ImgStore.get(k); },
     // прокрутити годинник, виконуючи таймери й даючи промісам доїхати
     pass: function (ms) {
       var end = now + ms;
@@ -66,6 +73,22 @@ function world(files, answer, local) {
       return step();
     }
   };
+  return w;
+}
+
+/* Відкрита дошка пробує незавантажені картинки ще раз кожні 20 секунд.
+   Повертає, через скільки часу (мс) картинка знайшлася, або null. */
+function boardOpen(w, key, ms) {
+  var t = 0;
+  function tick() {
+    return w.get(key).then(function (b) {
+      if (b) return t;
+      if (t >= ms) return null;
+      t += 20000;
+      return w.pass(20000).then(tick);
+    });
+  }
+  return tick();
 }
 
 function blob(size) { return { size: size, type: 'application/pdf' }; }
@@ -102,6 +125,38 @@ Promise.resolve().then(function () {
     ok(w.CI.pending() === 0, 'усе зрештою відправлено');
   });
 }).then(function () {
+  console.log('• Вдала відправка забуває минулі невдачі: наступна знову коштує хвилину, а не вісім');
+  var files = { file_e: blob(1000) }, n = 0;
+  var w = world(files, function () { n++; return { status: n <= 3 || n === 5 ? 402 : 200 }; });   // 3 невдачі, вдача, невдача, вдача
+  return w.flush().then(function () { return w.pass(30 * 60000); }).then(function () {
+    ok(n === 4 && w.CI.pending() === 0, 'з четвертої спроби поїхало (' + n + ')');
+    files.file_f = blob(1000);
+    return w.pass(20000);                       // нову картинку помічено, і сервер відмовив
+  }).then(function () {
+    ok(n === 5, 'нова картинка — відмова (' + n + ')');
+    return w.pass(2 * 60000);
+  }).then(function () {
+    ok(w.CI.pending() === 0, 'за дві хвилини вона вже на сервері (' + n + ')');
+  });
+}).then(function () {
+  console.log('• Черга їде одна за одною, а не по картинці раз на 20 секунд');
+  var files = {};
+  for (var i = 0; i < 10; i++) files['img_q' + i] = blob(1000);
+  var w = world(files, function () { return { status: 200 }; });
+  return w.flush().then(function () { return w.pass(10000); }).then(function () {
+    ok(w.sent.length === 10, '10 картинок за 10 секунд (' + w.sent.length + ')');
+  });
+}).then(function () {
+  console.log('• Звірка зі сховищем: позначене відправленим, а там немає, — їде знову; що там є — ні');
+  var w = world({ img_gone: blob(1000), img_kept: blob(1000) }, function () { return { status: 200 }; });
+  return w.flush().then(function () { return w.pass(10000); }).then(function () {
+    w.sent.length = 0;
+    w.remote = ['img_kept'];
+    return w.CI.verify();
+  }).then(function () { return w.pass(10000); }).then(function () {
+    ok(w.sent.join() === 'img_gone', 'поїхала лише загублена на сервері (' + w.sent.join() + ')');
+  });
+}).then(function () {
   console.log('• Матеріал «лише на компʼютері» — на сервер не йде, поки позначку не зняли');
   var local = { file_pc: 1 };
   var w = world({ file_pc: blob(2 * MB), file_lib: blob(2 * MB) }, function () { return { status: 200 }; }, local);
@@ -125,6 +180,44 @@ Promise.resolve().then(function () {
       ok(w.CI.pending() === 0, 'і в черзі його немає');
     });
   });
+}).then(function () {
+  /* Дошка з 211 картинками, яких немає ніде, питала про кожну щохвилини —
+     понад 12 тисяч запитів за годину, а Cloudflare дає 100 тисяч на добу. */
+  console.log('• Картинки немає ніде: відкрита дошка питає сервер дедалі рідше');
+  var w = world({}, function () { return { status: 404 }; });
+  return boardOpen(w, 'img_lost', 8 * 3600000).then(function (t) {
+    ok(t === null, 'картинка так і не знайшлась');
+    ok(w.asked.length <= 14, 'за 8 годин не більше 14 питань, а не 480 (було ' + w.asked.length + ')');
+    ok(w.asked.length >= 8, 'але й не здаємось: вона може ще доїхати (' + w.asked.length + ')');
+  });
+}).then(function () {
+  console.log('• Фото доїхало з іншого пристрою за 3 хвилини — дошка його підхоплює');
+  var n = 0, w;
+  w = world({}, function () { return { status: n >= 9 ? 200 : 404 }; });
+  function tick() {
+    return w.get('img_new').then(function (b) {
+      if (b) return n;
+      if (n > 60) return null;
+      n++;
+      return w.pass(20000).then(tick);
+    });
+  }
+  return tick().then(function (at) {
+    ok(at !== null && at <= 24, 'зʼявилось не пізніше ніж за 8 хвилин від початку (' + (at * 20 / 60).toFixed(1) + ' хв)');
+  });
+}).then(function () {
+  console.log('• Звірка зі сховищем побачила картинку — пауза знята, вона завантажується одразу');
+  var there = false;
+  var w = world({ img_back: null }, function () { return { status: there ? 200 : 404 }; });
+  return boardOpen(w, 'img_back', 3 * 3600000).then(function () {
+    there = true;
+    w.remote = ['img_back'];
+    return w.get('img_back');
+  }).then(function (b) {
+    ok(!b, 'посеред паузи сервер не питаємо');
+    return w.CI.verify();
+  }).then(function () { return w.get('img_back'); })
+  .then(function (b) { ok(!!b, 'після звірки — є'); });
 }).then(function () {
   console.log('\n' + passes + ' пройшло, ' + fails + ' впало');
   process.exit(fails ? 1 : 0);

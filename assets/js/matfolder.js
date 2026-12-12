@@ -75,49 +75,56 @@
     return h.queryPermission ? h.queryPermission({ mode: 'readwrite' }) : Promise.resolve('granted');
   }
 
-  /* Дозвіл на теку, яку памʼятаємо. Чи вона ще є на диску, питає MF.state,
-     а не тут: це — на кожну картинку й книжку. */
-  function access() {
+  /* Теку могли перенести чи стерти, а дозвіл на неї Chrome памʼятає далі. */
+  function there(h) {
+    return h.keys().next().then(function () { return true; }, function (e) { return !(e && e.name === 'NotFoundError'); });
+  }
+
+  /** 'unsupported' | 'none' (теку не вибрано чи її вже немає) | 'prompt' (треба дозволити) | 'granted' */
+  MF.state = function () {
     if (!MF.supported()) return Promise.resolve('unsupported');
     return rootHandle().then(function (h) {
       if (!h) return 'none';
-      return permission(h).then(function (p) { return p === 'granted' ? 'granted' : 'prompt'; });
+      return permission(h).then(function (p) {
+        return p !== 'granted' ? 'prompt' : there(h).then(function (ok) { return ok ? 'granted' : 'none'; });
+      });
     }).catch(function () { return 'none'; });
-  }
-
-  /** 'unsupported' | 'none' (теку не вибрано, або на старому місці її вже
-      немає) | 'prompt' (треба дозволити) | 'granted'. Дозвіл Chrome лишається
-      й тоді, коли теку перенесли, перейменували чи стерли, — тому заглядаємо. */
-  MF.state = function () {
-    return access().then(function (st) {
-      if (st !== 'granted') return st;
-      return root.keys().next().then(function () { return st; }, function () { return 'none'; });
-    });
   };
 
   function granted() {
-    return access().then(function (st) { return st === 'granted' ? root : null; });
+    if (!MF.supported()) return Promise.resolve(null);
+    return rootHandle().then(function (h) {
+      return h && permission(h).then(function (p) { return p === 'granted' ? h : null; });
+    }).catch(function () { return null; });
   }
 
   /** Тека, коли її вибрано й дозволено; інакше null. Для копії на диску (diskcopy.js). */
   MF.dir = granted;
 
   /**
-   * Лише з дотику людини: тека чекає дозволу — дозволити знову; її немає —
-   * вибрати. true — можна писати. Передумав у вікні — false, без помилки.
+   * Лише з дотику людини: теку вже вибрано — дозволити знову; ні, чи її
+   * вже немає, — вибрати. true — можна писати. Передумав у вікні — false,
+   * без помилки.
    */
   MF.connect = function () {
     if (!MF.supported()) return Promise.resolve(false);
-    return MF.state().then(function (st) {
-      if (st === 'granted') return true;
-      if (st === 'prompt') return root.requestPermission({ mode: 'readwrite' }).then(function (q) { return q === 'granted'; });
-      return window.showDirectoryPicker({ id: 'vektor-materials', mode: 'readwrite', startIn: 'documents' })
-        .then(function (picked) {
-          root = picked;
-          return kv().set(ROOT, picked).then(function () { return true; });
-        });
+    return rootHandle().then(function (h) {
+      if (!h) return choose();
+      return permission(h).then(function (p) {
+        return p === 'granted' ? p : h.requestPermission({ mode: 'readwrite' });
+      }).then(function (p) {
+        return p === 'granted' && there(h).then(function (ok) { return ok || choose(); });
+      });
     }).catch(function () { return false; });
   };
+
+  function choose() {
+    return window.showDirectoryPicker({ id: 'vektor-materials', mode: 'readwrite', startIn: 'documents' })
+      .then(function (picked) {
+        root = picked;
+        return kv().set(ROOT, picked).then(function () { return true; });
+      });
+  }
 
   /** Назва теки учня, якою її прийме Windows. */
   MF.folderName = function (name) {
@@ -139,22 +146,32 @@
     var tryName = n > 1 ? p.base + ' (' + n + ')' + p.ext : name;
     return dir.getFileHandle(tryName).then(function (h) {
       return h.getFile().then(function (f) {
-        if (f.size === size) return { h: h, name: tryName, have: true };
+        if (f.size === size) return { name: tryName, have: true };
         return placeFor(dir, name, size, n + 1);
       });
     }, function (e) {
       if (!e || e.name !== 'NotFoundError') throw e;
-      return dir.getFileHandle(tryName, { create: true }).then(function (h) {
-        return { h: h, name: tryName, have: false };
+      return dir.getFileHandle(tryName, { create: true }).then(function () {    // імʼя зайнято за нами
+        return { name: tryName, have: false };
       });
     });
   }
 
-  function write(h, file) {
-    return h.createWritable().then(function (w) {
-      return w.write(file).then(function () { return w.close(); });
+  /**
+   * Записати файл у теку (і для diskcopy.js). Chrome міняє вміст лише
+   * наприкінці: зірвалось (скінчилось місце) — давній файл лишається, як
+   * був, а щойно створений порожній прибираємо, бо він удавав би копію.
+   */
+  MF.write = function (dir, name, blob) {
+    return dir.getFileHandle(name, { create: true }).then(function (h) {
+      return h.createWritable().then(function (w) {
+        return w.write(blob).then(function () { return w.close(); });
+      }).catch(function (e) {
+        return h.getFile().then(function (f) { return f.size ? null : dir.removeEntry(name); })
+          .catch(none).then(function () { throw e; });
+      });
     });
-  }
+  };
 
   /**
    * Покласти копію файлу в теку учня. Шлях — 'Учень/імʼя' або null, коли
@@ -169,13 +186,12 @@
       if (!h || !file) return null;
       var dirName = MF.folderName(folder);
       return h.getDirectoryHandle(dirName, { create: true }).then(function (dir) {
-        return placeFor(dir, file.name || 'файл', file.size, 1);
-      }).then(function (spot) {
-        return (spot.have ? Promise.resolve() : write(spot.h, file)).then(function () {
-          var p = dirName + '/' + spot.name;
-          return kv().get('p:' + key).then(function (old) {
-            return old && !remap ? p : kv().set('p:' + key, p).then(function () { return p; });
-          });
+        return placeFor(dir, file.name || 'файл', file.size, 1).then(function (spot) {
+          return (spot.have ? Promise.resolve() : MF.write(dir, spot.name, file)).then(function () { return dirName + '/' + spot.name; });
+        });
+      }).then(function (p) {
+        return pathOf(key).then(function (old) {
+          return old && !remap ? p : kv().set('p:' + key, p).then(function () { return p; });
         });
       });
     }).catch(function (e) {
@@ -184,9 +200,13 @@
     });
   };
 
-  /** Файл з теки за ключем або null (немає шляху, дозволу чи самого файлу). */
+  /** Шлях файлу в теці за ключем або null. */
+  function pathOf(key) { return kv().get('p:' + key); }
+
+  /** Файл з теки за ключем або null: немає шляху, дозволу чи самого файлу,
+      або він порожній (запис перервали на півдорозі). */
   MF.read = function (key) {
-    return kv().get('p:' + key).then(function (p) {
+    return pathOf(key).then(function (p) {
       if (!p) return null;
       return granted().then(function (h) {
         if (!h) return null;
@@ -196,21 +216,31 @@
           return d.then(function (x) { return x.getDirectoryHandle(part); });
         }, Promise.resolve(h)).then(function (dir) {
           return dir.getFileHandle(name);
-        }).then(function (fh) { return fh.getFile(); });
+        }).then(function (fh) { return fh.getFile(); }).then(function (f) { return f.size ? f : null; });
       });
     }).catch(function () { return null; });
   };
 
   /** З цих ключів — ті, що відкриваються з теки: є шлях, дозвіл і сам файл.
       Книжок із теки в сховищі браузера немає за задумом, тож «Чи все ціле»
-      без цього вважало б їх зниклими. sizes — {ключ: розмір}, коли відомо,
-      який файл там має бути: за шляхом лежить файл іншого розміру — це вже
-      не він (свій стерли, а на звільнене імʼя ліг інший). */
+      без цього вважало б їх зниклими. sizes — {ключ: розмір} усіх вкладень:
+      свою книжку стерли, а на звільнене імʼя лягла інша — тоді на той самий
+      шлях ведуть два ключі, і котрий із них справжній, каже розмір. Коли ж
+      шлях лише її, інший розмір — це помітки, зроблені просто в теці. */
   MF.present = function (keys, sizes) {
-    return Promise.all((keys || []).map(function (k) {
-      var want = sizes && sizes[k];
-      return MF.read(k).then(function (f) { return f && (want == null || f.size === want) ? k : null; });
-    })).then(function (found) { return found.filter(Boolean); });
+    var all = Object.keys(sizes || {});
+    return Promise.all(all.map(pathOf)).then(function (paths) {
+      function shared(k) {
+        var p = paths[all.indexOf(k)];
+        return paths.filter(function (x) { return x === p; }).length > 1;
+      }
+      return Promise.all((keys || []).map(function (k) {
+        return MF.read(k).then(function (f) {
+          if (!f) return null;
+          return !sizes || sizes[k] == null || f.size === sizes[k] || !shared(k) ? k : null;
+        });
+      }));
+    }).then(function (found) { return found.filter(Boolean); });
   };
 
   /** З цих ключів — ті, що мають шлях у теці. Саму теку не читає, тож
@@ -218,7 +248,7 @@
       зникли, вони чекають дозволу (так і каже «Чи все ціле»). */
   MF.mapped = function (keys) {
     return Promise.all((keys || []).map(function (k) {
-      return kv().get('p:' + k).then(function (p) { return p ? k : null; }, function () { return null; });
+      return pathOf(k).then(function (p) { return p ? k : null; }, function () { return null; });
     })).then(function (found) { return found.filter(Boolean); });
   };
 

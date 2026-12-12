@@ -10,7 +10,11 @@
      «Картинки дошок» — кожна картинка файлом <ключ>.png; нові пишуться
        одразу, наявні переносяться у фоні по одній;
      «Копії бази»     — раз на день уся база, сім файлів за днями тижня.
-   Не знайшовши картинки в браузері, кабінет бере її з теки й кладе назад.
+   Не знайшовши картинки в браузері, кабінет бере її з теки й кладе назад;
+   книжку бере щоразу з теки: у сховищі браузера таким не місце.
+
+   Порожній файл на диску — слід запису, який перервали (закрили вкладку):
+   це не копія, і його переписують.
 
    Без дозволу на теку тут нічого не пишеться й не читається, і ніщо не
    питає посеред уроку. */
@@ -49,16 +53,12 @@
 
   function fileName(key, blob) { return key + (EXT[blob && blob.type] || ''); }
 
-  function write(dir, name, blob) {
-    return dir.getFileHandle(name, { create: true }).then(function (h) {
-      return h.createWritable();
-    }).then(function (w) {
-      return w.write(blob).then(function () { return w.close(); });
-    });
-  }
+  function write(dir, name, blob) { return window.MatFolder.write(dir, name, blob); }
 
-  function exists(dir, name) {
-    return dir.getFileHandle(name).then(function () { return true; }, function () { return false; });
+  /** Файл із теки або null: немає чи порожній. */
+  function fileIn(dir, name) {
+    return dir.getFileHandle(name).then(function (h) { return h.getFile(); })
+      .then(function (f) { return f.size ? f : null; }, function () { return null; });
   }
 
   /** Покласти картинку файлом у теку. true — записано, false — вже є або теки немає. */
@@ -67,7 +67,7 @@
     return sub(IMG_DIR).then(function (dir) {
       if (!dir) return false;
       var name = fileName(key, blob);
-      return exists(dir, name).then(function (has) {
+      return fileIn(dir, name).then(function (has) {
         return has ? false : write(dir, name, blob).then(function () { return true; });
       });
     }).catch(warn(false));
@@ -78,9 +78,7 @@
     return sub(IMG_DIR).then(function (dir) {
       if (!dir) return null;
       return EXTS.reduce(function (p, ext) {
-        return p.then(function (got) {
-          return got || dir.getFileHandle(key + ext).then(function (h) { return h.getFile(); }, function () { return null; });
-        });
+        return p.then(function (got) { return got || fileIn(dir, key + ext); });
       }, Promise.resolve(null));
     }).catch(function () { return null; });
   };
@@ -96,7 +94,7 @@
       return rawGet.call(store, key).then(function (b) {
         if (b) return b;
         return DC.readImage(key).then(function (f) {
-          if (!f) return null;
+          if (!f || f.type.indexOf('image/') !== 0) return f;
           return rawPut.call(store, key, f).then(function () { return f; }, function () { return f; });
         });
       });
@@ -104,12 +102,13 @@
     store._diskCopy = true;
   };
 
-  function stems(dir) {
+  /** Що лежить у теці: ключ → імʼя файлу. */
+  function names(dir) {
     var have = {}, it = dir.keys();
     function step() {
       return it.next().then(function (r) {
         if (r.done) return have;
-        have[String(r.value).replace(/\.[a-z]+$/i, '')] = 1;
+        have[String(r.value).replace(/\.[a-z]+$/i, '')] = r.value;
         return step();
       });
     }
@@ -118,15 +117,21 @@
 
   /** З цих ключів — ті, що лежать файлом у «Картинках дошок». Тека
       перелічується раз на виклик, а не на кожен ключ: їх там тисячі.
-      Без теки чи дозволу — жодного (і нічого не питаємо). */
-  DC.present = function (keys) {
+      sizes — {ключ: розмір}, коли відомо, який файл там має бути (як у
+      MatFolder.present). Без теки чи дозволу — жодного (і нічого не питаємо). */
+  DC.present = function (keys, sizes) {
     return sub(IMG_DIR).then(function (dir) {
       if (!dir) return [];
-      return stems(dir).then(function (have) {
-        return (keys || []).filter(function (k) { return have[k]; });
-      });
+      return names(dir).then(function (have) {
+        return Promise.all((keys || []).filter(function (k) { return have[k]; }).map(function (k) {
+          var want = sizes && sizes[k];
+          return fileIn(dir, have[k]).then(function (f) { return f && (want == null || f.size === want) ? k : null; });
+        }));
+      }).then(function (found) { return found.filter(Boolean); });
     }).catch(warn([]));
   };
+
+  var checked = false;       // чи немає порожніх — раз за запуск: далі їм узятися нізвідки (MatFolder.write)
 
   /**
    * Перенести на диск усе, що вже лежить у браузері, а на диску ще немає.
@@ -136,16 +141,18 @@
     if (sweeping) return sweeping;
     sweeping = sub(IMG_DIR).then(function (dir) {
       if (!dir || !IS) return 0;
-      return stems(dir).then(function (have) {
+      return names(dir).then(function (have) {
         return IS.keys().then(function (keys) {
-          return (keys || []).filter(function (k) { return !have[k]; }).reduce(function (p, k) {
+          return (keys || []).filter(function (k) { return !have[k] || !checked; }).reduce(function (p, k) {
             return p.then(function (n) {
-              return (rawGet || IS.get).call(IS, k).then(function (b) {
+              return (have[k] ? fileIn(dir, have[k]) : Promise.resolve(null)).then(function (there) {
+                return there ? null : (rawGet || IS.get).call(IS, k);
+              }).then(function (b) {
                 return b ? write(dir, fileName(k, b), b).then(function () { return n + 1; }) : n;
               }).catch(function () { return n; });
             });
           }, Promise.resolve(0));
-        });
+        }).then(function (n) { checked = true; return n; });
       });
     }).catch(warn(0)).then(function (n) { sweeping = null; return n; });
     return sweeping;

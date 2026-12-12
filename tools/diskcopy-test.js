@@ -112,6 +112,10 @@ scenario('Картинки, що вже були в браузері, перен
     return w.DC.sweep().then(function (n2) {
       same(n2, 0, 'вдруге нічого не переносить');
       same(w.root.writes, before, 'і нічого не перезаписує');
+      w.root.opens = 0;
+      return w.DC.sweep();
+    }).then(function () {
+      same(w.root.opens, 0, 'і файлів, що вже на диску, не відкриває: їх там тисячі, а обхід що пів години');
     });
   });
 });
@@ -132,6 +136,82 @@ scenario('Які ключі мають копію в «Картинках дош
     w.root.perm = 'prompt';                               // після перезапуску Chrome
     return w.DC.present(['img_f1']);
   }).then(function (have) { same(have.length, 0, 'без дозволу — нічого не обіцяємо'); });
+});
+
+/* Файл на диску зʼявляється порожнім, а вміст лягає наприкінці запису. Запис
+   зірвався — і порожній файл лишався назавжди: «копія є», хоча її немає. */
+scenario('Місце на диску скінчилось посеред запису — порожній файл не лишається, копія ляже згодом', function () {
+  var w = world({ idb: { img_g1: png('коло') } });
+  return w.connect().then(function () {
+    w.root.full = true;
+    return w.DC.sweep();
+  }).then(function (n) {
+    same(n + ' / ' + Object.keys(w.imgs()).length, '0 / 0', 'нічого не записано — і на диску нічого');
+    w.root.full = false;
+    return w.DC.sweep();
+  }).then(function (n) {
+    same(n, 1, 'місце зʼявилось — картинка перенесена');
+    return text(w.imgs()['img_g1.png'].data);
+  }).then(function (t) { same(t, 'коло', 'цілою'); });
+});
+
+function leftEmpty(w, name) {              // вкладку закрили посеред запису
+  return w.root.getDirectoryHandle('Картинки дошок', { create: true }).then(function (d) { return d.getFileHandle(name, { create: true }); });
+}
+
+scenario('Вкладку закрили посеред запису: порожній файл на диску — не копія', function () {
+  var w = world({ idb: { img_h1: png('конус') } });
+  return w.connect().then(function () {
+    return Promise.all([leftEmpty(w, 'img_h1.png'), leftEmpty(w, 'img_h2.png')]);
+  }).then(function () {
+    return w.DC.present(['img_h1', 'img_h2']);
+  }).then(function (have) {
+    same(have.join(), '', '«Чи все ціле» такого за копію не рахує');
+    return w.IS.get('img_h2');
+  }).then(function (b) {
+    ok(b === null && !w.idb['img_h2'], 'дошці — «немає», а не порожня картинка, і в браузер порожнє не лягає');
+    return w.DC.sweep();
+  }).then(function (n) {
+    same(n, 1, 'те, що є в браузері, переписано');
+    return text(w.imgs()['img_h1.png'].data);
+  }).then(function (t) { same(t, 'конус', 'тепер копія справжня'); });
+});
+
+scenario('Запис копії бази зірвався — копія минулої середи лишається цілою, а сьогоднішня ляже згодом', function () {
+  var w = world(), wed = new Date(2026, 11, 9, 10, 0), next = new Date(2026, 11, 16, 10, 0);
+  return w.connect().then(function () { return w.DC.snapshot(wed); }).then(function () {
+    w.root.full = true;
+    return w.DC.snapshot(next);
+  }).then(function (did) {
+    same(did, false, 'не записано');
+    return text(w.root.kids['Копії бази'].kids['база (середа).json'].data);
+  }).then(function (t) {
+    ok(/Michael/.test(t || ''), 'копія минулої середи на місці');
+    w.root.full = false;
+    return w.DC.snapshot(next);
+  }).then(function (did) { same(did, true, 'того ж дня — друга спроба вдалася'); });
+});
+
+/* Книжка на сотні мегабайтів, знайдена в «Картинках дошок», щоразу лягала
+   цілою в сховище браузера — те саме, яке таких книжок і не втримало. */
+scenario('Книжка з диска відкривається з диска, у сховище браузера не повертається', function () {
+  var w = world({ idb: { file_k1: new Blob(['книжка'], { type: 'application/pdf' }) } });
+  return w.connect().then(function () { return w.DC.sweep(); }).then(function () {
+    delete w.idb['file_k1'];
+    return w.IS.get('file_k1');
+  }).then(text).then(function (t) {
+    same(t, 'книжка', 'відкривається');
+    ok(!w.idb['file_k1'], 'у браузері її немає');
+  });
+});
+
+scenario('Вкладення на диску іншого розміру, ніж записано, — не воно', function () {
+  var w = world({ idb: { file_m1: new Blob(['12345'], { type: 'application/pdf' }) } });
+  return w.connect().then(function () { return w.DC.sweep(); }).then(function () {
+    return Promise.all([w.DC.present(['file_m1'], { file_m1: 5 }), w.DC.present(['file_m1'], { file_m1: 9 }), w.DC.present(['file_m1'], {})]);
+  }).then(function (r) {
+    same(r.map(function (x) { return x.length; }).join(), '1,0,1', 'той самий розмір — є; інший — немає; невідомий — є');
+  });
 });
 
 scenario('Теки немає — кабінет працює як досі, на диск нічого', function () {

@@ -2,11 +2,11 @@
 
    Запуск:  node tools/sync-test.js
 
-   Імітує Supabase (журнал дій, знімки дошок, записи) у памʼяті й кілька
+   Імітує сервер (журнал дій, знімки дошок, записи) у памʼяті й кілька
    пристроїв, кожен у власному оточенні зі своїм сховищем. Сценарії —
    ті, на яких раніше губилися дані: одночасне малювання, стирання на
    одному пристрої й зміни на іншому, робота без мережі, давній пристрій,
-   учень, що пише посеред запису репетитора, пізно видимі записи бази. */
+   учень, що пише посеред запису репетитора. */
 
 'use strict';
 var fs = require('fs');
@@ -21,12 +21,11 @@ function src(p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); }
    ============================================================ */
 
 function Server() {
-  this.ops = [];          // {id, board, op, author, at, visible}
+  this.ops = [];          // {id, board, op, author, at}
   this.boards = {};       // board_id -> {rev, data, updated_at}
   this.records = {};      // kind/id -> {kind,id,data,rev,deleted,updated_at}
   this.nextId = 1;
   this.clock = Date.parse('2026-09-22T10:00:00Z');
-  this.hold = false;      // нові дії поки не видно (імітація пізнього коміту)
 }
 Server.prototype.now = function () { this.clock += 7; return new Date(this.clock).toISOString(); };
 
@@ -94,7 +93,7 @@ Server.prototype.handle = function (who, url, opts) {
   if (p === '/rest/v1/rpc/append_board_ops') {
     body.p_ops.forEach(function (op) {
       self.ops.push({ id: self.nextId++, board: body.p_board, op: JSON.parse(JSON.stringify(op)),
-                      author: 'tutor', at: self.now(), visible: !self.hold });
+                      author: 'tutor', at: self.now() });
     });
     var mx = 0;
     self.ops.forEach(function (o) { if (o.board === body.p_board && o.id > mx) mx = o.id; });
@@ -123,7 +122,12 @@ Server.prototype.handle = function (who, url, opts) {
     return r2.rev;
   }
   if (p === '/rest/v1/board_ops' && method === 'GET') {
-    var rows = self.ops.filter(function (o) { return o.visible; });
+    var rows = self.ops.slice();
+    /* Скільки рядків журналу сервер проходить на цей запит: індекс (board, id)
+       дає почати з «id більше за…», а умову or=(…) він перевіряє на кожному
+       рядку дошки. Cloudflare рахує саме пройдені рядки — 5 млн на добу. */
+    var after = get('id').reduce(function (m, v) { return /^gt\./.test(v) ? Math.max(m, Number(v.slice(3))) : m; }, 0);
+    self.walked = (self.walked || 0) + rows.filter(function (o) { return cmp(o.board, get('board')[0]) && o.id > after; }).length;
     F.forEach(function (f) {
       var k = f[0], v = f[1];
       if (k === 'board') rows = rows.filter(function (o) { return cmp(o.board, v); });
@@ -134,9 +138,9 @@ Server.prototype.handle = function (who, url, opts) {
         rows = rows.filter(function (o) { return expr(o); });
       }
     });
-    rows.sort(function (a, b) { return a.id - b.id; });
-    var lim = Number(get('limit')[0] || 1000);
-    return rows.slice(0, lim).map(function (o) {
+    // порядок і розмір сторінки — лише ті, що просили: без order SQLite нічого не обіцяє
+    rows.sort(function (a, b) { return get('order')[0] === 'id.asc' ? a.id - b.id : b.id - a.id; });
+    return rows.slice(0, Number(get('limit')[0]) || rows.length).map(function (o) {
       return { id: o.id, op: JSON.parse(JSON.stringify(o.op)), author: o.author, at: o.at };
     });
   }
@@ -427,38 +431,13 @@ scenario('Учень пише між записами репетитора — �
   A.newBoard('L1'); A.draw('L1', 0, 't1');
   return A.sync('L1').then(function () {
     // учень дописує в журнал, репетитор ще не читав
-    srv.ops.push({ id: srv.nextId++, board: 'L1', author: 'student', at: srv.now(), visible: true,
+    srv.ops.push({ id: srv.nextId++, board: 'L1', author: 'student', at: srv.now(),
       op: { t: 'i+', s: 'sl0-L1', it: { id: 'st1', t: 'p', by: 'student', d: [5] } } });
     A.draw('L1', 0, 't2');
     return A.send('L1');         // після запису номер журналу вже за дією учня
   }).then(function () { return A.pull('L1'); })
   .then(function () {
     same(A.ids('L1').join(), 'st1,t1,t2', 'дія учня на дошці репетитора');
-  });
-});
-
-scenario('Запис бази, видимий із запізненням, не губиться', function () {
-  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
-  A.newBoard('L1'); A.draw('L1', 0, 'first');
-  return A.sync('L1').then(function () { return B.ctx.BoardOps.fetchMissing(); })
-  .then(function () { return B.pull('L1'); })
-  .then(function () {
-    srv.hold = true;                       // запис A ще не закомічено
-    A.draw('L1', 0, 'late');
-    return A.ctx.BoardOps.record('L1');
-  }).then(function () {
-    srv.hold = false;
-    B.draw('L1', 0, 'early');
-    return B.send('L1');                   // запис B видно раніше, хоч номер більший
-  }).then(function () { return B.pull('L1'); })
-  .then(function () {
-    srv.ops.forEach(function (o) { o.visible = true; });   // тепер видно й запізнілий
-    return B.pull('L1');
-  }).then(function () { return A.pull('L1'); })
-  .then(function () {
-    same(B.ids('L1').join(), 'early,first,late', 'B має й запізнілий запис A');
-    // порядок «що над чим» тут може різнитися — записи бази прийшли не по черзі
-    same(A.ids('L1').join(), B.ids('L1').join(), 'A і B мають те саме');
   });
 });
 
@@ -643,6 +622,68 @@ scenario('Трафік: свій же знімок дошки вдруге не 
     ok(srv.dataReads >= 1, 'знімок записав інший пристрій — його завантажено');
     same(JSON.stringify(srv.boards.L1.data.slides[0].items.map(function (i) { return i.id; }).sort()), '["a1","a2","a3","b1"]',
       'знімок містить і своє, і чуже');
+  });
+});
+
+/* Відкрита дошка питає «що нового» щокілька секунд і після кожного штриха.
+   На Cloudflare таке питання перечитувало весь журнал дошки — тисячі рядків
+   заради нуля нових, а на добу їх дозволено 5 мільйонів. */
+scenario('Трафік: питання «що нового» не перечитує журналу дошки', function () {
+  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
+  A.newBoard('L1');
+  for (var i = 0; i < 40; i++) A.draw('L1', 0, 'a' + i);
+  return A.sync('L1').then(function () { return B.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () { A.draw('L1', 0, 'last'); return A.sync('L1'); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () {
+    same(B.ids('L1').length, 41, 'B має всі обʼєкти');
+    srv.walked = 0;
+    return B.pull('L1');
+  }).then(function () { return A.pull('L1'); })
+  .then(function () {
+    same(srv.walked, 0, 'нового немає — сервер не пройшов жодного рядка журналу');
+    A.draw('L1', 0, 'x1'); A.draw('L1', 0, 'x2');
+    srv.walked = 0;
+    return A.send('L1');
+  }).then(function () { return B.pull('L1'); })
+  .then(function () {
+    same(srv.walked, 4, 'дві нові дії — два рядки на кожен із двох пристроїв');
+    same(B.ids('L1').length, 43, 'і обидві на місці');
+  });
+});
+
+scenario('Трафік: новий пристрій бере знімок, а журнал — лише після нього', function () {
+  var srv = new Server(), A = new Device('A', srv), C = new Device('C', srv);
+  A.newBoard('L1');
+  var chain = Promise.resolve();
+  for (var i = 0; i < 12; i++) (function (i) {
+    chain = chain.then(function () { A.draw('L1', 0, 'a' + i); return A.sync('L1'); });
+  })(i);
+  return chain.then(function () { return A.ctx.BoardOps.leave('L1'); })
+  .then(function () { A.draw('L1', 0, 'late'); return A.send('L1'); })
+  .then(function () { srv.walked = 0; return C.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return C.pull('L1'); })
+  .then(function () {
+    same(C.ids('L1').length, 13, 'дошка вся');
+    same(srv.walked, 2, 'з журналу — лише намальоване після знімка: раз прочитати й раз звірити');
+  });
+});
+
+/* Сервер віддає журнал сторінками по 1000 дій. Пристрій, що довго був без
+   мережі, має дочитати все за раз, а не показувати дошку шматками. */
+scenario('Журнал довший за сторінку: за одне читання приходить усе', function () {
+  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
+  A.newBoard('L1'); A.draw('L1', 0, 'first');
+  return A.sync('L1').then(function () { return B.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () {
+    for (var i = 0; i < 2100; i++) A.draw('L1', 0, 'p' + i);
+    return A.send('L1');
+  }).then(function () { return B.pull('L1'); })
+  .then(function () {
+    same(B.ids('L1').length, 2101, 'усі обʼєкти на місці');
+    same(B.content('L1'), A.content('L1'), 'і в тому ж порядку');
   });
 });
 
@@ -1099,7 +1140,7 @@ scenario('Звірка: пристрій пропустив чуже — при�
   .then(function () { A.draw('L1', 0, 'a2'); return A.sync('L1'); })
   .then(function () {
     var s = B.board('L1')._sync;
-    s.seen = srv.nextId + 5; s.floor = s.seen;       // памʼять B «уже прочитала» a2, хоч не бачила
+    s.seen = srv.nextId + 5;                         // памʼять B «уже прочитала» a2, хоч не бачила
     return B.pull('L1');
   }).then(function () {
     same(B.ids('L1').join(), 'a1', 'звичайне читання a2 не приносить');

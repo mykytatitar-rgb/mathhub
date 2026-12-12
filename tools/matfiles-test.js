@@ -391,7 +391,7 @@ scenario('Книжку стерли з теки, а тека чекає дозв
 
 /* Дозвіл Chrome переживає саму теку: перенесена, вона вважалася готовою, і
    жоден файл не додався б, а показати нове місце було б нічим. */
-scenario('Chrome перезапустили, а теку перенесли — спершу «Дозволити», тоді «Вибрати теку», і файл уже на новому місці', function () {
+scenario('Chrome перезапустили, а теку перенесли — «Дозволити» веде до вибору нового місця, і файл уже там', function () {
   var w = world({ disk: true }), old;
   return w.MF.connect().then(function () {
     return w.F.addFiles([pdf('Стара.pdf', 'була')], w.st.id);
@@ -399,24 +399,23 @@ scenario('Chrome перезапустили, а теку перенесли — 
     old = a[0].files[0].key;
     w.restart();
     w.moveFolder();
-    w.answer = function (win) { win.press(win.buttons[1]); };
+    w.answer = press('Дозволити');
     return w.F.addFiles([pdf('Нова.pdf', 'нова')], w.st.id);
   }).then(function (added) {
-    same(seen(w), 'Тека з файлами учнів чекає дозволу [Скасувати, Дозволити] | Виберіть теку для файлів учнів [Скасувати, Вибрати теку]',
-      'дозволили, а теки там уже немає — питає, де вона');
+    same(w.windows.length, 1, 'вікно одне: дозволили, а теки там уже немає — Chrome тут же питає, де вона');
     same(titles(added) + ' / ' + w.stored() + ' / ' + w.toasts.length, 'Нова / 0 / 0', 'додано, не вибираючи файл удруге; у браузері нічого');
     ok(onDisk(w, 'Родрік', 'Нова.pdf'), 'лежить у теці учня на новому місці');
     return w.MF.read(old);
   }).then(function (f) { return f && f.text(); }).then(function (t) { same(t, 'була', 'і стара книжка відкривається звідти'); });
 });
 
-scenario('Тека на місці, а файли в неї не лягли (диск лише для читання) — названо, чому, і в браузер нічого', function () {
+scenario('Тека на місці, а файли в неї не лягли (диск повний) — названо, чому, і в браузер нічого', function () {
   var w = world({ disk: true });
   return w.MF.connect().then(function () {
     return w.F.addFiles([pdf('Стара.pdf', 'книжка')], w.st.id);
   }).then(function () {
     delete w.disk.kids['Родрік'].kids['Стара.pdf'];          // стерли з теки руками
-    w.disk.locked = true;
+    w.disk.full = true;
     return w.F.addFiles([pdf('Стара.pdf', 'книжка'), pdf('Нова.pdf', 'інша')], w.st.id);
   }).then(function (added) {
     same([added.length, w.mats().length, w.stored()].join('/'), '0/1/0', 'не додано; матеріалу без файлу не зʼявилось; у браузері нічого');
@@ -485,12 +484,12 @@ scenario('Файли учня з Telegram: не додано — далі чек
     w.answer = null;
     return w.MF.connect();
   }).then(function () {
-    w.disk.locked = true;
+    w.disk.full = true;
     return publish(null);
   }).then(function (r) {
     same(r, '2/0', 'у теку не лягли — теж чекають');
     same(w.toasts.join(), 'err: Не вдалося додати «Домашка.pdf» (у теку на компʼютері він не ліг)', 'і сказано чому');
-    w.disk.locked = false;
+    w.disk.full = false;
     w.toasts.length = 0;
     offline = 'tg0';
     return publish(null);
@@ -516,7 +515,7 @@ scenario('Рядок про теку біля додавання: не вибр�
   }
   return note('Файли учнів можна тримати в теці на компʼютері — для кожного учня своя. mat-folder: Вибрати теку', 'не вибрано')
     .then(w.MF.connect).then(function () { return note('—', 'готова — рядка немає'); })
-    .then(function () { w.restart(); return note('Тека з файлами учнів чекає дозволу. mat-folder: Дозволити', 'чекає дозволу'); });
+    .then(function () { w.restart(); return note('Тека з файлами учнів чекає дозволу. ' + w.F.ALLOW_ALWAYS + ' mat-folder: Дозволити', 'чекає дозволу'); });
 });
 
 /* Саме те, що бачив Микита 05.12: книжка значиться, а файлу немає. Додав
@@ -779,21 +778,105 @@ scenario('Браузер без доступу до тек (не Chrome) — «�
   });
 });
 
-/* Без доступу до тек «Вказати файл» кладе файл назад у сховище браузера —
-   отже, й теки учня не обіцяє. */
-scenario('Вікно «Файлу немає на цьому компʼютері» обіцяє теку учня лише там, де вона буває', function () {
-  var a = world({ disk: true }), b = world({ noFolders: true }), said = {};
-  a.C.modal = function (o) { said.folder = o.body; };
-  b.C.modal = function (o) { said.browser = o.body; };
-  return Promise.all([
-    a.oldBooks([pdf('Книга.pdf', 'x')], a.st.id), b.oldBooks([pdf('Книга.pdf', 'x')], b.st.id)
-  ]).then(function (r) {
-    a.F.fileMissing(r[0][0].files[0].key, 'Книга.pdf');
-    b.F.fileMissing(r[1][0].files[0].key, 'Книга.pdf');
-    ok(/теку учня/.test(said.folder || ''), 'де тека буває — «копія ляже в теку учня»');
-    ok(!!said.browser && !/теку учня/.test(said.browser),
-      'без доступу до тек — без цієї обіцянки: ' + String(said.browser).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+/* Вікно «Файлу немає на цьому компʼютері» так, як його бачить людина: що в
+   ньому написано, що написано на головній кнопці й що буде, коли її
+   натиснути. give — файли, які людина вибере у вікні Windows. */
+function lostWindow(w, key, give) {
+  var o = null, win = { opened: 0, closed: false };
+  var btn = { innerHTML: '' }, text = { textContent: '' };
+  var root = { querySelector: function (sel) { return /data-mb/.test(sel) ? btn : text; }, querySelectorAll: function () { return []; } };
+  w.C.modal = function (opts) {
+    o = opts;
+    btn.innerHTML = main().label; text.textContent = plain(opts.body);
+    if (opts.onMount) opts.onMount(root);
+  };
+  function main() { return o.buttons.filter(function (b) { return /primary/.test(b.kind || ''); })[0]; }
+  function plain(s) { return String(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
+  w.F.pickFiles = function (done) { done(give || []); };
+  win.label = function () { return plain(btn.innerHTML); };
+  win.says = function () { return text.textContent; };
+  win.press = function () { main().onClick(root, function () { win.closed = true; }); return settle(); };
+  w.F.fileMissing(key, 'Книга.pdf', function () { win.opened++; });
+  return settle().then(function () { return win; });
+}
+
+/* Книжка, яку кабінет памʼятає, а браузер не втримав: додана в підключену
+   теку, а без неї — ще давно, у сховище браузера. */
+function lostBook(w) {
+  var book = [pdf('Книга.pdf', 'книжка')];
+  return w.MF.state().then(function (st) {
+    return st === 'granted' ? w.F.addFiles(book, w.st.id) : w.oldBooks(book, w.st.id);
+  }).then(function (a) {
+    var key = a[0].files[0].key;
+    delete w.bytes[key];
+    return key;
   });
+}
+
+/* Рецензія 10.12: теки не вибрано чи вона чекає дозволу (а це кожен перший
+   запуск Chrome) — головна кнопка «Вказати файл» завжди відповідала «Не
+   вдалося зберегти файл». Тепер спершу просить саме те, чого бракує. */
+scenario('«Файлу немає», теки ще не вибрано: кнопка веде до кінця — тека, файл, відкрити', function () {
+  var w = world({ disk: true }), key;
+  return lostBook(w).then(function (k) { key = k; return lostWindow(w, key, [pdf('Книга.pdf', 'книжка')]); }).then(function (win) {
+    same(win.label(), 'Вибрати теку', 'спершу — тека');
+    return win.press().then(function () {
+      same(win.label(), 'Вказати файл', 'тека є, книжки в ній немає — тепер сам файл');
+      return win.press();
+    }).then(function () {
+      same(win.label(), 'Відкрити', 'файл ліг — можна відкривати');
+      return win.press();
+    }).then(function () {
+      same(win.opened + ' / ' + win.closed, '1 / true', 'відкрито, вікно закрилося');
+      ok(onDisk(w, 'Родрік', 'Книга.pdf') && !w.bytes[key], 'книжка в теці учня, а не в сховищі браузера');
+      same(w.toasts.join(), '', 'жодної відмови дорогою');
+    });
+  });
+});
+
+scenario('«Файлу немає», тека чекає дозволу, а книжка в ній: дозволив — і відкриває, шукати не треба', function () {
+  var w = world({ disk: true }), key;
+  return w.MF.connect().then(function () { return lostBook(w); }).then(function (k) {
+    key = k;
+    w.disk.perm = 'prompt';                       // Chrome перезапустили
+    return lostWindow(w, key);
+  }).then(function (win) {
+    ok(/Дозволити/.test(win.label()) && /чекає дозволу/.test(win.says()), 'просить дозвіл і каже чому: ' + win.label());
+    ok(/«Дозволити під час кожного відвідування»/.test(win.says()), 'і як зробити, щоб Chrome більше не питав');
+    return win.press().then(function () {
+      same(win.label(), 'Відкрити', 'книжка знайшлася сама');
+      return win.press();
+    }).then(function () { same(win.opened, 1, 'і відкрилася'); });
+  });
+});
+
+scenario('«Файлу немає»: вікно вибору теки закрили — нічого не зламалось, кнопка та сама', function () {
+  var w = world({ disk: true });
+  return lostBook(w).then(function (key) { return lostWindow(w, key); }).then(function (win) {
+    w.MF.connect = function () { return Promise.resolve(false); };
+    return win.press().then(function () {
+      same(win.label() + ' / ' + win.closed + ' / ' + w.toasts.length, 'Вибрати теку / false / 0', 'можна натиснути ще раз');
+    });
+  });
+});
+
+/* Без доступу до тек «Вказати файл» кладе файл назад у сховище браузера —
+   отже, й теки не обіцяє. */
+scenario('Вікно «Файлу немає на цьому компʼютері» обіцяє теку лише там, де вона буває', function () {
+  var a = world({ disk: true }), b = world({ noFolders: true });
+  return a.MF.connect().then(function () { return lostBook(a); }).then(function (key) {
+    delete a.disk.kids['Родрік'];
+    return lostWindow(a, key);
+  }).then(function (win) {
+    same(win.label(), 'Вказати файл', 'тека є й дозволена — одразу файл');
+    ok(/копія ляже в теку на компʼютері/.test(win.says()), 'де тека буває — «копія ляже в теку на компʼютері»');
+    return lostBook(b);
+  }).then(function (key) { return lostWindow(b, key, [pdf('Книга.pdf', 'книжка')]).then(function (win) {
+    ok(win.label() === 'Вказати файл' && !/тек/.test(win.says()), 'без доступу до тек — без цієї обіцянки: ' + win.says());
+    return win.press().then(function () {
+      ok(!!b.bytes[key] && win.label() === 'Відкрити', 'і файл лягає в сховище браузера, як досі');
+    });
+  }); });
 });
 
 scenario('Без учня — у теку «Бібліотека»', function () {

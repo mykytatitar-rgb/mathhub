@@ -5,14 +5,21 @@
 'use strict';
 
 function notFound() { var e = new Error('not found'); e.name = 'NotFoundError'; return e; }
+function diskFull() { var e = new Error('disk full'); e.name = 'QuotaExceededError'; return e; }
+
+// Chrome дає файлу тип за розширенням
+var TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf', json: 'application/json' };
 
 /** Тека в памʼяті з викликами FileSystemDirectoryHandle. */
 function folder(name, perm) {
   var d = {
     kind: 'directory', name: name, kids: {}, perm: perm || 'granted', writes: 0,
+    full: false,                                     // на кореневій теці: місце на диску скінчилося
+    gone: false,                                     // на кореневій теці: її перенесли чи стерли (дозвіл Chrome памʼятає)
     queryPermission: function () { return Promise.resolve(d.perm); },
     requestPermission: function () { d.perm = 'granted'; return Promise.resolve('granted'); },
     getDirectoryHandle: function (n, o) {
+      if (d.gone) return Promise.reject(notFound());
       if (!d.kids[n]) {
         if (!(o && o.create)) return Promise.reject(notFound());
         d.kids[n] = folder(n, d.perm);
@@ -25,20 +32,27 @@ function folder(name, perm) {
       var names = Object.keys(d.kids), i = 0;
       return {
         next: function () {
+          if (d.gone) return Promise.reject(notFound());
           return Promise.resolve(i < names.length ? { value: names[i++], done: false } : { value: undefined, done: true });
         }
       };
+    },
+    removeEntry: function (n) {
+      if (!d.kids[n]) return Promise.reject(notFound());
+      delete d.kids[n];
+      return Promise.resolve();
     },
     getFileHandle: function (n, o) {
       if (!d.kids[n]) {
         if (!(o && o.create)) return Promise.reject(notFound());
         var h = d.kids[n] = {
           kind: 'file', name: n, data: new Blob([]),
-          getFile: function () { return Promise.resolve(new File([h.data], n)); },
+          getFile: function () { return Promise.resolve(new File([h.data], n, { type: TYPES[n.split('.').pop()] || '' })); },
           createWritable: function () {
             var parts = [];
             return Promise.resolve({
-              write: function (b) { parts.push(b); return Promise.resolve(); },
+              // вміст міняється лише при close(): не дописали — лишається, що було
+              write: function (b) { if ((d.root || d).full) return Promise.reject(diskFull()); parts.push(b); return Promise.resolve(); },
               close: function () { h.data = new Blob(parts); (d.root || d).writes++; return Promise.resolve(); }
             });
           }

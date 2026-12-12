@@ -47,7 +47,7 @@ function world(opts) {
     set: function (k, v) { kv[k] = v; return Promise.resolve(); },
     del: function (k) { delete kv[k]; return Promise.resolve(); }
   });
-  return { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb };
+  return { MF: MF, root: picked, kv: kv, IS: ctx.ImgStore, idb: idb, ctx: ctx };
 }
 
 function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
@@ -179,6 +179,46 @@ scenario('Що відкривається з теки: за шляхом леж�
   }).then(function (keys) {
     same(keys.join(), 'file_a', 'розміру не дали — як досі, вистачає самого файлу');
   });
+});
+
+/* Рецензія 10.12: «Вектор» перенесли в інше місце. Chrome памʼятає дозвіл
+   на стару теку, тож кабінет вважав її підключеною: нічого не читалось, а
+   вибрати нову було ніде. */
+scenario('Теку перенесли чи стерли — її просять вибрати знову, і після вибору книжки на місці', function () {
+  var w = world(), moved, picks = 0;
+  return w.MF.connect().then(function () { return w.MF.save('file_a', 'Родрік', pdf('Книга.pdf', 'книжка')); }).then(function () {
+    moved = folder('Вектор');
+    moved.kids = w.root.kids;
+    w.root.gone = true;
+    w.ctx.showDirectoryPicker = function () { picks++; return Promise.resolve(moved); };
+    return w.MF.state();
+  }).then(function (st) {
+    same(st, 'none', 'стан — «теки немає», а не «підключено»');
+    return w.MF.connect();
+  }).then(function (did) {
+    same(did + ' / ' + picks, 'true / 1', 'відкрилось вікно вибору теки');
+    return w.MF.state();
+  }).then(function (st) {
+    same(st, 'granted', 'підключено');
+    return w.MF.read('file_a');
+  }).then(function (f) { return f && f.text(); }).then(function (t) { same(t, 'книжка', 'книжка відкривається за старим ключем'); });
+});
+
+/* Рецензія 10.12: помітки, зроблені в книжці просто в теці, міняють її
+   розмір — і вона назавжди лишалась «Бракує», хоч і відкривалась. */
+scenario('Що відкривається з теки: книжку дописали просто в теці — інший розмір, але це вона; порожня — ні', function () {
+  var w = world(), book = pdf('Книга.pdf', 'книжка'), file;
+  return w.MF.connect().then(function () {
+    return w.MF.save('file_a', 'Родрік', book);
+  }).then(function () { return w.MF.save('file_b', 'Родрік', pdf('Зошит.pdf', 'інший файл')); }).then(function () {
+    file = w.root.kids['Родрік'].kids['Книга.pdf'];
+    file.data = new Blob(['книжка з помітками на полях']);
+    return w.MF.present(['file_a'], { file_a: book.size, file_b: 10 });
+  }).then(function (keys) {
+    same(keys.join(), 'file_a', 'на її місце ніхто інший не претендує — отже, вона');
+    file.data = new Blob([]);
+    return Promise.all([w.MF.present(['file_a'], { file_a: book.size }), w.MF.read('file_a')]);
+  }).then(function (r) { same(r[0].length + ' / ' + r[1], '0 / null', 'порожній файл книжкою не є — і порожнім не відкривається'); });
 });
 
 /* Рецензія 09.12 (K5): після перезапуску Chrome тека чекає дозволу, і

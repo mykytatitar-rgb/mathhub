@@ -5,7 +5,8 @@
    Справжні utils.js, store.js, components.js і forms.js; сховище файлів
    (ImgStore) — підставне, з вмістом у памʼяті. Перевіряємо те, що бачить
    репетитор: який матеріал зʼявився, за ким закріплений, чи не лягла друга
-   копія того самого файлу й що сказано про файл, який не додався. */
+   копія того самого файлу, яке вікно про теку відкрилось і що сказано про
+   файл, який не додався. */
 
 'use strict';
 var fs = require('fs');
@@ -24,10 +25,14 @@ function same(a, b, m) {
 
 function world(opts) {
   opts = opts || {};
-  var ls = {}, toasts = [], bytes = {}, fetched = [];
-  var el = function () {
-    return { appendChild: function () {}, remove: function () {}, style: {}, setAttribute: function () {} };
-  };
+  var ls = {}, toasts = [], bytes = {}, fetched = [], windows = [], w;
+  /* Справжнє вікно (C.modal) на підставній сторінці. w.answer(вікно) — що
+     людина з ним зробить; не сказано — сценарій падає, а не чекає вічно. */
+  function shown(win) {
+    windows.push(win);
+    if (!w.answer) throw new Error('несподіване вікно «' + win.title + '»');
+    Promise.resolve().then(function () { w.answer(win); });
+  }
   var ctx = {
     console: { log: console.log, warn: function () {}, info: function () {}, error: console.error },
     setTimeout: function () { return 0; }, clearTimeout: function () {},
@@ -42,10 +47,7 @@ function world(opts) {
       get length() { return Object.keys(ls).length; }
     },
     navigator: { onLine: true },
-    document: {
-      addEventListener: function () {}, querySelector: function () { return null; },
-      getElementById: el, createElement: el
-    },
+    document: require('./fakedom').page(shown),
     addEventListener: function () {},
     // touch — телефон (палець); narrow — вузьке вікно на компʼютері
     matchMedia: function (q) {
@@ -89,13 +91,31 @@ function world(opts) {
       del: function (k) { delete kv[k]; return Promise.resolve(); }
     });
   }
-  return {
+  w = {
     S: ctx.S, F: ctx.F, C: ctx.C, st: st, toasts: toasts, bytes: bytes, fetched: fetched, disk: disk, MF: ctx.MatFolder,
+    windows: windows, answer: null,
     mats: function () { return ctx.S.db().materials; },
     stored: function () { return Object.keys(bytes).length; },
-    losePaths: function () { lostPaths = true; }
+    losePaths: function () { lostPaths = true; },
+    /* Після перезапуску Chrome: тека памʼятається, але її треба дозволити. */
+    restart: function () { disk.perm = 'prompt'; },
+    /* Матеріали, додані ще до теки: тоді файл лягав у сховище браузера. Так
+       у Chrome більше не додається, але такі книжки в кабінеті є. */
+    oldBooks: function (files, studentId) {
+      return Promise.resolve(files.map(function (f, i) {
+        var key = 'file_old' + i + '_' + f.name;
+        bytes[key] = f;
+        return ctx.S.addFileMaterial({ key: key, name: f.name, size: f.size, type: f.type }, studentId, true);
+      }));
+    }
   };
+  return w;
 }
+
+/* Відповіді на вікно: натиснути кнопку з цим написом; закрити хрестиком; Esc. */
+function press(label) { return function (win) { win.press(label); }; }
+function cross(win) { win.cross(); }
+function esc(win) { win.esc(); }
 
 function pdf(name, text) { return new File([text], name, { type: 'application/pdf' }); }
 function titles(list) { return list.map(function (m) { return m.title; }).join(', '); }
@@ -281,7 +301,7 @@ scenario('Теку не підключено — як досі, у сховищ�
    той самий файл ще раз — він має лягти в теку й далі відкриватися. */
 scenario('Книжки немає на цьому компʼютері — додав її знову, і вона відкривається з теки', function () {
   var w = world({ disk: true }), key;
-  return w.F.addFiles([pdf('Core HL 1.pdf', 'розвʼязки')], w.st.id).then(function (a) {
+  return w.oldBooks([pdf('Core HL 1.pdf', 'розвʼязки')], w.st.id).then(function (a) {
     key = a[0].files[0].key;
     delete w.bytes[key];                             // браузер файлу не втримав
     return w.MF.connect();
@@ -318,7 +338,7 @@ scenario('Стару теку учня стерли — додав книжку 
 
 scenario('«Вказати файл» для зниклої книжки — у теку учня, за старим ключем', function () {
   var w = world({ disk: true }), key;
-  return w.F.addFiles([pdf('AA SL 2.pdf', 'книжка')], w.st.id).then(function (a) {
+  return w.oldBooks([pdf('AA SL 2.pdf', 'книжка')], w.st.id).then(function (a) {
     key = a[0].files[0].key;
     delete w.bytes[key];
     return w.MF.connect();
@@ -340,9 +360,9 @@ scenario('«Вказати файл» для зниклої книжки — у 
 scenario('«Знайти на компʼютері»: кілька зниклих книжок за один вибір — кожна у свою теку за старим ключем', function () {
   var w = world({ disk: true }), keys = {}, before;
   var other = w.S.add('students', { name: 'Аня', price: 500, schedule: [] });
-  return w.F.addFiles([pdf('AA HL 2.pdf', 'книжка 1'), pdf('Core SL 1.pdf', 'книжка 2')], w.st.id).then(function (a) {
+  return w.oldBooks([pdf('AA HL 2.pdf', 'книжка 1'), pdf('Core SL 1.pdf', 'книжка 2')], w.st.id).then(function (a) {
     keys.hl = a[0].files[0].key; keys.sl = a[1].files[0].key;
-    return w.F.addFiles([pdf('Розвʼязки.pdf', 'книжка 3')], other.id);
+    return w.oldBooks([pdf('Розвʼязки.pdf', 'книжка 3')], other.id);
   }).then(function (a) {
     keys.sol = a[0].files[0].key;
     [keys.hl, keys.sl, keys.sol].forEach(function (k) { delete w.bytes[k]; });   // браузер їх не втримав
@@ -440,7 +460,7 @@ scenario('«Знайти на компʼютері»: новий шлях не �
    браузера, те саме, що їх і губило. Тепер — ні: спершу тека. */
 scenario('Теки ще не вибрано — «Вказати файл» і «Знайти на компʼютері» не кладуть книжку в сховище браузера', function () {
   var w = world({ disk: true }), key, err;
-  return w.F.addFiles([pdf('Тиждень.pdf', 'x')], w.st.id).then(function (a) {
+  return w.oldBooks([pdf('Тиждень.pdf', 'x')], w.st.id).then(function (a) {
     key = a[0].files[0].key;
     delete w.bytes[key];
     return w.F.restoreFile(key, pdf('Тиждень.pdf', 'x')).catch(function (e) { err = e; });
@@ -460,7 +480,7 @@ scenario('Теки ще не вибрано — «Вказати файл» і �
 scenario('«Знайти на компʼютері»: повідомлення — з того, що сталося; збіглий, але не збережений файл — не «не з тих»', function () {
   var w = world({ disk: true }), key;
   var book = function () { return pdf('Тиждень.pdf', 'x'); }, other = function () { return pdf('Відпустка.jpg', 'не з кабінету'); };
-  return w.F.addFiles([book()], w.st.id).then(function (a) {
+  return w.oldBooks([book()], w.st.id).then(function (a) {
     key = a[0].files[0].key;
     delete w.bytes[key];                                  // теки ще не вибрано — книжці нема куди лягти
     return w.F.restoreFromPicked([book()], [key]);
@@ -492,7 +512,7 @@ scenario('«Знайти на компʼютері»: у повідомленн�
     return out;
   }
   var books = function (n) { return many(n, 'Книга', 'книжка'); }, others = function (n) { return many(n, 'Фото', 'не з кабінету'); };
-  return w.F.addFiles(books(5), w.st.id).then(function (a) {
+  return w.oldBooks(books(5), w.st.id).then(function (a) {
     a.forEach(function (m) { keys.push(m.files[0].key); delete w.bytes[m.files[0].key]; });   // теки ще немає — і браузер їх не втримав
     return w.F.restoreFromPicked(books(2), keys);
   }).then(function (r) {
@@ -546,7 +566,7 @@ scenario('Вікно «Файлу немає на цьому компʼютер�
   a.C.modal = function (o) { said.folder = o.body; };
   b.C.modal = function (o) { said.browser = o.body; };
   return Promise.all([
-    a.F.addFiles([pdf('Книга.pdf', 'x')], a.st.id), b.F.addFiles([pdf('Книга.pdf', 'x')], b.st.id)
+    a.oldBooks([pdf('Книга.pdf', 'x')], a.st.id), b.oldBooks([pdf('Книга.pdf', 'x')], b.st.id)
   ]).then(function (r) {
     a.F.fileMissing(r[0][0].files[0].key, 'Книга.pdf');
     b.F.fileMissing(r[1][0].files[0].key, 'Книга.pdf');
@@ -563,12 +583,23 @@ scenario('Без учня — у теку «Бібліотека»', function ()
   }).then(function () { ok(onDisk(w, 'Бібліотека', 'Довідник.pdf'), 'Вектор/Бібліотека/Довідник.pdf'); });
 });
 
+/* Сценарій, що чекає відповіді, якої ніхто не дасть (черга додавання
+   застрягла), інакше скінчився б тихим кодом 0. */
+var running = null;
+process.on('exit', function () {
+  if (!running) return;
+  console.log('  ✗ зависло: ' + running);
+  process.exitCode = 1;
+});
+
 tests.reduce(function (chain, t) {
   return chain.then(function () {
+    running = t[0];
     console.log('\n• ' + t[0]);
     return Promise.resolve().then(t[1]).catch(function (e) { fails++; console.log('  ✗ впало: ' + (e && e.stack || e)); });
   });
 }, Promise.resolve()).then(function () {
+  running = null;
   console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
   process.exit(fails ? 1 : 0);
 });

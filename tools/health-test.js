@@ -87,6 +87,13 @@ function world(opts) {
     ctx: ctx, S: ctx.S, F: ctx.F, MF: ctx.MatFolder, bytes: bytes, disk: disk, kv: kv, st: st,
     /* Після перезапуску Chrome: тека памʼятається, але читати її треба дозволити. */
     askPermission: function () { disk.perm = 'prompt'; },
+    /* Книжка, додана ще до теки: файл — у сховищі браузера. Так у Chrome
+       більше не додається, але такі в кабінеті є. → ключ файлу */
+    oldBook: function (f) {
+      bytes.file_old = f;
+      ctx.S.addFileMaterial({ key: 'file_old', name: f.name, size: f.size, type: f.type }, st.id, true);
+      return 'file_old';
+    },
     /* Браузер забув саму теку (стан «none»), а шляхи файлів у ній памʼятає. */
     forgetFolder: function () { delete kv.root; ctx.MatFolder.useStore(store); },
     /* Картка, як її бачить репетитор: рядки з тоном, заголовком, текстом і кнопками. */
@@ -145,10 +152,8 @@ scenario('Тека дозволена, книжку з неї стерли — �
    гігабайт лягли б у сховище браузера, що їх і губило. */
 scenario('Теки не вибрано, книжки бракує — рядок пропонує вибрати теку, а не «Знайти на компʼютері»', function () {
   var w = world();
-  return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id).then(function (a) {
-    delete w.bytes[a[0].files[0].key];                   // браузер не втримав
-    return w.card();
-  }).then(function (rs) {
+  delete w.bytes[w.oldBook(pdf('Книга.pdf', 'книжка'))];      // браузер не втримав
+  return w.card().then(function (rs) {
     var row = filesRow(rs);
     same(row && row.title, 'Бракує 1 файлу матеріалів', 'рядок про файли');
     same(acts(row), 'mat-folder «Вибрати теку»', 'кнопка — вибрати теку');
@@ -174,11 +179,8 @@ scenario('Браузер без доступу до тек — «Знайти н
    компʼютері перенесла в «Картинки дошок». Браузер її загубив, але
    ImgStore.get бере її звідти — а картка казала «Бракує». */
 scenario('Книжка, якої браузер не втримав, лежить у «Картинках дошок» — її не бракує', function () {
-  var w = world(), key;
-  return w.F.addFiles([pdf('Книга.pdf', 'книжка')], w.st.id).then(function (a) {
-    key = a[0].files[0].key;                            // теки ще не було — у сховищі браузера
-    return w.MF.connect();
-  }).then(function () {
+  var w = world(), key = w.oldBook(pdf('Книга.pdf', 'книжка'));      // теки ще не було — у сховищі браузера
+  return w.MF.connect().then(function () {
     return w.ctx.DiskCopy.sweep();
   }).then(function () {
     delete w.bytes[key];
@@ -257,10 +259,8 @@ scenario('За шляхом книжки лежить інша з тим сам�
    відрізнити. */
 scenario('Тека чекає дозволу — книжки з неї не «Бракує», а чекають дозволу; бракує лише тієї, якої в теці не було', function () {
   var w = world();
-  return w.F.addFiles([pdf('Стара.pdf', 'до вибору теки')], w.st.id).then(function (a) {
-    delete w.bytes[a[0].files[0].key];                   // додана до вибору теки — і браузер її не втримав
-    return w.MF.connect();
-  }).then(function () {
+  delete w.bytes[w.oldBook(pdf('Стара.pdf', 'до вибору теки'))];      // браузер її не втримав
+  return w.MF.connect().then(function () {
     return w.F.addFiles([pdf('А.pdf', 'a'), pdf('Б.pdf', 'b'), pdf('В.pdf', 'c')], w.st.id);
   }).then(function () {
     w.askPermission();

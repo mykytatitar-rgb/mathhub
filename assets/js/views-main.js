@@ -2746,18 +2746,27 @@
     });
   };
 
-  V.settings = function () {
-    var t = S.db().tutor;
-    var db = S.db();
-
+  /* «Налаштування» — дві вкладки. «Службове» («Чи все ціле», копії, експорт)
+     раніше відкривалося лише за адресою, тоді — згорнутим рядком унизу, і
+     обидва рази його не знаходили саме тоді, коли треба (09.12, 12.12). */
+  function settingsPage(tab, body) {
     return C.hero({
       short: true,
       title: 'Налаштування',
       // версію видно одразу — щоб без пошуків знати, чи цей пристрій уже на свіжому коді
-      sub: 'профіль, акаунт, нагадування · версія ' + U.esc(window.APP_BUILD || '?')
+      sub: 'версія ' + U.esc(window.APP_BUILD || '?')
     }) +
+    '<div class="page"><div class="tabs mb-3">' +
+      [['', 'Основне'], ['tech', 'Службове']].map(function (x) {
+        return '<button class="tab' + (x[0] === tab ? ' is-active' : '') +
+          '" data-act="tab" data-arg="' + x[0] + '">' + x[1] + '</button>';
+      }).join('') + '</div>' + body + '</div>';
+  }
 
-    '<div class="page">' +
+  V.settings = function () {
+    var t = S.db().tutor;
+
+    return settingsPage('',
       '<div class="grid grid--2">' +
         '<div class="card">' +
           '<div class="card-head"><div><h2 class="card-title">Профіль репетитора</h2>' +
@@ -2826,27 +2835,15 @@
               '<details class="tech-zone mt-2"><summary>Запасний спосіб — підписка посиланням (оновлюється повільно)</summary>' +
                 V.calendarCard() + '</details>'
             : V.gcalCard() + V.calendarCard()) +
-          /* Службова сторінка: «Чи все ціле», копії, експорт. Досі вхід був
-             лише у встановленому застосунку (там немає адресного рядка), а на
-             компʼютері — тільки за адресою; 09.12 Микита її не знайшов саме
-             тоді, коли треба було повертати картинки. Згорнуто й тихо. */
-          '<details class="tech-zone"><summary>Службове: «Чи все ціле», копії, експорт</summary>' +
-            '<button class="btn btn--ghost btn--block" data-act="nav" data-arg="#/settings/tech">Відкрити</button>' +
-          '</details>' +
         '</div>' +
-      '</div>' +
-    '</div>';
+      '</div>');
   };
 
 
-  /* Службова сторінка — лише за адресою #/settings/tech, ніде не показується.
-     Як у Miro: людина не бачить ні копій, ні експорту, ні перевірок. Сюди
-     йдуть тільки якщо колись доведеться щось повернути вручну. */
+  /** Вкладка «Службове»: сюди йдуть, коли щось треба перевірити чи повернути. */
   V.settingsTech = function () {
     var db = S.db();
-    return C.hero({ short: true, title: 'Службове', sub: 'копії, перевірки, експорт',
-      back: { act: 'nav', arg: '#/settings', label: 'Налаштування', phone: true } }) +
-      '<div class="page"><div class="stack" style="max-width:760px">' +
+    return settingsPage('tech', '<div class="stack" style="max-width:760px">' +
           '<div class="card">' +
             '<div class="card-head"><div><h2 class="card-title">Дані</h2>' +
             '<div class="card-sub">' + (syncOn()
@@ -2901,7 +2898,8 @@
             '<div class="field__hint mt-2">«Очистити все» видаляє учнів, уроки, оплати й нотатки' +
               (window.Cloud && Cloud.available() && Cloud.signedIn() ? ' на всіх ваших пристроях' : '') +
               ' без можливості відновлення. Профіль і налаштування лишаються. Спершу зробіть експорт.</div>' +
-          '</div>' +      '</div></div>';
+          '</div>' +
+      '</div>');
   };
 
   /** Обсяг картинок дізнаємось асинхронно — дописуємо після рендеру. */

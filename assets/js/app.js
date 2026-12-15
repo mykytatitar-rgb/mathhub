@@ -1010,10 +1010,11 @@
     'desk-status': function (arg) { V.deskCycle(arg); },
     'gen-week': function () { F.generateWeek(); },
 
-    // вкладки учня — та сама сторінка, тож без нового запису в історії
+    // вкладки учня й налаштувань — та сама сторінка, тож без нового запису в історії
     'tab': function (arg) {
       var r = parseRoute();
       if (r.parts[0] === 'student') App.go('#/student/' + r.parts[1] + '/' + arg, true);
+      if (r.parts[0] === 'settings') App.go('#/settings' + (arg ? '/' + arg : ''), true);
     },
     'filter-goal': function (arg) { setQuery({ goal: arg }); },
     'filter-topic': function (arg) { setQuery({ topic: arg }); },

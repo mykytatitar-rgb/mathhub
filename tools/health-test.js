@@ -478,6 +478,20 @@ scenario('Завеликий для сервера файл: сказано, у 
   });
 });
 
+/* 12.12, Микита: «ця вкладка має бути доступна в налаштуваннях, а не за
+   окремим посиланням». */
+scenario('«Службове» — вкладка налаштувань, з обох боків', function () {
+  var V = world().ctx.V;
+  function tabs(html) {
+    return (html.match(/<button class="tab[^>]*>[^<]*/g) || []).map(function (b) {
+      return (/is-active/.test(b) ? '*' : '') + />([^<]*)$/.exec(b)[1] + ' → ' + /data-arg="([^"]*)"/.exec(b)[1];
+    }).join(', ');
+  }
+  same(tabs(V.settings()), '*Основне → , Службове → tech', 'у налаштуваннях');
+  same(tabs(V.settingsTech()), 'Основне → , *Службове → tech', 'на самій «Службовій» — ті самі вкладки');
+  ok(/data-health/.test(V.settingsTech()), 'і «Чи все ціле» — там');
+});
+
 tests.reduce(function (chain, t) {
   return chain.then(function () {
     console.log('\n• ' + t[0]);

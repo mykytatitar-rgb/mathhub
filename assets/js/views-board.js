@@ -1181,12 +1181,17 @@
      не змінить щось на дошці. Тепер відкриття дошки перевидає її туди. */
   function published(board) {
     var sh = board && board.share;
-    return !!(sh && sh.v === VIEWER_VERSION && sh.srv === (window.Cloud && Cloud.base ? Cloud.base() : ''));
+    return !!(sh && sh.v === VIEWER_VERSION && sh.srv === server());
   }
+  /* Посилання відкривається: сторінка є на цьому сервері, хай і давньої
+     збірки. Лише таке й можна давати учневі (огляд v274: давали посилання
+     на сторінку, що так і не доїхала, — учень бачив «урок недоступний»). */
+  function landed(share) { return !!(share && share.v && share.srv === server()); }
   function markPublished(share) {
     share.v = VIEWER_VERSION;
-    share.srv = window.Cloud && Cloud.base ? Cloud.base() : '';
+    share.srv = server();
   }
+  function server() { return window.Cloud && Cloud.base ? Cloud.base() : ''; }
 
   /* Дошка уроку зараз: та, в якій малюють, або з бази. Після відправки —
      лише так, а не взята до неї: поки сторінка їхала, базу могли
@@ -1210,12 +1215,12 @@
    */
   function sendLesson(board, share) {
     var id = board.lessonId;
-    var l = S.boardLesson(id), st = l ? S.get('students', l.studentId) : null;
+    var l = S.boardLesson(id), st = l ? S.get('students', l.studentId) : null, hw = l ? homeworkSig(l) : '';
     return publishLesson(board, l, st, share.token).then(function (url) {
       var b = boardOf(id);
       // відкликали, поки сторінка їхала: вона дійшла останньою й знову відкривалась би
       if (!b || !b.share || b.share.token !== share.token) return Cloud.revokeShare(share.token);
-      publogSet(id, true);
+      publogSet(id, true, '', hw);
       if (!published(b)) { markPublished(b.share); saveLink(id); }
       if (cur && cur.lessonId === id) {
         cur.republishedAt = Date.now();
@@ -1807,10 +1812,11 @@
     try { return JSON.parse(localStorage.getItem(PUBLOG) || '{}'); } catch (e) { return {}; }
   }
 
-  function publogSet(lessonId, ok, err) {
+  function publogSet(lessonId, ok, err, hw) {
     if (!lessonId) return;
     var m = publogAll();
     m[lessonId] = { at: new Date().toISOString(), ok: ok ? 1 : 0, err: err || '' };
+    if (ok && hw !== undefined) m[lessonId].hw = hw;
     try { localStorage.setItem(PUBLOG, JSON.stringify(m)); } catch (e) {}
   }
 
@@ -7542,12 +7548,14 @@
    * саме там учень побачить завдання й надішле розв'язання.
    */
   V.lessonHasContent = function (lessonId) {
-    var board = S.getBoard(lessonId);
+    var key = S.boardOf(lessonId), board = S.getBoard(key);
     var ink = board && (board.slides || []).some(function (s) {
       return !s.hidden && (s.items || []).length;
     });
     if (ink) return true;
-    return S.db().homeworks.some(function (h) { return h.lessonId === lessonId; });
+    // дошка одна на всі уроки: завдання будь-якого з них — на її сторінці (огляд v274)
+    var l = S.boardLesson(key);
+    return !!l && pageHomework(l).length > 0;
   };
 
   /**
@@ -7574,14 +7582,18 @@
     return sendLesson(board, board.share);
   });
 
+  var HW_MOVED = 'змінилось домашнє';
+
   /* Чому за посиланням не те, що на дошці, — або ''. */
   function whyStale(board, sent) {
+    if (!board.share.v) return 'ще не відправлено';      // посилання є, а сторінка жодного разу не доїхала
     if (!published(board)) {
-      return board.share.srv === Cloud.base()
+      return landed(board.share)
         ? 'сторінка зі старої версії кабінету'
         : 'сторінка лишилась на старому сервері, посилання не відкривається';
     }
-    if (!sent || sent.ok) return '';
+    // не відомо, що там (слали з іншого браузера чи до v275), — порівнюємо з часом посилання
+    if (!sent || sent.ok) return homeworkMoved(board, sent || { at: board.share.at }) ? HW_MOVED : '';
     return /fetch|network|abort/i.test(sent.err || '') ? 'останнього разу не було звʼязку' : sent.err || 'не дійшло';
   }
 
@@ -7608,6 +7620,13 @@
 
   var resendPause = U.pauses(60000, 6 * 3600000), resending = false;
 
+  /* Що досилаємо. Пауза росте, поки не доходить та сама сторінка; нове
+     домашнє — уже інша сторінка, і чекати за попередніми їй нічого. */
+  function delivery(row) {
+    var l = row.why === HW_MOVED && S.boardLesson(row.lessonId);
+    return l ? row.lessonId + ' ' + homeworkSig(l) : row.lessonId;
+  }
+
   /**
    * Досилаємо самі, без жодної кнопки: по одному уроку за раз, лише коли
    * жодної дошки не відкрито (збірка великої сторінки забирає процесор), а
@@ -7619,9 +7638,9 @@
     if (!idle) return Promise.resolve();
     resending = true;
     return V.staleForStudents().then(function (rows) {
-      var next = rows.filter(function (r) { return !resendPause.left(r.lessonId); })[0];
+      var next = rows.filter(function (r) { return !resendPause.left(delivery(r)); })[0];
       if (!next || cur) return null;                // дошку відкрили, поки ми дивились
-      resendPause.miss(next.lessonId);
+      resendPause.miss(delivery(next));
       return V.republishLesson(next.lessonId);
     }).catch(function () {}).then(function () { resending = false; });
   };
@@ -7649,7 +7668,8 @@
       var url = Cloud.shareUrl(board.share.token);
       if (published(board)) return Promise.resolve(url);
 
-      return sendLesson(board, board.share).catch(function () { return url; });   // не вийшло — хай лишається старий
+      // не вийшло — хай лишається стара сторінка, якщо вона тут є; немає — посилання вести нікуди
+      return sendLesson(board, board.share).catch(function () { return landed(board.share) ? url : ''; });
     }
 
     // порожній урок відкривати нема сенсу — учень побачить білий аркуш
@@ -7709,7 +7729,10 @@
 
     var canLink = !!(window.Cloud && Cloud.available() && Cloud.signedIn());
     var share = cur.board.share || null;
-    var url = (canLink && share) ? Cloud.shareUrl(share.token) : '';
+    /* Сторінка ще жодного разу не доїхала — посилання ще немає: «Створити
+       посилання» дошле її з тим самим кодом. Лишилась на старому сервері —
+       посилання в учня є, і його можна оновити чи відкликати. */
+    var url = (canLink && share && share.v) ? Cloud.shareUrl(share.token) : '';
 
     var facts =
       '<div class="card card--flat" style="padding:14px 16px">' +
@@ -7940,20 +7963,37 @@
     };
   }
 
+  /* Завдання на сторінці уроку: не лише цього уроку, а й усі незакриті учня.
+     Причина: завдання, задане з картки учня, не привʼязане до жодного уроку —
+     і раніше учень не побачив би його ніде взагалі. */
+  function pageHomework(lesson) {
+    var sid = lesson.studentId;
+    return S.db().homeworks.filter(function (h) {
+      if (h.lessonId === lesson.id) return true;                 // завдання саме цього уроку
+      if (h.studentId !== sid) return false;                     // чуже — ніколи
+      return h.status === 'assigned' || h.status === 'submitted'; // ще в роботі
+    });
+  }
+
+  /* Відбиток завдань на сторінці: змінився — сторінку треба дослати, навіть
+     якщо дошку не чіпали (огляд v274: задане з рядка уроку чекало, поки
+     репетитор відкриє дошку). */
+  function homeworkSig(lesson) {
+    return pageHomework(lesson).map(function (h) {
+      return [h.id, h.status, h.updatedAt || h.createdAt || '', (h.solutions || []).length].join(':');
+    }).sort().join(',');
+  }
+  function homeworkMoved(board, sent) {
+    var l = S.boardLesson(board.lessonId);
+    if (!l) return false;
+    if (sent.hw !== undefined) return sent.hw !== homeworkSig(l);
+    // відправлено до v275, відбитка немає — чи мінялось щось після відправки
+    return pageHomework(l).some(function (h) { return String(h.updatedAt || h.createdAt || '') > String(sent.at || ''); });
+  }
+
   /** Сам урок без картинок: слайди, теорія, домашні завдання. */
   function buildPayload(board, lesson, student) {
-    /* Показуємо учневі не лише завдання цього уроку, а й усі його незакриті.
-       Причина: завдання, задане з картки учня, не привʼязане до жодного уроку —
-       і раніше учень не побачив би його ніде взагалі. */
-    var hw = [];
-    if (lesson) {
-      var sid = lesson.studentId;
-      hw = S.db().homeworks.filter(function (h) {
-        if (h.lessonId === lesson.id) return true;                 // завдання саме цього уроку
-        if (h.studentId !== sid) return false;                     // чуже — ніколи
-        return h.status === 'assigned' || h.status === 'submitted'; // ще в роботі
-      });
-    }
+    var hw = lesson ? pageHomework(lesson) : [];
 
     /* Слайди з позначкою «приховано» не публікуються взагалі: не ховаються
        в інтерфейсі учня, а просто не потрапляють у те, що йому надсилається. */

@@ -119,6 +119,7 @@ scenario('Немає звʼязку: пробуємо дедалі рідше, �
   await w.minutes(180);
   ok(w.tries >= 3 && w.tries <= 9, 'за три години — кілька спроб (було ' + w.tries + ')');
   same(await w.warned(), [a], 'недоставлений урок видно');
+  same(await w.V.publishLessonBoard(a), '', 'а посилання, що не відкривається, портал учневі не дає');
   w.down = false;
   await w.minutes(180);
   same(w.sees('код-а'), 'урок', 'звʼязок повернувся — урок дійшов');
@@ -139,6 +140,73 @@ scenario('Картинка знайшлась уже після того, як �
   await w.minutes(1);
   same(w.sees('код-а'), 'урок і картинку', 'і досилає сам');
   same(await w.warned(), [], 'тепер усе на місці');
+});
+
+/* Огляд v274: перша відправка зірвалась (Starlink), а посилання вже
+   роздавалось — у порталі й у «Надіслати учню»; учень відкривав «Урок більше
+   не доступний», а «Чи все ціле» казало про «старий сервер». */
+scenario('Сторінка ще не доїхала: посилання ніде не видається, а кабінет дошле її сам', async function () {
+  var w = world(), st = w.student('Аня'), a = w.lesson(st, '2026-12-05T18:00:00');
+  function link(p) { return p.then(function (u) { return u || 'нічого'; }, function () { return 'нічого'; }); }
+  w.down = true;
+  same([await link(w.V.publishLessonBoard(a)), await link(w.V.publishLessonBoard(a))], ['нічого', 'нічого'],
+    'портал двічі не зміг відправити сторінку — і посилання учневі не дав');
+  same((await w.V.staleForStudents()).map(function (r) { return r.why; }), ['ще не відправлено'], '«Чи все ціле» каже, як є');
+  w.open(a);
+  w.V.boardActions['board-share']();
+  same(w.win.title, 'Надіслати дошку учню', '«Надіслати учню» не показує посилання, за яким нічого немає');
+  w.win.press('Скасувати');
+  w.leave();
+  w.down = false;
+  await w.minutes(1);
+  var url = await w.V.publishLessonBoard(a);
+  same([w.sees(w.link(a)), !!url], ['урок', true], 'звʼязок повернувся — кабінет дослав сам, і тепер посилання є');
+});
+
+/* Огляд v274: учня вчать без записів на дошці — її лише раз відкрили з
+   розкладу, — а домашнє задають з рядка уроку. Портал не давав жодного
+   посилання: дошка порожня, а завдання привʼязане до іншого уроку. */
+scenario('Домашнє на уроці без записів на дошці: у порталі є посилання, на сторінці — завдання', async function () {
+  var w = world(), st = w.student('Аня');
+  var today = w.S.add('lessons', { studentId: st, date: '2026-12-15T19:00:00', status: 'done', price: 500 }).id;
+  var next = w.S.add('lessons', { studentId: st, date: '2026-12-17T19:00:00', status: 'planned', price: 500 }).id;
+  w.open(today);
+  w.leave();
+  w.S.add('homeworks', { studentId: st, lessonId: next, title: 'Задача 7', status: 'assigned' });
+  ok(!!(await w.V.publishLessonBoard(next)), 'у порталі в учня є кнопка «Відкрити урок»');
+  ok(/Задача 7/.test(w.page(w.link(w.S.boardOf(next)))), 'а на сторінці — завдання');
+});
+
+/* Огляд v274: домашнє, задане з рядка уроку чи картки учня (не з дошки),
+   доходило до учня лише тоді, коли репетитор наступного разу відкривав і
+   закривав дошку — зазвичай уже після терміну. */
+scenario('Домашнє задали поза дошкою — сторінка учня оновлюється сама', async function () {
+  var w = world(), st = w.student('Аня'), home = w.lesson(st, '2026-12-05T18:00:00', { link: 'TK' });
+  var next = w.S.add('lessons', { studentId: st, date: '2026-12-17T19:00:00', status: 'planned', price: 500 }).id;
+  w.open(home);
+  w.V.boardActions['board-slide-add']();
+  w.leave();
+  await settle();
+  ok(/05\.12\.26|17\.12\.26/.test(w.page('TK')) && !/Задача 9/.test(w.page('TK')), 'сторінка учня свіжа, завдання ще немає');
+  w.S.add('homeworks', { studentId: st, lessonId: next, title: 'Задача 9', status: 'assigned' });
+  await w.minutes(1);
+  ok(/Задача 9/.test(w.page('TK')), 'за хвилину завдання на сторінці — дошку ніхто не відкривав');
+  same(await w.warned(), [], 'і «Чи все ціле» спокійне');
+});
+
+/* Пауза між спробами — для сторінки, що не доходить. Нове домашнє — нова
+   сторінка, її не треба тримати в черзі за попередніми. */
+scenario('Домашнє міняли кілька разів поспіль: кожна зміна на сторінці за хвилину', async function () {
+  var w = world(), st = w.student('Аня'), home = w.lesson(st, '2026-12-05T18:00:00', { link: 'TK' });
+  var next = w.S.add('lessons', { studentId: st, date: '2026-12-17T19:00:00', status: 'planned', price: 500 }).id;
+  var seen = [];
+  for (var i = 1; i <= 4; i++) {
+    w.S.add('homeworks', { studentId: st, lessonId: next, title: 'Задача ' + i + '0', status: 'assigned' });
+    await w.minutes(1);
+    seen.push(new RegExp('Задача ' + i + '0').test(w.page('TK')) ? 'є' : 'немає');
+  }
+  same(seen, ['є', 'є', 'є', 'є'], 'кожне нове завдання доїхало за хвилину');
+  ok(home, 'урок із дошкою є');
 });
 
 T.run();

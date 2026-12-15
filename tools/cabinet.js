@@ -152,6 +152,7 @@ function world() {
     },
     navigator: { onLine: true, userAgent: 'node' },
     location: { hash: '', href: 'https://site.example/', pathname: '/', origin: 'https://site.example' },
+    history: { state: null, pushState: function () {}, back: function () {} },   // вікно закрили — шторка прибирає свій запис
     matchMedia: function () { return { matches: false }; },
     addEventListener: function () {}, removeEventListener: function () {},
     document: page,

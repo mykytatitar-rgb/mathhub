@@ -214,10 +214,9 @@
     return '<button class="ag-ev' + (faded ? ' is-faded' : '') + (l.status === 'done' ? ' is-done' : '') +
       '" data-act="lesson-open" data-arg="' + l.id + '" style="--c:' + color + '">' +
       '<span class="ag-ev__main">' +
-        /* Імʼя — одразу на останню дошку учня (S.studentBoard), решта
-           картки — як і було, подробиці уроку. */
-        (st ? '<span class="ag-ev__name ag-ev__name--go" data-act="student-last-board" data-arg="' + st.id + '" ' +
-          'title="Остання дошка учня">' + U.esc(st.name) + '</span>'
+        // імʼя — одразу на дошку учня, решта картки — подробиці уроку
+        (st ? '<span class="ag-ev__name ag-ev__name--go" data-act="board-open" data-arg="' + l.id + '" ' +
+          'title="Дошка учня">' + U.esc(st.name) + '</span>'
           : '<span class="ag-ev__name">—</span>') +
         '<span class="ag-ev__time">' + U.fmtTime(start) + ' – ' + U.pad(end.getHours()) + ':' + U.pad(end.getMinutes()) +
           (l.topic ? ' · ' + U.esc(l.topic) : '') + '</span>' +
@@ -360,9 +359,9 @@
               : 'Провести й відмітити оплату') + '">' +
             (ev.l.status === 'done' ? icon('check', 12) : '') + '</button>' +
           '<div class="cal-ev__time">' + U.fmtTime(ev.l.date) + '</div>' +
-          // імʼя — на останню дошку учня (як і в списку); решта блока — подробиці уроку
-          (st ? '<div class="cal-ev__name"><span class="ag-ev__name--go" data-act="student-last-board" data-arg="' + st.id + '" ' +
-            'title="Остання дошка учня">' + U.esc(st.name.split(' ')[0]) + '</span></div>'
+          // імʼя — на дошку учня (як і в списку); решта блока — подробиці уроку
+          (st ? '<div class="cal-ev__name"><span class="ag-ev__name--go" data-act="board-open" data-arg="' + ev.l.id + '" ' +
+            'title="Дошка учня">' + U.esc(st.name.split(' ')[0]) + '</span></div>'
             : '<div class="cal-ev__name">—</div>') +
           (hgt > 54 && ev.l.topic ? '<div class="cal-ev__topic">' + U.esc(ev.l.topic) + '</div>' : '') +
           (faded ? '<div class="cal-ev__badge">' + (S.LESSON_STATUS[ev.l.status] || {}).label + '</div>' : '') +

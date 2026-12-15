@@ -471,7 +471,7 @@
       }
       /* Окремим слайдом, а не поверх чинного: умова — це початок нової
          роботи, і затирати нею те, що вже намальовано, не можна. */
-      var board = S.ensureBoard(lesson.id);
+      var board = S.ensureBoard(S.boardOf(lesson.id));
       var slide = S.newSlide(O().contest(p.s));
       slide.items = [{
         id: U.uid('it'), t: 'x', c: '#17163A', s: 22, p: [80, 80],

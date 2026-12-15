@@ -43,6 +43,7 @@ function page(shown) {
     wrap.innerHTML.replace(/data-mb="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g, function (_, act, label) { acts[plain(label)] = act; });
     return {
       title: plain((/<h2[^>]*>([\s\S]*?)<\/h2>/.exec(wrap.innerHTML) || [])[1] || ''),
+      text: plain(wrap.innerHTML),
       buttons: Object.keys(acts),
       isOpen: function () { return root.children.indexOf(wrap) >= 0; },
       find: wrap.querySelector,

@@ -624,10 +624,9 @@
         : 'Не вдалося прочитати: ' + U.esc(visitsCache.err) + '.') + '</div>';
       return;
     }
-    var lessons = S.db().lessons.filter(function (l) { return l.studentId === stId; });
-    var byId = {};
-    lessons.forEach(function (l) { byId[l.id] = l; });
-    var s = Visits.summary(visitsCache.rows, Object.keys(byId), Date.now());
+    var lessons = S.lessonsOf(stId), onDay = {};
+    lessons.forEach(function (l) { if (l.status !== 'cancelled') onDay[U.ymd(l.date)] = l; });
+    var s = Visits.summary(visitsCache.rows, lessons.map(function (l) { return l.id; }), Date.now());
     var head = el.closest('.card') && el.closest('.card').querySelector('[data-visits-sub]');
     if (head) {
       head.textContent = s.month.studentVisits
@@ -635,16 +634,16 @@
           (s.month.tutorVisits ? ' · ви ' + dur(s.month.tutor) : '')
         : 'за 30 днів учень на дошку не заходив';
     }
-    if (!s.lessons.length) {
+    if (!s.days.length) {
       el.innerHTML = '<div class="small muted" style="padding:0 24px 20px">Відвідувань ще не записано. ' +
         'Облік іде з того дня, як його ввімкнули.</div>';
       return;
     }
-    el.innerHTML = '<div class="list">' + s.lessons.slice(0, 8).map(function (g) {
-      var l = byId[g.id] || {};
+    el.innerHTML = '<div class="list">' + s.days.slice(0, 8).map(function (g) {
+      var l = onDay[g.day];
       return '<div class="list__item" style="display:block">' +
-        '<div style="font-weight:650;font-size:13.5px" class="truncate">' + U.fmtDate(l.date) +
-          (l.time ? ', ' + U.esc(l.time) : '') + ' · ' + U.esc(l.topic || 'Без теми') + '</div>' +
+        '<div style="font-weight:650;font-size:13.5px" class="truncate">' + U.fmtDate(g.day) +
+          (l ? ' · урок о ' + U.fmtTime(l.date) + (l.topic ? ' · ' + U.esc(l.topic) : '') : '') + '</div>' +
         g.visits.map(function (v) {
           return '<div class="small" style="margin-top:4px;display:flex;gap:8px">' +
             '<span style="min-width:52px;font-weight:600;color:' + (v.who === 'student' ? 'var(--violet)' : 'var(--muted)') + '">' +

@@ -89,6 +89,15 @@
      Розмітка екрана
      ============================================================ */
 
+  /* Під назвою — чий урок і коли. В учня кілька дошок (з часів, коли в
+     кожного уроку була своя) — видно, яку з них відкрив цей урок. */
+  function boardSub(lesson, st, deskItem) {
+    if (!lesson) return 'Моя справа' + (deskItem.tag ? ' · ' + deskItem.tag : '');
+    var home = S.get('lessons', S.boardOf(lesson.id));
+    return (st ? st.name : '—') + ' · ' + U.fmtDateTime(lesson.date) +
+      (home !== lesson && S.boardsOf(lesson.studentId).length > 1 ? ' · дошка від ' + U.fmtDate(home.date) : '');
+  }
+
   V.board = function (lessonId) {
     var lesson = S.get('lessons', lessonId);
     /* Дошка обслуговує не лише уроки: та сама потрібна для власних справ.
@@ -151,11 +160,7 @@
         '<div class="board-top__head" style="min-width:0">' +
           '<div class="board-top__title truncate">' +
           U.esc(lesson ? (lesson.topic || 'Урок без теми') : (deskItem.title || 'Моя справа')) + '</div>' +
-          '<div class="board-top__sub">' +
-          (lesson
-            ? U.esc((st ? st.name : '—') + ' · ' + U.fmtDateTime(lesson.date))
-            : U.esc('Моя справа' + (deskItem.tag ? ' · ' + deskItem.tag : ''))) +
-          '</div>' +
+          '<div class="board-top__sub">' + U.esc(boardSub(lesson, st, deskItem)) + '</div>' +
         '</div>' +
         (lesson ? C.lessonDone(lesson) : '') +
 
@@ -361,11 +366,15 @@
     canvas.addEventListener('pointerleave', function () { tip.hidden = true; });
   }
 
-  V.mountBoard = function (lessonId) {
+  /* visitId — урок, з якого відкрили, і про нього шапка, «Проведено» та ДЗ.
+     Дошка ж в учня одна на всі уроки (S.boardOf): cur.lessonId — її номер,
+     за ним ідуть обмін, історія й посилання. */
+  V.mountBoard = function (visitId) {
     var canvas = document.getElementById('board-canvas');
     if (!canvas) return;
 
     if (window.Board) window.Board.imageSource = cabinetImageSource;
+    var lessonId = S.boardOf(visitId);
     var board = S.ensureBoard(lessonId);
     var engine = new window.Board(canvas, {
       onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); },
@@ -413,6 +422,7 @@
 
     cur = {
       lessonId: lessonId,
+      visitId: visitId,
       board: board,
       index: S.boardStart(lessonId),          // де лишили востаннє
       engine: engine,
@@ -1004,7 +1014,7 @@
     cur = null;
   };
 
-  V.boardMountedFor = function () { return cur ? cur.lessonId : null; };
+  V.boardMountedFor = function () { return cur ? cur.visitId : null; };
   V.boardEngine = function () { return cur ? cur.engine : null; };
   /** Обʼєкт відкритої дошки — той, у якому зараз малюють. */
   V.boardCurrent = function () { return cur ? cur.board : null; };
@@ -1182,6 +1192,15 @@
      перечитати, і той обʼєкт уже нічий. */
   function boardOf(id) { return cur && cur.lessonId === id ? cur.board : S.getBoard(id); }
 
+  /* Посилання дошки змінилось — записати, але без S.saveBoard: це не правка
+     дошки. Інакше давній урок, дісланий фоном, ставав би в учня останньою
+     дошкою, і її відкривали б нові уроки. */
+  function saveLink(id) {
+    S.touchBoards(id);
+    S.saveBoards();
+    if (window.BoardSync) BoardSync.mark(id);
+  }
+
   /**
    * Надіслати урок учневі — з відкритої дошки, при виході з неї, фоном і з
    * панелі «Чи все ціле». Одна на всіх: поки сторінка їде, репетитор може
@@ -1190,20 +1209,13 @@
    */
   function sendLesson(board, share) {
     var id = board.lessonId;
-    var l = S.get('lessons', id), st = l ? S.get('students', l.studentId) : null;
+    var l = S.boardLesson(id), st = l ? S.get('students', l.studentId) : null;
     return publishLesson(board, l, st, share.token).then(function (url) {
       var b = boardOf(id);
       // відкликали, поки сторінка їхала: вона дійшла останньою й знову відкривалась би
       if (!b || !b.share || b.share.token !== share.token) return Cloud.revokeShare(share.token);
       publogSet(id, true);
-      if (!published(b)) {
-        markPublished(b.share);
-        /* Без S.saveBoard: це не правка дошки. Інакше давній урок, дісланий
-           фоном, ставав би в учня «останньою дошкою». */
-        S.touchBoards(id);
-        S.saveBoards();
-        if (window.BoardSync) BoardSync.mark(id);
-      }
+      if (!published(b)) { markPublished(b.share); saveLink(id); }
       if (cur && cur.lessonId === id) {
         cur.republishedAt = Date.now();
         if (cur.live) cur.live.send('republished', {});   // сторінка учня підхопить нове одразу, не чекаючи свого опитування
@@ -1355,8 +1367,11 @@
     });
   }
 
+  /** Урок, з якого відкрили дошку (у власної справи — null). */
+  function lessonHere() { return cur && S.get('lessons', cur.visitId); }
+
   function peerStudent() {
-    var l = cur && S.get('lessons', cur.lessonId);
+    var l = lessonHere();
     return l && l.studentId ? S.get('students', l.studentId) : null;
   }
 
@@ -4299,19 +4314,24 @@
      тільки після того, як поклали, тож скасування нічого не губить. */
   var pendingTransfer = null;
 
+  /** Чия дошка і який урок (чи власна справа) — словами; такого немає — null. */
+  function boardName(l, d) {
+    if (l) {
+      var st = S.get('students', l.studentId);
+      return { st: st, name: st ? st.name : '—', sub: U.fmtDateTime(l.date) + (l.topic ? ' · ' + l.topic : '') };
+    }
+    return d && { st: null, name: d.title || 'Моя справа', sub: 'Моя справа' + (d.tag ? ' · ' + d.tag : '') };
+  }
+
+  /** Рядок переліку: дошка, яку відкриває цей урок чи справа. */
   function boardInfo(id) {
-    var l = S.get('lessons', id), d = l ? null : S.get('desk', id);
-    if (!l && !d) return null;
-    var st = l ? S.get('students', l.studentId) : null;
-    var stats = S.boardStats(id);
-    return {
-      id: id, st: st, desk: !l,
-      name: l ? (st ? st.name : '—') : (d.title || 'Моя справа'),
-      sub: l ? U.fmtDateTime(l.date) + (l.topic ? ' · ' + l.topic : '')
-             : 'Моя справа' + (d.tag ? ' · ' + d.tag : ''),
-      slides: stats ? stats.slides : 0,
-      items: stats ? stats.items : 0
-    };
+    var key = S.boardOf(id), r = boardName(S.boardLesson(key), S.get('desk', key));
+    if (!r) return null;
+    var stats = S.boardStats(key);
+    r.id = key;
+    r.slides = stats ? stats.slides : 0;
+    r.items = stats ? stats.items : 0;
+    return r;
   }
 
   /* Куди найчастіше несуть: ця сама дошка (інший слайд), найближчі уроки
@@ -4319,10 +4339,9 @@
   function transferTargets(q, here, studentId) {
     var out = [], seen = {};
     function push(id, group) {
-      if (!id || seen[id]) return;
-      var r = boardInfo(id);
-      if (!r) return;
-      seen[id] = 1;
+      var r = id && boardInfo(id);
+      if (!r || seen[r.id]) return;
+      seen[r.id] = 1;
       r.group = group;
       out.push(r);
     }
@@ -4334,7 +4353,7 @@
         .concat(S.deskItems().map(function (d) { return d.id; }))
         .forEach(function (id) {
           if (out.length >= 40) return;
-          var r = boardInfo(id);
+          var r = boardName(S.get('lessons', id), S.get('desk', id));
           if (r && (r.name + ' ' + r.sub).toLowerCase().indexOf(q) >= 0) push(id, 'found');
         });
       return out;
@@ -4458,8 +4477,9 @@
       /* Нова дошка стає на місце цієї, а не поверх неї: інакше «Вийти»
          з неї вело б назад на дошку, з якої переносили (див. App.go).
          З-поза дошки — звичайний перехід: «Назад» повертає, звідки прийшли. */
-      if (window.App && App.go) App.go('#/board/' + t.to, cur ? 'page' : undefined);
-      else location.hash = '#/board/' + t.to;
+      var l = S.boardLesson(t.to), where = '#/board/' + (l ? l.id : t.to);
+      if (window.App && App.go) App.go(where, cur ? 'page' : undefined);
+      else location.hash = where;
     }
 
     C.modal({
@@ -5800,7 +5820,7 @@
      що гортається вбік, — і «Надіслати учню» стояла за краєм екрана. */
   function boardMoreSheet() {
     if (!cur) return;
-    var lesson = S.get('lessons', cur.lessonId);
+    var lesson = lessonHere();
     var meet = lesson ? S.meetUrlFor(lesson.studentId) : '';
     var hwN = lesson ? lessonHomework().length : 0;
     var s = slide();
@@ -5870,8 +5890,7 @@
        учня, і «Назад» після неї вертав на дошку. Коли позаду нічого
        нашого (дошку відкрили посиланням) — на уроки учня, як було. */
     'board-exit': function () {
-      var lid = cur ? cur.lessonId : null;
-      var lesson = lid ? S.get('lessons', lid) : null;
+      var lesson = lessonHere();
       V.unmountBoard();
       var fallback = lesson ? '#/student/' + lesson.studentId + '/lessons' : '#/';
       if (window.App && App.back) App.back(fallback);
@@ -6645,7 +6664,7 @@
   }
 
   function lessonSlug() {
-    var l = S.get('lessons', cur.lessonId);
+    var l = lessonHere();
     var st = l ? S.get('students', l.studentId) : null;
     var name = (st ? st.name.split(' ')[0] : 'урок');
     return name + '-' + (l ? U.ymd(l.date) : U.ymd(new Date()));
@@ -6690,8 +6709,7 @@
 
   /** Завдання, що стосуються цього уроку: його власні плюс незакриті цього учня. */
   function lessonHomework() {
-    if (!cur) return [];
-    var l = S.get('lessons', cur.lessonId);
+    var l = lessonHere();
     if (!l) return [];
     return S.db().homeworks.filter(function (h) {
       if (h.lessonId === l.id) return true;
@@ -6837,7 +6855,7 @@
   // для кого ця дошка: учень уроку, а у власної справи — її назва й мітка
   function boardNames() {
     if (!cur) return [];
-    var l = S.get('lessons', cur.lessonId);
+    var l = lessonHere();
     if (l) { var st = S.get('students', l.studentId); return st ? [st.name] : []; }
     var d = S.get('desk', cur.lessonId);
     return d ? [d.title, d.tag].filter(Boolean) : [];
@@ -7036,7 +7054,7 @@
 
   function homeworkDialog() {
     flushSave();
-    var l = S.get('lessons', cur.lessonId);
+    var l = lessonHere();
     var st = l ? S.get('students', l.studentId) : null;
     var list = lessonHomework();
 
@@ -7047,7 +7065,7 @@
             '<div style="min-width:0;text-align:left">' +
               '<div class="hw-row__t">' + U.esc(h.title) + '</div>' +
               '<div class="small muted" style="margin-top:3px">до ' + U.esc(U.fmtDate(h.dueDate)) +
-              (h.lessonId !== cur.lessonId ? ' · з іншого уроку' : '') +
+              (h.lessonId !== cur.visitId ? ' · з іншого уроку' : '') +
               ((h.solutions || []).length
                 ? ' · учень надіслав ' + U.pl(h.solutions.length, 'фото', 'фото', 'фото')
                 : ' · ще не надіслав') +
@@ -7069,7 +7087,7 @@
         { label: 'Закрити', kind: 'btn--ghost', act: 'cancel' },
         { label: 'Задати ДЗ', kind: 'btn--primary', act: 'add', icon: 'plus',
           onClick: function () {
-            F.homework(null, { studentId: l ? l.studentId : '', lessonId: cur.lessonId, lockStudent: true },
+            F.homework(null, { studentId: l ? l.studentId : '', lessonId: cur.visitId, lockStudent: true },
               function () { afterHomeworkChange(); });
           } }
       ]
@@ -7126,7 +7144,7 @@
      оберту) зберігається так, як його видно, а не як прийшло з телефона. */
   function saveImageFile(it) {
     if (!it || it.t !== 'i' || !it.k) return;
-    var lesson = cur && S.get('lessons', cur.lessonId);
+    var lesson = lessonHere();
     var base = ((lesson && lesson.topic) || 'фото').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60);
     window.ImgStore.get(it.k).then(function (blob) {
       if (!blob) throw new Error('немає');
@@ -7281,7 +7299,7 @@
     /* Першим — відкрите учневі на цьому уроці, другим — закріплене за
        учнем (картка учня), далі вся бібліотека категоріями (S.materialGroups). */
     var forLesson = (cur.board && cur.board.share && cur.board.share.materials) || [];
-    var lesson = S.get('lessons', cur.lessonId);
+    var lesson = lessonHere();
     var studentId = lesson ? lesson.studentId : null;
 
     // fresh — id щойно доданих: підсвічені
@@ -7607,9 +7625,20 @@
     }).catch(function () {}).then(function () { resending = false; });
   };
 
-  V.publishLessonBoard = withEngine(function (lessonId) {
-    if (!window.Cloud || !Cloud.available() || !Cloud.signedIn()) return Promise.resolve('');
+  var publishing = {};                      // дошка → обіцянка посилання
 
+  V.publishLessonBoard = withEngine(function (id) {
+    if (!window.Cloud || !Cloud.available() || !Cloud.signedIn()) return Promise.resolve('');
+    // портал питає про всі уроки разом, а дошка в них одна — і посилання має бути одне
+    var key = S.boardOf(id);
+    if (!publishing[key]) {
+      publishing[key] = publishBoard(key);
+      publishing[key].catch(function () {}).then(function () { delete publishing[key]; });
+    }
+    return publishing[key];
+  });
+
+  function publishBoard(lessonId) {
     var board = S.getBoard(lessonId);
 
     /* Уже опублікований урок перевидаємо лише тоді, коли він зроблений
@@ -7628,17 +7657,10 @@
     // дошки може ще не бути — урок міг мати тільки домашнє
     if (!board) board = S.ensureBoard(lessonId);
 
-    var lesson = S.get('lessons', lessonId);
-    var student = lesson ? S.get('students', lesson.studentId) : null;
-    var token = Cloud.newShareToken();
-
-    return publishLesson(board, lesson, student, token).then(function () {
-      board.share = { token: token, at: new Date().toISOString(), materials: [] };
-      markPublished(board.share);
-      S.saveBoard(board);
-      return Cloud.shareUrl(token);
-    });
-  });
+    board.share = { token: Cloud.newShareToken(), at: new Date().toISOString(), materials: [] };
+    saveLink(lessonId);
+    return sendLesson(board, board.share);
+  }
 
   /** Опублікувати урок і покласти посилання в буфер обміну. */
   function publishShare(st, token, isUpdate, root) {
@@ -7680,7 +7702,7 @@
   function shareDialog() {
     flushSave();
     var id = cur.lessonId;
-    var l = S.get('lessons', cur.lessonId);
+    var l = lessonHere();
     var st = l ? S.get('students', l.studentId) : null;
     var filled = cur.board.slides.filter(function (s) { return (s.items || []).length; }).length;
 
@@ -8072,7 +8094,7 @@
     }).then(function () {
       return window.Cloud.publishShareData(
         token,
-        lesson ? lesson.id : '',
+        lesson ? board.lessonId : '',
         (lesson && lesson.topic) || 'Урок',
         renderViewerHTML(built.payload)
       );

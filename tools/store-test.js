@@ -812,6 +812,68 @@ scenario('Останні дошки: дошка без запису «відкр
   same(w.lessonId + '|' + w.slideId, older.id + '|' + bo.slides[0].id, 'і з розкладу — на неї, на той самий слайд');
 });
 
+/* 12.12: «відкрив заняття за 13, але ж відкривається насправді за 5-те.
+   Походу треба, щоб була одна дошка на всі заняття, буду тоді робити більше
+   слайдів». */
+scenario('Одна дошка на всі уроки учня: новий урок відкриває ту саму, а не порожню свою', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f);
+  function student(n) { return S.add('students', { name: n, grade: '9 клас', price: 500, schedule: [] }); }
+  var r = student('Мусаед'), o = student('Оля');
+  function L(st, d, status) { return S.add('lessons', { studentId: st.id, date: d, duration: 60, price: 500, status: status || 'done' }); }
+  function draw(l) { tick(); var b = S.ensureBoard(l.id); b.slides[0].items.push({ t: 'p', id: 'it_' + l.id }); S.saveBoard(b); }
+  var trial = L(r, '2026-12-05T18:00'), next = L(r, '2026-12-13T19:00', 'planned'), far = L(r, '2027-01-30T18:00', 'planned');
+  var alien = L(o, '2026-12-13T20:00', 'planned');
+  same(S.boardOf(next.id), next.id, 'дошок ще немає — перша почнеться на цьому уроці');
+  draw(trial);
+  same([S.boardOf(trial.id), S.boardOf(next.id), S.boardOf(far.id)].join(), [trial.id, trial.id, trial.id].join(),
+    'почали на 05.12 — її ж відкривають і 13.12, і 30.01');
+  same(S.boardOf(alien.id), alien.id, 'в іншого учня — своя');
+
+  // до цього рішення урок 13.12 уже відкривали — лишилась порожня дошка, свіжіша за справжню
+  tick(); S.ensureBoard(next.id); S.boardOpened(next.id, 'sl0-' + next.id);
+  same(S.boardOf(next.id), trial.id, 'порожня дошка, яку колись відкрили, нічого не підміняє');
+  same(S.studentBoard(r.id).lessonId, trial.id, 'і з розкладу, і фото з Telegram — теж на справжню');
+
+  // окремі дошки, зроблені до цього рішення, лишаються на своїх уроках
+  var old = L(r, '2026-09-05T18:00');
+  draw(old);
+  draw(trial);
+  same(S.boardOf(old.id), old.id, 'давній урок зі своєю дошкою відкриває свою');
+  same(S.boardOf(next.id), trial.id, 'а нові уроки — ту, з якою працювали останньою');
+
+  var gone = L(r, '2026-10-01T18:00');
+  gone.hasBoard = 1;
+  same(S.boardOf(gone.id), gone.id, 'дошка уроку є, та сюди ще не доїхала — чекаємо її, а не підсовуємо іншу');
+  var own = S.add('desk', { title: 'Конспект' });
+  same(S.boardOf(own.id), own.id, 'власна справа — завжди своя дошка');
+
+  /* Новому учневі посилання надсилають ще до першого штриха, а урок тим
+     часом переносять: малювати треба на тій дошці, яку він бачить. */
+  var sent = L(o, '2026-12-13T20:00', 'planned'), later = L(o, '2026-12-14T20:00', 'planned');
+  tick(); S.ensureBoard(sent.id).share = { token: 'код' };
+  same(S.boardOf(later.id), sent.id, 'ще порожня дошка — теж дошка учня, другої не заводимо');
+});
+
+scenario('Який урок зараз на дошці: найближчий до цієї миті', function () {
+  var S = freshStore().S, r = S.add('students', { name: 'Мусаед', grade: '9 клас', price: 500, schedule: [] });
+  function L(d, status) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: status || 'planned' }); }
+  function draw(l) { var b = S.ensureBoard(l.id); b.slides[0].items.push({ t: 'p', id: 'it_' + l.id }); S.saveBoard(b); return b; }
+  var trial = L('2026-12-05T18:00', 'done'), off = L('2026-12-12T19:00', 'cancelled'), next = L('2026-12-13T19:00'), far = L('2026-12-20T19:00');
+  draw(trial);
+  function on(when) { var l = S.boardLesson(trial.id, new Date(when)); return l && l.id; }
+  same(on('2026-12-13T19:20'), next.id, 'посеред уроку — він сам');
+  same(on('2026-12-12T21:00'), next.id, 'готуєтесь напередодні — завтрашній, а не скасований сьогоднішній');
+  same(on('2026-12-06T10:00'), trial.id, 'назавтра після уроку — той, що був');
+  trial.status = 'cancelled';
+  same(on('2026-12-06T10:00'), next.id, 'урок, на якому почали дошку, скасували — дошка жива, а показуємо наступний');
+  trial.status = 'done';
+  var old = L('2026-09-05T18:00', 'done');
+  draw(old).updatedAt = '2026-09-05T19:00:00.000Z';
+  same(S.boardLesson(old.id, new Date('2026-12-13T19:20')).id, old.id, 'окрема давня дошка — завжди її урок');
+  same(S.boardLesson(S.add('desk', { title: 'Конспект' }).id), null, 'власна справа — без уроку');
+  void off; void far;
+});
+
 /* 04.12: час із Telegram (ISO з «Z») показувався на дві години раніше — читався як місцевий. */
 scenario('Дата з поясом (ISO із Z) — справжній момент; без поясу — місцевий час, як і було', function () {
   var U = freshStore().U;

@@ -85,32 +85,36 @@
     };
   }
 
+  // день за місцевим часом: 2026-12-13
+  function dayOf(iso) {
+    var d = new Date(iso);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
   /**
-   * Підсумок для картки учня: візити по уроках учня (свіжі вище, у межах
-   * уроку — за часом входу) і скільки хвилин за останні 30 днів.
+   * Підсумок для картки учня: візити по днях (свіжі вище, у межах дня — за
+   * часом входу) і скільки хвилин за останні 30 днів. По днях, а не по
+   * уроках: дошка одна на всі уроки, і всі візити — під номером одного.
    */
   function summary(rows, lessonIds, now) {
-    var mine = {}, by = {}, order = [];
+    var mine = {}, by = {};
     (lessonIds || []).forEach(function (id) { mine[id] = 1; });
     var month = { student: 0, studentVisits: 0, tutor: 0, tutorVisits: 0 };
     var from = now - 30 * 86400000;
     (rows || []).forEach(function (r) {
       if (!r || !mine[r.lesson_id]) return;
       var v = { who: r.who, device: r.device || '', start: r.started_at, end: r.last_at, min: minutes(r.started_at, r.last_at) };
-      if (!by[r.lesson_id]) { by[r.lesson_id] = { id: r.lesson_id, visits: [], last: '' }; order.push(r.lesson_id); }
-      by[r.lesson_id].visits.push(v);
-      if (v.start > by[r.lesson_id].last) by[r.lesson_id].last = v.start;
+      var day = dayOf(v.start);
+      (by[day] = by[day] || []).push(v);
       if (Date.parse(v.start) >= from) {
         if (v.who === 'student') { month.student += v.min; month.studentVisits++; }
         else { month.tutor += v.min; month.tutorVisits++; }
       }
     });
-    var lessons = order.map(function (id) {
-      var g = by[id];
-      g.visits.sort(function (a, b) { return a.start < b.start ? -1 : 1; });
-      return g;
-    }).sort(function (a, b) { return a.last < b.last ? 1 : -1; });
-    return { lessons: lessons, month: month };
+    var days = Object.keys(by).sort().reverse().map(function (day) {
+      return { day: day, visits: by[day].sort(function (a, b) { return a.start < b.start ? -1 : 1; }) };
+    });
+    return { days: days, month: month };
   }
 
   window.Visits = { track: track, deviceOf: deviceOf, minutes: minutes, summary: summary };

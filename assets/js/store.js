@@ -1707,15 +1707,57 @@
     return best;
   };
 
+  /* ---------- Одна дошка на всі уроки учня ----------
+     Рішення 12.12.26: урок відкриває дошку, з якою з цим учнем працювали
+     останньою, і нові слайди лягають туди ж. Лежить вона й далі під номером
+     уроку, на якому її почали: нічого не переїжджає, посилання учня те саме.
+     Урок, на дошці якого вже є записи, відкриває свою, — так лишаються на
+     місці окремі дошки, зроблені до цього рішення. */
+
+  /* Чи є в уроку своя дошка із записами. Дошка сюди ще не доїхала, а урок
+     каже, що є, — є. */
+  function hasOwnBoard(l) {
+    var st = S.boardStats(l.id);
+    return st ? !st.empty : !!l.hasBoard;
+  }
+
+  /* Урок, під чиїм номером лежить дошка учня: остання, з якою працювали.
+     Порожня, яку колись просто відкрили, — лише поки немає із записами.
+     Жодної ще не відкривали — undefined. */
+  function homeLesson(studentId) {
+    var used = S.lessonsByBoardUse(studentId).filter(function (l) { return S.boardSeenAt(l.id) > 0; });
+    return used.filter(hasOwnBoard)[0] || used[0];
+  }
+
+  /** Під чиїм номером лежить дошка, яку відкриває урок (чи власна справа). */
+  S.boardOf = function (id) {
+    var l = S.get('lessons', id);
+    if (!l || hasOwnBoard(l)) return id;
+    return (homeLesson(l.studentId) || l).id;
+  };
+
   /**
-   * Остання дошка учня — та сама, що перша в «Останніх дошках» (S.boardSeenAt):
-   * імʼя в розкладі, перелік дошок на дошці, куди класти фото з Telegram. Слайд —
-   * де її лишили. Дошок немає — останній урок, що вже був, а як нема —
-   * найближчий. {lessonId, slideId} або null.
+   * Який урок зараз на цій дошці: найближчий до цієї миті з тих, що її
+   * відкривають. Окрема давня дошка — завжди її урок; власна справа — null.
+   */
+  S.boardLesson = function (key, now) {
+    var own = S.get('lessons', key);
+    if (!own || homeLesson(own.studentId) !== own) return own;
+    now = (now || new Date()).getTime();
+    function far(l) { return Math.abs(U.toDate(l.date).getTime() - now); }
+    return db.lessons.filter(function (l) {
+      return l.studentId === own.studentId && l.status !== 'cancelled' && (l === own || !hasOwnBoard(l));
+    }).sort(function (a, b) { return far(a) - far(b); })[0] || own;
+  };
+
+  /**
+   * Дошка учня — та сама, яку відкривають його уроки: перелік дошок на дошці,
+   * куди класти фото з Telegram. Слайд — де її лишили. Дошок немає — останній
+   * урок, що вже був, а як нема — найближчий. {lessonId, slideId} або null.
    */
   S.studentBoard = function (studentId) {
-    var last = S.lessonsByBoardUse(studentId)[0];
-    if (last && S.boardSeenAt(last.id) > 0) {
+    var last = homeLesson(studentId);
+    if (last) {
       var sl = S.boardStarts()[last.id], b = S.getBoard(last.id);
       var has = b && (b.slides || []).some(function (x) { return x.id === sl; });
       return { lessonId: last.id, slideId: has ? sl : null };

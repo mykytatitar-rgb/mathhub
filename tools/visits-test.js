@@ -21,7 +21,7 @@ function world() {
   };
   var ctx = {
     window: win, document: doc, navigator: win.navigator, crypto: win.crypto, console: console,
-    Date: { now: function () { return now; }, parse: Date.parse },
+    Date: class extends Date { static now() { return now; } },
     setInterval: function (fn, ms) { timers.push({ fn: fn, ms: ms, next: now + ms, on: true }); return timers.length; },
     clearInterval: function (id) { if (timers[id - 1]) timers[id - 1].on = false; },
     Math: Math, Promise: Promise
@@ -76,16 +76,20 @@ ok(w.V.minutes('2026-11-25T16:00:00Z', '2026-11-25T16:00:00Z') === 1, 'зайш�
 
 console.log('• Підсумок для картки учня');
 var rows = [
+  { lesson_id: 'L2', who: 'student', device: 'телефон', started_at: '2026-11-25T09:00:00Z', last_at: '2026-11-25T09:20:00Z' },
   { lesson_id: 'L2', who: 'student', device: 'телефон', started_at: '2026-11-24T16:02:00Z', last_at: '2026-11-24T16:51:00Z' },
   { lesson_id: 'L2', who: 'tutor', device: 'компʼютер', started_at: '2026-11-24T15:58:00Z', last_at: '2026-11-24T16:52:00Z' },
   { lesson_id: 'L1', who: 'student', device: 'телефон', started_at: '2026-10-01T10:00:00Z', last_at: '2026-10-01T10:10:00Z' },
   { lesson_id: 'X', who: 'student', device: 'телефон', started_at: '2026-11-24T10:00:00Z', last_at: '2026-11-24T11:00:00Z' }
 ];
 var s = w.V.summary(rows, ['L1', 'L2'], Date.parse('2026-11-25T12:00:00Z'));
-ok(s.lessons.length === 2 && s.lessons[0].id === 'L2', 'лише уроки цього учня, свіжіші вище');
-ok(s.lessons[0].visits[0].who === 'tutor' && s.lessons[0].visits[1].who === 'student', 'у межах уроку — за часом входу');
-ok(s.lessons[0].visits[1].min === 49, 'тривалість візиту учня (є: ' + s.lessons[0].visits[1].min + ')');
-ok(s.month.student === 49 && s.month.studentVisits === 1, 'за 30 днів учень — 49 хв, 1 візит (давній і чужий не рахуються)');
+/* Дошка одна на всі уроки (12.12.26): візити різних днів — під одним уроком,
+   тож розкладаємо їх за днями, а не за уроками. */
+ok(s.days.map(function (g) { return g.day; }).join() === '2026-11-25,2026-11-24,2026-10-01', 'по днях, свіжіші вище, чужого учня немає (є: ' +
+  s.days.map(function (g) { return g.day; }).join() + ')');
+ok(s.days[1].visits[0].who === 'tutor' && s.days[1].visits[1].who === 'student', 'у межах дня — за часом входу');
+ok(s.days[1].visits[1].min === 49, 'тривалість візиту учня (є: ' + s.days[1].visits[1].min + ')');
+ok(s.month.student === 69 && s.month.studentVisits === 2, 'за 30 днів учень — 69 хв, 2 візити (давній і чужий не рахуються)');
 ok(s.month.tutor === 54, 'за 30 днів ви — 54 хв');
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');

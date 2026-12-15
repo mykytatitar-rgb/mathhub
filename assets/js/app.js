@@ -898,11 +898,6 @@
     },
     'lesson-edit': function (arg) { F.lesson(arg); },
     'board-open': function (arg) { App.go('#/board/' + arg); },
-    // розклад: імʼя учня — його дошка, відкрита останньою (слайд — де лишили, див. S.boardStart)
-    'student-last-board': function (sid) {
-      var w = S.studentBoard(sid);
-      if (w) App.go('#/board/' + w.lessonId);
-    },
 
     'hw-add': function (arg) { F.homework(null, { studentId: arg, lockStudent: true }); },
     'hw-edit': function (arg) { F.homework(arg); },

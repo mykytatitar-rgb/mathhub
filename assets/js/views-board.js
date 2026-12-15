@@ -83,6 +83,49 @@
     catch (e) { return window.innerWidth <= 700; }
   }
 
+  /**
+   * Смугу кнопок, що не вміщається, гортають свайпом (15.12.26: на ноутбуці
+   * картинка, кошик і крок назад лишались за нижнім краєм панелі). Палець
+   * браузер гортає й сам, а перо поводиться як миша — його тягнемо самі.
+   * Повели далі ніж на 8 px — це гортання, а не натискання: кнопка під пером
+   * не спрацює. onSwipe() — гортати почали (панель групи біля кнопки, що
+   * поїхала, треба закрити).
+   */
+  function swipeToScroll(bar, onSwipe) {
+    var drag = null, swiped = false;
+    function overflows() { return bar.scrollHeight > bar.clientHeight || bar.scrollWidth > bar.clientWidth; }
+    bar.addEventListener('pointerdown', function (e) {
+      swiped = false;
+      drag = e.pointerType === 'pen' && overflows()
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY, left: bar.scrollLeft, top: bar.scrollTop, moved: false }
+        : null;
+    });
+    bar.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+        drag.moved = true;
+        try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+        onSwipe();
+      }
+      bar.scrollTop = drag.top - dy;          // стоячи — угору-вниз,
+      bar.scrollLeft = drag.left - dx;        // смугою внизу — уліво-вправо
+    });
+    bar.addEventListener('pointerup', function () { swiped = !!(drag && drag.moved); drag = null; });
+    // браузер узяв дотик на себе й гортає сам — це теж свайп
+    bar.addEventListener('pointercancel', function () {
+      if (!(drag && drag.moved) && overflows()) onSwipe();
+      drag = null;
+    });
+    bar.addEventListener('click', function (e) {
+      if (!swiped) return;
+      swiped = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
+  }
+
   var cur = null;
 
   /* ============================================================
@@ -545,15 +588,22 @@
 
     var root = document.querySelector('.board');
 
+    /* Закрити відкриту панель групи. true — якщо котрась була відкрита. */
+    function closeFlies() {
+      var open = !!root.querySelector('.tool-fly:not([hidden])');
+      U.$$('.tool-fly', root).forEach(function (f) { f.hidden = true; });
+      U.$$('[data-group]', root).forEach(function (b) { b.classList.remove('is-open'); });
+      return open;
+    }
+
+    swipeToScroll(root.querySelector('.board-tools'), function () { if (closeFlies()) renderOpts(); });
+
     /* Як у Miro: клік по вже активному інструменту згортає/розгортає його
        підменю, а перехід на інший інструмент завжди показує його налаштування. */
     /* Клік повз панель закриває її. Без цього вона висить над кресленням,
        поки не ткнеш у групу вдруге, — а рука в цей час уже малює. */
     root.addEventListener('pointerdown', function (e) {
-      if (root.querySelector('.tool-fly:not([hidden])') &&
-          !(e.target.closest && (e.target.closest('.tool-fly') || e.target.closest('[data-group]')))) {
-        U.$$('.tool-fly', root).forEach(function (f) { f.hidden = true; });
-        U.$$('[data-group]', root).forEach(function (b) { b.classList.remove('is-open'); });
+      if (!(e.target.closest && (e.target.closest('.tool-fly') || e.target.closest('[data-group]'))) && closeFlies()) {
         renderOpts();
       }
       /* Телефон і планшет: панель налаштувань лежить поверх креслення, і
@@ -573,8 +623,7 @@
       var open = box && box.hidden;
 
       // відкрита завжди одна: дві розкриті панелі перекривають одна одну
-      U.$$('.tool-fly', root).forEach(function (f) { f.hidden = true; });
-      U.$$('[data-group]', root).forEach(function (b) { b.classList.remove('is-open'); });
+      closeFlies();
 
       /* Поки група відкрита, налаштування інструмента ховаємо. Вони стоять
          у тому самому місці біля рейки, і разом виходить дві картки одна на
@@ -660,8 +709,7 @@
       }
 
       // інструмент обрано — панель групи більше не потрібна
-      U.$$('.tool-fly', root).forEach(function (f) { f.hidden = true; });
-      U.$$('[data-group]', root).forEach(function (b) { b.classList.remove('is-open'); });
+      closeFlies();
     });
 
     U.onClick(root, '[data-color]', function (el) {

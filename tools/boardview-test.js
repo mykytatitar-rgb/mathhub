@@ -110,4 +110,25 @@ scenario('Окремі давні дошки лишаються на своїх 
   same(header(w, next).sub, 'Аня · 13.12.26 19:00 · дошка від 05.12.26', 'новий — останню, і сказано, від якого вона уроку');
 });
 
+/* Огляд v274: репетитор відкрив давню дошку з вересня, щоб показати старе
+   пояснення, щось там поправив — і наступні уроки відкривали вже її, а учень
+   чекав на справжній. */
+scenario('Подивились і поправили давню дошку — уроки й далі відкривають дошку учня', async function () {
+  var w = world(), st = w.student('Аня'), old = w.lesson(st, '2026-09-05T18:00:00');
+  await w.wait(MINUTE);
+  var home = w.lesson(st, '2026-12-05T18:00:00'), today = plan(w, st, '2026-12-15T19:00:00');
+  w.open(today);
+  same(w.V.boardCurrent().lessonId, home, 'сьогоднішній урок — на дошці учня');
+  w.leave();
+  same(w.S.get('students', st).board, home, 'і це записано в учні');
+  await w.wait(MINUTE);
+  w.open(old);
+  w.V.boardActions['board-slide-add']();
+  w.leave();
+  same(w.S.get('students', st).board, home, 'давня дошка, відкрита й поправлена, дошкою учня не стала');
+  w.open(today);
+  same(w.V.boardCurrent().lessonId, home, 'сьогоднішній урок — знову на дошці учня');
+  w.leave();
+});
+
 T.run();

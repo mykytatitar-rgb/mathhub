@@ -874,6 +874,74 @@ scenario('Який урок зараз на дошці: найближчий д�
   void off; void far;
 });
 
+/* Огляд v274 (15.12): переглянув давню окрему дошку — і всі нові уроки
+   відкривали вже її (вона ставала «останньою»), а учень лишався на справжній. */
+scenario('Дошка учня не переїжджає від того, що давню відкрили чи поправили', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f);
+  var r = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, schedule: [] });
+  function L(d, status) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: status || 'done' }); }
+  var n = 0;
+  function draw(l) { tick(); var b = S.ensureBoard(l.id); b.slides[0].items.push({ t: 'p', id: 'it' + (++n) }); S.saveBoard(b); return b; }
+  var sept = L('2026-09-05T18:00'), dec = L('2026-12-05T18:00'), today = L('2026-12-15T19:00', 'planned'), next = L('2026-12-22T19:00', 'planned');
+  draw(sept); draw(sept); draw(dec);
+  same(S.boardOf(today.id), dec.id, 'сьогоднішній урок — на дошці від 05.12');
+
+  tick(); S.boardOpened(sept.id, 'sl0-' + sept.id);
+  tick(); S.rememberSlide(sept.id, 'sl0-' + sept.id);
+  same(S.boardOf(today.id), dec.id, 'відкрили давню дошку з вересня, погортали — сьогоднішній урок там само');
+  same(S.studentBoard(r.id).lessonId, dec.id, 'і фото з Telegram, і задачі з олімпіад — на справжню');
+  same(S.boardLesson(sept.id, new Date('2026-12-15T19:20')).id, sept.id, 'давня дошка — й далі про свій урок, а не про сьогоднішній');
+
+  S.keepStudentBoard(dec.id);                         // сьогодні урок відкрив дошку учня
+  var src = S.getBoard(sept.id); tick(); src.slides[0].items.pop(); S.saveBoard(src);
+  same(S.boardOf(next.id), dec.id, 'перенесли з давньої на справжню — давня змінилась останньою, а дошка учня та сама');
+  S.keepStudentBoard(sept.id);
+  same(S.boardOf(next.id), dec.id, 'відкрита давня дошка себе дошкою учня не робить');
+  var b = S.getBoard(dec.id); tick(); b.slides[0].items = []; S.saveBoard(b);
+  same(S.boardOf(next.id), dec.id, 'стерли все з дошки учня — вона лишається його дошкою, на давню не перескакуємо');
+});
+
+/* Огляд v274: в учня вже є посилання на порожню дошку уроку — надіслали до
+   першого штриха, або портал колись видав урок лише з домашнім. Урок має
+   відкривати саме її: інакше учень дивиться на чистий аркуш, а те, що він
+   туди надішле, ніхто ніколи не побачить. */
+scenario('Дошка, на яку в учня вже є посилання, — своя для свого уроку, навіть порожня', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f);
+  var r = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, schedule: [] });
+  function L(d, status) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: status || 'done' }); }
+  var dec = L('2026-12-11T18:00'), hw = L('2026-12-13T18:00'), today = L('2026-12-15T19:00', 'planned'), next = L('2026-12-22T19:00', 'planned');
+  tick(); var b = S.ensureBoard(dec.id); b.slides[0].items.push({ t: 'p', id: 'it1' }); S.saveBoard(b);
+  tick(); S.ensureBoard(hw.id).share = { token: 'TC' };
+  tick(); S.ensureBoard(today.id).share = { token: 'TT' };
+  same(S.boardOf(hw.id), hw.id, 'урок лише з домашнім відкриває свою сторінку — надіслане учнем туди дійде');
+  same(S.boardOf(today.id), today.id, 'сьогоднішній — ту, яку учень уже відкрив');
+  same(S.boardOf(next.id), dec.id, 'наступні — дошку учня із записами');
+  same(S.boardLesson(today.id, new Date('2026-12-22T19:10')).id, today.id, 'на сторінці за тим посиланням — її власний урок');
+});
+
+/* Огляд v274: портал і «Перенести на іншу дошку» питають про дошку кожного
+   уроку, і кожне питання перечитувало всю історію учня (ще й розбирало
+   записи з localStorage) — вкладка завмирала на секунди посеред уроку. */
+scenario('Дошки всіх уроків великої бази рахуються за мить', function () {
+  var f = freshStore(), S = f.S, at = {};
+  var n = 0;
+  for (var s = 0; s < 15; s++) {
+    var st = S.add('students', { name: 'Учень ' + s, grade: '9 клас', price: 500, schedule: [] });
+    for (var i = 0; i < 60; i++) {
+      var l = S.add('lessons', { studentId: st.id, date: '2026-' + String(1 + (i % 12)).padStart(2, '0') + '-' + String(1 + (i % 27)).padStart(2, '0') + 'T18:00', duration: 60, price: 500, status: 'done' });
+      if (i % 3 === 0) {
+        var b = S.ensureBoard(l.id); b.slides[0].items.push({ t: 'p', id: 'it' + (++n) }); S.saveBoard(b);
+        if (Object.keys(at).length < 300) at[l.id] = ['sl0-' + l.id, n];
+      }
+    }
+  }
+  f.ctx.localStorage.setItem('mathhub_board_at', JSON.stringify(at));
+  var lessons = S.db().lessons, t0 = Date.now();
+  lessons.forEach(function (l) { S.boardLesson(S.boardOf(l.id)); });
+  var ms = Date.now() - t0;
+  ok(ms < 500, lessons.length + ' уроків: дошка й урок на ній за ' + ms + ' мс (до огляду — секунди)');
+});
+
 /* 04.12: час із Telegram (ISO з «Z») показувався на дві години раніше — читався як місцевий. */
 scenario('Дата з поясом (ISO із Z) — справжній момент; без поясу — місцевий час, як і було', function () {
   var U = freshStore().U;

@@ -1643,16 +1643,26 @@
      працювали раніше (чи яку змінив учень, Telegram, інший пристрій), знає час
      своєї останньої зміни. Без нього вона рахувалась «ніколи не відкритою» й
      опинялась під уроками без дошок. Дошки й запису немає — 0. */
-  S.boardSeenAt = function (lessonId) {
-    var m = localAt(), rec = boardAtRec(lessonId), b = S.getBoard(lessonId);
-    return Math.max(m[lessonId] ? Number(m[lessonId][1]) || 0 : 0, rec ? Number(rec.at) || 0 : 0,
+  S.boardSeenAt = function (lessonId) { return seenAt(lessonId, localAt(), boardAtIndex()); };
+
+  /* Те саме для багатьох уроків: localStorage і записи «відкрито» читаються
+     один раз, а не на кожен урок (портал питав про всі уроки — секунди). */
+  function boardAtIndex() {
+    var idx = {};
+    (db.boardat || []).forEach(function (r) { if (r && r.id && !idx[r.id]) idx[r.id] = r; });
+    return idx;
+  }
+  function seenAt(id, m, recs) {
+    var rec = recs[id], b = S.getBoard(id);
+    return Math.max(m[id] ? Number(m[id][1]) || 0 : 0, rec ? Number(rec.at) || 0 : 0,
       b ? Date.parse(b.updatedAt) || 0 : 0);
-  };
+  }
 
   /** Уроки учня: спершу ті, з чиєю дошкою працювали, — від останньої; далі решта, найновіші спершу. */
   S.lessonsByBoardUse = function (studentId) {
+    var m = localAt(), recs = boardAtIndex();
     return db.lessons.filter(function (l) { return l.studentId === studentId; })
-      .map(function (l) { return { l: l, at: S.boardSeenAt(l.id) }; })
+      .map(function (l) { return { l: l, at: seenAt(l.id, m, recs) }; })
       .sort(function (x, y) { return (y.at - x.at) || String(y.l.date).localeCompare(String(x.l.date)); })
       .map(function (x) { return x.l; });
   };
@@ -1708,26 +1718,69 @@
   };
 
   /* ---------- Одна дошка на всі уроки учня ----------
-     Рішення 12.12.26: урок відкриває дошку, з якою з цим учнем працювали
-     останньою, і нові слайди лягають туди ж. Лежить вона й далі під номером
-     уроку, на якому її почали: нічого не переїжджає, посилання учня те саме.
-     Урок, на дошці якого вже є записи, відкриває свою, — так лишаються на
-     місці окремі дошки, зроблені до цього рішення. */
+     Рішення 12.12.26: урок відкриває дошку учня, і нові слайди лягають туди ж.
+     Лежить вона й далі під номером уроку, на якому її почали: нічого не
+     переїжджає, посилання учня те саме. Урок зі своєю дошкою (записи чи
+     посилання) відкриває свою, — так лишаються на місці окремі дошки,
+     зроблені до цього рішення. Яка дошка — учнева, записано в учні
+     (st.board, з 15.12); доти — виводимо, див. homeLesson. */
 
-  /* Чи є в уроку своя дошка із записами. Дошка сюди ще не доїхала, а урок
-     каже, що є, — є. */
-  function hasOwnBoard(l) {
-    var st = S.boardStats(l.id);
-    return st ? !st.empty : !!l.hasBoard;
+  /* Своя дошка уроку — та, яку він і відкриває: на ній є записи або в учня
+     вже є посилання на неї. Інакше учень дивився б на чистий аркуш, а
+     надіслане ним туди ніхто б не побачив (огляд v274). Дошка сюди ще не
+     доїхала, а урок каже, що є, — є. */
+  function hasOwnBoard(l, boards) {
+    var b = boards ? boards[l.id] : S.getBoard(l.id);
+    return b ? linked(b) || inked(b) : !!l.hasBoard;
   }
+  /** {урок: дошка} — щоб не шукати дошку кожного уроку окремо (S.getBoard — перебір). */
+  function boardsByLesson() {
+    var map = {};
+    db.boards.forEach(function (b) { if (!map[b.lessonId]) map[b.lessonId] = b; });
+    return map;
+  }
+  function inked(b) { return (b.slides || []).some(function (s) { return (s.items || []).length; }); }
+  function linked(b) { return !!(b.share && b.share.token); }
 
-  /* Урок, під чиїм номером лежить дошка учня: остання, з якою працювали.
-     Порожня, яку колись просто відкрили, — лише поки немає із записами.
-     Жодної ще не відкривали — undefined. */
+  /* Урок, під чиїм номером лежить дошка учня. Записана в учні — вона, поки
+     її урок живий. Ні — виводимо: де востаннє змінювались записи (відкрити
+     чи погортати давню дошку — не привід переїжджати, огляд v274); без
+     записів — на яку вже є посилання; далі — яку відкривали. Жодної — undefined. */
   function homeLesson(studentId) {
-    var used = S.lessonsByBoardUse(studentId).filter(function (l) { return S.boardSeenAt(l.id) > 0; });
-    return used.filter(hasOwnBoard)[0] || used[0];
+    var st = S.get('students', studentId), kept = st && st.board ? S.get('lessons', st.board) : null;
+    if (kept && kept.studentId === studentId) return kept;
+    var boards = boardsByLesson(), m = null, recs = null, best, top = [0, 0, ''];
+    db.lessons.forEach(function (l) {
+      if (l.studentId !== studentId) return;
+      var b = boards[l.id], rank;
+      if (!b && !l.hasBoard) return;                   // дошки в уроку немає — нема чого й відкривати
+      if (b && inked(b)) rank = [3, Date.parse(b.updatedAt) || 0];
+      else if (b && linked(b)) rank = [2, Date.parse(b.share.at) || 0];
+      else {
+        if (!m) { m = localAt(); recs = boardAtIndex(); }
+        var at = seenAt(l.id, m, recs);
+        if (!at) return;
+        rank = [b ? 1 : 3, at];                        // ще не доїхала, а урок каже, що є, — як із записами
+      }
+      rank.push(String(l.date));
+      if (outranks(rank, top)) { best = l; top = rank; }
+    });
+    return best;
   }
+  /** [рівень, час, дата уроку]: вищий рівень, тоді свіжіший час, тоді пізніший урок. */
+  function outranks(a, b) { return (a[0] - b[0] || a[1] - b[1] || (a[2] > b[2]) - (a[2] < b[2])) > 0; }
+
+  /**
+   * Урок відкрив дошку учня — записати її в учні: тоді ні перегляд, ні
+   * правка окремих давніх дошок її не підмінять (огляд v274: відкрив давню —
+   * і всі нові уроки поїхали туди). Окрема давня дошка, відкрита зі свого
+   * уроку, себе дошкою учня не робить.
+   */
+  S.keepStudentBoard = function (key) {
+    var l = S.get('lessons', key), st = l && S.get('students', l.studentId);
+    if (!st || st.board === key || homeLesson(st.id) !== l) return;
+    S.update('students', st.id, { board: key });
+  };
 
   /** Під чиїм номером лежить дошка, яку відкриває урок (чи власна справа). */
   S.boardOf = function (id) {
@@ -1745,8 +1798,9 @@
     if (!own || homeLesson(own.studentId) !== own) return own;
     now = (now || new Date()).getTime();
     function far(l) { return Math.abs(U.toDate(l.date).getTime() - now); }
+    var boards = boardsByLesson();
     return db.lessons.filter(function (l) {
-      return l.studentId === own.studentId && l.status !== 'cancelled' && (l === own || !hasOwnBoard(l));
+      return l.studentId === own.studentId && l.status !== 'cancelled' && (l === own || !hasOwnBoard(l, boards));
     }).sort(function (a, b) { return far(a) - far(b); })[0] || own;
   };
 

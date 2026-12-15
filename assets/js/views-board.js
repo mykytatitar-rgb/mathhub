@@ -168,8 +168,8 @@
             ? '<a class="btn btn--ghost btn--sm" href="' + U.esc(S.meetUrlFor(lesson.studentId)) +
               '" target="_blank" rel="noopener" title="Відкрити зустріч">' +
               icon('present', 15) + 'Зустріч</a>' : '') +
-          '<button class="btn btn--ghost btn--sm" data-act="board-measures" ' +
-            'title="Показати або сховати сторони й кути (M)">' + icon('checklist', 15) + 'Розміри</button>' +
+          '<button class="btn btn--ghost btn--sm" data-act="board-measures" hidden ' +
+            'title="Підписати на кресленні довжини сторін і кути — або сховати підписи (M)">' + icon('checklist', 15) + 'Розміри</button>' +
           '<button class="btn btn--ghost btn--sm" data-act="board-save-view" ' +
             'title="Запам’ятати цей вигляд як початковий для слайда">' + icon('target', 15) + 'Вигляд</button>' +
           '<button class="btn btn--ghost btn--sm" data-act="board-rename" title="Назва слайда">' +
@@ -2797,6 +2797,9 @@
       '</div></div>';
   }
 
+  /** У фігури підписуються сторони й кути, у дуги — градуси. */
+  function measurable(i) { return i.t === 'g' || i.t === 'q'; }
+
   /**
    * Показати або сховати підписи сторін і кутів. Якщо фігури виділені —
    * перемикаємо саме їх; інакше вмикаємо/вимикаємо для всіх на слайді
@@ -2805,13 +2808,13 @@
   function toggleMeasures() {
     if (!cur) return;
     var e = cur.engine;
-    var sel = e.selection.filter(function (i) { return i.t === 'g'; });
+    var sel = e.selection.filter(measurable);
     e.snapshot();
     if (sel.length) {
       var on = !sel[0].m;
       sel.forEach(function (i) { i.m = on ? 1 : 0; });
     } else {
-      var shapes = e.items().filter(function (i) { return i.t === 'g'; });
+      var shapes = e.items().filter(measurable);
       var anyOn = shapes.some(function (i) { return i.m; });
       var next = !anyOn;
       shapes.forEach(function (i) { i.m = next ? 1 : 0; });
@@ -3607,9 +3610,13 @@
   }
 
   function refreshEmpty() {
-    var el = document.querySelector('[data-empty]');
+    if (!cur) return;
+    var items = slide().items || [];
+    var el = document.querySelector('[data-empty]'), sizes = document.querySelector('[data-act="board-measures"]');
     // поки кладуть набір з іншої дошки, підказка лягала б поверх нього
-    if (el && cur) el.hidden = (slide().items || []).length > 0 || !!cur.engine.placing;
+    if (el) el.hidden = items.length > 0 || !!cur.engine.placing;
+    // «Розміри» — лише там, де є що підписати: 12.12 кнопку натискали на слайді без креслень, і нічого не мінялось
+    if (sizes) sizes.hidden = !items.some(measurable);
   }
 
   var hintTimer = null;

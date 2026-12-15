@@ -259,8 +259,7 @@
                   '<div style="flex:1;min-width:0"><div style="font-weight:650;font-size:13.5px" class="truncate">' +
                     U.esc(m.title || 'Без назви') + '</div>' +
                   '<div class="small muted truncate">' + U.esc(m.topic || 'Загальне') +
-                    (n ? ' · ' + U.pl(n, 'файл', 'файли', 'файлів') : m.url ? ' · посилання' : '') +
-                    C.localTag(m) + '</div></div>' +
+                    (n ? ' · ' + U.pl(n, 'файл', 'файли', 'файлів') : m.url ? ' · посилання' : '') + '</div></div>' +
                 '</button>' +
                 '<button class="icon-btn" title="Відкріпити від учня (у бібліотеці лишиться)" ' +
                   'data-act="stu-mat-unlink" data-arg="' + st.id + '|' + m.id + '">' + icon('x', 15) + '</button>' +

@@ -13,6 +13,8 @@
    Не знайшовши картинки в браузері, кабінет бере її з теки й кладе назад;
    книжку бере щоразу з теки: у сховищі браузера таким не місце.
 
+   Книжки матеріалів живуть у теці, а на сервер не йдуть (DC.booksHome).
+
    Порожній файл на диску — слід запису, який перервали (закрили вкладку):
    це не копія, і його переписують.
 
@@ -158,6 +160,28 @@
     return sweeping;
   };
 
+  /**
+   * Книжки живуть на компʼютері, а не на сервері. Щойно всі файли матеріалу
+   * лежать у теці, він «лише на компʼютері» (m.local): кабінет бере їх з
+   * диска, а на сервер їде хіба копія, відкрита учневі. Чого в теці ще
+   * немає (додали з телефона, файл у дорозі), те чекаємо з сервера.
+   */
+  DC.booksHome = function () {
+    var S = window.S, R = window.RecSync;
+    // записи ще не звірені з сервером — правити їх зарано (див. recordsUnsettled у store.js)
+    if (!S || !S.attachedFiles || (R && R.hasPulled && !R.hasPulled())) return Promise.resolve();
+    var sizes = {}, keys = [];
+    S.attachedFiles().forEach(function (f) { sizes[f.key] = f.size; });
+    var mats = S.db().materials.filter(function (m) { return !m.local && (m.files || []).length; });
+    mats.forEach(function (m) { m.files.forEach(function (f) { keys.push(f.key); }); });
+    if (!keys.length) return Promise.resolve();
+    return Promise.all([DC.present(keys, sizes), window.MatFolder.present(keys, sizes)]).then(function (found) {
+      var here = found[0].concat(found[1]);
+      mats.filter(function (m) { return m.files.every(function (f) { return here.indexOf(f.key) >= 0; }); })
+        .forEach(function (m) { S.update('materials', m.id, { local: true }); });
+    }).catch(warn());
+  };
+
   function dayOf(d) {
     function two(x) { return (x < 10 ? '0' : '') + x; }
     return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
@@ -190,7 +214,7 @@
   };
 
   DC.run = function () {
-    return DC.sweep().then(function () { return DC.snapshot(); });
+    return DC.sweep().then(DC.booksHome).then(function () { return DC.snapshot(); });
   };
 
   DC.start = function () {

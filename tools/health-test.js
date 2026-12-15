@@ -448,6 +448,36 @@ scenario('Учень бачить старе: названо урок і при�
   });
 });
 
+/* 12.12, Микита: «я думав, книги зберігаються тільки на компі, але
+   підтягуються в Вектор за запитом». Додані давніше книжки йшли й на сервер:
+   він не прийняв ту, що понад 50 МБ, і панель місяцями про це нагадувала. */
+scenario('Книжка лежить у теці на компʼютері — на сервер вона більше не йде', function () {
+  var w = world(), book = pdf('Core Topics HL 1.pdf', 'книжка');
+  w.bytes.file_old = book;
+  w.S.addFileMaterial({ key: 'file_old', name: book.name, size: book.size }, w.st.id, false);
+  w.S.addFileMaterial({ key: 'file_way', name: 'Ще їде з телефона.pdf', size: 9 }, w.st.id, false);
+  return w.ctx.DiskCopy.run().then(function () {
+    same(w.S.serverImageKeys().join(), 'file_old,file_way', 'теки немає — усе, як було');
+    return w.MF.connect();
+  }).then(w.ctx.DiskCopy.run).then(function () {
+    same(w.S.serverImageKeys().join(), 'file_way', 'лягла в теку — з сервером більше не повʼязана; чого тут немає, те чекаємо з сервера');
+    delete w.bytes.file_old;                                  // браузер її загубив
+    return w.ctx.ImgStore.get('file_old');
+  }).then(function (f) { return f && f.text(); }).then(function (t) {
+    same(t, 'книжка', 'відкривається з теки');
+  });
+});
+
+scenario('Завеликий для сервера файл: сказано, у чому річ, і без порад про Supabase', function () {
+  var w = world();
+  w.S.add('desk', { title: 'Моє', files: [{ key: 'file_big', name: 'Лекції.pdf', size: 90 * 1048576 }] });
+  w.ctx.CloudImages = { tooBig: function () { return ['file_big']; } };
+  return w.card().then(function (rs) {
+    var row = titled(rs, '1 файл лише на цьому пристрої');
+    ok(row && /Лекції\.pdf/.test(row.text) && /50 МБ/.test(row.text) && !/Supabase/.test(row.text), 'рядок: ' + (row && row.text));
+  });
+});
+
 tests.reduce(function (chain, t) {
   return chain.then(function () {
     console.log('\n• ' + t[0]);

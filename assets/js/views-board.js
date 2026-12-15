@@ -7233,8 +7233,7 @@
 
     return '<div class="bm-item' + (fresh ? ' is-new' : '') + '" data-find="' + U.esc(find) + '">' +
       '<div class="bm-item__h">' + icon(typeIcon[m.type] || 'file', 16) +
-        '<span class="bm-item__t">' + U.esc(m.title || 'Без назви') +
-          '<span class="bm-item__pc">' + C.localTag(m) + '</span></span>' +
+        '<span class="bm-item__t">' + U.esc(m.title || 'Без назви') + '</span>' +
         '<button type="button" class="icon-btn bm-item__del" data-bm-del="' + U.esc(m.id) + '" ' +
           'title="Видалити матеріал" aria-label="Видалити матеріал">' + icon('trash', 15) + '</button></div>' +
       (m.note ? '<div class="bm-item__note">' + U.esc(m.note) + '</div>' : '') +
@@ -7446,8 +7445,7 @@
                 : m.url ? ' <span class="muted">· посилання</span>'
                         : ' <span class="mat-pick__empty">· порожній</span>';
             var heavy = (m.files || []).some(function (f) { return f.size > Cloud.FILE_MAX; });
-            tail += ' <span class="muted">' + C.localTag(m) + '</span>' +
-              (heavy ? ' <span class="mat-pick__empty">· понад 50 МБ, учневі не піде</span>' : '');
+            if (heavy) tail += ' <span class="mat-pick__empty">· понад 50 МБ, учневі не піде</span>';
             var find = ((m.title || '') + ' ' + (m.topic || '') + ' ' + (m.note || '')).toLowerCase();
             return '<label class="mat-pick__r' + (empty ? ' is-empty' : '') + '" data-find="' + U.esc(find) + '"' +
               (empty ? ' title="Ні файлу, ні посилання — учневі нічого відкривати"' : '') + '>' +

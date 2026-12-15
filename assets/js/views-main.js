@@ -1703,7 +1703,7 @@
           '<div style="flex:1;min-width:0">' +
             '<div style="font-weight:700;font-size:15px;line-height:1.35">' + U.esc(m.title) + '</div>' +
             '<div class="small muted" style="margin-top:3px">' + U.esc(typeLabel[m.type] || '') +
-            (files.length ? ' · ' + U.pl(files.length, 'файл', 'файли', 'файлів') : '') + C.localTag(m) + '</div>' +
+            (files.length ? ' · ' + U.pl(files.length, 'файл', 'файли', 'файлів') : '') + '</div>' +
           '</div>' +
           '<button class="icon-btn" data-act="mat-edit" data-arg="' + m.id + '">' + icon('edit', 16) + '</button>' +
         '</div>' +
@@ -2571,28 +2571,13 @@
         }
 
         if (big.length) {
-          var names = [];
-          S.db().materials.forEach(function (m) {
-            (m.files || []).forEach(function (fl) {
-              if (big.indexOf(fl.key) >= 0) names.push(fl.name || 'файл');
-            });
-          });
-          (S.deskItems() || []).forEach(function (d) {
-            (d.files || []).forEach(function (fl) {
-              if (big.indexOf(fl.key) >= 0) names.push(fl.name || 'файл');
-            });
-          });
-
+          var names = big.map(function (k) { return attached[k] ? attached[k].name : 'файл'; });
           out += healthRow('warn', U.pl(big.length, 'файл лише на цьому пристрої',
               'файли лише на цьому пристрої', 'файлів лише на цьому пристрої'),
-            (names.length ? U.esc(names.slice(0, 5).join(', ')) +
-              (names.length > 5 ? ' та інші' : '') + '. ' : '') +
-            (big.length === 1
-              ? 'Сервер не прийняв його через розмір. На інших пристроях його не буде, ' +
-                'і у файл резервної копії воно теж не потрапить. '
-              : 'Сервер не прийняв їх через розмір. На інших пристроях їх не буде, ' +
-                'і у файл резервної копії вони теж не потраплять. ') +
-            'Ліміт піднімається в налаштуваннях сховища Supabase.');
+            U.esc(names.slice(0, 5).join(', ')) + (names.length > 5 ? ' та інші' : '') +
+            '. Сервер бере файли до 50 МБ, тож на інших пристроях ' +
+            (big.length === 1 ? 'його не буде, і у файл резервної копії він теж не потрапить.'
+                              : 'їх не буде, і у файл резервної копії вони теж не потраплять.'));
         }
 
         if (!images.length) {
@@ -2900,8 +2885,8 @@
                 '<span class="small muted">Картинок</span>' +
                 '<span class="spacer bold" data-img-usage>…</span></div>' +
             '</div>' +
-            '<div class="field__hint mt-2">Усе це лежить на сервері; у браузері — копія для швидкості ' +
-            '(дошки й картинки в IndexedDB, де місця вдосталь). Резервна копія забирає все разом.</div>' +
+            '<div class="field__hint mt-2">Усе це лежить на сервері; у браузері — копія для швидкості. ' +
+            'Лише файли матеріалів (книжки) живуть на компʼютері, у теці, і відкриваються звідти.</div>' +
           '</div>' +
 
           '<div class="card">' +

@@ -37,9 +37,6 @@
       '<i class="board-done__box">' + icon('check', 13) + '</i><span class="board-done__txt">Проведено</span></button>';
   };
 
-  /** Дописка до опису матеріалу, файли якого на сервер не йдуть (m.local). */
-  C.localTag = function (m) { return m && m.local ? ' · лише на компʼютері' : ''; };
-
   C.hwBadge = function (status) {
     var cfg = S.HW_STATUS[status] || S.HW_STATUS.assigned;
     return C.badge(cfg.label, cfg.badge);

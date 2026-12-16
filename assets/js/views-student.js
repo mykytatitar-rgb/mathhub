@@ -26,6 +26,16 @@
     return m ? 'tel:' + m[1].replace(/[^\d+]/g, '') : '';
   }
 
+  /* Дії сторінки учня; app.js підмішує їх у спільний диспетчер. */
+  V.studentActions = {
+    /* Урок для дошки — в мить дотику, а не коли малювали сторінку: її
+       лишають відкритою на ніч, а зранку «зараз» — уже інший урок (огляд 16.12). */
+    'student-board': function (id) {
+      var l = S.lessonNow(id);
+      if (l) App.go('#/board/' + l.id);
+    }
+  };
+
   V.student = function (id, tab) {
     var st = S.get('students', id);
     if (!st) {
@@ -45,8 +55,9 @@
     /* Дошка в учня одна (рішення 12.12.26), тож і кнопка одна: відкриває її
        на уроці, який зараз (S.lessonNow), — про нього шапка й «Проведено».
        16.12: заходили через перелік «останніх дошок», де зверху стояв урок
-       11.09, з якого дошку почали, і шапка була про нього. */
-    var now = S.lessonNow(id);
+       11.09, з якого дошку почали, і шапка була про нього. Який урок
+       «зараз», вирішує дотик (V.studentActions), а тут — лише чи є що відкрити. */
+    var canBoard = !!S.lessonNow(id);
 
     var counts = {
       lessons: stat.total,
@@ -82,7 +93,7 @@
       actions: [
         { label: 'Контакти', icon: 'phone', act: 'contacts', arg: id, m: { order: 3 } },
         { label: 'Портал учня', icon: 'share', act: 'student-portal', arg: id, m: { order: 4 } },
-        now ? { label: 'Дошка', icon: 'board', act: 'board-open', arg: now.id, m: { order: 0 } } : null,
+        canBoard ? { label: 'Дошка', icon: 'board', act: 'student-board', arg: id, m: { order: 0 } } : null,
         { label: 'Записати урок', icon: 'plus', act: 'lesson-add-for', arg: id, m: { order: 1, solid: true } },
         { label: 'Оплата', icon: 'wallet', act: 'pay-add', arg: id, m: { order: 2, only: true } },
         { label: 'Редагувати', icon: 'edit', act: 'student-edit', arg: id, solid: true, m: { order: 5, solid: false } }

@@ -1637,6 +1637,8 @@
   if (V.financeActions) Object.keys(V.financeActions).forEach(function (k) { ACTIONS[k] = V.financeActions[k]; });
   // від учнів у Telegram: вікно, де вирішують, що куди опублікувати
   if (V.tgActions) Object.keys(V.tgActions).forEach(function (k) { ACTIONS[k] = V.tgActions[k]; });
+  // сторінка учня: «Дошка» вибирає урок у мить дотику
+  if (V.studentActions) Object.keys(V.studentActions).forEach(function (k) { ACTIONS[k] = V.studentActions[k]; });
 
   /* ============================================================
      Слухачі

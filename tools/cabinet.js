@@ -221,6 +221,13 @@ function world() {
   /* Сторінка учня як є: шапка (назва, дата) — у ній текстом. */
   w.page = function (token) { return srv.pages[token] ? srv.pages[token].data : ''; };
   w.pages = function () { return Object.keys(srv.pages).length; };
+  /* Куди повела б дія кабінету (App.go). app.js тут не вантажиться — лише запамʼятовуємо адресу. */
+  w.goes = function (fn) {
+    var to = null;
+    ctx.App = { go: function (hash) { to = hash; } };
+    try { fn(); } finally { delete ctx.App; }
+    return to;
+  };
   w.open = function (id) { V.unmountBoard(); V.mountBoard(id); };
   w.leave = function () { V.unmountBoard(); };
   /* Кнопка чи напис екрана — за тим, як його шукає кабінет. */

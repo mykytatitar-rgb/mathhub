@@ -32,19 +32,33 @@ function appsScript() {
       getName: function () { return name; },
       createEvent: function (title, s, e, o) {
         var eid = 'ev' + (++seq) + '@google.com';
+        /* Як у справжньому Google: видалена подія (руками в календарі чи
+           скриптом) лишається доступною через getEventById, але будь-яка
+           правка її кидає. 16.12.2026 саме це зупинило запис у кабінета. */
+        function alive(fn) {
+          return function () {
+            if (ev.deleted) throw new Error('The calendar event does not exist or it has already been deleted.');
+            return fn.apply(null, arguments);
+          };
+        }
         var ev = {
-          title: title, start: s, end: e, desc: (o && o.description) || '', loc: (o && o.location) || '',
+          title: title, start: s, end: e, desc: (o && o.description) || '', loc: (o && o.location) || '', deleted: false,
           getId: function () { return eid; },
-          setTime: function (a, b) { ev.start = a; ev.end = b; },
-          setTitle: function (t) { ev.title = t; },
-          setDescription: function (d) { ev.desc = d; },
-          setLocation: function (l) { ev.loc = l; },
-          deleteEvent: function () { delete events[eid]; }
+          setTime: alive(function (a, b) { ev.start = a; ev.end = b; }),
+          setTitle: alive(function (t) { ev.title = t; }),
+          setDescription: alive(function (d) { ev.desc = d; }),
+          setLocation: alive(function (l) { ev.loc = l; }),
+          deleteEvent: alive(function () { ev.deleted = true; })
         };
         events[eid] = ev;
         return ev;
       },
-      getEventById: function (eid) { return events[eid] || null; }
+      getEventById: function (eid) { return events[eid] || null; },
+      // а getEvents віддає лише живі події, що перетинають проміжок
+      getEvents: function (a, b) {
+        return Object.keys(events).map(function (k) { return events[k]; })
+          .filter(function (ev) { return !ev.deleted && ev.start < b && ev.end > a; });
+      }
     };
     cals[id] = c;
     return c;
@@ -152,7 +166,7 @@ function events(g) {
   var all = [];
   Object.keys(g.cals).forEach(function (id) {
     var c = g.cals[id];
-    Object.keys(c.events).forEach(function (k) { all.push(c.events[k]); });
+    Object.keys(c.events).forEach(function (k) { if (!c.events[k].deleted) all.push(c.events[k]); });
   });
   return all;
 }
@@ -258,6 +272,11 @@ scenario('Скрипт не чіпає незмінене й не прибира
                   to: new Date(later + 84 * day).toISOString(), events: [] });
   same(r4.deleted, 0, 'давні уроки поза вікном не прибираються');
   same(events(g).length, 2, 'обидві події на місці');
+  // давній урок (подія вже поза вікном) перенесли у вікно — та сама подія, без двійника
+  var r5 = post({ secret: secret, action: 'sync', from: new Date(later - 7 * day).toISOString(),
+                  to: new Date(later + 84 * day).toISOString(), events: [evAt('a', 25, 'A3')] });
+  same(r5.updated + '/' + r5.created, '1/0', 'давню подію пересунуто, нової не створено');
+  same(events(g).length, 2, 'подій так само дві');
 });
 
 function drainAll(c, first) {
@@ -280,7 +299,7 @@ scenario('Календар видалили в Google — після «Онов�
     same(events(g).length, total, 'новий календар — з усіма подіями');
     // одну подію видалили руками
     var cal0 = g.cals[Object.keys(g.cals)[0]];
-    delete cal0.events[Object.keys(cal0.events)[0]];
+    cal0.events[Object.keys(cal0.events)[0]].deleteEvent();
     return c.GCal.push(true).then(function () {
       same(events(g).length, total - 1, 'звичайна відправка зниклу не бачить (і не мусить — це дорого)');
       return drainAll(c, c.GCal.push(true, true));
@@ -367,6 +386,35 @@ scenario('Запит не дійшов («Failed to fetch») — пояснен�
     same(r, null, 'відправка не вдалась');
     ok(/не пускає кабінет до скрипта/.test(c.GCal.state().err), 'причина зрозуміла: ' + c.GCal.state().err);
     same(c.GCal.state().access, true, 'картка покаже кроки виправлення доступу');
+  });
+});
+
+/* 16.12.2026, щойно Google знову пустив кабінет до скрипта: «Google просить
+   почекати (The calendar event does not exist or it has already been
+   deleted.)» — і так щоразу. Події прибрали руками в Google, а скрипт за
+   старим записом брався їх правити, падав на першій же й не доходив до решти. */
+scenario('Подію видалили руками в Google — скасування й перенесення уроку не застрягають', function () {
+  var c = cabinet(), S = c.S;
+  var g = appsScript();
+  wire(c, deploy(c.GCal.scriptCode(), g));
+  var st = S.add('students', { name: 'Зник', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  var a = S.add('lessons', { studentId: st.id, date: isoIn(2, '18:00'), status: 'planned', duration: 60 });
+  var b = S.add('lessons', { studentId: st.id, date: isoIn(4, '18:00'), status: 'planned', duration: 60 });
+  function mine() { return events(g).filter(function (e) { return e.title === 'Зник'; }); }
+  return drainAll(c, c.GCal.connect(URL)).then(function () {
+    same(mine().length, 2, 'спершу обидва уроки в календарі');
+    mine().forEach(function (e) { e.deleteEvent(); });           // прибрали руками в Google
+    S.update('lessons', a.id, { status: 'cancelled' });          // один скасували
+    S.update('lessons', b.id, { date: isoIn(5, '19:00') });      // другий перенесли
+    return drainAll(c, c.GCal.push());
+  }).then(function (r) {
+    same(r && r.note, '', 'Google нічого не «просить почекати»');
+    var left = mine();
+    same(left.length, 1, 'у календарі — лише перенесений');
+    ok(!!left[0] && left[0].start.getTime() === new Date(isoIn(5, '19:00')).getTime(), 'і він на новому місці');
+    return c.GCal.push();
+  }).then(function (r) {
+    same(r && r.same, true, 'відправка дійшла до кінця — слати більше нічого');
   });
 });
 

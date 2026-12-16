@@ -90,6 +90,55 @@ scenario('Що робив учень: телефон і компʼютер ра�
     'разом і впритул — один рядок до останнього виходу, обидва пристрої: ' + rows[1]);
 });
 
+/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Під заходом —
+   слайди, на яких він був; натиснув — дошка переходить туди й рамкою показує,
+   яку частину слайда він бачив востаннє. */
+scenario('Що робив учень: де саме був — слайди заходу; натиснув — дошка там, і рамка його екрана', async function () {
+  var w = world(), st = w.student('Аня'), a = w.lesson(st, '2026-12-13T19:00:00');
+  var b = w.S.getBoard(a);
+  b.slides.push({ id: 'sl-2', items: [] }, { id: 'sl-3', title: 'Задачі ДЗ', items: [] });
+  w.S.saveBoard(b);
+  var s1 = b.slides[0].id;
+  function visit(from, to, trail) { w.visits.push({ lesson_id: a, who: 'student', device: 'телефон', started_at: from, last_at: to, trail: trail }); }
+  // свіжіші — першими, як їх віддає сервер
+  visit('2026-12-13T12:25:00', '2026-12-13T12:30:00', [{ s: s1, a: 0, b: 60, v: [0, 0, 400, 700] },   // за 4 хв — той самий раз
+    { s: 'sl-2', a: 100, b: 300, v: ['x', 0, 10, 10] }]);                                              // вигляд зіпсований — лише слайд
+  visit('2026-12-13T12:05:00', '2026-12-13T12:21:00', [
+    { s: 'sl-3', a: 0, b: 300, v: [500, 100, 900, 800] }, { s: s1, a: 360, b: 600, v: [10, 10, 300, 300] },
+    { s: 'sl-gone', a: 620, b: 700, v: [0, 0, 10, 10] }, { s: 'sl-3', a: 720, b: 960, v: [600, 200, 1000, 900] }]);
+  visit('2026-12-12T10:00:00', '2026-12-12T10:01:00', [{ s: s1, a: 0, b: 30, v: null }]);  // на хвилину: де саме — невідомо
+  visit('2026-12-11T17:00:00', '2026-12-11T17:20:00', []);                       // давній — до сліду
+  var box = w.part('[data-stlog]');
+  box.hidden = true;
+  w.open(a);
+  w.V.boardActions['board-stlog']();
+  await settle();
+  function text(html) { return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
+  var rows = box.innerHTML.split('board-log__row').slice(1);
+  same(rows.length, 3, 'три рази: сьогодні (два заходи впритул), 12.12 і 11.12');
+  ok(/Задачі ДЗ → Слайд 1 → Слайд 2(?! →)/.test(text(rows[0] || '')) && !/sl-gone/.test(rows[0] || ''),
+    'під сьогоднішнім — слайди, де був, по разу й у тому порядку, як заходив; видаленого немає: ' + text(rows[0] || ''));
+  same((rows[0] || '').split('board-stvisit-go').length - 1, 3, 'кожен слайд — один раз, хоч повертався');
+  ok(!/board-stvisit-go/.test(rows[2] || ''), 'давній захід — без слайдів: тоді їх ще не записували');
+  var go = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Задачі ДЗ</.exec(rows[0] || '');
+  ok(!!go, '«Задачі ДЗ» можна натиснути');
+  if (go) w.V.boardActions['board-stvisit-go'](go[1]);
+  var eng = w.V.boardEngine(), r = eng.viewRect();
+  same(eng.slide.id, 'sl-3', 'натиснув «Задачі ДЗ» — дошка на тому слайді');
+  ok(r[0] <= 600 && r[1] <= 200 && r[2] >= 1000 && r[3] >= 900, 'видно все, що він там бачив востаннє: ' + r.join(','));
+  same(JSON.stringify(eng.spot && eng.spot()), JSON.stringify({ r: [600, 200, 1000, 900], label: 'Аня' }), 'і рамка саме там, з іменем учня');
+  var one = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 1</.exec(rows[0] || '');
+  if (one) w.V.boardActions['board-stvisit-go'](one[1]);
+  same(JSON.stringify([eng.slide.id, eng.spot() && eng.spot().r]), JSON.stringify([s1, [0, 0, 400, 700]]), 'на «Слайд 1» — те, що бачив там востаннє, уже з другого заходу того самого разу');
+  var two = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 2</.exec(rows[0] || '');
+  if (two) w.V.boardActions['board-stvisit-go'](two[1]);
+  same(JSON.stringify([eng.slide.id, eng.spot()]), JSON.stringify(['sl-2', null]), 'де саме на «Слайд 2» — невідомо: дошка на слайді, а рамки немає');
+  if (one) w.V.boardActions['board-stvisit-go'](one[1]);
+  var then = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 1</.exec(rows[1] || '');
+  if (then) w.V.boardActions['board-stvisit-go'](then[1]);
+  same(JSON.stringify([eng.slide.id, eng.spot()]), JSON.stringify([s1, null]), 'той самий слайд з іншого разу, де саме — невідомо: рамки від сьогоднішнього разу вже немає');
+});
+
 /* ---------- Одна дошка на всі уроки учня (рішення 12.12.26) ---------- */
 
 /* 12.12: «відкрив заняття за 13, але ж відкривається насправді за 5-те.

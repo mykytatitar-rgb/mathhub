@@ -1784,7 +1784,7 @@ scenario('Де був учень: видима частина — числами
   same(spot && spot.style.transform, 'translate(50px,50px)', 'посунули дошку — рамка їде з нею');
   b.scale = 2; b.render(); frameNow(b);
   same(spot && spot.style.width, '1000px', 'наблизили вдвічі — і рамка вдвічі ширша');
-  b.setSlide({ id: 'sl2', items: [] }); frameNow(b);
+  b.setSlide({ id: 'sl2', items: [] });
   same(host && host.children.length, 0, 'перейшли на інший слайд — рамки немає');
 });
 

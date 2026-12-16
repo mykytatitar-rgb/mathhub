@@ -6151,6 +6151,7 @@
     'board-tg': function () { tgDialog(); },
     'board-stlog': function () { stLogToggle(); },
     'board-stlog-go': function (arg) { stLogGo(Number(arg)); },
+    'board-stvisit-go': function (arg) { stVisitGo(arg); },
     'board-hw-edit': function (hwId) {
       F.homework(hwId, {}, function () { afterHomeworkChange(); homeworkDialog(); });
     },
@@ -6821,16 +6822,46 @@
     if (!window.Cloud || !Cloud.available() || !Cloud.signedIn()) return;
     if (stVisits.key === key && Date.now() - stVisits.at < 60000) return;
     stVisits = { key: key, at: Date.now(), list: stVisits.key === key ? stVisits.list : [] };
-    Cloud.request('/rest/v1/board_visits?select=device,started_at,last_at&lesson_id=eq.' + encodeURIComponent(key) +
+    Cloud.request('/rest/v1/board_visits?select=device,started_at,last_at,trail&lesson_id=eq.' + encodeURIComponent(key) +
         '&who=eq.student&order=started_at.desc&limit=50', { method: 'GET' })
       .then(function (res) { return res.ok ? res.json() : []; })
       .then(function (rows) {
         if (stVisits.key !== key) return;                 // тим часом відкрили іншу дошку
         stVisits.list = sittings((rows || []).map(function (r) {
-          return { from: Date.parse(r.started_at), to: Date.parse(r.last_at), device: r.device || '' };
+          var from = Date.parse(r.started_at);
+          return { from: from, to: Date.parse(r.last_at), device: r.device || '', places: placesOf(r.trail, from) };
         }).filter(function (v) { return v.from > 0 && v.to >= v.from; }).reverse());
         stLogUpdate();
       }).catch(function () {});
+  }
+
+  function isRect(v) {
+    return Array.isArray(v) && v.length === 4 && v.every(function (n) { return typeof n === 'number' && isFinite(n); }) &&
+      v[2] > v[0] && v[3] > v[1];
+  }
+
+  /**
+   * Де був учень за цей захід — зі сліду, який пише сервер (visit_beat):
+   * [{ sid, at, view }] у тому порядку, як заходив; at — мс, view —
+   * [x1, y1, x2, y2] на дошці або null. Сміття відкидаємо тут, де дані входять.
+   */
+  function placesOf(trail, from) {
+    return (Array.isArray(trail) ? trail : []).filter(function (p) {
+      return p && typeof p.s === 'string' && p.s && isFinite(p.a);
+    }).map(function (p) {
+      return { sid: p.s, at: from + p.a * 1000, view: isRect(p.v) ? p.v : null };
+    });
+  }
+
+  /** Слайди, де був, — кожен раз, у порядку першого заходу; вигляд — останній, який там бачив. */
+  function visitedSlides(places) {
+    var out = [], by = {};
+    places.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (p) {
+      var s = by[p.sid];
+      if (!s) { s = by[p.sid] = { sid: p.sid, view: null }; out.push(s); }
+      if (p.view) s.view = p.view;
+    });
+    return out;
   }
 
   /**
@@ -6851,11 +6882,14 @@
       if (last && v.from - last.to < gap) {
         last.to = Math.max(last.to, v.to);       // з двох пристроїв разом: коротший захід кінця не зсуває
         if (v.device && last.devices.indexOf(v.device) < 0) last.devices.push(v.device);
+        last.places = last.places.concat(v.places || []);
       } else {
-        out.push({ from: v.from, to: v.to, devices: v.device ? [v.device] : [] });
+        out.push({ from: v.from, to: v.to, devices: v.device ? [v.device] : [], places: (v.places || []).slice() });
       }
     });
-    return out.map(function (s) { return { from: s.from, to: s.to, device: s.devices.join(' + ') }; });
+    return out.map(function (s) {
+      return { from: s.from, to: s.to, device: s.devices.join(' + '), slides: visitedSlides(s.places) };
+    });
   }
 
   // штрих за штрихом не перераховуємо: раз на секунду досить
@@ -6883,12 +6917,28 @@
       'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ST_ICONS[kind] + '</svg>';
   }
 
-  /** Захід учня: скільки пробув, коли й з чого. Натиснути нема куди — це не місце на дошці. */
+  /** Назва слайда в колонці: як підписав репетитор, інакше «Слайд 3». */
+  function stSlideName(i) {
+    var sl = cur.board.slides[i];
+    return sl ? (sl.title || 'Слайд ' + (i + 1)) : '';
+  }
+
+  /**
+   * Захід учня: скільки пробув, коли й з чого, а під ним — слайди, де був
+   * (16.12: «хочу бачити, де саме учень був на дошці»). Натиснув слайд — дошка
+   * там (stVisitGo). Слайди, яких на дошці вже немає, не показуємо.
+   */
   function stVisitRow(v, now) {
     var min = Math.max(1, Math.round((v.to - v.from) / 60000));
+    var where = (v.slides || []).map(function (p) {
+      var i = slideIndexById(p.sid);
+      return i < 0 ? '' : '<button type="button" class="board-log__place" data-act="board-stvisit-go" data-arg="' +
+        v.from + ':' + U.esc(p.sid) + '">' + U.esc(stSlideName(i)) + '</button>';
+    }).filter(Boolean).join('<span class="board-log__to">→</span>');
     return '<div class="board-log__row is-visit">' + stIco('visit') +
       '<span class="board-log__main"><b>Був на дошці · ' + min + ' хв</b>' +
-        '<small>' + U.esc(Board.pubWhen(v.from, v.to, now) + (v.device ? ' · ' + v.device : '')) + '</small></span>' +
+        '<small>' + U.esc(Board.pubWhen(v.from, v.to, now) + (v.device ? ' · ' + v.device : '')) + '</small>' +
+        (where ? '<span class="board-log__places">' + where + '</span>' : '') + '</span>' +
     '</div>';
   }
 
@@ -6897,8 +6947,7 @@
     var many = cur.board.slides.length > 1;
     var now = Date.now();
     var rows = list.map(function (e, i) {
-      var sl = cur.board.slides[e.slide];
-      var where = many && sl ? (sl.title || 'Слайд ' + (e.slide + 1)) : '';
+      var where = many ? stSlideName(e.slide) : '';
       var when = e.from ? Board.pubWhen(e.from, e.to, now) : 'час невідомий';
       return { at: e.from || 0, html: '<button type="button" class="board-log__row' + (e.from ? '' : ' is-old') + '" data-act="board-stlog-go" data-arg="' + i + '">' +
         stIco(e.kind) +
@@ -6954,16 +7003,35 @@
     var ids = {};
     e.ids.forEach(function (id) { ids[id] = 1; });
     var items = eng.items().filter(function (it) { return ids[it.id]; });
-    var box = stLogEl();
+    if (e.bounds) stShow(e.bounds);
+    if (items.length) eng.setSelection(items);
+    updateZoom();
+  }
+
+  /** Показати місце дошки поруч із колонкою «Що робив учень», а не під нею. */
+  function stShow(b) {
+    var eng = cur.engine, box = stLogEl();
     // на телефоні колонка накриває дошку — ховаємо, щоб було видно місце
     if (box && window.innerWidth < 700) box.hidden = true;
-    if (e.bounds) {
-      eng.showBounds(e.bounds, 1);
-      /* На компʼютері колонка лежить поверх правого краю дошки: центруємо
-         знайдене у видимій частині, а не під колонкою. */
-      if (box && !box.hidden) { eng.cam.x += (box.offsetWidth + 12) / 2 / eng.scale; eng.render(); }
+    eng.showBounds(b, 1);
+    /* На компʼютері колонка лежить поверх правого краю дошки: центруємо
+       знайдене у видимій частині, а не під колонкою. */
+    if (box && !box.hidden) { eng.cam.x += ((box.offsetWidth || 0) + 12) / 2 / eng.scale; eng.render(); }
+  }
+
+  /** Натиснули слайд під заходом учня: дошка там, і рамка — те, що він бачив востаннє. arg — «початок заходу:слайд». */
+  function stVisitGo(arg) {
+    var cut = String(arg).indexOf(':'), from = Number(String(arg).slice(0, cut)), sid = String(arg).slice(cut + 1);
+    var v = stVisits.list.filter(function (x) { return x.from === from; })[0];
+    var p = v && v.slides.filter(function (x) { return x.sid === sid; })[0];
+    var i = p ? slideIndexById(p.sid) : -1;
+    if (i < 0) return;
+    if (i !== cur.index) selectSlide(i);
+    cur.engine.hideSpot();                        // рамка з попереднього натискання тут уже не про те
+    if (p.view) {
+      stShow({ x1: p.view[0], y1: p.view[1], x2: p.view[2], y2: p.view[3] });
+      cur.engine.showSpot(p.view, { label: peerName(), color: PEER_COLOR });
     }
-    if (items.length) eng.setSelection(items);
     updateZoom();
   }
 

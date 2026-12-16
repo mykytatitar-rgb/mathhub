@@ -2725,6 +2725,8 @@
     if (this.slide && slide && this.slide.id !== slide.id && this.cancelArc) this.cancelArc();
     // інший слайд — відкриті відео цього слайда закриваються
     if (this.slide && slide && this.slide.id !== slide.id && this._media) this._closeAllMedia();
+    // рамка «тут був учень» — лише на своєму слайді
+    if (this._spot && (!slide || slide.id !== this._spot.sl)) this.hideSpot();
     // ідемо з цього слайда — закріплюємо, яким він був після останньої власної дії
     if (this.slide && this.slide !== slide && this.history) this._closeTop();
 
@@ -4372,7 +4374,7 @@
   /* ---------- Де був учень: рамка поверх дошки ----------
      Кабінет показує частину слайда, яку бачив учень (колонка «Що робив
      учень»): пунктирна рамка в тому самому шарі, що й курсори, — дошку не
-     перемальовує. Гасне сама за кілька секунд або на іншому слайді.
+     перемальовує. Гасне сама за кілька секунд, а на іншому слайді — одразу (setSlide).
      r — [x1, y1, x2, y2] у координатах дошки; o: { label, color, ms }. */
   var SPOT_MS = 6000;
 
@@ -4386,6 +4388,11 @@
     this._placeSpot();
   };
 
+  /** Яку рамку зараз видно: { r, label } або null. */
+  Board.prototype.spot = function () {
+    return this._spot ? { r: this._spot.r, label: this._spot.label } : null;
+  };
+
   Board.prototype.hideSpot = function () {
     var sp = this._spot;
     if (!sp) return;
@@ -4397,7 +4404,6 @@
   Board.prototype._placeSpot = function () {
     var sp = this._spot;
     if (!sp) return;
-    if (!this.slide || this.slide.id !== sp.sl) { this.hideSpot(); return; }
     var host = this._peerHost();
     if (!host) return;
     if (!sp.el) {

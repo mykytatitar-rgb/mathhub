@@ -1790,19 +1790,37 @@
   };
 
   /**
-   * Який урок зараз на цій дошці: найближчий до цієї миті з тих, що її
-   * відкривають. Окрема давня дошка — завжди її урок; власна справа — null.
+   * Який урок зараз на цій дошці (про нього шапка, «Проведено», нове ДЗ і
+   * дата на сторінці учня). Окрема давня дошка — завжди її урок; власна
+   * справа — null.
    */
   S.boardLesson = function (key, now) {
     var own = S.get('lessons', key);
     if (!own || homeLesson(own.studentId) !== own) return own;
-    now = (now || new Date()).getTime();
-    function far(l) { return Math.abs(U.toDate(l.date).getTime() - now); }
-    var boards = boardsByLesson();
-    return db.lessons.filter(function (l) {
-      return l.studentId === own.studentId && l.status !== 'cancelled' && (l === own || !hasOwnBoard(l, boards));
-    }).sort(function (a, b) { return far(a) - far(b); })[0] || own;
+    return lessonNow(own.studentId, own, now) || own;
   };
+
+  /** Урок, на якому відкривати дошку учня, коли заходять не з уроку (сторінка учня). Уроків немає — undefined. */
+  S.lessonNow = function (studentId, now) { return lessonNow(studentId, homeLesson(studentId), now); };
+
+  /* Сьогоднішній урок (з кількох — найближчий до цієї миті); сьогодні
+     немає — останній, що вже був; і такого нема — найближчий попереду.
+     Рішення 16.12.26: «коли заходжу на дошку, я можу провести останнє
+     заняття». Найближчий до миті вже наступного дня після уроку ставав
+     майбутнім, і «Проведено» позначило б урок, якого ще не було. Скасовані
+     не беруться, як і уроки з окремими давніми дошками — ті відкривають свою. */
+  function lessonNow(studentId, home, now) {
+    var t = (now || new Date()).getTime(), day = U.ymd(new Date(t)), boards = boardsByLesson();
+    function at(l) { return U.toDate(l.date).getTime(); }
+    var mine = db.lessons.filter(function (l) {
+      return l.studentId === studentId && l.status !== 'cancelled' && (l === home || !hasOwnBoard(l, boards));
+    });
+    var today = mine.filter(function (l) { return U.ymd(l.date) === day; });
+    if (today.length) return today.sort(function (a, b) { return Math.abs(at(a) - t) - Math.abs(at(b) - t); })[0];
+    var past = mine.filter(function (l) { return at(l) <= t; });
+    if (past.length) return past.sort(function (a, b) { return at(b) - at(a); })[0];
+    return mine.sort(function (a, b) { return at(a) - at(b); })[0];
+  }
 
   /**
    * Дошка учня — та сама, яку відкривають його уроки: перелік дошок на дошці,

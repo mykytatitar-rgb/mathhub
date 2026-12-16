@@ -854,7 +854,10 @@ scenario('Одна дошка на всі уроки учня: новий уро
   same(S.boardOf(later.id), sent.id, 'ще порожня дошка — теж дошка учня, другої не заводимо');
 });
 
-scenario('Який урок зараз на дошці: найближчий до цієї миті', function () {
+/* 16.12: «коли заходжу на дошку, я можу провести останнє заняття». Досі
+   брався найближчий до цієї миті урок — а вже наступного дня після уроку
+   найближчим ставав майбутній, і «Проведено» в шапці позначило б його. */
+scenario('Який урок зараз на дошці: сьогоднішній, а як сьогодні нема — останній, що був', function () {
   var S = freshStore().S, r = S.add('students', { name: 'Мусаед', grade: '9 клас', price: 500, schedule: [] });
   function L(d, status) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: status || 'planned' }); }
   function draw(l) { var b = S.ensureBoard(l.id); b.slides[0].items.push({ t: 'p', id: 'it_' + l.id }); S.saveBoard(b); return b; }
@@ -862,7 +865,9 @@ scenario('Який урок зараз на дошці: найближчий д�
   draw(trial);
   function on(when) { var l = S.boardLesson(trial.id, new Date(when)); return l && l.id; }
   same(on('2026-12-13T19:20'), next.id, 'посеред уроку — він сам');
-  same(on('2026-12-12T21:00'), next.id, 'готуєтесь напередодні — завтрашній, а не скасований сьогоднішній');
+  same(on('2026-12-13T09:00'), next.id, 'зранку в день уроку — вже він: до нього й готуються');
+  same(on('2026-12-17T10:00'), next.id, 'за кілька днів після уроку — він, хоч наступний уже ближче: «Проведено» не позначить майбутній');
+  same(on('2026-12-12T21:00'), trial.id, 'напередодні ввечері — той, що був, а не завтрашній (сьогоднішній скасовано)');
   same(on('2026-12-06T10:00'), trial.id, 'назавтра після уроку — той, що був');
   trial.status = 'cancelled';
   same(on('2026-12-06T10:00'), next.id, 'урок, на якому почали дошку, скасували — дошка жива, а показуємо наступний');
@@ -871,6 +876,17 @@ scenario('Який урок зараз на дошці: найближчий д�
   draw(old).updatedAt = '2026-09-05T19:00:00.000Z';
   same(S.boardLesson(old.id, new Date('2026-12-13T19:20')).id, old.id, 'окрема давня дошка — завжди її урок');
   same(S.boardLesson(S.add('desk', { title: 'Конспект' }).id), null, 'власна справа — без уроку');
+
+  // сторінка учня: «Дошка» відкриває дошку на тому самому уроці
+  var morning = L('2026-12-23T09:00'), evening = L('2026-12-23T17:00');
+  same(S.lessonNow(r.id, new Date('2026-12-23T10:00')).id, morning.id, 'два уроки за день: щойно був ранковий — він');
+  same(S.lessonNow(r.id, new Date('2026-12-23T15:00')).id, evening.id, 'а ближче до вечірнього — вечірній');
+  var n = S.add('students', { name: 'Новий', grade: '9 клас', price: 500, schedule: [] });
+  same(S.lessonNow(n.id), undefined, 'уроків ще немає — і уроку для дошки немає');
+  var first = S.add('lessons', { studentId: n.id, date: '2026-12-13T18:00', duration: 60, price: 500, status: 'planned' });
+  S.add('lessons', { studentId: n.id, date: '2026-12-20T18:00', duration: 60, price: 500, status: 'planned' });
+  draw(first);
+  same(S.lessonNow(n.id, new Date('2026-12-13T19:10')).id, first.id, 'дошку почали на сьогоднішньому уроці — він і є, хоч дошка «своя»');
   void off; void far;
 });
 

@@ -233,7 +233,7 @@
           // що робив учень: коли й де — колонка праворуч (stLog)
           (lesson
             ? '<button class="btn btn--ghost btn--sm" data-act="board-stlog" ' +
-              'title="Що учень писав і вставляв: дата, час, перейти туди">' + icon('clock', 15) +
+              'title="Коли учень заходив і що писав: дата, час, перейти туди">' + icon('clock', 15) +
               'Учень<span data-stlog-count></span></button>'
             : '') +
           '<button class="btn btn--ghost btn--sm" data-act="board-mats" ' +
@@ -6806,7 +6806,56 @@
     var cnt = document.querySelector('[data-stlog-count]');
     if (cnt) cnt.textContent = cur.stlog.length ? ' ' + cur.stlog.length : '';
     var box = stLogEl();
-    if (box && !box.hidden) stLogRender(box);
+    if (box && !box.hidden) { stVisitsLoad(); stLogRender(box); }
+  }
+
+  /* Коли учень заходив на цю дошку — навіть якщо нічого не написав (13.12:
+     «учень до речі був на дошці сьогодні, але не відмічено це»). Заходи пише
+     сторінка учня (share/engine/visits.js) під ключем дошки. Сервер питаємо,
+     лише поки колонка відкрита, і не частіше ніж раз на хвилину: сама колонка
+     оновлюється кожні 4 с. */
+  var stVisits = { key: null, at: 0, list: [] };
+
+  function stVisitsLoad() {
+    var key = cur.lessonId;
+    if (!window.Cloud || !Cloud.available() || !Cloud.signedIn()) return;
+    if (stVisits.key === key && Date.now() - stVisits.at < 60000) return;
+    stVisits = { key: key, at: Date.now(), list: stVisits.key === key ? stVisits.list : [] };
+    Cloud.request('/rest/v1/board_visits?select=device,started_at,last_at&lesson_id=eq.' + encodeURIComponent(key) +
+        '&who=eq.student&order=started_at.desc&limit=50', { method: 'GET' })
+      .then(function (res) { return res.ok ? res.json() : []; })
+      .then(function (rows) {
+        if (stVisits.key !== key) return;                 // тим часом відкрили іншу дошку
+        stVisits.list = sittings((rows || []).map(function (r) {
+          return { from: Date.parse(r.started_at), to: Date.parse(r.last_at), device: r.device || '' };
+        }).filter(function (v) { return v.from > 0 && v.to >= v.from; }).reverse());
+        stLogUpdate();
+      }).catch(function () {});
+  }
+
+  /**
+   * Заходи учня — рядками колонки: один рядок на один раз, коли він сидів
+   * над дошкою. visits — від давніх до свіжих, [{ from, to, device }], час у
+   * мс. Перезавантажив сторінку чи телефон на хвилину заснув — сервер пише
+   * це новим заходом (новий номер візиту), а для вас це той самий раз.
+   * Повертає такий самий список, де такі заходи злито в один.
+   */
+  function sittings(visits) {
+    /* Рішення 16.12.26: той самий раз — перерва до 6 хв. Це правило самої
+       сторінки учня (схована довше 5 хв — новий захід) плюс хвилина: «ще тут»
+       іде раз на хвилину, тож записаний кінець заходу відстає до хвилини.
+       Пристрої злитих заходів — через « + », у тому порядку, як заходив. */
+    var gap = Visits.NEW_AFTER_MS + Visits.BEAT_MS, out = [];
+    visits.forEach(function (v) {
+      var last = out[out.length - 1];
+      if (last && v.from - last.to < gap) {
+        last.to = Math.max(last.to, v.to);       // з двох пристроїв разом: коротший захід кінця не зсуває
+        if (v.device && last.devices.indexOf(v.device) < 0) last.devices.push(v.device);
+      } else {
+        out.push({ from: v.from, to: v.to, devices: v.device ? [v.device] : [] });
+      }
+    });
+    return out.map(function (s) { return { from: s.from, to: s.to, device: s.devices.join(' + ') }; });
   }
 
   // штрих за штрихом не перераховуємо: раз на секунду досить
@@ -6825,24 +6874,43 @@
   var ST_ICONS = {
     photo: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="7" cy="8.5" r="1.5"/><path d="M17.5 13l-4-4-6 6.5"/>',
     text: '<path d="M4 5h12M10 5v11M7.5 16h5"/>',
-    draw: '<path d="M3 15c3-1 4-7 7-7s2 6 7 3"/>'
+    draw: '<path d="M3 15c3-1 4-7 7-7s2 6 7 3"/>',
+    visit: '<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.3"/>'
   };
+
+  function stIco(kind) {
+    return '<svg class="board-log__ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ST_ICONS[kind] + '</svg>';
+  }
+
+  /** Захід учня: скільки пробув, коли й з чого. Натиснути нема куди — це не місце на дошці. */
+  function stVisitRow(v, now) {
+    var min = Math.max(1, Math.round((v.to - v.from) / 60000));
+    return '<div class="board-log__row is-visit">' + stIco('visit') +
+      '<span class="board-log__main"><b>Був на дошці · ' + min + ' хв</b>' +
+        '<small>' + U.esc(Board.pubWhen(v.from, v.to, now) + (v.device ? ' · ' + v.device : '')) + '</small></span>' +
+    '</div>';
+  }
 
   function stLogRender(box) {
     var list = cur.stlog || [];
     var many = cur.board.slides.length > 1;
     var now = Date.now();
-    var html = list.map(function (e, i) {
+    var rows = list.map(function (e, i) {
       var sl = cur.board.slides[e.slide];
       var where = many && sl ? (sl.title || 'Слайд ' + (e.slide + 1)) : '';
       var when = e.from ? Board.pubWhen(e.from, e.to, now) : 'час невідомий';
-      return '<button type="button" class="board-log__row' + (e.from ? '' : ' is-old') + '" data-act="board-stlog-go" data-arg="' + i + '">' +
-        '<svg class="board-log__ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" ' +
-          'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ST_ICONS[e.kind] + '</svg>' +
+      return { at: e.from || 0, html: '<button type="button" class="board-log__row' + (e.from ? '' : ' is-old') + '" data-act="board-stlog-go" data-arg="' + i + '">' +
+        stIco(e.kind) +
         '<span class="board-log__main"><b>' + U.esc(stLogWhat(e)) + '</b>' +
           '<small>' + U.esc(when + (where ? ' · ' + where : '')) + '</small></span>' +
-      '</button>';
-    }).join('');
+      '</button>' };
+    });
+    if (stVisits.key === cur.lessonId) {
+      stVisits.list.forEach(function (v) { rows.push({ at: v.to, html: stVisitRow(v, now) }); });
+    }
+    // свіжіше вгорі; записане до 2 грудня (без часу) — унизу, у своєму порядку
+    var html = rows.sort(function (a, b) { return b.at - a.at; }).map(function (r) { return r.html; }).join('');
     var sig = html;
     if (sig === stLogSig && box.childNodes.length) return;      // без змін — не перебудовуємо (не збиває прокрутку)
     stLogSig = sig;
@@ -6850,7 +6918,7 @@
     box.innerHTML =
       '<div class="board-log__head"><b>Що робив учень</b>' +
         '<button type="button" class="icon-btn" data-act="board-stlog" aria-label="Закрити" title="Закрити">' + icon('x', 16) + '</button></div>' +
-      (list.length
+      (rows.length
         ? '<div class="board-log__list">' + html + '</div>' +
           (old ? '<div class="board-log__note">«Час невідомий» — записано до 2 грудня, тоді час ще не зберігався.</div>' : '')
         : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');

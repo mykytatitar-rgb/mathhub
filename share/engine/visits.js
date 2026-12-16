@@ -117,5 +117,8 @@
     return { days: days, month: month };
   }
 
-  window.Visits = { track: track, deviceOf: deviceOf, minutes: minutes, summary: summary };
+  /* Правила обліку — назовні: за ними ж кабінет зливає заходи в один раз
+     (колонка «Що робив учень», views-board.js). */
+  window.Visits = { track: track, deviceOf: deviceOf, minutes: minutes, summary: summary,
+    NEW_AFTER_MS: NEW_AFTER_MS, BEAT_MS: BEAT_MS };
 })();

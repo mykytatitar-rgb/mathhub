@@ -41,6 +41,7 @@ function element() {
   var n = fakedom.node(), no = function () {};
   n.classList = { add: no, remove: no, toggle: no, contains: function () { return false; } };
   n.dataset = {};
+  n.childNodes = [];
   n.removeEventListener = n.focus = n.scrollIntoView = n.removeAttribute = no;
   n.getAttribute = n.closest = function () { return null; };
   n.getBoundingClientRect = function () { return { left: 0, top: 0, width: 1000, height: 700 }; };
@@ -106,6 +107,14 @@ function server(w) {
       }
       if (m === 'DELETE' && gone) return travel('відкликання', decodeURIComponent(gone[1]), function () { delete pages[decodeURIComponent(gone[1])]; });
       if (w.down) return Promise.reject(new TypeError('Failed to fetch'));
+      /* Відвідування дошки (board_visits) — лише ті фільтри, якими користується кабінет. */
+      if (m === 'GET' && url.indexOf('/rest/v1/board_visits?') > 0) {
+        w.asked.push(url);
+        var q = new URL(url).searchParams;
+        return Promise.resolve(reply(w.visits.filter(function (v) {
+          return ['lesson_id', 'who'].every(function (c) { return !q.get(c) || q.get(c) === 'eq.' + v[c]; });
+        })));
+      }
       if (m === 'HEAD') return Promise.resolve({ ok: !!files[url], status: files[url] ? 200 : 404 });
       if (m === 'POST' && url.indexOf('/storage/v1/object/shares/') > 0) files[url.replace('/object/', '/object/public/')] = 1;
       return Promise.resolve(reply());
@@ -115,7 +124,7 @@ function server(w) {
 
 function world() {
   var ls = {}, timers = [], now = Date.parse('2026-12-13T15:00:00');
-  var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {} };
+  var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {}, visits: [], asked: [] };
   var srv = server(w), page = fakedom.page(function (win) { w.win = win; });
   var screen = part(), board = canvas(), byId = page.getElementById;
   page.getElementById = function (id) { return id === 'board-canvas' ? board : byId(id); };
@@ -170,7 +179,8 @@ function world() {
   ctx.window = ctx;
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js',
-    'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'assets/js/views-board.js'].forEach(function (f) {
+    'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
+    'assets/js/views-board.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   ls[ctx.Cloud.authKey] = JSON.stringify({

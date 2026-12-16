@@ -645,6 +645,8 @@
 .board-log__row:active { background: #F5F0FF; }
 .board-log__ico { flex: none; margin-top: 1px; color: #7E22CE; }
 .board-log__row.is-old .board-log__ico { color: var(--muted); }
+.board-log__row.is-visit { cursor: default; background: none; }
+.board-log__row.is-visit .board-log__ico { color: var(--muted); }
 .board-log__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .board-log__main b { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-log__main small { font-size: 12px; color: var(--muted); }

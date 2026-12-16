@@ -370,6 +370,61 @@ scenario('Запит не дійшов («Failed to fetch») — пояснен�
   });
 });
 
+/* Годинник під контролем тесту: «хвилина» кабінету минає миттєво. */
+function fakeClock(ctx) {
+  var now = 0, seq = 0, timers = [];
+  ctx.setTimeout = function (fn, ms) { var id = ++seq; timers.push({ id: id, at: now + (ms || 0), fn: fn }); return id; };
+  ctx.clearTimeout = function (id) { timers = timers.filter(function (t) { return t.id !== id; }); };
+  function settle() { return new Promise(function (r) { setImmediate(r); }); }
+  return {
+    run: function (ms) {
+      var end = now + ms;
+      function step() {
+        return settle().then(function () {
+          timers.sort(function (a, b) { return a.at - b.at || a.id - b.id; });
+          var t = timers[0];
+          if (!t || t.at > end) { now = end; return; }
+          timers.shift(); now = t.at; t.fn();
+          return step();
+        });
+      }
+      return step();
+    }
+  };
+}
+
+/* 16.12.2026 у Chrome репетитора відбитка «надіслано» не було, а сам скрипт
+   відповідав 403 «Потрібен доступ»: розгортання вже не «усі» (акаунт у
+   Google Workspace). У браузері 403 без CORS — це «Failed to fetch». */
+scenario('Google не пускає до скрипта — відбитка немає; доступ повернули — кабінет сам дописує все', function () {
+  var c = cabinet();
+  var g = appsScript();
+  wire(c, deploy(c.GCal.scriptCode(), g));
+  var t = c.S.db().tutor; t.gcal = { secret: c.GCal.secret(), url: URL };
+  var clock = fakeClock(c);
+  var denied = true, tries = 0, open = c.fetch;
+  c.fetch = function (url, opts) {
+    tries++;
+    return denied ? Promise.reject(new TypeError('Failed to fetch')) : open(url, opts);
+  };
+  c.GCal.start();
+  return clock.run(3000).then(function () {
+    same(tries, 1, 'перша спроба — одразу після старту');
+    same(c.localStorage.getItem('mathhub.gcal.sig'), null, 'відбитка «надіслано» немає');
+    same(c.GCal.state().access, true, 'картка показує кроки виправлення доступу');
+    same(events(g).length, 0, 'у календар нічого не дійшло');
+    return clock.run(60000);
+  }).then(function () {
+    same(tries, 2, 'далі — спроба щохвилини');
+    denied = false;                                   // у Google повернули доступ «усі»
+    return clock.run(60000 + 10 * 1500);
+  }).then(function () {
+    ok(!!c.localStorage.getItem('mathhub.gcal.sig'), 'відбиток зʼявився — розклад ліг повністю');
+    same(c.GCal.state().ok, true, 'картка: працює');
+    same(events(g).length, c.GCal.build().events.length, 'усі уроки вікна — у календарі');
+  });
+});
+
 /* ============================================================ */
 
 queue.reduce(function (chain, s) {

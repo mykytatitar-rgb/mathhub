@@ -10,6 +10,13 @@
    - час — текст ISO 8601 в UTC з мілісекундами, щоб порівнювався як рядок;
    - jsonb — текст JSON; сервер віддає його як є, не розбираючи. */
 
+/* Стовпці, додані вже після першого запуску: «create table if not exists»
+   у наявну таблицю їх не додасть — Db додає сам. [таблиця, стовпець, опис] */
+export const LATER = [
+  // де на дошці був учень (16.12.26): [{ s: слайд, a, b: секунди від входу, v: [x1, y1, x2, y2] | null }]
+  ['board_visits', 'trail', "text not null default '[]'"]
+];
+
 export const SCHEMA = `
 create table if not exists users (
   id         text primary key,
@@ -158,7 +165,8 @@ create table if not exists board_visits (
   who        text not null,
   device     text not null default '',
   started_at text not null,
-  last_at    text not null
+  last_at    text not null,
+  trail      text not null default '[]'
 );
 create index if not exists board_visits_time on board_visits (started_at);
 

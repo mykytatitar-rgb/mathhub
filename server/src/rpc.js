@@ -241,6 +241,38 @@ F.portal_rev = { run(db, a) {
   return db.value('select rev from portals where token = ? and revoked = 0', String(a.p_token || ''));
 } };
 
+/* Де на дошці той, хто зайшов: слайд і видима частина (світові координати),
+   з кожною позначкою «ще тут». Перевіряємо тут, де дані входять: зіпсований
+   вигляд — лише слайд, зіпсований слайд — нічого. */
+function placeOf(a) {
+  const s = a.p_slide;
+  if (typeof s !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(s)) return null;
+  const v = a.p_view;
+  const nums = Array.isArray(v) && v.length === 4 &&
+    v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e7);
+  const r = nums ? v.map(Math.round) : null;
+  return { s, v: r && r[2] > r[0] && r[3] > r[1] ? r : null };
+}
+
+const TRAIL_MAX = 100;
+
+/** Слід заходу: підряд той самий слайд — одна зупинка, кінець і вигляд — останні. */
+function stepTrail(trail, place, sec) {
+  if (!place) return trail;
+  const last = trail[trail.length - 1];
+  if (last && last.s === place.s) {
+    last.b = sec;
+    if (place.v) last.v = place.v;
+  } else {
+    trail.push({ s: place.s, a: sec, b: sec, v: place.v });
+  }
+  return trail.slice(-TRAIL_MAX);
+}
+
+function trailOf(text) {
+  try { const t = JSON.parse(text || '[]'); return Array.isArray(t) ? t : []; } catch (e) { return []; }
+}
+
 F.visit_beat = { void: true, run(db, a, ctx) {
   let lesson, who;
   if (a.p_token != null) {
@@ -251,14 +283,16 @@ F.visit_beat = { void: true, run(db, a, ctx) {
     lesson = String(a.p_lesson);
     who = 'tutor';
   }
-  const t = now();
+  const t = now(), place = placeOf(a);
   const cur = db.one('select * from board_visits where id = ?', String(a.p_visit));
   if (!cur) {
-    db.run('insert into board_visits (id, lesson_id, who, device, started_at, last_at) values (?, ?, ?, ?, ?, ?)',
-      String(a.p_visit), lesson, who, String(a.p_device || '').slice(0, 40), t, t);
+    db.run('insert into board_visits (id, lesson_id, who, device, started_at, last_at, trail) values (?, ?, ?, ?, ?, ?, ?)',
+      String(a.p_visit), lesson, who, String(a.p_device || '').slice(0, 40), t, t, JSON.stringify(stepTrail([], place, 0)));
   } else if (cur.lesson_id === lesson && cur.who === who &&
              new Date(cur.last_at).getTime() > Date.now() - 12 * 3600 * 1000) {
-    db.run('update board_visits set last_at = ? where id = ?', t, cur.id);
+    const sec = Math.max(0, Math.round((Date.parse(t) - Date.parse(cur.started_at)) / 1000));
+    db.run('update board_visits set last_at = ?, trail = ? where id = ?', t,
+      JSON.stringify(stepTrail(trailOf(cur.trail), place, sec)), cur.id);
   }
   return null;
 } };

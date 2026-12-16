@@ -241,6 +241,44 @@ test('відвідування: учень за посиланням і репе
   assert.deepEqual(rows.json.map((r) => r.who).sort(), ['student', 'tutor']);
 });
 
+/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Кожна
+   позначка «ще тут» несе слайд і видиму частину; підряд той самий слайд —
+   одна зупинка з останнім виглядом. */
+test('відвідування: де був учень — слайд і видима частина', async () => {
+  const s = await published();
+  const beat = (place) => s.call('POST', '/rest/v1/rpc/visit_beat', Object.assign({ p_visit: 'v1', p_token: 'tok1', p_device: 'phone' }, place));
+  assert.equal((await beat({ p_slide: 's1', p_view: [0, 0, 400, 700.4] })).status, 204);
+  await beat({ p_slide: 's1', p_view: [100, 50, 500, 750] });     // той самий слайд, посунув
+  await beat({ p_slide: 's1', p_view: null });                    // вигляду немає — лишається попередній
+  await beat({ p_slide: 's2', p_view: ['x', 1, 2] });             // інший слайд, вигляд зіпсований — лише слайд
+  await beat({});                                                   // старий рушій сторінки: без місця
+  await beat({ p_slide: '<img src=x>', p_view: [0, 0, 1, 1] });    // сміття — не пишемо
+  await beat({ p_slide: 's2', p_view: [0, 0, 5e7, 100] });         // за межами будь-якої дошки — лише слайд
+  await beat({ p_slide: 's2', p_view: [0, 0, 0.2, 0.2] });         // порожня рамка — лише слайд
+  // зайшов на хвилину: одна позначка — і та вже з місцем
+  await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v2', p_token: 'tok1', p_device: 'phone', p_slide: 's9', p_view: [1, 2, 3, 4] });
+  const rows = await s.call('GET', '/rest/v1/board_visits?select=id,trail', undefined, { token: s.token });
+  const trail = rows.json.find((r) => r.id === 'v1').trail;
+  assert.deepEqual(rows.json.find((r) => r.id === 'v2').trail.map((p) => [p.s, p.v]), [['s9', [1, 2, 3, 4]]]);
+  assert.deepEqual(trail.map((p) => [p.s, p.v]), [['s1', [100, 50, 500, 750]], ['s2', null]]);
+  assert.ok(trail.every((p) => Number.isInteger(p.a) && p.b >= p.a), 'коли — секунди від входу');
+
+  // гортав слайди туди-сюди три години: слід не росте без краю, лишаються свіжі
+  for (let i = 0; i < 105; i++) await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v3', p_token: 'tok1', p_slide: 'k' + i });
+  const long = (await s.call('GET', '/rest/v1/board_visits?select=id,trail&id=eq.v3', undefined, { token: s.token })).json[0].trail;
+  assert.deepEqual([long.length, long[0].s, long[99].s], [100, 'k5', 'k104']);
+});
+
+test('стара база без сліду заходів: стовпець додається сам, давні заходи — з порожнім слідом', () => {
+  const s = nodeSql();
+  s.sql.exec('create table board_visits (id text primary key, lesson_id text not null, who text not null, ' +
+    "device text not null default '', started_at text not null, last_at text not null)");
+  s.sql.exec("insert into board_visits values ('v0', 'L1', 'student', 'phone', '2026-12-01T10:00:00.000Z', '2026-12-01T10:05:00.000Z')");
+  const db = new Db(s.sql, s.tx);
+  assert.equal(db.value("select trail from board_visits where id = 'v0'"), '[]');
+  assert.doesNotThrow(() => new Db(s.sql, s.tx), 'другий запуск — без помилки');
+});
+
 test('кабінет шле owner/user_id (як для Supabase) — сервер їх пропускає', async () => {
   const s = await tutor();
   const r = await s.call('POST', '/rest/v1/shares?on_conflict=token',

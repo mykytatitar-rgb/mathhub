@@ -29,8 +29,8 @@ export const TABLES = {
     json: ['detail'], time: ['at'] },
   manim_jobs: { cols: ['id', 'title', 'code', 'quality', 'status', 'video_key', 'error', 'created_at', 'updated_at'],
     key: ['id'], time: ['created_at', 'updated_at'] },
-  board_visits: { cols: ['id', 'lesson_id', 'who', 'device', 'started_at', 'last_at'], key: ['id'],
-    time: ['started_at', 'last_at'] }
+  board_visits: { cols: ['id', 'lesson_id', 'who', 'device', 'started_at', 'last_at', 'trail'], key: ['id'],
+    json: ['trail'], time: ['started_at', 'last_at'] }
 };
 
 export class RestError extends Error {

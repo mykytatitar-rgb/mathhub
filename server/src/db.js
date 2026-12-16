@@ -3,7 +3,7 @@
    У тестах під неї підкладається node:sqlite (test/nodesql.js) з тим самим
    інтерфейсом exec(query, ...bindings) → { toArray() }. */
 
-import { SCHEMA } from './schema.js';
+import { SCHEMA, LATER } from './schema.js';
 
 const PART = 1000000;            // байтів в одному рядку blobs (межа SQLite DO — 2 МБ)
 const enc = new TextEncoder();
@@ -18,6 +18,10 @@ export class Db {
     this.sql = sql;
     this.tx = tx || ((fn) => fn());
     SCHEMA.split(';').map((s) => s.trim()).filter(Boolean).forEach((s) => this.sql.exec(s));
+    for (const [table, col, def] of LATER) {
+      try { this.sql.exec('select ' + col + ' from ' + table + ' limit 0'); }
+      catch (e) { this.sql.exec('alter table ' + table + ' add column ' + col + ' ' + def); }
+    }
   }
 
   all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }

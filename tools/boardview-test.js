@@ -199,12 +199,22 @@ scenario('Видаляють урок, під яким дошка учня, та
 scenario('Окремі давні дошки лишаються на своїх уроках, і видно, яку відкрив новий урок', async function () {
   var w = world(), st = w.student('Аня'), old = w.lesson(st, '2026-09-05T18:00:00');
   await w.wait(MINUTE);
-  w.lesson(st, '2026-12-05T18:00:00');
+  var home = w.lesson(st, '2026-12-05T18:00:00');
   var next = plan(w, st, '2026-12-13T19:00:00');
   same(header(w, old).sub, 'Аня · 05.09.26 18:00', 'давній урок відкриває свою дошку');
   same(header(w, next).sub, 'Аня · 13.12.26 19:00 · дошка від 05.12.26', 'новий — останню, і сказано, від якого вона уроку');
   var archive = (w.V.student(st).split('Архів дошок')[1] || '').split('data-act="board-open" data-arg="').slice(1).map(function (s) { return s.split('"')[0]; });
   same(archive, [old], 'в архіві дошок — лише давня окрема, і веде на свій урок; дошка учня — під кнопкою «Дошка»');
+
+  /* Огляд 16.12: «N слайдів» і виділена «Дошка» висіли лише на уроці, з якого
+     дошку учня почали, — наче дошка лише в нього, а в решти уроків її немає. */
+  var rows = w.V.student(st, 'lessons');
+  function look(id) {
+    var row = (rows.split('data-lesson="' + id + '"')[1] || '').split('class="lesson-row"')[0];
+    return [/board-chip/.test(row) ? 'слайди' : '', /btn--primary" data-act="board-open"/.test(row) ? 'виділена' : ''].join(' ').trim();
+  }
+  same([look(old), look(home), look(next)], ['слайди виділена', '', ''],
+    'в «Уроках» «слайди» й виділена «Дошка» — лише в давньої окремої; дошка учня одна на всі уроки');
 });
 
 /* Огляд v274: репетитор відкрив давню дошку з вересня, щоб показати старе

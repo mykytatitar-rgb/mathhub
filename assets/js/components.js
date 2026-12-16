@@ -295,7 +295,10 @@
     if (hw.length) meta.push(C.hwBadge(hw[0].status));
     if (lesson.notes) meta.push(C.badge('є конспект', 'badge--grey', 'note'));
 
-    var bst = S.boardStats(lesson.id);
+    /* «Слайди» й виділена «Дошка» — лише в окремої давньої дошки, яку
+       відкриває саме цей урок. Дошка учня одна на всі уроки (12.12.26): на
+       уроці, з якого її почали, вони казали б, що вона лише в нього (огляд 16.12). */
+    var bst = !S.holdsStudentBoard(lesson.id) && S.boardStats(lesson.id);
     if (bst && !bst.empty) {
       meta.push('<span class="board-chip">' + icon('board', 13) +
         U.pl(bst.slides, 'слайд', 'слайди', 'слайдів') + '</span>');

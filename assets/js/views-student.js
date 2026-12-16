@@ -149,8 +149,7 @@
   function overview(st, stat) {
     /* Дошка учня — під кнопкою «Дошка» вгорі. В архіві — лише окремі давні
        дошки, з часів, коли в кожного уроку була своя: їх відкриває свій урок. */
-    var home = S.studentBoard(st.id);
-    var boards = S.boardsOf(st.id).filter(function (l) { return !home || l.id !== home.lessonId; });
+    var boards = S.boardsOf(st.id).filter(function (l) { return !S.holdsStudentBoard(l.id); });
     var recent = S.lessonsOf(st.id).filter(function (l) { return l.status === 'done'; }).slice(0, 4);
     var prog = U.sortBy(S.progressOf(st.id), function (p) { return p.level; }, true);
     var weak = prog.slice(-3).reverse();

@@ -880,6 +880,11 @@ scenario('Який урок зараз на дошці: сьогоднішній
   S.add('lessons', { studentId: n.id, date: '2026-12-20T18:00', duration: 60, price: 500, status: 'planned' });
   draw(first);
   same(S.lessonNow(n.id, new Date('2026-12-13T19:10')).id, first.id, 'дошку почали на сьогоднішньому уроці — він і є, хоч дошка «своя»');
+  // огляд 16.12: дошку почали на єдиному уроці, а його скасували — дошка є, тож є й урок, на якому її відкрити
+  var lone = S.add('students', { name: 'Олег', grade: '9 клас', price: 500, schedule: [] });
+  var only = S.add('lessons', { studentId: lone.id, date: '2026-12-05T18:00', duration: 60, price: 500, status: 'done' });
+  draw(only); only.status = 'cancelled';
+  same((S.lessonNow(lone.id, new Date('2026-12-13T15:00')) || {}).id, only.id, 'єдиний урок із дошкою скасували — дошку й далі відкриває він');
   void off; void far;
 });
 

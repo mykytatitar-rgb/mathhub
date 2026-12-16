@@ -1786,10 +1786,10 @@
   S.boardLesson = function (key, now) {
     var own = S.get('lessons', key);
     if (!own || homeLesson(own.studentId) !== own) return own;
-    return lessonNow(own.studentId, own, now) || own;
+    return lessonNow(own.studentId, own, now);
   };
 
-  /** Урок, на якому відкривати дошку учня, коли заходять не з уроку (сторінка учня). Уроків немає — undefined. */
+  /** Урок, на якому відкривати дошку учня, коли заходять не з уроку (сторінка учня). Немає ні уроків, ні дошки — undefined. */
   S.lessonNow = function (studentId, now) { return lessonNow(studentId, homeLesson(studentId), now); };
 
   /* Сьогоднішній урок (з кількох — найближчий до цієї миті); сьогодні
@@ -1797,7 +1797,9 @@
      Рішення 16.12.26: «коли заходжу на дошку, я можу провести останнє
      заняття». Найближчий до миті вже наступного дня після уроку ставав
      майбутнім, і «Проведено» позначило б урок, якого ще не було. Скасовані
-     не беруться, як і уроки з окремими давніми дошками — ті відкривають свою. */
+     не беруться, як і уроки з окремими давніми дошками — ті відкривають свою.
+     Не лишилось жодного — урок, на якому дошку почали, хай і скасований:
+     дошка є, то й відкриватись має (огляд 16.12). */
   function lessonNow(studentId, home, now) {
     var t = (now || new Date()).getTime(), day = U.ymd(new Date(t)), boards = boardsByLesson();
     function at(l) { return U.toDate(l.date).getTime(); }
@@ -1808,7 +1810,7 @@
     if (today.length) return today.sort(function (a, b) { return Math.abs(at(a) - t) - Math.abs(at(b) - t); })[0];
     var past = mine.filter(function (l) { return at(l) <= t; });
     if (past.length) return past.sort(function (a, b) { return at(b) - at(a); })[0];
-    return mine.sort(function (a, b) { return at(a) - at(b); })[0];
+    return mine.sort(function (a, b) { return at(a) - at(b); })[0] || home;
   }
 
   /**

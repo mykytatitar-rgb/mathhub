@@ -812,6 +812,8 @@
         meta: res[0],
         root: root,
         readMeta: readMeta,
+        // перейшов на інший слайд — позначка «ще тут» трохи згодом, з новим місцем
+        onPlace: function () { if (visit && visit.nudge) visit.nudge(); },
         shrink: shrink,
         uploadPhoto: uploadPhoto,
         sendHomework: sendHomework
@@ -868,13 +870,20 @@
     });
   }
 
-  /* Облік відвідувань: коли учень зайшов на дошку й скільки пробув. Бачить
-     лише репетитор у картці учня; збій тут уроку не заважає. */
+  /* Облік відвідувань: коли учень зайшов на дошку, скільки пробув і де саме
+     був — слайд і видима частина (StudentBoard.place). Бачить лише репетитор;
+     збій тут уроку не заважає. */
+  var visit = null;
+  function placeNow() {
+    try { return window.StudentBoard && StudentBoard.place ? StudentBoard.place() : null; } catch (e) { return null; }
+  }
   function trackVisit() {
     loadScript('share/engine/visits.js?v=' + ENGINE_V).then(function () {
       if (!window.Visits) return;
-      window.Visits.track(function (id, device) {
-        return rpc('visit_beat', { p_visit: id, p_token: token, p_device: device });
+      visit = window.Visits.track(function (id, device) {
+        var p = placeNow();
+        return rpc('visit_beat', { p_visit: id, p_token: token, p_device: device,
+          p_slide: p ? p.sl : undefined, p_view: p ? p.v : undefined });
       });
     }, function () {});
   }

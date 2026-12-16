@@ -299,6 +299,12 @@
     engine.color = COLORS[0];
     engine.width = WIDTHS[0];
     SB.engine = engine;              // для перевірки на стенді
+    /* Де учень зараз: слайд і видима частина. Їх несе позначка «ще тут»
+       (share.html, share/engine/visits.js) — кабінет показує, де він був. */
+    SB.place = function () {
+      var s = currentSlide();
+      return s && engine.viewRect ? { sl: s.id, v: engine.viewRect() } : null;
+    };
     if (canWrite) engine.setTool('pen'); else engine.setTool('hand');
 
     /* ---------- Слайди ---------- */
@@ -318,6 +324,7 @@
       s.items = s.items || [];
       engine.setSlide(s, keepView);
       if (pres) pres.slide(s.id);
+      if (env.onPlace) env.onPlace();
       el('sb-pos').textContent = (idx + 1) + ' / ' + list.length;
       el('sb-prev').disabled = idx === 0;
       el('sb-next').disabled = idx === list.length - 1;

@@ -24,6 +24,8 @@ function world() {
     Date: class extends Date { static now() { return now; } },
     setInterval: function (fn, ms) { timers.push({ fn: fn, ms: ms, next: now + ms, on: true }); return timers.length; },
     clearInterval: function (id) { if (timers[id - 1]) timers[id - 1].on = false; },
+    setTimeout: function (fn, ms) { timers.push({ fn: fn, ms: ms, next: now + ms, on: true, once: true }); return timers.length; },
+    clearTimeout: function (id) { if (timers[id - 1]) timers[id - 1].on = false; },
     Math: Math, Promise: Promise
   };
   vm.runInNewContext(SRC, ctx);
@@ -34,7 +36,9 @@ function world() {
       for (;;) {
         var t = timers.filter(function (x) { return x.on && x.next <= end; }).sort(function (a, b) { return a.next - b.next; })[0];
         if (!t) break;
-        now = t.next; t.next += t.ms; t.fn();
+        now = t.next; t.next += t.ms;
+        if (t.once) t.on = false;
+        t.fn();
       }
       now = end;
     },
@@ -66,6 +70,28 @@ console.log('• Вийшли з дошки — більше нічого не �
 stop();
 before = sent.length;
 w.pass(10 * 60000); w.hide(true); w.hide(false);
+ok(sent.length === before, 'після stop — тиша');
+
+/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Позначка
+   «ще тут» несе слайд, тож перейшов на інший — позначка трохи згодом, щоб і
+   коротка зупинка лишилась у сліді; гортав швидко — одна. */
+console.log('• Перейшов на інший слайд — позначка за 3 с, гортав швидко — одна');
+w = world(); sent = [];
+stop = w.V.track(function (id) { sent.push(id); return Promise.resolve(); });
+before = sent.length;
+stop.nudge(); w.pass(1000); stop.nudge(); w.pass(1000); stop.nudge();
+w.pass(2999);
+ok(sent.length === before, 'гортає — ще не шле (є: ' + (sent.length - before) + ')');
+w.pass(1);
+ok(sent.length === before + 1, 'зупинився на 3 с — одна позначка (є: ' + (sent.length - before) + ')');
+w.hide(true); stop.nudge(); w.pass(10000);
+ok(sent.length === before + 1, 'сторінка схована — нічого не шле');
+w.hide(false); before = sent.length;          // показали знову — позначка одразу, як і була
+stop.nudge(); w.hide(true);
+w.pass(10000);
+ok(sent.length === before, 'перейшов і одразу сховав — та позначка вже не йде');
+w.hide(false); before = sent.length;
+stop(); stop.nudge(); w.pass(10000);
 ok(sent.length === before, 'після stop — тиша');
 
 console.log('• Пристрій і тривалість');

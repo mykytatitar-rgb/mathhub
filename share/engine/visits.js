@@ -10,12 +10,18 @@
 
    Сам запис робить send(id, device) — у кожної сторінки свій шлях до
    сервера (учень — за посиланням, репетитор — під своїм входом). Читати
-   журнал може лише репетитор: на сервері — RLS, див. supabase/board-visits.sql. */
+   журнал може лише репетитор: на сервері — RLS, див. supabase/board-visits.sql.
+
+   Сторінка учня шле з позначкою й те, де він на дошці (слайд і видиму
+   частину, share.html), — так кабінет показує, де саме учень був. Перейшов на
+   інший слайд — nudge(): позначка трохи згодом, щоб і коротка зупинка
+   лишилась у сліді. */
 (function () {
   'use strict';
 
   var BEAT_MS = 60000;
   var NEW_AFTER_MS = 5 * 60000;
+  var NUDGE_MS = 3000;           // перейшов на інший слайд — позначка за 3 с; гортав швидко — одна
 
   function newId() {
     try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
@@ -46,7 +52,7 @@
    */
   function track(send) {
     var device = deviceOf(window.navigator && navigator.userAgent);
-    var id = newId(), timer = null, hiddenAt = null, stopped = false;
+    var id = newId(), timer = null, nudged = null, hiddenAt = null, stopped = false;
 
     function beat() {
       try {
@@ -61,6 +67,7 @@
     }
     function pause() {
       if (timer) { clearInterval(timer); timer = null; }
+      if (nudged) { clearTimeout(nudged); nudged = null; }
     }
     function onVis() {
       if (stopped) return;
@@ -77,12 +84,19 @@
     document.addEventListener('visibilitychange', onVis);
     if (document.visibilityState !== 'hidden') run(); else hiddenAt = Date.now();
 
-    return function stop() {
+    function stop() {
       if (stopped) return;
       stopped = true;
       pause();
       document.removeEventListener('visibilitychange', onVis);
+    }
+    /** Місце на дошці змінилось: позначка за NUDGE_MS. Схована сторінка чи облік зупинено — нічого. */
+    stop.nudge = function () {
+      if (!timer) return;
+      if (nudged) clearTimeout(nudged);
+      nudged = setTimeout(function () { nudged = null; beat(); }, NUDGE_MS);
     };
+    return stop;
   }
 
   // день за місцевим часом: 2026-12-13

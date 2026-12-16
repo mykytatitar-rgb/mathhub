@@ -281,12 +281,18 @@
      Рядок уроку
      ============================================================ */
 
-  /** opts: {showStudent} */
-  C.lessonRow = function (lesson, num, opts) {
-    opts = opts || {};
-    var st = S.get('students', lesson.studentId);
-    var hw = S.db().homeworks.filter(function (h) { return h.lessonId === lesson.id; });
+  /* «Слайди» й виділена «Дошка» — лише в окремої давньої дошки, яку
+     відкриває саме цей урок. Дошка учня одна на всі уроки (12.12.26): на
+     уроці, з якого її почали, вони казали б, що вона лише в нього (огляд 16.12).
+     Її підсумок (S.boardStats) або null. */
+  function separateBoard(lesson) {
+    var bst = !S.holdsStudentBoard(lesson.id) && S.boardStats(lesson.id);
+    return bst && !bst.empty ? bst : null;
+  }
 
+  /** Позначки під назвою уроку: стан, учень, домашнє, конспект, слайди окремої дошки. */
+  function rowMeta(lesson, hw, opts, bst) {
+    var st = S.get('students', lesson.studentId);
     var meta = [C.lessonBadge(lesson.status)];
     if (opts.showStudent && st) {
       meta.push('<span class="badge" style="background:' + st.color + '1a;color:' + st.color + '">' +
@@ -294,15 +300,18 @@
     }
     if (hw.length) meta.push(C.hwBadge(hw[0].status));
     if (lesson.notes) meta.push(C.badge('є конспект', 'badge--grey', 'note'));
-
-    /* «Слайди» й виділена «Дошка» — лише в окремої давньої дошки, яку
-       відкриває саме цей урок. Дошка учня одна на всі уроки (12.12.26): на
-       уроці, з якого її почали, вони казали б, що вона лише в нього (огляд 16.12). */
-    var bst = !S.holdsStudentBoard(lesson.id) && S.boardStats(lesson.id);
-    if (bst && !bst.empty) {
+    if (bst) {
       meta.push('<span class="board-chip">' + icon('board', 13) +
         U.pl(bst.slides, 'слайд', 'слайди', 'слайдів') + '</span>');
     }
+    return meta.join('');
+  }
+
+  /** opts: {showStudent, withHw} */
+  C.lessonRow = function (lesson, num, opts) {
+    opts = opts || {};
+    var hw = S.db().homeworks.filter(function (h) { return h.lessonId === lesson.id; });
+    var bst = separateBoard(lesson);
 
     var row = '<div class="lesson-row" data-lesson="' + lesson.id + '">' +
       '<div class="lesson-row__num">' + (num != null ? num : icon('book', 24)) + '</div>' +
@@ -313,9 +322,9 @@
       '<div class="lesson-row__date">' + icon('clock', 14) + U.fmtDateTime(lesson.date) +
       ' <span class="muted">· ' + U.fmtRelative(lesson.date) + '</span></div>' +
       '<div class="lesson-row__title">' + U.esc(lesson.topic || 'Урок без теми') + '</div>' +
-      '<div class="lesson-row__meta">' + meta.join('') + '</div>' +
+      '<div class="lesson-row__meta">' + rowMeta(lesson, hw, opts, bst) + '</div>' +
       '</div>' +
-      '<button class="btn ' + (bst && !bst.empty ? 'btn--primary' : 'btn--ghost') +
+      '<button class="btn ' + (bst ? 'btn--primary' : 'btn--ghost') +
       '" data-act="board-open" data-arg="' + lesson.id + '" title="Дошка уроку">' +
       icon('board', 16) + 'Дошка</button>' +
       '<button class="btn btn--soft" data-act="lesson-open" data-arg="' + lesson.id + '">' +

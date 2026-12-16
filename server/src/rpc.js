@@ -273,16 +273,15 @@ function trailOf(text) {
   try { const t = JSON.parse(text || '[]'); return Array.isArray(t) ? t : []; } catch (e) { return []; }
 }
 
+/** Хто зайшов і на чию дошку: учень — за посиланням, репетитор — під своїм входом. */
+function visitor(db, a, ctx) {
+  if (a.p_token != null) return { lesson: share(db, a.p_token).lesson_id, who: 'student' };
+  if (!ctx.caller || !a.p_lesson || String(a.p_lesson).length > 80) throw oops('Немає входу');
+  return { lesson: String(a.p_lesson), who: 'tutor' };
+}
+
 F.visit_beat = { void: true, run(db, a, ctx) {
-  let lesson, who;
-  if (a.p_token != null) {
-    lesson = share(db, a.p_token).lesson_id;
-    who = 'student';
-  } else {
-    if (!ctx.caller || !a.p_lesson || String(a.p_lesson).length > 80) throw oops('Немає входу');
-    lesson = String(a.p_lesson);
-    who = 'tutor';
-  }
+  const { lesson, who } = visitor(db, a, ctx);
   const t = now(), place = placeOf(a);
   const cur = db.one('select * from board_visits where id = ?', String(a.p_visit));
   if (!cur) {

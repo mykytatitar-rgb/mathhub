@@ -2603,6 +2603,7 @@
     this.canvas.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('contextmenu', this._onCtx);
     this.canvas.removeEventListener('pointerleave', this._onLeave);
+    this.hideSpot();
     if (this._peersEl) { this._peersEl.remove(); this._peersEl = null; }
     if (this._lzCv && this._lzCv.remove) { this._lzCv.remove(); this._lzCv = null; }
     if (this._lzSend) clearTimeout(this._lzSend);
@@ -2625,6 +2626,12 @@
 
   Board.prototype.toScreen = function (wx, wy) {
     return { x: (wx - this.cam.x) * this.scale, y: (wy - this.cam.y) * this.scale };
+  };
+
+  /** Видима частина слайда в координатах дошки: [x1, y1, x2, y2], цілими. */
+  Board.prototype.viewRect = function () {
+    var w = (this.cssW || 0) / this.scale, h = (this.cssH || 0) / this.scale;
+    return [this.cam.x, this.cam.y, this.cam.x + w, this.cam.y + h].map(Math.round);
   };
 
   /**
@@ -4332,11 +4339,7 @@
     path.setAttribute('fill', p.color);
     tag.style.background = p.color;
     tag.textContent = p.name || '';
-    var cv = this.canvas;
-    host.style.left = (cv.offsetLeft || 0) + 'px';
-    host.style.top = (cv.offsetTop || 0) + 'px';
-    host.style.width = (this.cssW || 0) + 'px';
-    host.style.height = (this.cssH || 0) + 'px';
+    this._sizePeerHost(host);
     var s = this.toScreen(p.x, p.y);
     var known = isFinite(s.x) && isFinite(s.y);
     var here = !!this.slide && p.sl === this.slide.id;
@@ -4355,6 +4358,66 @@
   Board.prototype._placePeers = function () {
     if (!this.peers) return;
     for (var id in this.peers) this._placePeer(id, false);
+  };
+
+  /** Шар над полотном — точно по ньому (полотно могло зсунутись чи змінити розмір). */
+  Board.prototype._sizePeerHost = function (host) {
+    var cv = this.canvas;
+    host.style.left = (cv.offsetLeft || 0) + 'px';
+    host.style.top = (cv.offsetTop || 0) + 'px';
+    host.style.width = (this.cssW || 0) + 'px';
+    host.style.height = (this.cssH || 0) + 'px';
+  };
+
+  /* ---------- Де був учень: рамка поверх дошки ----------
+     Кабінет показує частину слайда, яку бачив учень (колонка «Що робив
+     учень»): пунктирна рамка в тому самому шарі, що й курсори, — дошку не
+     перемальовує. Гасне сама за кілька секунд або на іншому слайді.
+     r — [x1, y1, x2, y2] у координатах дошки; o: { label, color, ms }. */
+  var SPOT_MS = 6000;
+
+  Board.prototype.showSpot = function (r, o) {
+    o = o || {};
+    this.hideSpot();
+    if (!r || !this.slide) return;
+    var self = this;
+    this._spot = { r: r, sl: this.slide.id, label: o.label || '', color: o.color || '#E5484D',
+      timer: setTimeout(function () { self.hideSpot(); }, o.ms || SPOT_MS) };
+    this._placeSpot();
+  };
+
+  Board.prototype.hideSpot = function () {
+    var sp = this._spot;
+    if (!sp) return;
+    clearTimeout(sp.timer);
+    if (sp.el) sp.el.remove();
+    this._spot = null;
+  };
+
+  Board.prototype._placeSpot = function () {
+    var sp = this._spot;
+    if (!sp) return;
+    if (!this.slide || this.slide.id !== sp.sl) { this.hideSpot(); return; }
+    var host = this._peerHost();
+    if (!host) return;
+    if (!sp.el) {
+      sp.el = document.createElement('div');
+      sp.el.style.cssText = 'position:absolute;left:0;top:0;box-sizing:border-box;border:2px dashed ' + sp.color +
+        ';border-radius:6px;background:' + sp.color + '0f';
+      if (sp.label) {
+        var tag = document.createElement('span');
+        tag.textContent = sp.label;
+        tag.style.cssText = 'position:absolute;left:6px;top:6px;background:' + sp.color + ';color:#fff;' +
+          'font:650 11.5px Manrope,\'Segoe UI\',system-ui,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap';
+        sp.el.appendChild(tag);
+      }
+      host.appendChild(sp.el);
+    }
+    this._sizePeerHost(host);
+    var a = this.toScreen(sp.r[0], sp.r[1]), b = this.toScreen(sp.r[2], sp.r[3]);
+    sp.el.style.transform = 'translate(' + Math.round(a.x) + 'px,' + Math.round(a.y) + 'px)';
+    sp.el.style.width = Math.max(4, Math.round(b.x - a.x)) + 'px';
+    sp.el.style.height = Math.max(4, Math.round(b.y - a.y)) + 'px';
   };
 
   /* Присутність поверх живого каналу уроку — одна на кабінет і сторінку учня.
@@ -6192,6 +6255,7 @@
     }
     this._overDrawn = this._draw();
     this._placePeers();
+    this._placeSpot();
     this._placeMedia();
     this._inkSoon();
   };

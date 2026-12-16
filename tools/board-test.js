@@ -1770,5 +1770,23 @@ scenario('Файл відео їде разом з уроком: його клю
   ok(keys.indexOf('poster') >= 0 && keys.indexOf('movie') >= 0, 'і обкладинка, і саме відео (є: ' + keys.join(',') + ')');
 });
 
+/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Сторінка учня
+   каже, яку частину слайда він бачить; кабінет показує її пунктирною рамкою. */
+scenario('Де був учень: видима частина — числами, рамка над тим самим місцем, на іншому слайді її немає', function () {
+  var e = engine({ dom: true }), b = e.b;
+  b.scale = 2; b.cam = { x: 100, y: 50 };
+  same(JSON.stringify(b.viewRect()), '[100,50,600,400]', 'екран 1000×700 при 200 % — видно від (100, 50) до (600, 400)');
+  b.scale = 1; b.cam = { x: 0, y: 0 };
+  b.showSpot([100, 50, 600, 400], { label: 'Аня' });
+  var host = e.canvas.parentElement.children[0], spot = host && host.children[0];
+  same(spot && [spot.style.transform, spot.style.width, spot.style.height].join(' '), 'translate(100px,50px) 500px 350px', 'рамка — над тим самим місцем дошки');
+  b.cam = { x: 50, y: 0 }; b.render(); frameNow(b);
+  same(spot && spot.style.transform, 'translate(50px,50px)', 'посунули дошку — рамка їде з нею');
+  b.scale = 2; b.render(); frameNow(b);
+  same(spot && spot.style.width, '1000px', 'наблизили вдвічі — і рамка вдвічі ширша');
+  b.setSlide({ id: 'sl2', items: [] }); frameNow(b);
+  same(host && host.children.length, 0, 'перейшли на інший слайд — рамки немає');
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

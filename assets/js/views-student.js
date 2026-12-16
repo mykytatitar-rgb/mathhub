@@ -36,6 +36,15 @@
     }
   };
 
+  /** Теми з рівнем засвоєння — для «Сильних тем» і «Над чим працювати». */
+  function levelRows(list) {
+    return list.map(function (p) {
+      return '<div style="margin-bottom:14px">' +
+        '<div class="row small" style="margin-bottom:6px"><span style="font-weight:600">' + U.esc(p.topic) + '</span>' +
+        '<span class="spacer bold">' + p.level + '%</span></div>' + C.bar(p.level) + '</div>';
+    }).join('');
+  }
+
   V.student = function (id, tab) {
     var st = S.get('students', id);
     if (!st) {
@@ -291,20 +300,12 @@
 
         (strong.length ? '<div class="card">' +
           '<div class="card-head"><div><h2 class="card-title">Сильні теми</h2></div></div>' +
-          strong.map(function (p) {
-            return '<div style="margin-bottom:14px">' +
-              '<div class="row small" style="margin-bottom:6px"><span style="font-weight:600">' + U.esc(p.topic) + '</span>' +
-              '<span class="spacer bold">' + p.level + '%</span></div>' + C.bar(p.level) + '</div>';
-          }).join('') + '</div>' : '') +
+          levelRows(strong) + '</div>' : '') +
 
         (weak.length ? '<div class="card">' +
           '<div class="card-head"><div><h2 class="card-title">Над чим працювати</h2>' +
           '<div class="card-sub">найнижчі рівні</div></div></div>' +
-          weak.map(function (p) {
-            return '<div style="margin-bottom:14px">' +
-              '<div class="row small" style="margin-bottom:6px"><span style="font-weight:600">' + U.esc(p.topic) + '</span>' +
-              '<span class="spacer bold">' + p.level + '%</span></div>' + C.bar(p.level) + '</div>';
-          }).join('') + '</div>' : '') +
+          levelRows(weak) + '</div>' : '') +
 
         (contacts.length ? '<div class="card">' +
           '<div class="card-head"><div><h2 class="card-title">Контакти</h2></div></div>' +

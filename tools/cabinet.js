@@ -180,7 +180,7 @@ function world() {
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js',
     'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
-    'assets/js/views-board.js'].forEach(function (f) {
+    'assets/js/views-board.js', 'assets/js/views-student.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   ls[ctx.Cloud.authKey] = JSON.stringify({
@@ -192,7 +192,7 @@ function world() {
   ctx.U.toast = function (t, kind) { w.toasts.push((kind || '') + ': ' + t); };
   var viewer = Number(/var VIEWER_VERSION = (\d+);/.exec(src('assets/js/views-board.js'))[1]);
 
-  w.S = S; w.V = V; w.F = ctx.F;
+  w.S = S; w.V = V; w.F = ctx.F; w.local = ctx.localStorage;
   w.student = function (name) { return S.add('students', { name: name, grade: '9 клас', price: 500, schedule: [] }).id; };
   /* Урок із написаною дошкою. link — код посилання, яке вже видали; on —
      сервер, де його сторінка (за домовчанням цей); pic — картинка на дошці. */

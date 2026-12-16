@@ -1621,8 +1621,8 @@
   S.rememberSlide = function (lessonId, slideId) { markSlide(lessonId, slideId, false); };
 
   /* Дошку відкрили. Слайд той, на якому вона відкрилась, тож нічий вибір
-     не перебиває, — лише час: «відкривали щойно» (останні дошки учня,
-     перехід з розкладу на останню дошку). */
+     не перебиває, — лише час: «відкривали щойно» (за ним вибирається
+     дошка учня, див. homeLesson). */
   S.boardOpened = function (lessonId, slideId) { markSlide(lessonId, slideId, true); };
 
   function markSlide(lessonId, slideId, touch) {
@@ -1638,34 +1638,23 @@
     if (!slideTimer) slideTimer = setTimeout(function () { slideTimer = null; S.flushSlides(); }, SLIDE_SYNC_MS);
   }
 
-  /* Коли з дошкою уроку востаннє працювали (мс): відкривали чи гортали — або
-     змінювали. Записи «відкривали» ведуться лише з 08.12.26, а дошка, з якою
-     працювали раніше (чи яку змінив учень, Telegram, інший пристрій), знає час
-     своєї останньої зміни. Без нього вона рахувалась «ніколи не відкритою» й
-     опинялась під уроками без дошок. Дошки й запису немає — 0. */
-  S.boardSeenAt = function (lessonId) { return seenAt(lessonId, localAt(), boardAtIndex()); };
-
-  /* Те саме для багатьох уроків: localStorage і записи «відкрито» читаються
-     один раз, а не на кожен урок (портал питав про всі уроки — секунди). */
+  /* Записи «відкрито» — один раз на всі уроки, а не на кожен (портал питав
+     про всі уроки — секунди). */
   function boardAtIndex() {
     var idx = {};
     (db.boardat || []).forEach(function (r) { if (r && r.id && !idx[r.id]) idx[r.id] = r; });
     return idx;
   }
+  /* Коли з дошкою уроку востаннє працювали (мс): відкривали чи гортали — або
+     змінювали. Записи «відкривали» ведуться лише з 08.12.26, а дошка, з якою
+     працювали раніше (чи яку змінив учень, Telegram, інший пристрій), знає час
+     своєї останньої зміни. Без нього вона рахувалась «ніколи не відкритою».
+     Дошки й запису немає — 0. m — записи цього браузера (localAt). */
   function seenAt(id, m, recs) {
     var rec = recs[id], b = S.getBoard(id);
     return Math.max(m[id] ? Number(m[id][1]) || 0 : 0, rec ? Number(rec.at) || 0 : 0,
       b ? Date.parse(b.updatedAt) || 0 : 0);
   }
-
-  /** Уроки учня: спершу ті, з чиєю дошкою працювали, — від останньої; далі решта, найновіші спершу. */
-  S.lessonsByBoardUse = function (studentId) {
-    var m = localAt(), recs = boardAtIndex();
-    return db.lessons.filter(function (l) { return l.studentId === studentId; })
-      .map(function (l) { return { l: l, at: seenAt(l.id, m, recs) }; })
-      .sort(function (x, y) { return (y.at - x.at) || String(y.l.date).localeCompare(String(x.l.date)); })
-      .map(function (x) { return x.l; });
-  };
 
   /** Запамʼятоване тут — у записи для інших пристроїв. */
   S.flushSlides = function () {

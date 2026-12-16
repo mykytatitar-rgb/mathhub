@@ -42,6 +42,11 @@
     var stat = S.studentStats(id);
     var next = stat.nextLesson;
     var cur = S.curOf(id);
+    /* Дошка в учня одна (рішення 12.12.26), тож і кнопка одна: відкриває її
+       на уроці, який зараз (S.lessonNow), — про нього шапка й «Проведено».
+       16.12: заходили через перелік «останніх дошок», де зверху стояв урок
+       11.09, з якого дошку почали, і шапка була про нього. */
+    var now = S.lessonNow(id);
 
     var counts = {
       lessons: stat.total,
@@ -77,10 +82,11 @@
       actions: [
         { label: 'Контакти', icon: 'phone', act: 'contacts', arg: id, m: { order: 3 } },
         { label: 'Портал учня', icon: 'share', act: 'student-portal', arg: id, m: { order: 4 } },
+        now ? { label: 'Дошка', icon: 'board', act: 'board-open', arg: now.id, m: { order: 0 } } : null,
         { label: 'Записати урок', icon: 'plus', act: 'lesson-add-for', arg: id, m: { order: 1, solid: true } },
         { label: 'Оплата', icon: 'wallet', act: 'pay-add', arg: id, m: { order: 2, only: true } },
         { label: 'Редагувати', icon: 'edit', act: 'student-edit', arg: id, solid: true, m: { order: 5, solid: false } }
-      ]
+      ].filter(Boolean)
     }) +
 
     '<div class="page page--overlap">' +
@@ -130,7 +136,10 @@
   }
 
   function overview(st, stat) {
-    var boards = S.boardsOf(st.id);
+    /* Дошка учня — під кнопкою «Дошка» вгорі. В архіві — лише окремі давні
+       дошки, з часів, коли в кожного уроку була своя: їх відкриває свій урок. */
+    var home = S.studentBoard(st.id);
+    var boards = S.boardsOf(st.id).filter(function (l) { return !home || l.id !== home.lessonId; });
     var recent = S.lessonsOf(st.id).filter(function (l) { return l.status === 'done'; }).slice(0, 4);
     var prog = U.sortBy(S.progressOf(st.id), function (p) { return p.level; }, true);
     var weak = prog.slice(-3).reverse();
@@ -320,19 +329,6 @@
      Уроки
      ============================================================ */
 
-  var LESSON_SORT = 'mathhub.lessonSort';
-  function lessonSort() { try { return localStorage.getItem(LESSON_SORT) || 'date'; } catch (e) { return 'date'; } }
-  V.setLessonSort = function (v) {
-    try { localStorage.setItem(LESSON_SORT, v === 'board' ? 'board' : 'date'); } catch (e) {}
-  };
-  // «сьогодні 11:45», «вчора 19:02», «03.12 18:10»
-  function seenText(ms) {
-    var d = new Date(ms), t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-    var days = Math.round((U.today() - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
-    return days === 0 ? 'сьогодні ' + t : days === 1 ? 'вчора ' + t
-      : ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + ' ' + t;
-  }
-
   function lessons(st) {
     var all = S.lessonsOf(st.id);           // новіші зверху
     var chrono = all.slice().reverse();     // для нумерації
@@ -346,30 +342,10 @@
         icon('plus', 16) + 'Записати урок</button>') + '</div>';
     }
 
-    /* Порядок: за датою (як було) або «останні дошки» — чию дошку
-       відкривали останньою, та й зверху. Вибір памʼятається. */
-    var byBoard = lessonSort() === 'board';
-    var sortBar = '<div class="seg lesson-sort" role="group" aria-label="Порядок уроків">' +
-      '<button type="button" class="seg__btn' + (byBoard ? '' : ' is-active') + '" data-act="lesson-sort" data-arg="date">За датою</button>' +
-      '<button type="button" class="seg__btn' + (byBoard ? ' is-active' : '') + '" data-act="lesson-sort" data-arg="board">Останні дошки</button>' +
-      '</div>';
-
-    if (byBoard) {
-      return '<div class="row mb-2"><h2 class="card-title">Останні відкриті дошки</h2>' +
-        '<div class="spacer">' + sortBar + '</div></div>' +
-        '<div class="stack">' + S.lessonsByBoardUse(st.id).map(function (l) {
-          var at = S.boardSeenAt(l.id);
-          return '<div>' + (at > 1e12
-            ? '<div class="small muted lesson-seen">дошку відкривали ' + U.esc(seenText(at)) + '</div>'
-            : '') + C.lessonRow(l, numberOf[l.id], { withHw: true }) + '</div>';
-        }).join('') + '</div>';
-    }
-
     var future = all.filter(function (l) { return l.status === 'planned' && U.toDate(l.date) >= U.today(); });
     var past = all.filter(function (l) { return future.indexOf(l) < 0; });
 
-    return '<div class="row mb-2" style="justify-content:flex-end">' + sortBar + '</div>' +
-      (future.length ? '<h2 class="card-title mb-2">Заплановані</h2>' +
+    return (future.length ? '<h2 class="card-title mb-2">Заплановані</h2>' +
       '<div class="stack mb-3">' +
       U.sortBy(future, function (l) { return l.date; }).map(function (l) {
         return C.lessonRow(l, numberOf[l.id], { withHw: true });

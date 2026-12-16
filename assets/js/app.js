@@ -978,7 +978,6 @@
     'mat-folder': function () {
       F.connectFolder().then(function () { if (V.fillHealthAsync) V.fillHealthAsync(); });
     },
-    'lesson-sort': function (v) { V.setLessonSort(v); App.render(); },
     /* Файл із компʼютера — одразу в матеріали учня, без форми (F.addFiles). */
     'stu-mat-file': function (sid) {
       F.pickFiles(function (files) {

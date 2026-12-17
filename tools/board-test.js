@@ -1835,6 +1835,10 @@ scenario('Рамка «тут був учень»: підпис, одна за �
   var l = b.toScreen(0, 0), r2 = b.toScreen(1000, 500), mid = b.toScreen(500, 250);
   ok(l.x >= 0 && r2.x <= 700 && Math.abs(mid.x - 350) < 1, 'праворуч 300 px зайняті — вписано у вільну частину й посередині неї: ' +
     Math.round(l.x) + '…' + Math.round(r2.x));
+  b.showBounds({ x1: 0, y1: 0, x2: 100, y2: 1000 }, 1, 300);
+  var top = b.toScreen(50, 0), bottom = b.toScreen(50, 1000);
+  ok(Math.abs(top.y - 60) < 1 && Math.abs(bottom.y - 640) < 1 && Math.abs(top.x - 350) < 1,
+    'вузьке й високе — вписано по висоті з полями, посередині вільної частини: ' + Math.round(top.y) + '…' + Math.round(bottom.y) + ' при x ' + Math.round(top.x));
 
   var bare = engine();
   bare.b.showSpot([0, 0, 10, 10], { label: 'Аня' });

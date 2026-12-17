@@ -2725,8 +2725,7 @@
     if (this.slide && slide && this.slide.id !== slide.id && this.cancelArc) this.cancelArc();
     // інший слайд — відкриті відео цього слайда закриваються
     if (this.slide && slide && this.slide.id !== slide.id && this._media) this._closeAllMedia();
-    // рамка «тут був учень» — лише на своєму слайді
-    if (this._spot && (!slide || slide.id !== this._spot.sl)) this.hideSpot();
+    this._spotOnlyOn(slide);
     // ідемо з цього слайда — закріплюємо, яким він був після останньої власної дії
     if (this.slide && this.slide !== slide && this.history) this._closeTop();
 
@@ -3119,16 +3118,19 @@
   };
 
   /** Показати рамку світу {x1,y1,x2,y2} цілою; maxScale — не наближати понад нього (типово 200 %). */
-  Board.prototype.showBounds = function (b, maxScale) {
+  /* right — скільки px справа закрито тим, що лежить поверх дошки (колонка
+     «Що робив учень»): вписуємо у вільну частину й посередині неї. */
+  Board.prototype.showBounds = function (b, maxScale, right) {
     /* Поля по краях на телефоні — від розміру екрана: 60 px з кожного боку
        зʼїдали третину ширини. На компʼютері — ті самі 60, що й були. */
     var pad = this.cssW < 700 || coarse()
       ? Math.max(12, Math.min(60, Math.min(this.cssW, this.cssH) * 0.06))
       : 60;
+    var free = this.cssW - (right || 0);
     var w = Math.max(1, b.x2 - b.x1), h = Math.max(1, b.y2 - b.y1);
-    var s = Math.min((this.cssW - pad * 2) / w, (this.cssH - pad * 2) / h);
+    var s = Math.min((free - pad * 2) / w, (this.cssH - pad * 2) / h);
     this.scale = Math.max(MIN_SCALE, Math.min(maxScale || 2, s));
-    this.cam.x = (b.x1 + b.x2) / 2 - this.cssW / (2 * this.scale);
+    this.cam.x = (b.x1 + b.x2) / 2 - free / (2 * this.scale);
     this.cam.y = (b.y1 + b.y2) / 2 - this.cssH / (2 * this.scale);
     this.viewChanged();
   };
@@ -4391,6 +4393,11 @@
   /** Яку рамку зараз видно: { r, label } або null. */
   Board.prototype.spot = function () {
     return this._spot ? { r: this._spot.r, label: this._spot.label } : null;
+  };
+
+  /** Рамка «тут був учень» — лише на своєму слайді: перейшли на інший — гасне одразу. */
+  Board.prototype._spotOnlyOn = function (slide) {
+    if (this._spot && (!slide || slide.id !== this._spot.sl)) this.hideSpot();
   };
 
   Board.prototype.hideSpot = function () {

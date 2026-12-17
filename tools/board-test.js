@@ -77,7 +77,7 @@ function fakeEl() {
   };
 }
 
-/* o: { w, h — розмір полотна; touch — головний вказівник палець (телефон);
+/* o: { w, h — розмір полотна; touch — головний вказівник палець (телефон); setTimeout, clearTimeout — годинник тесту;
         dpr — щільність екрана; onTextPlace; dom — у полотна є батьківський
         елемент (для курсорів інших); onCursor } */
 /* Скільки разів рушій переводив у текст великий список (увесь слайд, від
@@ -97,12 +97,16 @@ function engine(o) {
   var ctx = {
     console: console, Math: Math, JSON: countedJSON, Date: Date, Object: Object, Array: Array,
     String: String, Number: Number, RegExp: RegExp, Error: Error, isNaN: isNaN, parseFloat: parseFloat,
-    setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearInterval, Promise: Promise, WeakMap: WeakMap, Map: Map, Set: Set,
+    setTimeout: o.setTimeout || setTimeout, clearTimeout: o.clearTimeout || clearTimeout, setInterval: setInterval, clearInterval: clearInterval, Promise: Promise, WeakMap: WeakMap, Map: Map, Set: Set,
     devicePixelRatio: o.dpr || 1,
     requestAnimationFrame: function () { return 1; }, cancelAnimationFrame: function () {},
     addEventListener: function () {}, removeEventListener: function () {},
     // div — шар курсорів інших (присутність); решта — полотна
-    document: { createElement: function (tag) { if (tag === 'canvas') return makeCanvas(); var e = fakeEl(); e.tag = tag; return e; } }
+    // як у браузері: елемент без імені чи з дивним іменем не створюється
+    document: { createElement: function (tag) {
+      if (!/^[a-z][a-z0-9-]*$/i.test(tag)) throw new Error('InvalidCharacterError: ' + JSON.stringify(tag));
+      if (tag === 'canvas') return makeCanvas(); var e = fakeEl(); e.tag = tag; return e;
+    } }
   };
   if (o.touch) ctx.matchMedia = function (q) { return { matches: /coarse/.test(q) }; };
   ctx.window = ctx;
@@ -1786,6 +1790,56 @@ scenario('Де був учень: видима частина — числами
   same(spot && spot.style.width, '1000px', 'наблизили вдвічі — і рамка вдвічі ширша');
   b.setSlide({ id: 'sl2', items: [] });
   same(host && host.children.length, 0, 'перейшли на інший слайд — рамки немає');
+});
+
+/* 17.12, після мутаційної перевірки: рамку підписано іменем учня; вона одна за
+   раз і гасне сама у свій час, а не раніше; той самий слайд, перечитаний після
+   чужої зміни, її не гасить; шар рамок лежить точно над полотном; без шару
+   (сторінка без DOM) нічого не падає. */
+scenario('Рамка «тут був учень»: підпис, одна за раз, гасне вчасно, переживає перечитаний слайд', function () {
+  var timers = [];
+  var e = engine({ dom: true,
+    setTimeout: function (fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; },
+    clearTimeout: function (id) { if (timers[id - 1]) timers[id - 1].fn = null; } });
+  function fire(i) { var f = timers[i] && timers[i].fn; if (f) { timers[i].fn = null; f(); } }
+  var b = e.b;
+  e.canvas.offsetLeft = 12; e.canvas.offsetTop = 8;
+  b.hideSpot();
+  b.showSpot(null, { label: 'Аня' });
+  same(b.spot(), null, 'без місця рамки немає');
+
+  b.showSpot([0, 0, 100, 100], { label: 'Аня', color: '#7E22CE' });
+  var host = e.canvas.parentElement.children[0], first = host && host.children[0], t1 = timers.length - 1;
+  same(host && [host.style.left, host.style.top, host.style.width, host.style.height].join(' '), '12px 8px 1000px 700px',
+    'шар рамок — точно над полотном');
+  same(first && first.children.length === 1 && first.children[0].textContent, 'Аня', 'рамку підписано іменем учня');
+  ok(/dashed #7E22CE/.test(first && first.style.cssText), 'рамка пунктирна, кольору учня');
+  same(timers[t1] && timers[t1].ms, 6000, 'сама гасне за 6 с');
+
+  b.setSlide({ id: 'sl1', items: [] }, true); frameNow(b);
+  same(host.children.length, 1, 'той самий слайд, перечитаний після штриха учня, — рамка лишається');
+
+  b.showSpot([10, 10, 50, 50], { label: 'Аня', ms: 3000 });
+  var t2 = timers.length - 1;
+  same(host.children.length, 1, 'нова рамка — замість старої, а не поруч');
+  fire(t1);
+  same(JSON.stringify(b.spot()), JSON.stringify({ r: [10, 10, 50, 50], label: 'Аня' }), 'час старої рамки минув — нова лишається');
+  fire(t2);
+  same([b.spot(), host.children.length].join(), ',0', 'а у свій час гасне й нова');
+
+  b.showSpot([0, 0, 10, 10]);
+  same(host.children[0] && host.children[0].children.length, 0, 'без імені — рамка без підпису');
+  ok(/dashed #[0-9A-F]{6}/i.test(host.children[0] && host.children[0].style.cssText), 'без кольору — свій колір, і рамку видно');
+
+  b.showBounds({ x1: 0, y1: 0, x2: 1000, y2: 500 }, 1, 300);
+  var l = b.toScreen(0, 0), r2 = b.toScreen(1000, 500), mid = b.toScreen(500, 250);
+  ok(l.x >= 0 && r2.x <= 700 && Math.abs(mid.x - 350) < 1, 'праворуч 300 px зайняті — вписано у вільну частину й посередині неї: ' +
+    Math.round(l.x) + '…' + Math.round(r2.x));
+
+  var bare = engine();
+  bare.b.showSpot([0, 0, 10, 10], { label: 'Аня' });
+  bare.b.hideSpot();
+  same(bare.b.spot(), null, 'сторінка без шару над полотном — рамка ховається без помилки');
 });
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');

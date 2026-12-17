@@ -63,7 +63,11 @@ test('перший акаунт створюється, другий — ні; �
 
 test('чужий або зіпсований токен — 401, щоб кабінет поновив сесію', async () => {
   const s = await tutor();
-  const r = await s.call('GET', '/rest/v1/records?select=*', undefined, { token: s.token.slice(0, -2) + 'xx' });
+  /* Підпис псуємо посередині: заміна двох останніх знаків на «xx» раз на ~1000
+     запусків лишала підпис тим самим (останній знак несе біти доповнення). */
+  const i = s.token.length - 10;
+  const bad = s.token.slice(0, i) + (s.token[i] === 'A' ? 'B' : 'A') + s.token.slice(i + 1);
+  const r = await s.call('GET', '/rest/v1/records?select=*', undefined, { token: bad });
   assert.equal(r.status, 401);
 });
 

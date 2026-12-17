@@ -120,6 +120,7 @@ scenario('Що робив учень: де саме був — слайди за
     'під сьогоднішнім — слайди, де був, по разу й у тому порядку, як заходив; видаленого немає: ' + text(rows[0] || ''));
   same((rows[0] || '').split('board-stvisit-go').length - 1, 3, 'кожен слайд — один раз, хоч повертався');
   ok(!/board-stvisit-go/.test(rows[2] || ''), 'давній захід — без слайдів: тоді їх ще не записували');
+  ok(/· телефон$/.test(text(rows[2] || '')), 'і рядок закінчується пристроєм — без зайвого: ' + text(rows[2] || ''));
   var go = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Задачі ДЗ</.exec(rows[0] || '');
   ok(!!go, '«Задачі ДЗ» можна натиснути');
   if (go) w.V.boardActions['board-stvisit-go'](go[1]);
@@ -137,6 +138,85 @@ scenario('Що робив учень: де саме був — слайди за
   var then = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 1</.exec(rows[1] || '');
   if (then) w.V.boardActions['board-stvisit-go'](then[1]);
   same(JSON.stringify([eng.slide.id, eng.spot()]), JSON.stringify([s1, null]), 'той самий слайд з іншого разу, де саме — невідомо: рамки від сьогоднішнього разу вже немає');
+});
+
+/* 17.12, після мутаційної перевірки: колонка витримує зіпсований слід;
+   кнопки йдуть у тому порядку, як учень заходив, навіть із двох пристроїв
+   нараз; рамку не ховає сама колонка (на телефоні колонка ховається);
+   застаріла кнопка нічого не ламає; «Писав» — дошка на тих штрихах, і вони виділені. */
+scenario('Що робив учень: зіпсований слід, два пристрої нараз, місце поруч із колонкою, «Писав» веде до штрихів', async function () {
+  var w = world(), st = w.student('Аня'), a = w.lesson(st, '2026-12-13T19:00:00');
+  var b = w.S.getBoard(a);
+  b.slides.push({ id: 'sl-2', items: [{ id: 'st1', t: 'p', d: [700, 300, 760, 340], c: '#111', w: 3, by: 'student', pubAt: Date.parse('2026-12-13T11:00:00') }] },
+    { id: 'sl-3', items: [] }, { id: 'sl-4', items: [] });
+  b.slides.splice(1, 0, { id: 'hw-1', kind: 'hw', items: [] });          // ДЗ між слайдами уроку
+  w.S.saveBoard(b);
+  var s1 = b.slides[0].id;
+  function visit(device, from, to, trail) { w.visits.push({ lesson_id: a, who: 'student', device: device, started_at: from, last_at: to, trail: trail }); }
+  // свіжіші — першими. Сьогодні компʼютер з 12:00, а з 12:03 нараз і телефон
+  visit('телефон', '2026-12-13T12:03:00', '2026-12-13T12:10:00', [{ s: 'sl-3', a: 0, b: 50, v: [0, 0, 300, 300] },
+    { s: 'hw-1', a: 60, b: 120, v: null }, { s: '__proto__', a: 130, b: 140, v: [0, 0, 800, 600] }]);
+  visit('компʼютер', '2026-12-13T12:00:00', '2026-12-13T12:10:00', [
+    { s: s1, a: 0, b: 60, v: [0, 0, 400, 300] },
+    null, { s: 5, a: 1 }, { s: '', a: 1 }, { s: 'sl-4', a: 'x' },            // сміття — без кнопок
+    { s: 'sl-2', a: 300, b: 400, v: [0, 0, 2000, 1400] },
+    { s: s1, a: 420, b: 500, v: null }]);                                      // знову слайд 1, де саме — невідомо
+  var broken = [[0, 0, 10, '20'], '0,0,10,10', [0, 0, 10, 10, 10], [5, 5, 5, 10], [5, 5, 10, 5]];
+  broken.forEach(function (v, i) {                                             // раніше: зіпсовані вигляди
+    var day = '2026-12-0' + (8 - i);
+    visit(i === 4 ? '' : 'телефон', day + 'T10:00:00', day + 'T10:05:00', [{ s: s1, a: 0, b: 60, v: v }]);   // останній — без пристрою
+  });
+  var box = w.part('[data-stlog]');
+  box.hidden = true;
+  box.offsetWidth = 320;
+  w.open(a);
+  w.V.boardActions['board-stlog']();
+  await settle();
+  function text(html) { return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function chip(row, name) { var m = new RegExp('data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>' + name + '<').exec(row || ''); return m && m[1]; }
+  var rows = box.innerHTML.split('board-log__row').slice(1);
+  same(rows.length, 7, 'сьогоднішній раз, «Писав» і пʼять давніших разів');
+  var when6 = /<small>([^<]*)<\/small>/.exec(rows[6] || '');
+  ok(!!when6 && /10:00–10:05$/.test(when6[1]), 'пристрій невідомий — під заголовком лише час, без зайвого: ' + (when6 && when6[1]));
+  ok(/<span class="board-log__places">(<button[^>]*>[^<]*<\/button>(<span class="board-log__to">→<\/span>)?){4}<\/span>/.test(rows[0] || ''),
+    'чотири кнопки слайдів у своєму рядку, кожна закрита: ' + text(rows[0] || ''));
+  ok(/Слайд 1 → Слайд 3 → ДЗ 1 → Слайд 2(?! →)/.test(text(rows[0] || '')),
+    'порядок — як заходив, хоч і з двох пристроїв нараз; назви — як на стрічці (ДЗ окремо); сміття без кнопок: ' + text(rows[0] || ''));
+
+  var eng = w.V.boardEngine();
+  same('view' in eng.cam, false, 'чужий «__proto__» у сліді нічого не псує в кабінеті');
+  w.V.boardActions['board-stvisit-go'](chip(rows[0], 'Слайд 1'));
+  same(JSON.stringify(eng.spot()), JSON.stringify({ r: [0, 0, 400, 300], label: 'Аня' }),
+    'повернувся на слайд 1, а де саме — невідомо: рамка там, де бачив востаннє відомо');
+  w.V.boardActions['board-stvisit-go'](chip(rows[0], 'Слайд 2'));
+  var c = eng.toScreen(1000, 700);
+  var c1 = eng.toScreen(0, 0), c2 = eng.toScreen(2000, 1400);
+  ok(Math.abs(c.x - (eng.cssW - 332) / 2) < 1 && c1.x >= 0 && c2.x <= eng.cssW - 332,
+    'усе, що бачив учень, — у вільній частині дошки й посередині неї, а не під колонкою: ' + Math.round(c1.x) + '…' + Math.round(c2.x));
+  var was = [eng.slide.id, JSON.stringify(eng.spot())];
+  w.V.boardActions['board-stvisit-go']('123:nope');
+  w.V.boardActions['board-stvisit-go']('nope');
+  same([eng.slide.id, JSON.stringify(eng.spot())].join(), was.join(), 'застаріла кнопка — нічого не стається');
+
+  for (var i = 2; i < 7; i++) {
+    w.V.boardActions['board-stvisit-go'](chip(rows[i], 'Слайд 1'));
+    same([eng.slide.id, eng.spot()].join(), s1 + ',', 'зіпсований вигляд ' + JSON.stringify(broken[i - 2]) + ' — слайд є, рамки немає');
+  }
+
+  var ink = /data-act="board-stlog-go" data-arg="(\d+)"/.exec(box.innerHTML);
+  w.V.boardActions['board-stlog-go'](ink && ink[1]);
+  var r = eng.viewRect();
+  same(eng.slide.id, 'sl-2', '«Писав» — дошка на тому слайді');
+  ok(r[0] <= 700 && r[1] <= 300 && r[2] >= 760 && r[3] >= 340, 'і штрихи видно: ' + r.join(','));
+  same(eng.selection.map(function (it) { return it.id; }).join(), 'st1', 'вони виділені');
+  var m = eng.toScreen(730, 320);
+  ok(Math.abs(m.x - (eng.cssW - 332) / 2) < 1 && Math.abs(m.y - eng.cssH / 2) < 1, 'штрихи — посередині вільної частини дошки: ' + Math.round(m.x) + ',' + Math.round(m.y));
+
+  w.screen.innerWidth = 600;
+  box.hidden = false;
+  w.V.boardActions['board-stvisit-go'](chip(rows[0], 'Слайд 2'));
+  c = eng.toScreen(1000, 700);
+  ok(box.hidden && Math.abs(c.x - eng.cssW / 2) < 1, 'на телефоні колонка ховається, і місце — посередині: ' + Math.round(c.x));
 });
 
 /* ---------- Одна дошка на всі уроки учня (рішення 12.12.26) ---------- */

@@ -6822,7 +6822,8 @@
     if (!window.Cloud || !Cloud.available() || !Cloud.signedIn()) return;
     if (stVisits.key === key && Date.now() - stVisits.at < 60000) return;
     stVisits = { key: key, at: Date.now(), list: stVisits.key === key ? stVisits.list : [] };
-    Cloud.request('/rest/v1/board_visits?select=device,started_at,last_at,trail&lesson_id=eq.' + encodeURIComponent(key) +
+    // select=* — і старий сервер (без сліду) віддає заходи: кабінет не залежить від порядку викладки
+    Cloud.request('/rest/v1/board_visits?select=*&lesson_id=eq.' + encodeURIComponent(key) +
         '&who=eq.student&order=started_at.desc&limit=50', { method: 'GET' })
       .then(function (res) { return res.ok ? res.json() : []; })
       .then(function (rows) {
@@ -6855,7 +6856,7 @@
 
   /** Слайди, де був, — кожен раз, у порядку першого заходу; вигляд — останній, який там бачив. */
   function visitedSlides(places) {
-    var out = [], by = {};
+    var out = [], by = Object.create(null);         // слайд «__proto__» зі сліду — звичайний ключ, а не прототип
     places.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (p) {
       var s = by[p.sid];
       if (!s) { s = by[p.sid] = { sid: p.sid, view: null }; out.push(s); }
@@ -6918,9 +6919,10 @@
   }
 
   /** Назва слайда в колонці: як підписав репетитор, інакше «Слайд 3». */
+  /** Як слайд зветься в колонці: назва, а без неї — як на стрічці й у значку учня («Слайд 2», «ДЗ 1»). */
   function stSlideName(i) {
-    var sl = cur.board.slides[i];
-    return sl ? (sl.title || 'Слайд ' + (i + 1)) : '';
+    var place = slidePlace(i);
+    return cur.board.slides[i].title || place.charAt(0).toUpperCase() + place.slice(1);
   }
 
   /**
@@ -6930,7 +6932,7 @@
    */
   function stVisitRow(v, now) {
     var min = Math.max(1, Math.round((v.to - v.from) / 60000));
-    var where = (v.slides || []).map(function (p) {
+    var where = v.slides.map(function (p) {
       var i = slideIndexById(p.sid);
       return i < 0 ? '' : '<button type="button" class="board-log__place" data-act="board-stvisit-go" data-arg="' +
         v.from + ':' + U.esc(p.sid) + '">' + U.esc(stSlideName(i)) + '</button>';
@@ -7013,10 +7015,9 @@
     var eng = cur.engine, box = stLogEl();
     // на телефоні колонка накриває дошку — ховаємо, щоб було видно місце
     if (box && window.innerWidth < 700) box.hidden = true;
-    eng.showBounds(b, 1);
-    /* На компʼютері колонка лежить поверх правого краю дошки: центруємо
-       знайдене у видимій частині, а не під колонкою. */
-    if (box && !box.hidden) { eng.cam.x += ((box.offsetWidth || 0) + 12) / 2 / eng.scale; eng.render(); }
+    /* На компʼютері колонка лежить поверх правого краю дошки: вписуємо
+       знайдене у вільну частину, а не під колонку. */
+    eng.showBounds(b, 1, box && !box.hidden ? (box.offsetWidth || 0) + 12 : 0);
   }
 
   /** Натиснули слайд під заходом учня: дошка там, і рамка — те, що він бачив востаннє. arg — «початок заходу:слайд». */

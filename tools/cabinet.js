@@ -193,6 +193,7 @@ function world() {
   var viewer = Number(/var VIEWER_VERSION = (\d+);/.exec(src('assets/js/views-board.js'))[1]);
 
   w.S = S; w.V = V; w.F = ctx.F; w.local = ctx.localStorage;
+  w.screen = ctx;                     // вікно кабінету: ширина екрана тощо
   w.student = function (name) { return S.add('students', { name: name, grade: '9 клас', price: 500, schedule: [] }).id; };
   /* Урок із написаною дошкою. link — код посилання, яке вже видали; on —
      сервер, де його сторінка (за домовчанням цей); pic — картинка на дошці. */

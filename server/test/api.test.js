@@ -301,7 +301,8 @@ test('відвідування: межі сліду — сміття не пиш
 
   // «коли» — секунди від входу; позначка без вигляду на тому ж слайді лише посуває кінець
   await beat('t1', { p_slide: 's1', p_view: [0, 0, 10, 10] });
-  s.db.run('update board_visits set started_at = ? where id = ?', new Date(Date.now() - 120000).toISOString(), 't1');
+  s.db.run('update board_visits set started_at = ?, last_at = ? where id = ?',
+    new Date(Date.now() - 120000).toISOString(), new Date(Date.now() - 60000).toISOString(), 't1');   // остання позначка — хвилину тому
   assert.equal((await beat('t1', { p_slide: 's1' })).status, 204);
   const [stop] = await trail('t1');
   assert.ok(stop.a === 0 && stop.b >= 119 && stop.b <= 121, 'кінець — дві хвилини від входу: ' + JSON.stringify(stop));
@@ -319,6 +320,17 @@ test('відвідування: межі сліду — сміття не пиш
   await beat('d2', {});
   const devs = await s.call('GET', '/rest/v1/board_visits?select=id,device&id=in.(d1,d2)&order=id.asc', undefined, { token: s.token });
   assert.deepEqual(devs.json.map((r) => r.device), ['Ж'.repeat(40), '']);
+
+  // чужий захід (репетитора) учень не продовжує й слід у нього не пише
+  await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'tv1', p_lesson: 'L1' }, { token: s.token });
+  await beat('tv1', { p_slide: 's1', p_view: [0, 0, 10, 10] });
+  const tv = (await s.call('GET', '/rest/v1/board_visits?select=who,trail&id=eq.tv1', undefined, { token: s.token })).json[0];
+  assert.deepEqual([tv.who, tv.trail], ['tutor', []]);
+  // захід, що мовчав понад 12 годин, не продовжується
+  await beat('old1', { p_slide: 's1' });
+  s.db.run('update board_visits set last_at = ? where id = ?', new Date(Date.now() - 13 * 3600 * 1000).toISOString(), 'old1');
+  await beat('old1', { p_slide: 's2' });
+  assert.deepEqual((await trail('old1')).map((p) => p.s), ['s1']);
 
   // репетитор: урок до 80 знаків; без входу — відмова з поясненням
   const mine = (lesson) => s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'r' + lesson.length, p_lesson: lesson }, { token: s.token });

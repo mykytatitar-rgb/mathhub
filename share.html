@@ -884,7 +884,7 @@
         var p = placeNow();
         return rpc('visit_beat', { p_visit: id, p_token: token, p_device: device,
           p_slide: p ? p.sl : undefined, p_view: p ? p.v : undefined });
-      });
+      }, function () { var p = placeNow(); return p ? p.sl : null; });
     }, function () {});
   }
 

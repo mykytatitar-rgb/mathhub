@@ -94,6 +94,24 @@ w.hide(false); before = sent.length;
 stop(); stop.nudge(); w.pass(10000);
 ok(sent.length === before, 'після stop — тиша');
 
+/* 17.12 (огляд коду): на живому уроці кожен штрих репетитора перемальовує той
+   самий слайд у учня — і це теж «місце змінилось». Позначка — лише коли слайд
+   справді інший, ніж той, що вже знає сервер; інакше година уроку — уп'ятеро
+   більше запитів і записів. */
+console.log('• Той самий слайд перемальовано — позначок немає; справді інший — одна');
+w = world(); sent = [];
+var here = 'A';
+stop = w.V.track(function () { sent.push(here); return Promise.resolve(); }, function () { return here; });
+before = sent.length;
+for (var k = 0; k < 20; k++) { stop.nudge(); w.pass(5000); }
+ok(sent.length - before === 1, 'сто секунд штрихів на тому самому слайді — лише звичайна щохвилинна позначка (є: ' + (sent.length - before) + ')');
+here = 'B'; before = sent.length;
+stop.nudge(); w.pass(3000);
+ok(sent.slice(before).join() === 'B', 'перейшов на інший слайд — одна позначка, уже з ним (є: ' + sent.slice(before).join() + ')');
+here = 'A'; stop.nudge(); w.pass(1000); here = 'B'; stop.nudge(); w.pass(5000);
+ok(sent.length === before + 1, 'зазирнув на мить і повернувся — сервер і так знає цей слайд, позначки немає (є: ' + (sent.length - before) + ')');
+stop();
+
 console.log('• Пристрій і тривалість');
 ok(w.V.deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') === 'компʼютер', 'Windows — компʼютер');
 ok(w.V.deviceOf('Mozilla/5.0 (iPad; CPU OS 17_0)') === 'планшет', 'iPad — планшет');

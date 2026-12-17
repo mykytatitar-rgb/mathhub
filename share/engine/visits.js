@@ -49,13 +49,19 @@
    * Почати облік. Повертає stop() — викликати, коли з дошки пішли.
    * send(id, device) — записати позначку; помилки мовчки ковтаються:
    * облік не має заважати уроку.
+   * where() — де учень зараз (слайд), якщо сторінка це знає: позначка з
+   * nudge() іде лише тоді, коли місце інше, ніж у сервера. 17.12: на живому
+   * уроці кожен штрих репетитора перемальовує той самий слайд, і без цього
+   * година уроку давала вп'ятеро більше запитів.
    */
-  function track(send) {
+  function track(send, where) {
     var device = deviceOf(window.navigator && navigator.userAgent);
-    var id = newId(), timer = null, nudged = null, hiddenAt = null, stopped = false;
+    var id = newId(), timer = null, nudged = null, hiddenAt = null, stopped = false, sent;
 
+    function place() { return where ? where() : undefined; }
     function beat() {
       try {
+        sent = place();
         var p = send(id, device);
         if (p && p.catch) p.catch(function () {});
       } catch (e) {}
@@ -93,7 +99,8 @@
     /** Місце на дошці змінилось: позначка за NUDGE_MS. Схована сторінка чи облік зупинено — нічого. */
     stop.nudge = function () {
       if (!timer) return;
-      if (nudged) clearTimeout(nudged);
+      if (nudged) { clearTimeout(nudged); nudged = null; }
+      if (where && place() === sent) return;          // сервер і так знає це місце
       nudged = setTimeout(function () { nudged = null; beat(); }, NUDGE_MS);
     };
     return stop;

@@ -260,6 +260,9 @@ test('відвідування: де був учень — слайд і вид�
   const rows = await s.call('GET', '/rest/v1/board_visits?select=id,trail', undefined, { token: s.token });
   const trail = rows.json.find((r) => r.id === 'v1').trail;
   assert.deepEqual(rows.json.find((r) => r.id === 'v2').trail.map((p) => [p.s, p.v]), [['s9', [1, 2, 3, 4]]]);
+  // так питає кабінет (select=*: і старий сервер без сліду віддає заходи) — слід і тут масивом
+  const all = await s.call('GET', '/rest/v1/board_visits?select=*&lesson_id=eq.L1&who=eq.student&order=started_at.desc&limit=50', undefined, { token: s.token });
+  assert.deepEqual(all.json.find((r) => r.id === 'v2').trail, [{ s: 's9', a: 0, b: 0, v: [1, 2, 3, 4] }]);
   assert.deepEqual(trail.map((p) => [p.s, p.v]), [['s1', [100, 50, 500, 750]], ['s2', null]]);
   assert.ok(trail.every((p) => Number.isInteger(p.a) && p.b >= p.a), 'коли — секунди від входу');
 
@@ -267,6 +270,58 @@ test('відвідування: де був учень — слайд і вид�
   for (let i = 0; i < 105; i++) await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v3', p_token: 'tok1', p_slide: 'k' + i });
   const long = (await s.call('GET', '/rest/v1/board_visits?select=id,trail&id=eq.v3', undefined, { token: s.token })).json[0].trail;
   assert.deepEqual([long.length, long[0].s, long[99].s], [100, 'k5', 'k104']);
+});
+
+/* Межі сліду (17.12, після мутаційної перевірки): дивні слайди й вигляди не
+   пишемо, зіпсований слід у базі не ламає позначку, «коли» — справжні секунди
+   від входу, пристрій і урок репетитора — у своїх межах. */
+test('відвідування: межі сліду — сміття не пишемо, зіпсований слід починається знову', async () => {
+  const s = await published();
+  const beat = (id, place) => s.call('POST', '/rest/v1/rpc/visit_beat', Object.assign({ p_visit: id, p_token: 'tok1' }, place));
+  const trail = async (id) => (await s.call('GET', '/rest/v1/board_visits?select=id,trail&id=eq.' + id, undefined, { token: s.token })).json[0].trail;
+  const codes = [];
+
+  // слайд — лише букви, цифри, _ і -, до 64 знаків
+  codes.push((await beat('j1', { p_slide: 'ok' })).status);
+  for (const bad of ['sl-1;drop', '<b>sl-1', 'x'.repeat(65), 5, ['s1'], '__proto__', 'constructor', 'toString']) codes.push((await beat('j1', { p_slide: bad, p_view: [0, 0, 800, 600] })).status);
+  codes.push((await beat('j1', { p_slide: 'y'.repeat(64) })).status);
+  assert.deepEqual((await trail('j1')).map((p) => p.s), ['ok', 'y'.repeat(64)]);
+
+  // вигляд — чотири числа, ширина й висота більші за нуль, кожне менше за 1e7 за модулем
+  const views = [['0', '0', '10', '10'], [5, 5, 5, 10], [5, 5, 10, 5], [0, 0, 1e7, 10], [0, 0, 10, 10, 10], '0,0,10,10'];
+  for (const [i, v] of views.entries()) codes.push((await beat('w' + i, { p_slide: 's1', p_view: v })).status);
+  for (const [i, v] of views.entries()) assert.deepEqual((await trail('w' + i)).map((p) => p.v), [null], JSON.stringify(v));
+  codes.push((await beat('w9', { p_slide: 's1', p_view: [-9999999, 0, 9999999, 1] })).status);
+  assert.deepEqual((await trail('w9'))[0].v, [-9999999, 0, 9999999, 1], 'найбільша дошка — ще вигляд');
+  assert.ok(codes.every((c) => c === 204), 'жодна дивна позначка не ламає запис: ' + codes.join(','));
+
+  // «коли» — секунди від входу; позначка без вигляду на тому ж слайді лише посуває кінець
+  await beat('t1', { p_slide: 's1', p_view: [0, 0, 10, 10] });
+  s.db.run('update board_visits set started_at = ? where id = ?', new Date(Date.now() - 120000).toISOString(), 't1');
+  assert.equal((await beat('t1', { p_slide: 's1' })).status, 204);
+  const [stop] = await trail('t1');
+  assert.ok(stop.a === 0 && stop.b >= 119 && stop.b <= 121, 'кінець — дві хвилини від входу: ' + JSON.stringify(stop));
+  assert.deepEqual(stop.v, [0, 0, 10, 10], 'вигляд лишився той, що був');
+
+  // зіпсований слід у базі — позначка йде, і слід починається з неї
+  for (const junk of ['oops', '{}']) {
+    s.db.run('update board_visits set trail = ? where id = ?', junk, 't1');
+    assert.equal((await beat('t1', { p_slide: 's2' })).status, 204, junk);
+    assert.deepEqual((await trail('t1')).map((p) => p.s), ['s2'], junk);
+  }
+
+  // пристрій — до 40 знаків, немає — порожньо
+  await beat('d1', { p_device: 'Ж'.repeat(50) });
+  await beat('d2', {});
+  const devs = await s.call('GET', '/rest/v1/board_visits?select=id,device&id=in.(d1,d2)&order=id.asc', undefined, { token: s.token });
+  assert.deepEqual(devs.json.map((r) => r.device), ['Ж'.repeat(40), '']);
+
+  // репетитор: урок до 80 знаків; без входу — відмова з поясненням
+  const mine = (lesson) => s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'r' + lesson.length, p_lesson: lesson }, { token: s.token });
+  assert.equal((await mine('L'.repeat(80))).status, 204);
+  assert.equal((await mine('L'.repeat(81))).status, 400);
+  const anon = await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'r0', p_lesson: 'L1' });
+  assert.deepEqual([anon.status, anon.json && anon.json.message], [400, 'Немає входу']);
 });
 
 test('стара база без сліду заходів: стовпець додається сам, давні заходи — з порожнім слідом', () => {

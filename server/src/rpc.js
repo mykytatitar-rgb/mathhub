@@ -245,13 +245,22 @@ F.portal_rev = { run(db, a) {
    з кожною позначкою «ще тут». Перевіряємо тут, де дані входять: зіпсований
    вигляд — лише слайд, зіпсований слайд — нічого. */
 function placeOf(a) {
-  const s = a.p_slide;
-  if (typeof s !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(s)) return null;
-  const v = a.p_view;
-  const nums = Array.isArray(v) && v.length === 4 &&
-    v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e7);
-  const r = nums ? v.map(Math.round) : null;
-  return { s, v: r && r[2] > r[0] && r[3] > r[1] ? r : null };
+  const s = slideOf(a.p_slide);
+  return s ? { s, v: viewOf(a.p_view) } : null;
+}
+
+/* Слайд — до 64 букв, цифр, _ і -. Імена з Object.prototype («__proto__»,
+   «constructor») — не слайди: 17.12 огляд показав, що такий «слайд» у
+   кабінеті дописував поле всім обʼєктам сторінки. */
+function slideOf(s) {
+  return typeof s === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(s) && !(s in Object.prototype) ? s : null;
+}
+
+/** Видима частина — чотири скінченні числа в межах ±1e7, округлені; ширина й висота більші за нуль. */
+function viewOf(v) {
+  if (!Array.isArray(v) || v.length !== 4 || !v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e7)) return null;
+  const r = v.map(Math.round);
+  return r[2] > r[0] && r[3] > r[1] ? r : null;
 }
 
 const TRAIL_MAX = 100;
@@ -270,7 +279,7 @@ function stepTrail(trail, place, sec) {
 }
 
 function trailOf(text) {
-  try { const t = JSON.parse(text || '[]'); return Array.isArray(t) ? t : []; } catch (e) { return []; }
+  try { const t = JSON.parse(text); return Array.isArray(t) ? t : []; } catch (e) { return []; }
 }
 
 /** Хто зайшов і на чию дошку: учень — за посиланням, репетитор — під своїм входом. */

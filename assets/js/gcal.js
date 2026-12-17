@@ -31,6 +31,10 @@
   var AHEAD_DAYS = 84;
   var DELAY = 2000;          // зміни йдуть пачкою (перетягування — кілька збережень)
   var SIG = 'mathhub.gcal.sig';
+  /* Версія коду скрипта, який видає кабінет. Скрипт у Google називає свою в
+     кожній відповіді: старіша чи жодної — новий код не вставили або не
+     розгорнули новою версією, і картка каже, як його замінити. */
+  var SCRIPT_V = 2;
 
   function conf() {
     var t = (S.db() && S.db().tutor) || {};
@@ -175,7 +179,9 @@
     sending = call(c.url, { secret: c.secret, action: 'sync', from: b.from, to: b.to, events: b.events, check: !!check })
       .then(function (j) {
         // зроблено частину, бо Google попросив почекати, — це не «працює», а «чекаю»
-        state = { at: Date.now(), ok: !j.note, err: j.note ? 'Google просить почекати (' + j.note + ')' : '',
+        var stale = !(j.v >= SCRIPT_V);
+        state = { at: Date.now(), ok: !j.note, stale: stale,
+                  err: !j.note ? '' : stale ? 'у Google працює старий код скрипта' : 'Google просить почекати (' + j.note + ')',
                   n: b.events.length, created: j.created || 0, updated: j.updated || 0, deleted: j.deleted || 0 };
         if (j.more) {
           /* Скрипт зробив частину (Google обмежує, скільки подій можна
@@ -270,6 +276,7 @@
       "var CAL_NAME = 'Уроки · Вектор';",
       "var LIMIT = 60;            // змін за один запит: сотні подій поспіль Google не любить",
       "var KEEP_DAYS = 60;        // записи про давні уроки (до вікна) — забуваємо, події лишаються",
+      "var VERSION = " + SCRIPT_V + ";           // кабінет звіряє: старіший код тут — підкаже замінити",
       "",
       "function doGet() {",
       "  return out({ ok: true, hint: 'Вектор: звʼязок із календарем працює' });",
@@ -411,6 +418,7 @@
       "}",
       "",
       "function out(o) {",
+      "  o.v = VERSION;",
       "  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);",
       "}"
     ].join('\n').replace('@@SECRET@@', G.secret()) + '\n';

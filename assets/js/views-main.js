@@ -2044,7 +2044,21 @@
           (st.at ? 'Востаннє оновлено о ' + U.fmtTime(new Date(st.at)) + ' · ' +
             U.pl(st.n, 'урок', 'уроки', 'уроків') + ' у календарі'
                  : 'Зміни розкладу потрапляють у Google за кілька секунд') + '.</span></div>';
-      body = line +
+      /* Код у Google старіший за той, що видає кабінет: новий не вставили
+         або розгорнули без «нової версії». 16.12.2026 через це запис
+         стояв, а картка казала лише «Google просить почекати». */
+      var stale = st.stale
+        ? '<div class="field__hint mt-2">У Google працює старий код скрипта — замініть його:</div>' +
+          '<ol class="gcal-steps mt-1">' +
+            '<li>Натисніть «Скопіювати код ще раз» нижче.</li>' +
+            '<li>На <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> ' +
+              'відкрийте проєкт із кодом Вектора, клацніть у код і натисніть <b>Ctrl+A</b>, <b>Ctrl+V</b>, <b>Ctrl+S</b>.</li>' +
+            '<li>Угорі <b>Deploy → Manage deployments</b> («Розгорнути» → «Керувати розгортаннями») → олівець. ' +
+              '«Version» — <b>New version</b> («Нова версія») → <b>Deploy</b>. Адреса лишається та сама.</li>' +
+            '<li>Тут натисніть «Оновити зараз».</li>' +
+          '</ol>'
+        : '';
+      body = line + stale +
         '<div class="row row--wrap mt-2" style="gap:8px">' +
           '<button class="btn btn--ghost btn--sm" data-act="gcal-now">' + icon('refresh', 15) + 'Оновити зараз</button>' +
           '<button class="btn btn--ghost btn--sm" data-act="gcal-code">' + icon('link', 15) + 'Скопіювати код ще раз</button>' +

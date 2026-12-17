@@ -206,6 +206,7 @@ scenario('Скрипт для Google: чужий секрет не пускає,
   same(good.calendar, 'Уроки · Вектор', 'окремий календар «Уроки · Вектор»');
   var get = JSON.parse(script.doGet().content);
   same(get.ok, true, 'відкриття адреси в браузері — відповідь, а не помилка');
+  ok(get.v >= 2, 'і називає версію коду — звірити, що розгорнуто, можна без жодного запису (' + get.v + ')');
 });
 
 scenario('Підключення, перший запис, перенесення картки, скасування, повтор без змін', function () {
@@ -469,6 +470,42 @@ scenario('Google не пускає до скрипта — відбитка не
   }).then(function () {
     ok(!!c.localStorage.getItem('mathhub.gcal.sig'), 'відбиток зʼявився — розклад ліг повністю');
     same(c.GCal.state().ok, true, 'картка: працює');
+    same(events(g).length, c.GCal.build().events.length, 'усі уроки вікна — у календарі');
+  });
+});
+
+/* 16.12.2026, 20:27: виправлений код дали, а кабінет і далі показував
+   «Google просить почекати (The calendar event does not exist…)». Чи новий
+   код справді вставили й розгорнули новою версією, звідси видно не було. */
+scenario('У Google — старий код скрипта: кабінет так і каже; замінили — усе лягає', function () {
+  var c = cabinet();
+  var g = appsScript();
+  var t = c.S.db().tutor; t.gcal = { secret: c.GCal.secret(), url: URL };
+  fakeClock(c);
+  // дослівно відповідь старого скрипта: без версії, і щоразу та сама відмова
+  c.fetch = function () {
+    return Promise.resolve({ ok: true, status: 200, text: function () {
+      return Promise.resolve(JSON.stringify({ ok: true, created: 0, updated: 0, deleted: 0, more: true,
+        note: 'The calendar event does not exist or it has already been deleted.' }));
+    } });
+  };
+  return c.GCal.push(true, true).then(function () {
+    var st = c.GCal.state();
+    same(st.ok, false, 'не оновився');
+    ok(/старий код скрипта/.test(st.err), 'причина — старий код у Google, а не «почекати»: ' + st.err);
+    same(st.stale, true, 'картка покаже кроки заміни коду');
+    vm.runInContext(src('assets/js/views-main.js'), c, { filename: 'views-main.js' });
+    var card = c.V.gcalCard();
+    ok(/старий код скрипта — замініть/.test(card) && /New version/.test(card), 'картка в налаштуваннях: що сталось і кроки заміни');
+    wire(c, deploy(c.GCal.scriptCode(), g));          // вставили код із кабінету, розгорнули нову версію
+    return drainAll(c, c.GCal.push(true, true));
+  }).then(function () {
+    var st = c.GCal.state();
+    same(st.ok, true, 'працює');
+    same(st.stale, false, 'кроків заміни коду більше немає');
+    var card = c.V.gcalCard();
+    ok(/Працює/.test(card) && !/старий код/.test(card), 'картка: «Працює», без кроків заміни');
+    ok(!!c.localStorage.getItem('mathhub.gcal.sig'), 'відбиток зʼявився — розклад ліг повністю');
     same(events(g).length, c.GCal.build().events.length, 'усі уроки вікна — у календарі');
   });
 });

@@ -34,7 +34,7 @@
   /* Версія коду скрипта, який видає кабінет. Скрипт у Google називає свою в
      кожній відповіді: старіша чи жодної — новий код не вставили або не
      розгорнули новою версією, і картка каже, як його замінити. */
-  var SCRIPT_V = 2;
+  var SCRIPT_V = 3;
 
   function conf() {
     var t = (S.db() && S.db().tutor) || {};
@@ -164,7 +164,8 @@
   var backoff = 30000;          // Google просить почекати — чекаємо щоразу вдвічі довше, до 10 хв
 
   /** Привести календар у Google до розкладу. force — навіть якщо нічого не змінилось;
-      check — ще й перевірити, що незмінені події справді є (їх могли видалити в Google). */
+      check — для скриптів до v3: ще й перевірити, що незмінені події справді є.
+      З v3 скрипт звіряє наявність, час і назву подій за кожної відправки. */
   G.push = function (force, check) {
     var c = conf();
     if (!c || !c.url || !c.secret) return Promise.resolve(null);
@@ -314,10 +315,11 @@
       "}",
       "",
       "/* Привести календар до розкладу. Для кожного уроку памʼятаємо подію й",
-      "   відбиток її вмісту: незмінене не чіпаємо. Прибираємо лише те, що в",
-      "   межах надісланого вікна: давніша історія лишається.",
-      "   check — ще й перевірити, чи незмінені події справді є (їх могли",
-      "   видалити руками), і повернути зниклі. */",
+      "   відбиток її вмісту. Кабінет — правда, календар лише дзеркалить його:",
+      "   подію, яку в Google видалили, пересунули чи перейменували руками,",
+      "   повертаємо як у кабінеті, а щотижневих повторів (скрипт їх не ставить",
+      "   ніколи) у календарі не лишаємо. Незмінене й на місці — не чіпаємо.",
+      "   Прибираємо лише те, що в межах надісланого вікна: давніша історія лишається. */",
       "function sync(req) {",
       "  var c = cal();",
       "  var props = PropertiesService.getScriptProperties();",
@@ -331,6 +333,13 @@
       "",
       "  try {",
       "    var live = liveEvents(c, all, from, to);",
+      "    var repeats = Object.keys(live.repeats);",
+      "    for (var q = 0; q < repeats.length; q++) {",
+      "      if (busy()) { more = true; break; }",
+      "      live.repeats[repeats[q]].getEventSeries().deleteEventSeries();",
+      "      deleted++;",
+      "    }",
+      "",
       "    var keys = Object.keys(all);",
       "    for (var i = 0; i < keys.length; i++) {",
       "      var k = keys[i];",
@@ -352,16 +361,11 @@
       "    for (var j = 0; j < ids.length; j++) {",
       "      var wid = ids[j], w = want[wid], wk = 'e:' + wid, h = digest(w);",
       "      var r = all[wk] ? all[wk].split('|') : null;",
-      "      var ev = null;",
-      "      if (r && r[1] === h) {",
-      "        if (!req.check) continue;",
-      "        ev = find(live, r[0]);",
-      "        if (ev) continue;                 // на місці — як і має бути",
-      "        r = null;                         // зникла — створимо знову",
-      "      }",
+      "      var ev = r ? find(live, r[0]) : null;",
+      "      if (ev && r[1] === h && matches(ev, w)) continue;   // на місці й така, як у кабінеті",
       "      if (busy()) { more = true; break; }",
       "      var s = new Date(w.start), en = new Date(w.end);",
-      "      ev = r ? find(live, r[0]) : null;",
+      "      var made = !ev;",
       "      if (ev) {",
       "        ev.setTime(s, en);",
       "        ev.setTitle(w.title);",
@@ -377,7 +381,7 @@
       "      try {",
       "        props.setProperty(wk, ev.getId() + '|' + h + '|' + s.getTime());",
       "      } catch (x) {",
-      "        if (!r) { try { ev.deleteEvent(); created--; } catch (y) {} }",
+      "        if (made) { try { ev.deleteEvent(); created--; } catch (y) {} }",
       "        throw x;",
       "      }",
       "    }",
@@ -394,7 +398,9 @@
       "   getEventById віддає й подію, видалену руками в Google, а правка такої",
       "   кидає «The calendar event does not exist…»: відправка падала на ній",
       "   щоразу й не доходила до решти. getEvents видалених не повертає.",
-      "   Проміжок — вікно й усі події, про які є записи. */",
+      "   Проміжок — вікно й усі події, про які є записи. Повтори — окремо:",
+      "   усі їхні події мають один id, і запис, що вказує на повтор, лише",
+      "   ховав би урок за ним. */",
       "function liveEvents(c, all, from, to) {",
       "  var lo = from, hi = to;",
       "  Object.keys(all).forEach(function (k) {",
@@ -403,13 +409,21 @@
       "    if (at && at < lo) lo = at;",
       "    if (at && at > hi) hi = at;",
       "  });",
-      "  var live = {};",
-      "  c.getEvents(new Date(lo - 86400000), new Date(hi + 86400000)).forEach(function (e) { live[e.getId()] = e; });",
+      "  var live = { one: {}, repeats: {} };",
+      "  c.getEvents(new Date(lo - 86400000), new Date(hi + 86400000)).forEach(function (e) {",
+      "    if (e.isRecurringEvent()) live.repeats[e.getId()] = e; else live.one[e.getId()] = e;",
+      "  });",
       "  return live;",
       "}",
       "",
       "function find(live, id) {",
-      "  return (id && live[id]) || null;",
+      "  return (id && live.one[id]) || null;",
+      "}",
+      "",
+      "/* Час і назва — те, що видно в календарі й що змінюють руками. */",
+      "function matches(ev, w) {",
+      "  return ev.getStartTime().getTime() === new Date(w.start).getTime() &&",
+      "    ev.getEndTime().getTime() === new Date(w.end).getTime() && ev.getTitle() === w.title;",
       "}",
       "",
       "function digest(w) {",

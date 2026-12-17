@@ -44,6 +44,16 @@ function appsScript() {
         var ev = {
           title: title, start: s, end: e, desc: (o && o.description) || '', loc: (o && o.location) || '', deleted: false,
           getId: function () { return eid; },
+          getStartTime: function () { return ev.start; },
+          getEndTime: function () { return ev.end; },
+          getTitle: function () { return ev.title; },
+          isRecurringEvent: function () { return !!ev.recurring; },
+          // повтор цілком: усі його події мають той самий id
+          getEventSeries: function () {
+            return { deleteEventSeries: function () {
+              Object.keys(events).forEach(function (k) { if (events[k].getId() === eid) events[k].deleted = true; });
+            } };
+          },
           setTime: alive(function (a, b) { ev.start = a; ev.end = b; }),
           setTitle: alive(function (t) { ev.title = t; }),
           setDescription: alive(function (d) { ev.desc = d; }),
@@ -52,6 +62,20 @@ function appsScript() {
         };
         events[eid] = ev;
         return ev;
+      },
+      /* Як руками в Google: «Repeat weekly» на події — вона стає повтором
+         із тим самим id, і в календарі зʼявляються її копії щотижня. */
+      makeWeekly: function (ev, weeks) {
+        ev.recurring = true;
+        for (var k = 1; k < weeks; k++) {
+          var copy = Object.assign({}, ev, {
+            start: new Date(ev.start.getTime() + k * 7 * 86400000),
+            end: new Date(ev.end.getTime() + k * 7 * 86400000)
+          });
+          copy.getStartTime = (function (x) { return function () { return x.start; }; })(copy);
+          copy.getEndTime = (function (x) { return function () { return x.end; }; })(copy);
+          events[ev.getId() + '#' + k] = copy;
+        }
       },
       getEventById: function (eid) { return events[eid] || null; },
       // а getEvents віддає лише живі події, що перетинають проміжок
@@ -301,12 +325,10 @@ scenario('Календар видалили в Google — після «Онов�
     // одну подію видалили руками
     var cal0 = g.cals[Object.keys(g.cals)[0]];
     cal0.events[Object.keys(cal0.events)[0]].deleteEvent();
-    return c.GCal.push(true).then(function () {
-      same(events(g).length, total - 1, 'звичайна відправка зниклу не бачить (і не мусить — це дорого)');
-      return drainAll(c, c.GCal.push(true, true));
-    });
+    // наявність подій скрипт бере одним запитом на всю відправку — тож звіряє щоразу
+    return drainAll(c, c.GCal.push(true));
   }).then(function () {
-    same(events(g).length, total, '«Оновити зараз» повертає видалену руками');
+    same(events(g).length, total, 'і звичайна відправка повертає видалену руками');
   });
 });
 
@@ -416,6 +438,72 @@ scenario('Подію видалили руками в Google — скасува�
     return c.GCal.push();
   }).then(function (r) {
     same(r && r.same, true, 'відправка дійшла до кінця — слати більше нічого');
+  });
+});
+
+/* 17.12.2026: «Вікрама» 2 січня в Google пересунули руками на 20:00, а в
+   кабінеті урок стояв о 12:00. Скрипт звіряв лише, чи подія є, — і
+   розбіжність жила непомітно. Кабінет — правда: Google його лише дзеркалить. */
+scenario('Подію пересунули й перейменували руками в Google — наступна ж відправка повертає як у кабінеті', function () {
+  var c = cabinet(), S = c.S;
+  var g = appsScript();
+  wire(c, deploy(c.GCal.scriptCode(), g));
+  var st = S.add('students', { name: 'Рух', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  S.add('lessons', { studentId: st.id, date: isoIn(3, '20:00'), status: 'planned', duration: 60 });
+  var other = S.add('lessons', { studentId: st.id, date: isoIn(5, '18:00'), status: 'planned', duration: 60 });
+  function at(hhmm) {
+    return events(g).filter(function (e) { return e.start.getTime() === new Date(isoIn(3, hhmm)).getTime(); });
+  }
+  return drainAll(c, c.GCal.connect(URL)).then(function () {
+    var ev = at('20:00')[0];
+    ok(!!ev, 'спершу урок у календарі о 20:00');
+    var s = new Date(isoIn(3, '12:00'));
+    ev.setTime(s, new Date(s.getTime() + 3600000));       // у Google перетягнули на 12:00
+    ev.setTitle('Рух (перенесено)');                      // і перейменували
+    S.update('lessons', other.id, { date: isoIn(6, '18:00') });   // у кабінеті змінили інший урок
+    return drainAll(c, c.GCal.push());
+  }).then(function () {
+    var back = at('20:00');
+    same(back.length, 1, 'урок знову о 20:00, як у кабінеті');
+    same(back[0] && back[0].title, 'Рух', 'і з назвою з кабінету');
+    same(at('12:00').length, 0, 'на 12:00 нічого не лишилось');
+    back[0].setTitle('Рух — інше');                      // лише назву
+    return drainAll(c, c.GCal.push(true));
+  }).then(function () {
+    var ev = at('20:00')[0];
+    same(ev.title, 'Рух', 'перейменоване руками — назва знову з кабінету');
+    ev.setTime(ev.start, new Date(ev.end.getTime() + 30 * 60000));   // лише подовжили
+    return drainAll(c, c.GCal.push(true));
+  }).then(function () {
+    var ev = at('20:00')[0];
+    same(ev.end.getTime() - ev.start.getTime(), 3600000, 'подовжене руками — знову година, як у кабінеті');
+  });
+});
+
+/* 17.12.2026: дві «Софії» щочетверга — події в «Уроки · Вектор», зроблені
+   в Google щотижневими. Запис скрипта вказував на такий повтор, і скрипт
+   вважав урок поставленим, а повтор множив його на всі тижні. */
+scenario('Урок у Google зробили щотижневим — повтор зникає, уроки стоять окремими подіями', function () {
+  var c = cabinet(), S = c.S;
+  var g = appsScript();
+  wire(c, deploy(c.GCal.scriptCode(), g));
+  var st = S.add('students', { name: 'Повтор', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  S.add('lessons', { studentId: st.id, date: isoIn(2, '16:00'), status: 'planned', duration: 60 });
+  S.add('lessons', { studentId: st.id, date: isoIn(9, '16:00'), status: 'planned', duration: 60 });
+  function mine() { return events(g).filter(function (e) { return e.title === 'Повтор'; }); }
+  function on(days) {
+    return mine().filter(function (e) { return e.start.getTime() === new Date(isoIn(days, '16:00')).getTime(); }).length;
+  }
+  return drainAll(c, c.GCal.connect(URL)).then(function () {
+    same(mine().length, 2, 'спершу два уроки');
+    var cal0 = g.cals[Object.keys(g.cals)[0]];
+    cal0.makeWeekly(mine()[0], 4);                       // «Repeat weekly» руками в Google
+    ok(mine().length > 2, 'у Google тепер повтор поверх уроків (' + mine().length + ' подій)');
+    return drainAll(c, c.GCal.push(true, true));
+  }).then(function () {
+    same(mine().filter(function (e) { return e.recurring; }).length, 0, 'повтору більше немає');
+    same(mine().length, 2, 'лишились два уроки');
+    same(on(2) + '/' + on(9), '1/1', 'кожен — однією подією на своєму місці');
   });
 });
 

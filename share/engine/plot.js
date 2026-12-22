@@ -645,19 +645,24 @@
       while (w.yb < hi) w.yb += k;
       return w;
     }
-    var one = frame(1), fit = null;
-    for (var k = 1.5; !fit && one.top < 0.6 && k <= 3; k += 0.5) {
-      var wide = frame(k);
-      if (wide.top > one.top + 0.12 && wide.top >= 0.5) fit = withPeaks(wide.w, k);
+    /** Квадратні клітинки: звичайний кадр, а як у ньому видно мало — ширший. null — так не показати. */
+    function square() {
+      var one = frame(1), fit = null;
+      for (var k = 1.5; !fit && one.top < 0.6 && k <= 3; k += 0.5) {
+        var wide = frame(k);
+        if (wide.top > one.top + 0.12 && wide.top >= 0.5) fit = withPeaks(wide.w, k);
+      }
+      return fit || (one.top >= 0.15 ? withPeaks(one.w, 1) : null);
     }
-    if (!fit && one.top >= 0.15) fit = withPeaks(one.w, 1);
-    if (fit) return fit;
-    // одиниці по y — дрібніші: усі вершини, а як їх немає — майже вся крива
-    var tops = peaks(-X, X), cut = tops.length ? 0.4 : 0.1, ys = values(X).sort(function (a, b) { return a - b; });
-    var seen = tops.concat(0, ys[Math.floor(ys.length * cut)], ys[Math.floor(ys.length * (1 - cut))]);
-    var lo = Math.min.apply(null, seen), hi = Math.max.apply(null, seen);
-    var step = Math.pow(10, Math.floor(Math.log(hi - lo) / Math.LN10)) / 2;
-    return { xa: -X, xb: X, ya: Math.floor(lo / step - 0.3) * step, yb: Math.ceil(hi / step + 0.3) * step };
+    /** Одиниці по y — дрібніші: у кадрі всі вершини, а як їх немає — майже вся крива. */
+    function squeezed() {
+      var tops = peaks(-X, X), cut = tops.length ? 0.4 : 0.1, ys = values(X).sort(function (a, b) { return a - b; });
+      var seen = tops.concat(0, ys[Math.floor(ys.length * cut)], ys[Math.floor(ys.length * (1 - cut))]);
+      var lo = Math.min.apply(null, seen), hi = Math.max.apply(null, seen);
+      var step = Math.pow(10, Math.floor(Math.log(hi - lo) / Math.LN10)) / 2;
+      return { xa: -X, xb: X, ya: Math.floor(lo / step - 0.3) * step, yb: Math.ceil(hi / step + 0.3) * step };
+    }
+    return square() || squeezed();
   };
 
   /** Вміст {…} чи (…), що починається з i (після пробілів), — або один знак — і де він скінчився. */

@@ -65,6 +65,9 @@ ok(win(['0,8x']).ya === -4 && win(['-4']).ya === -5, 'пряма лишаєть�
   for (var x = w.xa + h; x < w.xb - h; x += h) { var y = f(x); if ((y - f(x - h)) * (f(x + h) - y) <= 0 && (y < w.ya + edge || y > w.yb - edge)) lost.push(Math.round(y * 100) / 100); }
   ok(!lost.length && w.ya < -edge && w.yb > edge && shown([s]) >= 40, s + ' — вершини й вісь у кадрі: x від ' + w.xa + ' до ' + w.xb + ', y від ' + w.ya + ' до ' + w.yb + ', ' + shown([s]) + '% кривої' + (lost.length ? '   за кадром ' + lost[0] : ''));
 });
+['20-x^2', 'x^4-8x^2', '10-x^2', 'x^3-9x'].forEach(function (s) { var w = win([s]); ok(!w.square || w.yb - w.ya <= 1.5 * (w.xb - w.xa), s + ' — рамка не вузька й висока: ' + (w.xb - w.xa) + ' × ' + (w.yb - w.ya)); });
+ok(win(['7cos x']).xb === 10.5, 'кадр ширшає лише доти, доки треба');
+ok(win(['100x']).yb === 450 && win(['x^3-9x']).yb === 15, 'пряма 100x — майже вся, а в x³ − 9x великим планом вершини, а не вітки');
 ['1/(x-0,33)^2', 'tg x', '1/x'].forEach(function (s) { var w = win([s]); ok(w.yb - w.ya === 8, s + ' — край розриву не вершина: кадр звичайний (y від ' + w.ya + ' до ' + w.yb + ')'); });
 ok(win(['sin x']).xb === 7, 'синус — ширше: видно цілий період');
 var s0 = win(['x']); ok(s0.ya === -4 && s0.yb === 4, 'пряма — початок координат посередині');

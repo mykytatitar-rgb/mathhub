@@ -1519,6 +1519,11 @@ scenario('Указка репетитора на сторінці учня: то
   var b = engine({ dom: true }).b;
   b.showLaser({ sl: 'sl1', p: [10, 10, 20, 20, 30, 25] });
   same(b.laserTrail(Date.now()).length, 3, 'слід репетитора показано');
+  /* 22.12, на стенді: сторінка учня дає своїм полотнам біле тло, і шар указки накривав
+     нею всю дошку — після першого ж сліду учень бачив білий аркуш до перезавантаження. */
+  b._laserFrame();
+  var layer = b.canvas.parentElement.children.filter(function (x) { return /pointer-events:none/.test(x.style.cssText || ''); });
+  ok(layer.length === 1 && /background:none/.test(layer[0].style.cssText), 'шар указки прозорий, хоч яке тло в полотен на сторінці: дошка під ним лишається');
   same(b.laserTrail(Date.now() + 5000).length, 0, 'і він згасає');
   b = engine({ dom: true }).b;                 // свіжа дошка — без попереднього сліду
   b.showLaser({ sl: 'інший', p: [10, 10, 20, 20] });

@@ -5795,7 +5795,8 @@
       try {
         c = document.createElement('canvas');
         if (!c || !c.getContext) return null;
-        c.style.cssText = 'position:absolute;pointer-events:none;z-index:5';
+        // тло — явно: сторінка учня дає полотнам біле, і цей шар ховав би під собою всю дошку
+        c.style.cssText = 'position:absolute;pointer-events:none;z-index:5;background:none';
         host.appendChild(c);
         this._lzCv = c;
       } catch (e) { return null; }

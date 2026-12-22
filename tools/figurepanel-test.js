@@ -250,6 +250,34 @@ scenario('Вікно «Розміри»: підписи кутів зберіг�
   same(Math.round((c.a[2] - c.a[0]) / 2 / d.w.screen.Board.unitOf(c)), 2, 'коло теж: радіус 2');
 });
 
+/* 22.12, скрин цього вікна й «чіткіше текст»: формули стояли тонким рядком
+   символів — «d₁² + d₂² = 2(a² +», а «b²)» уже на наступному. */
+scenario('«Властивості фігури»: формули набрано, як у базі формул', function () {
+  var d = desk(), facts = d.w.screen.SHAPE_FACTS;
+  function look(sh) {
+    d.b.selection = [{ t: 'g', sh: sh }];
+    d.w.V.boardActions['board-facts-sel']();
+    return d.w.win.find('.modal__body');
+  }
+  function said(box, sel) { return box.querySelectorAll(sel).map(function (x) { return x.textContent; }).join(' | '); }
+  var box = look('parallel');
+  same(said(box, '.mf'), 'P = 2(a + b) | S = a·h = a·b·sinα | d12 + d22 = 2(a2 + b2)', 'паралелограм: кожна формула — окремо від слів');
+  same(said(box, 'sup') + ' і ' + said(box, 'sub'), '2 | 2 | 2 | 2 і 1 | 2', 'степені вгорі, номери діагоналей унизу');
+  same(said(look('tri-iso'), '.mf-under'), 'a2 − b24', 'корінь — із рискою над усім виразом');
+  same(said(box, 'h3'), 'Властивості | Формули | Побудови: відрізки, діагоналі, дотичні', 'три частини, кожна зі своїм заголовком');
+  var raw = [], loose = [], lost = [];
+  Object.keys(facts).forEach(function (sh) {
+    var b = look(sh), f = facts[sh];
+    if (b.querySelectorAll('li').length !== f.props.length + f.formulas.length + f.lines.length) lost.push(sh);
+    if (/[\\$^_{}²³₀-₉]/.test(b.textContent)) raw.push(sh);
+    b.querySelectorAll('.mf').forEach(function (m) { m.innerHTML = ''; });
+    if (/[A-Za-zα-ω=√]/.test(b.textContent)) loose.push(sh + ': ' + /.{0,20}[A-Za-zα-ω=√].{0,20}/.exec(b.textContent)[0]);
+  });
+  same(raw.join(), '', 'жодна з ' + Object.keys(facts).length + ' фігур не показує сирого запису');
+  same(loose.join('; '), '', 'і жодної формули чи величини, що лишилась звичайним текстом');
+  same(lost.join(), '', 'а всі факти на місці');
+});
+
 /* Українська розкладка: клавіша F друкує «а», V — «м». Досі такі клавіші мовчали. */
 scenario('Клавіші дошки — за місцем на клавіатурі, хоч яка розкладка', function () {
   var d = desk();

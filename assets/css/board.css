@@ -570,32 +570,19 @@
   border-radius: 16px; background: var(--blue-50); color: var(--blue-600);
   display: grid; place-items: center;
 }
+.modal:has(.facts-cols) { max-width: 880px; }
 .facts-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding-top: 16px; }
-.facts-list { margin: 0; padding-left: 18px; }
-.facts-list li { font-size: 13.5px; line-height: 1.6; color: var(--ink-2); margin-bottom: 8px; }
-.facts-list--mono li {
-  font-family: 'Cambria Math', Cambria, Georgia, serif;
-  font-size: 14.5px; letter-spacing: .2px;
-  line-height: 2;
-}
+/* Сюди заглядають посеред пояснення, тож сірого й дрібного тут немає:
+   усе це — зміст, а не примітки (22.12: «чіткіше текст»). */
+.facts-h { margin: 0 0 9px; font-size: 16px; font-weight: 750; color: var(--ink); }
+.facts-note, .facts-list { font-size: 15.5px; font-weight: 500; line-height: 1.45; color: var(--ink); }
+.facts-list { margin: 0; padding-left: 20px; }
+.facts-list li { margin-bottom: 8px; }
+/* формула, що не влізла в рядок, переходить на новий цілою */
+.facts-note .mf, .facts-list .mf { display: inline-block; font-size: 1.12em; }
 /* Побудови йдуть на всю ширину: формулювання тут довші за назви
    властивостей і в половині ширини ламалися б на кожному слові. */
 .facts-more { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-
-/* ---------- Дріб із горизонтальною рискою ---------- */
-
-.frac {
-  display: inline-flex;
-  flex-direction: column;
-  vertical-align: middle;
-  text-align: center;
-  margin: 0 .22em;
-  line-height: 1.18;
-  position: relative;
-  top: -.06em;
-}
-.frac__n { padding: 0 .3em .06em; border-bottom: 1.3px solid currentColor; }
-.frac__d { padding: .06em .3em 0; }
 
 @media (max-width: 760px) {
   .dim-cols, .facts-cols { grid-template-columns: minmax(0, 1fr); }

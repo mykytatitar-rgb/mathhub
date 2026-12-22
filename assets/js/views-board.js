@@ -6764,56 +6764,34 @@
      Властивості фігури
      ============================================================ */
 
-  /**
-   * Текст із математикою: \frac{чисельник}{знаменник} перетворюється у справжній
-   * дріб із горизонтальною рискою. Спершу екрануємо, потім розставляємо розмітку —
-   * маркер не містить символів HTML, тож екранування його не зачіпає.
-   */
-  function mathHtml(s) {
-    return U.esc(s).replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, function (_, n, d) {
-      return '<span class="frac"><span class="frac__n">' + n + '</span>' +
-             '<span class="frac__d">' + d + '</span></span>';
-    });
-  }
-
   function factsModal(shapeId) {
     var facts = (window.SHAPE_FACTS || {})[shapeId];
-    var sh = (window.Board.SHAPES || {})[shapeId] || {};
     if (!facts) {
       U.toast('Для цієї фігури опис ще не додано', 'err');
       return;
     }
 
-    function list(items, cls) {
-      return '<ul class="facts-list' + (cls ? ' ' + cls : '') + '">' +
-        items.map(function (t) { return '<li>' + mathHtml(t) + '</li>'; }).join('') + '</ul>';
+    function part(title, items) {
+      return '<h3 class="facts-h">' + title + '</h3>' +
+        '<ul class="facts-list">' + items.map(function (t) { return '<li>' + MathFmt.text(t) + '</li>'; }).join('') + '</ul>';
     }
 
     C.modal({
       title: facts.name,
-      sub: 'Властивості та формули',
       wide: true,
       body:
         '<div class="facts-head">' +
           '<div class="facts-icon">' + window.Board.shapeIcon(shapeId, 56) + '</div>' +
-          '<div class="small muted" style="line-height:1.6">' + mathHtml(facts.notes || '') + '</div>' +
+          '<div class="facts-note">' + MathFmt.text(facts.notes) + '</div>' +
         '</div>' +
         '<div class="facts-cols">' +
-          '<div><div class="board-opts__label" style="margin-bottom:10px">Властивості</div>' +
-            list(facts.props) + '</div>' +
-          '<div><div class="board-opts__label" style="margin-bottom:10px">Формули</div>' +
-            list(facts.formulas, 'facts-list--mono') + '</div>' +
+          '<div>' + part('Властивості', facts.props) + '</div>' +
+          '<div>' + part('Формули', facts.formulas) + '</div>' +
         '</div>' +
         /* Окремим блоком на всю ширину, бо саме ці факти й потрібні на
            уроці: фігуру рідко розглядають саму собою, а щойно проводиш у
            ній відрізок — починається теорема. */
-        (facts.lines && facts.lines.length
-          ? '<div class="facts-more">' +
-              '<div class="board-opts__label" style="margin-bottom:10px">' +
-                'Побудови: відрізки, діагоналі, дотичні</div>' +
-              list(facts.lines) +
-            '</div>'
-          : ''),
+        '<div class="facts-more">' + part('Побудови: відрізки, діагоналі, дотичні', facts.lines) + '</div>',
       buttons: [
         { label: 'Закрити', kind: 'btn--primary', act: 'ok' }
       ]

@@ -141,6 +141,7 @@
       notes: [],
       tginbox: [],    // завдання з Telegram: {id: tg+update_id, photo, text, tag, at, used} (tginbox.js)
       boardat: [],    // де лишили дошку: {id: урок, sl: слайд, at} — для інших пристроїв (S.rememberSlide)
+      daysoff: [],    // вихідні: {id: '2026-12-29'} (S.toggleDayOff)
       boards: []      // {id, lessonId, slides:[{id,title,bg,items:[]}], updatedAt}
     };
   }
@@ -2127,6 +2128,33 @@
     return dropLessons(extra);
   };
 
+  /* ---------- Вихідні ----------
+     Номер запису — сама дата: день, позначений двічі чи на двох пристроях,
+     лишається одним записом. Уроків, що вже стоять, вихідний не чіпає —
+     перенести їх чи скасувати, вирішує репетитор; нових постійний розклад
+     на нього не ставить (S.freedSlots). */
+  S.isDayOff = function (day) { return !!S.get('daysoff', day); };
+
+  /** Вихідні від from до to включно: ['2026-12-29', …] за порядком. */
+  S.daysOffBetween = function (from, to) {
+    var a = U.ymd(from), b = U.ymd(to);
+    return db.daysoff.map(function (x) { return x.id; }).filter(function (d) { return d >= a && d <= b; }).sort();
+  };
+
+  /** Позначити день вихідним; ще раз — знову робочий. */
+  S.toggleDayOff = function (day) {
+    if (!S.remove('daysoff', day)) { S.add('daysoff', { id: day }); return; }
+    // уроки, яких через вихідний не створено, — на місце; далі за fillUntil розклад і так ще порожній
+    if (day <= db.fillUntil) S.students().forEach(function (st) { S.fillStudentTemplate(st.id, 1, day); });
+  };
+
+  /** Місця постійного розкладу, які лишаються порожніми: звільнені рукою (slotGone) і всі, що припали на вихідні. */
+  S.freedSlots = function (st) {
+    var out = (st.slotGone || []).slice();
+    db.daysoff.forEach(function (x) { st.schedule.forEach(function (s) { out.push(x.id + 'T' + s.time); }); });
+    return out;
+  };
+
   /**
    * Створити уроки за постійним розкладом одного учня — від дати `from`
    * (за замовчуванням сьогодні) на `days` уперед. Дублікати пропускаються.
@@ -2139,9 +2167,9 @@
     var made = 0;
 
     var nowTs = new Date();
-    // місця, звільнені рукою (урок перенесли чи видалили), не заповнюємо знову
+    // місця, звільнені рукою (урок перенесли чи видалили), і вихідні не заповнюємо
     var gone = {};
-    (st.slotGone || []).forEach(function (x) { gone[x] = 1; });
+    S.freedSlots(st).forEach(function (x) { gone[x] = 1; });
 
     var weekStart = U.startOfWeek(start);
     while (weekStart <= end) {
@@ -2164,7 +2192,7 @@
    * межу заповнення), — з тими самими номерами, які вони отримають, коли
    * їх створять (templateId). Для календаря: розклад триває й далі, ніж
    * заповнено, а коли урок справді створиться, це буде та сама подія, а не
-   * друга. Звільнені рукою місця й зайняті вже уроком — пропускаються.
+   * друга. Звільнені місця, вихідні й зайняті вже уроком — пропускаються.
    */
   S.slotOccurrences = function (from, to) {
     var out = [];
@@ -2182,7 +2210,7 @@
     S.students().forEach(function (st) {
       if (!st.schedule || !st.schedule.length) return;
       var gone = {};
-      (st.slotGone || []).forEach(function (x) { gone[x] = 1; });
+      S.freedSlots(st).forEach(function (x) { gone[x] = 1; });
       var weekStart = U.startOfWeek(from);
       while (weekStart <= to) {
         /* eslint-disable no-loop-func */

@@ -234,17 +234,21 @@
     '</button>';
   }
 
+  /** Дні списку: з уроками й вихідні — {дата: [уроки]}. */
+  function agendaDays(from, to) {
+    var byDay = {};
+    S.daysOffBetween(from, to).forEach(function (key) { byDay[key] = []; });
+    shown(S.lessonsBetween(from, to)).forEach(function (l) {
+      var key = l.date.slice(0, 10);
+      (byDay[key] = byDay[key] || []).push(l);
+    });
+    return byDay;
+  }
+
   function agendaHtml() {
     var today = U.today();
     var now = Date.now();
-    var lessons = shown(S.lessonsBetween(U.addDays(today, -AG_BACK), U.addDays(today, AG_AHEAD)));
-
-    var groups = [], byDay = {};
-    lessons.forEach(function (l) {
-      var key = l.date.slice(0, 10);
-      if (!byDay[key]) { byDay[key] = []; groups.push(key); }
-      byDay[key].push(l);
-    });
+    var byDay = agendaDays(U.addDays(today, -AG_BACK), U.addDays(today, AG_AHEAD)), groups = Object.keys(byDay).sort();
 
     var NOW = '<div class="ag-now" data-ag-now><span>Зараз</span></div>';
     var html = '', month = null, nowDone = false;
@@ -256,8 +260,11 @@
         month = m;
         html += '<div class="ag-month">' + U.MONTHS_NOM[d.getMonth()] + ' ' + d.getFullYear() + '</div>';
       }
-      var isToday = U.isSameDay(d, today);
-      var cards = '';
+      var isToday = U.isSameDay(d, today), cards = '';
+      if (S.isDayOff(key)) {
+        if (!nowDone && U.toDate(key).getTime() >= now) { nowDone = true; html += NOW; }
+        cards = '<div class="ag-off">Вихідний</div>';
+      }
       byDay[key].forEach(function (l, i) {
         if (!nowDone && U.toDate(l.date).getTime() >= now) {
           nowDone = true;
@@ -294,6 +301,22 @@
     return window.innerWidth <= 640 ? 'list' : 'week';
   }
 
+  /** Шапка дня: торкнулись дати — вихідний, ще раз — знову робочий. */
+  function dayHead(d, isToday) {
+    var key = U.ymd(d), off = S.isDayOff(key), dayL = shown(S.lessonsOnDay(d));
+    var n = dayL.filter(function (l) { return S.INACTIVE_STATUS.indexOf(l.status) < 0; }).length;
+    var tags = (n ? '<span class="cal-dayhead__n">' + n + '</span>' : '') +
+      (off ? '<span class="cal-dayhead__off">вихідний</span>' : '');
+    return '<button class="cal-dayhead' + (isToday ? ' is-today' : '') + (off ? ' is-off' : '') + '" ' +
+      'data-act="day-off" data-arg="' + key + '" aria-pressed="' + off + '" ' +
+      'title="' + (off ? 'Знову робочий день' : 'Позначити вихідним') + '">' +
+      '<div class="cal-dayhead__wd">' + U.DAYS_SHORT[d.getDay()] + '</div>' +
+      '<div class="cal-dayhead__num">' + d.getDate() + '</div>' +
+      (tags ? '<div class="cal-dayhead__tags">' + tags + '</div>' : '') +
+      dayEarnings(dayL) +
+      '</button>';
+  }
+
   V.schedule = function (query) {
     var panelHidden = V.panelHidden();
     var view = pickView(query);
@@ -322,18 +345,7 @@
     var gridH = (range.to - range.from) * HOUR_PX;
 
     /* --- шапка з днями --- */
-    var head = days.map(function (d) {
-      var isToday = U.isSameDay(d, today);
-      var dayL = shown(S.lessonsOnDay(d));
-      var n = dayL.filter(function (l) { return S.INACTIVE_STATUS.indexOf(l.status) < 0; }).length;
-      var money = dayEarnings(dayL);
-      return '<div class="cal-dayhead' + (isToday ? ' is-today' : '') + '">' +
-        '<div class="cal-dayhead__wd">' + U.DAYS_SHORT[d.getDay()] + '</div>' +
-        '<div class="cal-dayhead__num">' + d.getDate() + '</div>' +
-        (n ? '<div class="cal-dayhead__n">' + n + '</div>' : '') +
-        money +
-        '</div>';
-    }).join('');
+    var head = days.map(function (d) { return dayHead(d, U.isSameDay(d, today)); }).join('');
 
     /* --- лінійка годин --- */
     var gutter = '';
@@ -386,7 +398,7 @@
         }
       }
 
-      return '<div class="cal-day' + (U.isSameDay(d, today) ? ' is-today' : '') +
+      return '<div class="cal-day' + (U.isSameDay(d, today) ? ' is-today' : '') + (S.isDayOff(U.ymd(d)) ? ' is-off' : '') +
         '" data-day="' + U.ymd(d) + '" data-from="' + range.from + '">' +
         nowLine + blocks + '</div>';
     }).join('');
@@ -504,8 +516,8 @@
           '</div>' +
           // пальцем урок не тягнуть, а тримають — і підказка каже саме це
           '<div class="cal-hint">' + icon('info', 14) + (isTouchy()
-            ? ' Торкніться вільного місця — новий урок. Потримайте урок, щоб перенести; потримайте нижній край — змінити тривалість.'
-            : ' Клік по вільному місцю — новий урок. Урок можна перетягнути, а за нижній край — змінити тривалість.') +
+            ? ' Торкніться вільного місця — новий урок, дати вгорі — вихідний. Потримайте урок, щоб перенести; потримайте нижній край — змінити тривалість.'
+            : ' Клік по вільному місцю — новий урок, по даті вгорі — вихідний. Урок можна перетягнути, а за нижній край — змінити тривалість.') +
           '</div>' +
         '</div>' +
 

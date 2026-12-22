@@ -172,6 +172,78 @@ scenario('Звільнене рукою місце не заповнюється
   same(lessonsAt(S, y.st.id, y.iso).length, 0, 'на місці перенесеного уроку двійника немає');
 });
 
+/* 22.12 (скрин Preply): «мати змогу помітити дейофф, як в преплай». */
+scenario('Вихідний: постійний розклад уроків на нього не ставить, а знятий — повертає', function () {
+  var t = freshStore(), S = t.S;
+  var x = studentWithSlot(S, 3, '10:19'), day = x.iso.slice(0, 10), next = isoIn(10, '10:19');
+  ok(!S.isDayOff(day), 'спершу день звичайний');
+  S.toggleDayOff(day);
+  ok(S.isDayOff(day) && !S.isDayOff(next.slice(0, 10)), 'вихідний — лише цей день, а не щотижня');
+  same(t.marks['daysoff/' + day], 'mark', 'позначка їде на сервер');
+  S.autoFillTemplates();
+  same(lessonsAt(S, x.st.id, x.iso).length, 0, 'на вихідний уроку немає');
+  same(lessonsAt(S, x.st.id, next).length, 1, 'за тиждень — як завжди');
+  S.toggleDayOff(day);
+  ok(!S.isDayOff(day), 'ще раз — знову робочий');
+  same(t.marks['daysoff/' + day], 'del', 'і на сервері позначки немає');
+  function dates() { return S.db().lessons.filter(function (l) { return l.studentId === x.st.id; }).map(function (l) { return l.date; }).sort().join(); }
+  same(dates(), [3, 10, 17, 24].map(function (n) { return isoIn(n, '10:19'); }).join(), 'розклад такий, ніби дня й не позначали');
+});
+
+scenario('Вихідний не чіпає уроків, що вже стоять, і не повертає видалених', function () {
+  var S = freshStore().S;
+  var x = studentWithSlot(S, 3, '10:19'), y = studentWithSlot(S, 3, '12:29'), day = x.iso.slice(0, 10), n;
+  studentWithSlot(S, 1, '08:11');
+  S.autoFillTemplates();
+  n = S.db().lessons.length;
+  S.toggleDayOff(isoIn(10, '10:19').slice(0, 10));        // ще один вихідний, його не знімаємо
+  S.toggleDayOff(day);
+  same(lessonsAt(S, x.st.id, x.iso).length, 1, 'урок, що вже стояв, лишився: перенести його чи скасувати, вирішує репетитор');
+  S.removeLesson(lessonsAt(S, y.st.id, y.iso)[0].id);
+  S.toggleDayOff(day);
+  same(lessonsAt(S, x.st.id, x.iso).length, 1, 'день знову робочий — двійника немає');
+  same(lessonsAt(S, y.st.id, y.iso).length, 0, 'і видалений не повернувся');
+  same(S.db().lessons.length, n - 1, 'в інші дні — теж нічого нового');
+  same(S.get('students', y.st.id).slotGone.join(), y.iso, 'і в записі учня вихідний нічого не дописав');
+});
+
+scenario('Вихідний далеко наперед, де розклад ще не заповнено', function () {
+  var S = freshStore().S;
+  var x = studentWithSlot(S, 45, '10:19'), day = x.iso.slice(0, 10), week = isoIn(52, '10:19');
+  S.autoFillTemplates();
+  S.toggleDayOff(day);
+  function promised() {
+    return S.slotOccurrences(new Date(isoIn(40, '00:00')), new Date(isoIn(58, '00:00')))
+      .filter(function (l) { return l.studentId === x.st.id; }).map(function (l) { return l.date; }).join();
+  }
+  same(promised(), week, 'календарю Google того дня уроку теж не обіцяємо');
+  S.toggleDayOff(day);
+  same(promised(), [x.iso, week].join(), 'зняли — обіцяємо');
+  same(lessonsAt(S, x.st.id, x.iso).length, 0, 'а самого уроку ще немає — як і в сусідні тижні');
+});
+
+scenario('Вихідний у стрічці календаря: щотижневе повторення того дня пропускає', function () {
+  var t = freshStore(), S = t.S;
+  t.ctx.Intl = { DateTimeFormat: function () { return { resolvedOptions: function () { return { timeZone: 'Europe/Kyiv' }; } }; } };
+  vm.runInContext(src('assets/js/ics.js'), t.ctx, { filename: 'ics.js' });
+  var x = studentWithSlot(S, 3, '10:19');
+  function skipped() {
+    var ev = t.ctx.ICS.build().replace(/\r\n /g, '').split('BEGIN:VEVENT').filter(function (e) { return e.indexOf('slot-' + x.st.id) > 0; })[0];
+    return (/^EXDATE.*$/m.exec(ev) || [''])[0].indexOf(x.iso.replace(/[-:]/g, '')) > 0;
+  }
+  ok(!skipped(), 'звичайний день — у повторенні');
+  S.toggleDayOff(x.iso.slice(0, 10));
+  ok(skipped(), 'вихідний — виняток');
+  S.toggleDayOff(x.iso.slice(0, 10));
+  ok(!skipped(), 'знову робочий — знову в повторенні');
+});
+
+scenario('Вихідні між датами — за порядком і з обома краями', function () {
+  var S = freshStore().S;
+  ['2027-01-03', '2026-12-29', '2027-01-02', '2027-01-04', '2026-12-28'].forEach(S.toggleDayOff);
+  same(S.daysOffBetween(new Date(2026, 11, 29), new Date(2027, 0, 3)).join(), '2026-12-29,2027-01-02,2027-01-03', 'лише потрібні');
+});
+
 scenario('Заповнення не створює уроків у минулому', function () {
   var S = freshStore().S;
   var x = studentWithSlot(S, -2, '09:19');

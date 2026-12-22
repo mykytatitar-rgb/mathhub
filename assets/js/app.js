@@ -1018,6 +1018,7 @@
     // вигляд пишемо в адресу завжди: на телефоні без нього відкривається список
     'cal-view': function (arg) { setQuery({ v: arg, off: '' }); },
     'cal-nav': function (arg) { setQuery({ off: arg === '0' ? '' : arg }); },
+    'day-off': function (arg) { S.toggleDayOff(arg); App.render(); },
     'cal-panel': function () { V.toggleCalPanel(); App.render(); },
     'cal-money': function () { V.toggleCalMoney(); App.render(); },
     'rates-refresh': function () {

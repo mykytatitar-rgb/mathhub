@@ -767,6 +767,23 @@ scenario('Записи: різні учні з двох пристроїв, то
   });
 });
 
+scenario('Записи: вихідний, позначений тут, є і на іншому пристрої; зняли — зник і там', function () {
+  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
+  var RA = A.ctx.RecSync, RB = B.ctx.RecSync;
+  A.db.daysoff = []; B.db.daysoff = [];
+  RA.start(); RB.start();
+  return wait(50).then(function () {
+    A.db.daysoff.push({ id: '2026-12-29' }); A.ctx.S.save(); RA.scan();
+    return RA.flush();
+  }).then(function () { return RB.pull(); })
+  .then(function () {
+    same(B.db.daysoff.map(function (x) { return x.id; }).join(), '2026-12-29', 'дійшло');
+    B.db.daysoff.length = 0; B.ctx.S.save(); RB.markDeleted('daysoff', '2026-12-29');
+    return RB.flush();
+  }).then(function () { return RA.pull(); })
+  .then(function () { same(A.db.daysoff.length, 0, 'і зняте — теж'); });
+});
+
 scenario('Дві вкладки: відправлене іншою «видалено» не стирає урок, який тим часом повернули', function () {
   var srv = new Server();
   var T1 = new Device('A', srv), T2 = new Device('A', srv, T1.ls), B = new Device('B', srv);

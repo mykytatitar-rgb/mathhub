@@ -1870,15 +1870,23 @@ a { color: inherit; text-decoration: none; }
 .cal-head__days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .cal--day .cal-head__days { grid-template-columns: minmax(0, 1fr); }
 
-.cal-dayhead { padding: 9px 6px 10px; text-align: center; border-left: 1px solid var(--line); }
+/* Шапка дня — кнопка «вихідний» */
+.cal-dayhead {
+  display: flex; flex-direction: column; align-items: center;
+  min-width: 0; padding: 9px 6px 10px;
+  border: 0; border-left: 1px solid var(--line);
+  background: none; font: inherit; cursor: pointer;
+}
 .cal-dayhead:first-child { border-left: 0; }
+@media (hover: hover) { .cal-dayhead:hover { background: #FFF9E3; } }
+.cal-dayhead__tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 3px; }
+.cal-dayhead__off { font-size: 10px; font-weight: 700; color: #7A5B00; }
 .cal-dayhead__wd {
   font-size: 10.5px; font-weight: 700; letter-spacing: .6px;
   text-transform: uppercase; color: var(--muted);
 }
 .cal-dayhead__num { font-size: 19px; font-weight: 800; letter-spacing: -.5px; margin-top: 2px; }
 .cal-dayhead__n {
-  display: inline-block; margin-top: 3px;
   font-size: 10px; font-weight: 700;
   background: var(--blue-50); color: var(--blue-700);
   border-radius: 20px; padding: 0 6px;
@@ -1913,6 +1921,10 @@ a { color: inherit; text-decoration: none; }
 .cal-day { position: relative; border-left: 1px solid var(--line); min-width: 0; }
 .cal-day:first-child { border-left: 0; }
 .cal-day.is-today { background: rgba(75, 63, 219, .03); }
+/* Вихідний — уся колонка, як у Preply: без ліній годин, і сьогоднішній теж */
+.cal-dayhead.is-off, .cal-day.is-off { background: #FFF0BD; }
+/* картка уроку напівпрозора (її колір — у style) і на жовтому губилась */
+.cal-day.is-off .cal-ev { background: #fff !important; }
 
 .cal-ev {
   position: absolute;
@@ -2116,6 +2128,7 @@ body.is-navdrag .nav-item { touch-action: none; }
 }
 .ag-day.is-today .ag-date__wd { color: var(--ink); }
 .ag-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ag-off { padding: 11px 14px; border-radius: 12px; background: #FFF0BD; color: #7A5B00; font-weight: 700; }
 
 .ag-ev {
   display: flex; align-items: center; gap: 10px;

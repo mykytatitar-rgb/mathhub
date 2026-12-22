@@ -74,6 +74,7 @@
     [/:(?=\s)|\.(?=\s|$)/g, ','],
     [re('(^|[^' + LETTERS + '=])(VV)\\s*[-–—]\\s*(' + LINES + ')', 'g'), '$1,$3 $2'],              // «AM — медіана»
     [/\s*=\s*|\s+дорівню(?:є|ють)\s+/g, '='],
+    [re('((?:' + LINES + ')(?:\\s+[ву]\\s+точ[' + UA + ']+)?)\\s+(V{1,2}(?:=[^\\s,;]+)?)\\s+(?:і|й|та)\\s+(?=V{1,2}(?:[\\s,;=]|$))', 'gi'), '$1 $2,$1 '],   // «висоти AH і BK»
     [re('(^|[\\s,;])(V{1,3})\\s+(?=[\\d√])', 'g'), '$1$2='],                                        // «AB 5» — теж «AB=5»
     [/([\d)])\s*(см|дм|мм|м|°)(?=[\s,;]|$)/g, '$1'],
     [/([Бб]ічн[а-яіїєґ]*)\s+сторон[а-яіїєґ]*/g, '$1'],
@@ -571,9 +572,13 @@
 
   /* ---------- Коло ---------- */
 
+  /* Де на колі перша, друга… лінія кожного виду (у хорди — її середина): друга хорда навпроти першої, радіуси — врізнобіч.
+     Спільні літери зводить рушій (meetAtLetters). */
+  var PLACES = { radius: [35, 155, 275, 95], diameter: [0, 60, 120, 30], chord: [270, 90, 0, 180], tangent: [60, 300, 180, 120] };
+
   /** Лінія кола: радіус чи діаметр із числом задають і саме коло. */
-  function circleLine(R, k, a1, name, value) {
-    var c = { k: k, a1: a1 }, v = numberOf(value), per = { radius: 1, diameter: 2 }[k];
+  function circleLine(R, k, name, value) {
+    var c = { k: k, a1: PLACES[k][R.cons.filter(function (x) { return x.k === k; }).length % 4] }, v = numberOf(value), per = { radius: 1, diameter: 2 }[k];
     if (name) c.nm = name.length > 1 ? name.split('') : name;
     if (value) c.sl = { 0: value };
     if (v > 0 && per) { R.r = v / per; R.numbers = true; }
@@ -583,12 +588,12 @@
 
   var CIRCLE = [
     ['^кол[оа](?:\\s+(?:з\\s+центром\\s+)?(V))?$', function (R, m) { if (m[1]) R.names = [m[1]]; }],
-    ['^([Rr])=(.+)$', function (R, m) { circleLine(R, 'radius', 35, '', m[2]); }],
-    ['^([Dd])=(.+)$', function (R, m) { circleLine(R, 'diameter', 0, '', m[2]); }],
-    ['^радіус[' + UA + ']*\\s*(V{0,2})\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'radius', 35, m[1].replace(R.names[0], ''), m[2]); }],
-    ['^діаметр[' + UA + ']*\\s*(VV)?\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'diameter', 0, m[1], m[2]); }],
-    ['^хорд[' + UA + ']*\\s*(VV)?\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'chord', 220, m[1], m[2]); }],
-    ['^дотичн[' + UA + ']*(?:\\s+[ву]\\s+точці)?\\s*(V)?$', function (R, m) { circleLine(R, 'tangent', 60, m[1]); }]
+    ['^([Rr])=(.+)$', function (R, m) { circleLine(R, 'radius', '', m[2]); }],
+    ['^([Dd])=(.+)$', function (R, m) { circleLine(R, 'diameter', '', m[2]); }],
+    ['^радіус[' + UA + ']*\\s*(V{0,2})\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'radius', m[1].replace(R.names[0], ''), m[2]); }],
+    ['^діаметр[' + UA + ']*\\s*(VV)?\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'diameter', m[1], m[2]); }],
+    ['^хорд[' + UA + ']*\\s*(VV)?\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'chord', m[1], m[2]); }],
+    ['^дотичн[' + UA + ']*(?:\\s+[ву]\\s+точ[' + UA + ']+)?\\s*(V)?$', function (R, m) { circleLine(R, 'tangent', m[1]); }]
   ].map(function (x) { return [re(x[0]), x[1]]; });
 
   function parseCircle(list) {
@@ -602,12 +607,8 @@
       var v = numberOf(c.sl && c.sl[0]);
       if (v > 2 * R.r) said = 'Хорда ' + c.sl[0] + ' довша за діаметр';
       var half = v > 0 ? Math.asin(Math.min(1, v / (2 * R.r))) / DEG : 50;
-      c.a1 = 270 - half; c.a2 = 270 + half;
+      c.a2 = c.a1 + half; c.a1 -= half;
     });
-    // та сама літера — та сама точка: радіус OA веде до кінця хорди AB
-    var at = {};
-    R.cons.forEach(function (c) { if (c.k === 'chord' && c.nm) { at[c.nm[0]] = c.a1; at[c.nm[1]] = c.a2; } });
-    R.cons.forEach(function (c) { if (typeof c.nm === 'string' && at[c.nm] != null) c.a1 = at[c.nm]; });
     return said ? bad(said) : R;
   }
 

@@ -2210,6 +2210,26 @@
    * налазити на саму лінію. Розмір і відступ ділимо на масштаб — тоді
    * підпис лишається однаковим на екрані за будь-якого наближення.
    */
+  /* Літера центра — посередині найширшого проміжку між лініями, що виходять із центра o (за годинником від правого боку). */
+  function centreDir(it, o) {
+    var dirs = [];
+    (drawItems || []).forEach(function (x) {
+      var g = x.t === 'd' && x.pid === it.id && prims.get(x);
+      (g ? g.segs : []).forEach(function (s) {
+        if (distToSegment(o[0], o[1], s[0], s[1], s[2], s[3]) > 1) return;
+        [[s[0], s[1]], [s[2], s[3]]].forEach(function (p) {
+          if (Math.hypot(p[0] - o[0], p[1] - o[1]) > 1) dirs.push(normDeg(Math.atan2(p[1] - o[1], p[0] - o[0]) / D2R));
+        });
+      });
+    });
+    var best = { gap: 0, mid: 135 };                 // порожньо — ліворуч унизу
+    dirs.sort(function (a, b) { return a - b; }).forEach(function (a, i) {
+      var gap = i + 1 < dirs.length ? dirs[i + 1] - a : dirs[0] + 360 - a;
+      if (gap > best.gap + 0.01) best = { gap: gap, mid: a + gap / 2 };
+    });
+    return [Math.cos(best.mid * D2R), Math.sin(best.mid * D2R)];
+  }
+
   function drawVertexLabels(ctx, it, scale) {
     var s = scale || 1;
     var sh = SHAPES[it.sh];
@@ -2233,8 +2253,9 @@
     for (i = 0; i < pts.length; i++) { cx += pts[i][0]; cy += pts[i][1]; }
     cx /= pts.length; cy /= pts.length;
 
+    var round = !!(sh && sh.round);
     var size = 15 / s;
-    var away = 13 / s;
+    var away = (round ? 15 : 13) / s;
 
     ctx.save();
     ctx.font = '700 ' + size + 'px Manrope, "Segoe UI", system-ui, sans-serif';
@@ -2243,12 +2264,12 @@
     ctx.lineWidth = 3 / s;
     ctx.strokeStyle = '#fff';                 // світла обводка, щоб читалось на лінії
     ctx.fillStyle = it.c || '#0D2149';
+    if (round) { ctx.beginPath(); ctx.arc(cx, cy, 3 / s, 0, Math.PI * 2); ctx.fill(); }      // сам центр
 
     for (i = 0; i < pts.length && i < VERTEX_LETTERS.length; i++) {
-      var dx = pts[i][0] - cx, dy = pts[i][1] - cy;
-      var len = Math.hypot(dx, dy) || 1;
-      var lx = pts[i][0] + (dx / len) * away;
-      var ly = pts[i][1] + (dy / len) * away;
+      var dir = round ? centreDir(it, pts[i]) : unit2([cx, cy], pts[i]);
+      var lx = pts[i][0] + dir[0] * away;
+      var ly = pts[i][1] + dir[1] * away;
       var ch = vertexName(it, i);
       ctx.strokeText(ch, lx, ly);
       ctx.fillText(ch, lx, ly);
@@ -4034,6 +4055,21 @@
     moveItem(it, m1[0] - m0[0], m1[1] - m0[1]);
   }
 
+  /* Кут самого кола не видно — видно радіуси, хорди й точки на ньому: переводимо їхні кути (t → d + k·t).
+     Дуга йде від a1 до a2 проти годинника, тож після дзеркала її кінці міняються місцями. */
+  function turnOnCircle(items, host, M) {
+    if (!(SHAPES[host.sh] || {}).round) return;
+    var k = M.axis ? -1 : 1, d = M.axis === 'x' ? 180 : M.axis ? 0 : -M.deg;
+    items.forEach(function (x) {
+      if (x.t === 'o' && x.on && x.on.pid === host.id && x.on.kind === 'circle') x.on.t = roundDeg(normDeg(d + k * x.on.t));
+      if (x.t !== 'd' || x.pid !== host.id || x.a1 == null) return;
+      var a = d + k * x.a1, lap = normDeg(a) - a, b = x.a2 == null ? null : d + k * x.a2 + lap;
+      var swap = M.axis && b != null && x.k !== 'chord' && x.k !== 'secant';
+      x.a1 = swap ? b : a + lap;
+      if (b != null) x.a2 = swap ? a + lap : b;
+    });
+  }
+
   /* Що має сенс дзеркалити й крутити: креслення, а не написи й фото. */
   var TURNS = { g: 1, l: 1, a: 1, p: 1, q: 1, o: 1 };
 
@@ -4042,7 +4078,8 @@
     if (!b) return false;
     var c = [(b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2];
     this.snapshot();
-    sel.forEach(function (it) { turnItem(it, M, c); });
+    var all = this.items();
+    sel.forEach(function (it) { turnItem(it, M, c); turnOnCircle(all, it, M); });
     this.changed();
     if (this.opts.onSelect) this.opts.onSelect(sel);
     return true;
@@ -5845,7 +5882,9 @@
     if (this._erasing) { this._erase(w.x, w.y); return; }
 
     if (this._resize) {
-      resizeByHandle(this._resize.item, this._resize.id, w.x + this._resize.dx, w.y + this._resize.dy, e.shiftKey);
+      var rz = this._resize, rot0 = rz.item.rot || 0;
+      resizeByHandle(rz.item, rz.id, w.x + rz.dx, w.y + rz.dy, e.shiftKey);
+      if (rz.id === 'rot') turnOnCircle(this.items(), rz.item, { deg: (rz.item.rot || 0) - rot0 });
       this.render();
       if (this.opts.onSelect) this.opts.onSelect(this.selection);
       return;
@@ -7006,14 +7045,30 @@
       used.push(x);
       if (!same) self.slide.items.push(ided(x));
     });
+    if (R.round) meetAtLetters(used);
     var gone = had.filter(function (x) { return used.indexOf(x) < 0 && says && says(x); });
     this.slide.items = this.items().filter(function (x) { return gone.indexOf(x) < 0; });
   };
 
-  /** Хорда завдовжки як c — але там, куди її повернули. */
+  /** Хорда завдовжки як c — але там, куди її повернули чи віддзеркалили. */
   function chordLike(x, c) {
-    var mid = (x.a1 + x.a2) / 2, half = (c.a2 - c.a1) / 2;
+    var mid = (x.a1 + x.a2) / 2, half = (c.a2 - c.a1) / 2 * (x.a2 < x.a1 ? -1 : 1);
     x.a1 = mid - half; x.a2 = mid + half;
+  }
+
+  /* Та сама літера — та сама точка кола: радіус OA, дотична в A й хорда AB сходяться в одній A.
+     Місце дає діаметр, далі хорда; решта підходить до них. */
+  function meetAtLetters(lines) {
+    var at = {}, rank = { diameter: 0, chord: 1 };
+    function r(x) { return rank[x.k] == null ? 2 : rank[x.k]; }
+    lines.slice().sort(function (x, y) { return r(x) - r(y); }).forEach(function (x) {
+      var nm = [].concat(x.nm || []), chord = x.k === 'chord';
+      function end(i) { return x.k === 'diameter' ? x.a1 + 180 * (1 - i) : i ? x.a2 : x.a1; }
+      var i = nm.findIndex(function (n) { return at[n] != null; }), by = i < 0 ? 0 : at[nm[i]] - end(i);
+      x.a1 += by;
+      if (chord) x.a2 = at[nm[1]] != null ? at[nm[1]] : x.a2 + by;
+      nm.forEach(function (n, j) { at[n] = end(j); });
+    });
   }
 
   /* Записати функції в площину; поки масштаб не обрали руками (auto), вікно — під них. */

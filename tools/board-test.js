@@ -2404,6 +2404,28 @@ scenario('Розгорнутий кут теж можна підписати', f
   ok(Math.abs(a[1] - 200) < 1 && a[2] > 100 && a[2] < 160, 'напис — усередині, під стороною: ' + a.slice(1, 3).map(Math.round));
 });
 
+scenario('Та сама літера на колі — та сама точка', function () {
+  function put(cons, it, b) { b = b || engine().b; return { b: b, it: b.putFigure({ sh: 'circle', round: true, r: 5, names: ['O'], numbers: true, cons: cons }, { it: it, says: function () { return true; } }) }; }
+  function ends(D) {
+    var at = {}, p = drawn(D.b).filter(function (x) { return x.op === 'fillText' && /^[A-Z]$/.test(x.a[0]) && x.a[0] !== 'O'; });
+    p.forEach(function (x) { (at[x.a[0]] = at[x.a[0]] || []).push(Math.round(x.a[1]) + ':' + Math.round(x.a[2])); });
+    return Object.keys(at).sort().map(function (k) { return k + at[k].filter(function (v, i, l) { return l.indexOf(v) === i; }).length; }).join(' ');
+  }
+  same(ends(put([{ k: 'radius', a1: 35, nm: 'A' }, { k: 'tangent', a1: 60, nm: 'A' }])), 'A1', 'радіус OA і дотична в точці A');
+  same(ends(put([{ k: 'radius', a1: 35, nm: 'A' }, { k: 'radius', a1: 155, nm: 'B' }, { k: 'chord', a1: 220, a2: 320, nm: ['A', 'B'] }])), 'A1 B1', 'два радіуси до кінців хорди');
+  same(ends(put([{ k: 'chord', a1: 220, a2: 320, nm: ['A', 'C'] }, { k: 'chord', a1: 40, a2: 140, nm: ['B', 'C'] }, { k: 'diameter', a1: 0, nm: ['A', 'B'] }])), 'A1 B1 C1', 'трикутник на діаметрі: AB, AC і BC сходяться');
+  var D = put([{ k: 'chord', a1: 220, a2: 320, nm: ['A', 'B'] }, { k: 'radius', a1: 35, nm: 'A' }]);
+  D.b.setSelection([D.it]); D.b.turnSelection(90);
+  var mid = D.b.constructionsOf(D.it)[0], was = (mid.a1 + mid.a2) / 2;
+  D = put([{ k: 'chord', a1: 240, a2: 300, nm: ['A', 'B'] }, { k: 'radius', a1: 35, nm: 'A' }], D.it, D.b);
+  same(ends(D), 'A1 B1', 'коло повернули, хорду вкоротили — радіус усе одно до її кінця');
+  mid = D.b.constructionsOf(D.it)[0]; same(Math.round((mid.a1 + mid.a2) / 2), Math.round(was), 'і хорда там, куди її повернули');
+  D.b.setSelection([D.it]); D.b.mirrorSelection('x');
+  var A = drawn(D.b).filter(function (x) { return x.op === 'fillText' && x.a[0] === 'A'; })[0].a.join();
+  put([{ k: 'chord', a1: 240, a2: 300, nm: ['A', 'B'] }, { k: 'radius', a1: 35, nm: 'A' }], D.it, D.b);
+  same(drawn(D.b).filter(function (x) { return x.op === 'fillText' && x.a[0] === 'A'; })[0].a.join(), A, 'віддзеркалили й дописали умову — A лишилась на місці');
+});
+
 scenario('Коло за умовою: радіус, хорда з кінцями, дотична', function () {
   var e = engine(), b = e.b;
   var it = b.putFigure({ sh: 'circle', round: true, r: 5, names: ['Q'], numbers: true, cons: [{ k: 'radius', a1: 35, sl: { 0: '5' } }, { k: 'chord', a1: 233, a2: 307, nm: ['A', 'B'], sl: { 0: '6' } }] });
@@ -2460,6 +2482,67 @@ scenario('Вершина в куті рамки: потягли за верши�
   var P = e.Board.shapePoints(t), was = JSON.stringify(P.slice(1));
   drag(b, P[0][0], P[0][1], 30, 30);
   same(JSON.stringify(e.Board.shapePoints(t).slice(1).map(function (p) { return p.map(Math.round); })), JSON.stringify(P.slice(1).map(function (p) { return p.map(Math.round); })), 'повернута — так само: решта вершин на місці');
+});
+
+/* «Коло O» з радіусом: літера лягала просто на точку центра й читалась як кільце. */
+scenario('Літера центра кола — поруч із точкою, у вільному проміжку між радіусами', function () {
+  function look(lines, rot) {
+    var b = engine().b, it = { id: 'K', t: 'g', sh: 'circle', c: '#000', w: 3, a: [200, 200, 500, 500], lb: 1, rot: rot || 0 };
+    b.items().push(it);
+    lines.forEach(function (x) { b.addConstruction(it, x); });
+    var p = drawn(b), t = p.filter(function (x) { return x.op === 'fillText' && x.a[0] === 'O'; })[0].a, dx = t[1] - 350, dy = 350 - t[2];
+    return { r: Math.round(Math.hypot(dx, dy)), deg: Math.round((Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360),
+      dot: p.some(function (x) { return x.op === 'arc' && Math.abs(x.a[0] - 350) < 0.01 && Math.abs(x.a[1] - 350) < 0.01 && x.a[2] < 6; }) };
+  }
+  var L = look([]);
+  ok(L.dot && L.r >= 12 && L.r <= 18, 'саме коло — точка центра й літера поруч: ' + L.r + ' px');
+  same(look([{ k: 'radius', a1: 90 }]).deg, 270, 'радіус угору — літера внизу');
+  same([look([{ k: 'diameter', a1: 0 }, { k: 'radius', a1: 90 }]).deg, look([{ k: 'diameter', a1: 0 }, { k: 'radius', a1: 270 }]).deg].join(), '270,90', 'діаметр і радіус — по другий бік від радіуса');
+  same(look([{ k: 'chord', a1: 10, a2: 80 }]).deg, L.deg, 'хорда повз центр не заважає');
+});
+
+/* Кут самого кола не видно: кнопка «Повернути» крутила його, а радіуси й хорди стояли. */
+scenario('Коло повертається й перевертається разом із тим, що на ньому', function () {
+  function desk() {
+    var b = engine().b, K = { id: 'K', t: 'g', sh: 'circle', c: '#000', w: 3, a: [200, 200, 500, 500] };
+    b.items().push(K, { id: 'P', t: 'o', n: 'P', c: '#000', on: { pid: 'K', kind: 'circle', t: 45 }, p: [456, 244] });
+    [{ k: 'radius', a1: 0, nm: 'M' }, { k: 'chord', a1: 100, a2: 170, nm: ['A', 'B'] }].forEach(function (x) { b.addConstruction(K, x); });
+    b.setSelection([K]);
+    return b;
+  }
+  // кут кожної літери навколо центра кола, проти годинникової стрілки
+  function look(b) {
+    var o = {};
+    drawn(b).forEach(function (x) { if (x.op === 'fillText' && /^[MAB]$/.test(x.a[0])) o[x.a[0]] = Math.round((Math.atan2(350 - x.a[2], x.a[1] - 350) * 180 / Math.PI + 360) % 360); });
+    b.setSelection([b.items()[1]]);
+    var h = handle(b, 'pt'); o.P = Math.round((Math.atan2(350 - h.y, h.x - 350) * 180 / Math.PI + 360) % 360);
+    b.setSelection([b.items()[0]]);
+    return [o.M, o.A, o.B, o.P].join();
+  }
+  var b = desk();
+  same(look(b), '0,100,170,45', 'як поставили');
+  b.turnSelection(90);
+  same(look(b), '270,10,80,315', 'чверть за годинником — разом радіус, хорда й точка');
+  b.undo();
+  same(look(b), '0,100,170,45', 'один крок назад');
+  b = desk(); b.mirrorSelection('x');
+  same(look(b), '180,80,10,135', 'зліва направо');
+  b = desk(); b.mirrorSelection('y');
+  same(look(b), '0,260,190,315', 'згори донизу');
+  b = desk(); var h = handle(b, 'rot');
+  drag(b, h.x, h.y, 500 - h.x, 350 - h.y);
+  same(look(b), '270,10,80,315', 'маркером повороту — так само');
+  b.undo(); same(look(b), '0,100,170,45', 'і назад — одним кроком');
+
+  // дуга після дзеркала — та сама дуга, а не решта кола
+  b = desk(); b.addConstruction(b.items()[0], { k: 'arc', a1: 200, a2: 260 }); b.setSelection([b.items()[0]]);
+  function arc() {
+    var t = drawn(b).filter(function (x) { return x.op === 'lineTo' && Math.abs(Math.hypot(x.a[0] - 350, x.a[1] - 350) - 150) < 1; })
+      .map(function (x) { return Math.round((Math.atan2(350 - x.a[1], x.a[0] - 350) * 180 / Math.PI + 360) % 360); })
+      .filter(function (x) { return x > 185 && x < 355; });
+    return Math.min.apply(null, t) + '…' + Math.max.apply(null, t);
+  }
+  same(arc(), '204…260', 'дуга від 200° до 260°'); b.mirrorSelection('x'); same(arc(), '284…340', 'віддзеркалена — від 280° до 340°');
 });
 
 /* Кут рамки лягав просто на літеру: виділив трикутник — і не видно, де A, а де C. */

@@ -162,7 +162,17 @@ var c = R.cons.filter(function (x) { return x.k === 'chord'; })[0];
 same(c.nm.join(), 'A,B', 'кінці хорди названо');
 ok(c && Math.abs(2 * 5 * Math.sin((c.a2 - c.a1) * Math.PI / 360) - 6) < 1e-9 && c.sl[0] === '6', 'хорда справді 6');
 R = F.parse('коло O, R=5, хорда AB=8, радіус OA, дотична в точці B');
-ok(R.cons[2].a1 === R.cons[1].a1 && R.cons[3].a1 === R.cons[1].a2, 'радіус OA і дотична в B — до кінців тієї самої хорди');
+same(R.cons.map(function (x) { return x.k + [].concat(x.nm || []).join(''); }).join(' '), 'radius chordAB radiusA tangentB', 'радіус OA і дотична в B — кожна зі своєю літерою');
+function places(t) { return F.parse(t).cons.map(function (x) { return Math.round(x.a2 == null ? x.a1 : (x.a1 + x.a2) / 2); }); }
+ok(places('коло O, хорда AB, хорда CD').join() === '270,90', 'дві хорди — одна навпроти одної, а не одна на одній');
+['радіус OA, радіус OB, радіус OC', 'діаметр AB, діаметр CD', 'дотична, дотична'].forEach(function (t) {
+  var p = places('коло O, ' + t); ok(p.every(function (a, i) { return p.indexOf(a) === i; }), t + ' — у різних місцях: ' + p.join(', '));
+});
+function lines(t) { var R = F.parse(t); return R.err || R.cons.map(function (x) { return x.k + (x.i == null ? '' : x.i) + [].concat(x.nm || []).join('') + (x.sl ? '=' + x.sl[0] : ''); }).join(' ') + (R.skip.length ? ' ?' + R.skip.join() : ''); }
+same(lines('коло O, радіуси OA і OB'), 'radiusA radiusB', '«радіуси OA і OB»');
+same(lines('коло O, хорди AB=6 і CD=8'), 'chordAB=6 chordCD=8', '«хорди AB = 6 і CD = 8»');
+same(lines('коло O, дотичні в точках A та B'), 'tangentA tangentB', '«дотичні в точках A та B»');
+same(lines('ABC, висоти AH і BK'), 'height0H height1K', '«висоти AH і BK»');
 same(F.parse('коло R=r, дотична').cons.map(function (x) { return x.k; }).join(), 'radius,tangent', 'дотична, радіус буквою');
 same(JSON.stringify(F.parse('коло O, радіус OA=5, діаметр BC').cons.map(function (x) { return [x.k, x.nm, x.sl]; })), '[["radius","A",{"0":"5"}],["diameter",["B","C"],null]]', 'радіус і діаметр — з іменами');
 same([F.parse('коло радіуса 4').r, F.parse('коло діаметром 6').r].join(), '4,3', 'словами');

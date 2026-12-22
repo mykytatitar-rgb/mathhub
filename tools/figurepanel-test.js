@@ -158,6 +158,25 @@ scenario('Перевернути, повернути, накреслити то�
   ok(Math.abs(side(d, t, 0) / side(d, t, 2) - 0.6) < 0.01, 'сторони стали 6 : 10, як підписані');
 });
 
+/* Українська розкладка: клавіша F друкує «а», V — «м». Досі такі клавіші мовчали. */
+scenario('Клавіші дошки — за місцем на клавіатурі, хоч яка розкладка', function () {
+  var d = desk();
+  d.w.key('KeyF', 'а');
+  ok(!d.panel.hidden, 'F («а») — «Креслення»');
+  d.w.key('KeyF', 'f');
+  ok(d.panel.hidden, 'ще раз, уже англійською, — закрити');
+  d.w.key('KeyP', 'з'); same(d.b.tool, 'pen', 'P («з») — перо');
+  d.w.key('KeyV', 'м'); same(d.b.tool, 'select', 'V («м») — виділення');
+  d.w.key('KeyG', 'п'); ok(!d.graph.hidden, 'G («п») — графік');
+  var it = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [100, 100, 300, 200] };
+  d.w.draw(it);
+  d.w.key('KeyA', 'ф', { ctrlKey: true });
+  d.w.key('KeyD', 'в', { ctrlKey: true }); same(d.figs().length, 2, 'Ctrl+A, Ctrl+D — виділити й здублювати');
+  d.w.key('KeyZ', 'я', { ctrlKey: true }); same(d.figs().length, 1, 'Ctrl+Z');
+  d.w.key('KeyY', 'н', { ctrlKey: true }); same(d.figs().length, 2, 'Ctrl+Y');
+  d.w.key('', 'v'); same(d.b.tool, 'select', 'клавіатура без кодів — за літерою, як і було');
+});
+
 scenario('«Креслення», «Графік» і «Що робив учень» — та сама колонка, відкрита лише одна', function () {
   var d = desk(), act = d.w.V.boardActions;
   act['board-stlog']();

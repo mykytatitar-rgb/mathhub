@@ -37,6 +37,7 @@ function plain(html) { return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 /** document для світу перевірки; shown(вікно) — щойно вікно зʼявилось. */
 function page(shown) {
   var keydown = [], root = node();
+  root.hidden = true;                      // як у index.html: поки вікон немає
 
   function look(wrap) {
     var acts = {};
@@ -46,7 +47,7 @@ function page(shown) {
       text: plain(wrap.innerHTML),
       buttons: Object.keys(acts),
       isOpen: function () { return root.children.indexOf(wrap) >= 0; },
-      find: wrap.querySelector,
+      find: function (sel) { return wrap.querySelector(sel); },
       press: function (label) {
         if (!(label in acts)) throw new Error('у вікні немає кнопки «' + label + '»');
         wrap.querySelector('[data-mb="' + acts[label] + '"]').fire('click');

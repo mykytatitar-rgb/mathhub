@@ -41,6 +41,16 @@ function make(doc) {
     get hidden() { return 'hidden' in this.attrs; },
     set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; },
     get disabled() { return 'disabled' in this.attrs; },
+    get name() { return this.attrs.name; },
+    get type() { return this.attrs.type || (this.tag === 'input' ? 'text' : undefined); },
+    get dataset() {
+      var out = {};
+      Object.keys(this.attrs).forEach(function (k) {
+        if (k.indexOf('data-') === 0) out[k.slice(5).replace(/-(.)/g, function (_, c) { return c.toUpperCase(); })] = this.attrs[k];
+      }, this);
+      return out;
+    },
+    click: function () { this.fire('click'); },
     get classList() {
       var e = this;
       function list() { return (e.attrs['class'] || '').split(/\s+/).filter(Boolean); }
@@ -89,9 +99,11 @@ function make(doc) {
       if (m.index !== done) throw new Error('розмітка: ' + html.slice(done, done + 60));
       done = re.lastIndex;
       if (m[5]) { at.kids.push(plain(m[5])); continue; }
+      if (at.tag === 'option' && (m[2] === 'option' || (m[1] && m[1] !== 'option'))) at = at.parentNode;      // </option> в HTML можна не писати
       if (m[1]) {
         if (at.tag !== m[1]) throw new Error('</' + m[1] + '> закриває <' + at.tag + '>');
         if (at.tag === 'textarea') at.value = at.textContent;
+        if (at.tag === 'select') at.value = (at.querySelector('[selected]') || at.kids[0]).getAttribute('value');
         at = at.parentNode;
         continue;
       }

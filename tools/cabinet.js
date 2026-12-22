@@ -124,13 +124,13 @@ function server(w) {
 
 function world() {
   var ls = {}, timers = [], now = Date.parse('2026-12-13T15:00:00');
-  var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {}, visits: [], asked: [] };
+  var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {}, visits: [], asked: [], keys: [] };
   var srv = server(w), page = fakedom.page(function (win) { w.win = win; });
   var screen = part(), board = canvas(), byId = page.getElementById, real = minidom.page();
   Object.defineProperty(page, 'activeElement', { get: function () { return real.activeElement; } });
   page.getElementById = function (id) { return id === 'board-canvas' ? board : byId(id); };
   page.querySelector = function (sel) { return w.parts[sel] || screen; };
-  page.createElement = function (tag) { return tag === 'canvas' ? canvas() : element(); };
+  page.createElement = function (tag) { return tag === 'canvas' ? canvas() : real.el(); };
   page.removeEventListener = function () {};
   page.body = part();
   page.visibilityState = 'visible';
@@ -164,7 +164,7 @@ function world() {
     location: { hash: '', href: 'https://site.example/', pathname: '/', origin: 'https://site.example' },
     history: { state: null, pushState: function () {}, back: function () {} },   // вікно закрили — шторка прибирає свій запис
     matchMedia: function () { return { matches: false }; },
-    addEventListener: function () {}, removeEventListener: function () {},
+    addEventListener: function (type, fn) { if (type === 'keydown') w.keys.push(fn); }, removeEventListener: function (type, fn) { w.keys = w.keys.filter(function (f) { return f !== fn; }); },
     document: page,
     icon: function () { return ''; },
     CLOUD_CONFIG: { url: HERE, anonKey: 'k' },
@@ -237,6 +237,11 @@ function world() {
   /* Частина екрана зі справжнім деревом: у ній можна друкувати й натискати (minidom.js). */
   w.live = function (sel) { return (w.parts[sel] = real.el()); };
   w.focused = function () { return real.activeElement; };
+  /* Клавіша на сторінці: code — яка саме на клавіатурі, key — що вона друкує в цій розкладці. */
+  w.key = function (code, key, o) {
+    var e = Object.assign({ code: code, key: key, target: real.body, preventDefault: function () {} }, o);
+    w.keys.slice().forEach(function (fn) { fn(e); });
+  };
   /* Намалювати на відкритому слайді. */
   w.draw = function (it) { var e = V.boardEngine(); e.items().push(it); e.changed(); return it; };
   w.press = function (label) { V.boardActions['board-share'](); w.win.press(label); return settle(); };

@@ -5214,6 +5214,10 @@
      Клавіатура
      ============================================================ */
 
+  /* Яку літеру натиснули — за місцем на клавіатурі, а не за тим, що вона
+     друкує: в українській розкладці Z — це «я», а F — «а». */
+  function letterOf(e) { return (/^Key([A-Z])$/.test(e.code) ? e.code.charAt(3) : e.key).toLowerCase(); }
+
   function onKey(e) {
     if (!cur) return;
     if (e.target && e.target.matches && e.target.matches('input, textarea, select')) return;
@@ -5232,23 +5236,23 @@
     }
 
     if (e.ctrlKey || e.metaKey) {
-      var k = e.key.toLowerCase();
-      if (k === 'z' || k === 'я') {
+      var k = letterOf(e);
+      if (k === 'z') {
         e.preventDefault();
         if (e.shiftKey) eng.redo(); else eng.undo();
         refreshUndo(); refreshEmpty(); scheduleThumb();
         return;
       }
       if (k === 'y') { e.preventDefault(); eng.redo(); refreshUndo(); refreshEmpty(); scheduleThumb(); return; }
-      if (k === 'a' || k === 'ф') { e.preventDefault(); eng.selectAll(); return; }
+      if (k === 'a') { e.preventDefault(); eng.selectAll(); return; }
       if (e.key === ']' || e.key === '}') { e.preventDefault(); stepFont(1); return; }
       if (e.key === '[' || e.key === '{') { e.preventDefault(); stepFont(-1); return; }
       // копіювання й дублювання — мовчки, як скрізь: дубль і так видно виділеним
-      if (k === 'c' || k === 'с') {
+      if (k === 'c') {
         if (eng.copySelection()) e.preventDefault();
         return;
       }
-      if (k === 'd' || k === 'в') {
+      if (k === 'd') {
         e.preventDefault();
         eng.duplicateSelection();
         return;
@@ -5260,7 +5264,7 @@
     var map = { v: 'select', p: 'pen', e: 'eraser', t: 'text', s: 'shape',
                 l: 'line', a: 'arrow', n: 'numline', k: 'plane', j: 'solid', o: 'point', c: 'link', h: 'hand',
                 u: 'arc', z: 'laser' };
-    var kk = e.key.toLowerCase();
+    var kk = letterOf(e);
     if (kk === 'g') { e.preventDefault(); columnToggle('graph'); return; }
     if (kk === 'f') { e.preventDefault(); columnToggle('figure'); return; }
     if (map[kk]) { e.preventDefault(); setTool(map[kk]); return; }

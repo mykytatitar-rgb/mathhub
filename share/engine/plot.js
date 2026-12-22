@@ -245,11 +245,12 @@
       return { f: null, err: e.message };
     }
 
+    var raw = function (x) { return evalNode(tree, x); };
     var f = function (x) {
-      var v;
-      try { v = evalNode(tree, x); } catch (e) { return NaN; }
+      var v = raw(x);
       return typeof v === 'number' && isFinite(v) ? v : NaN;
     };
+    f.raw = raw;                  // нескінченність тут — не «немає значення»: асимптотам це різниця
 
     // перевіряємо на кількох точках: формула може розібратись, але не рахувати
     var ok = false;
@@ -413,6 +414,166 @@
     return s * h / 3;
   };
 
+  /* ============================================================
+     Асимптоти: вертикальні, горизонтальні, похилі
+     ============================================================
+
+     Числом, а не алгеброю: формулу пише людина, і вона може бути якою
+     завгодно. Вертикальна — там, де |f| росте без упину, хоч як близько
+     підійти. Горизонтальна й похила — пряма y = kx + b, до якої графік
+     наближається на нескінченності (горизонтальна — коли k = 0): k і b
+     беремо на дедалі більших x і дивимось, чи вони зупиняються. */
+
+  function finite(v) { return typeof v === 'number' && isFinite(v); }
+  function endless(v) { return v === Infinity || v === -Infinity; }
+
+  /** Чи росте |g| без упину, коли x іде до c з боку side (1 — справа, −1 — зліва). */
+  function growsAt(g, c, side, h) {
+    var y = [];
+    for (var j = 0; j <= 5; j++) {
+      var v = Math.abs(g(c + side * h * Math.pow(100, -j)));
+      if (isNaN(v)) return false;                              // з цього боку функції немає
+      if (endless(v)) return j > 0 && y[j - 1] > 1e6;          // уже не вміщається в число
+      y.push(v);
+      if (j > 1 && !(v > y[j - 1])) return false;
+      /* Логарифм росте щоразу на стільки само, степінь — дедалі дужче, а
+         звичайний горб чи край кореня — дедалі менше. */
+      if (j > 2 && v - y[j - 1] < 0.6 * (y[j - 1] - y[j - 2])) return false;
+    }
+    return true;
+  }
+
+  /** Вертикальні асимптоти на проміжку. */
+  function verticals(g, xa, xb) {
+    var N = 1500, h = (xb - xa) / N, xs = [], ys = [], out = [], i;
+    for (i = -1; i <= N + 1; i++) { xs.push(xa + h * i); ys.push(g(xa + h * i)); }
+
+    function add(c) {
+      var near = Math.round(c * 1e6) / 1e6;
+      if (Math.abs(near - c) < 1e-9) c = near;                 // 0,9999999999 — це 1
+      if (c < xa - 1e-9 || c > xb + 1e-9) return;
+      if (!out.some(function (o) { return Math.abs(o - c) < 1e-6; })) out.push(c);
+    }
+    function test(c) { if (growsAt(g, c, 1, h) || growsAt(g, c, -1, h)) add(c); }
+
+    /** Межа між a, де умова справджується, і b, де ні: останнє місце, де ще так. */
+    function last(a, b, is) {
+      for (var k = 0; k < 100; k++) { var c = (a + b) / 2; if (is(g(c))) a = c; else b = c; }
+      return a;
+    }
+    /* Значення не вміщаються в число (e^(1/x) біля нуля) на цілому проміжку
+       навколо p. Асимптота — посередині, якщо графік злітає з обох боків, а
+       як лише з одного — на протилежному краю. */
+    function overflow(p, a, b) {
+      function ok(v) { return !endless(v); }
+      var l = last(a, p, ok), r = last(b, p, ok);
+      if (r - l < 1e-9) return test((l + r) / 2);
+      var L = Math.abs(g(l)) > 1e300, R = Math.abs(g(r)) > 1e300;
+      if (L && R) add((l + r) / 2); else if (R) add(l); else if (L) add(r);
+    }
+    /** Між a і b функція міняє знак: корінь або розрив. */
+    function signs(a, b, ya) {
+      var lo = a, hi = b;
+      for (var k = 0; k < 100; k++) {
+        var c = (lo + hi) / 2, y = g(c);
+        if (endless(y)) return overflow(c, a, b);
+        if (isNaN(y)) return test(c);
+        if ((y < 0) === (ya < 0)) lo = c; else hi = c;
+      }
+      test((lo + hi) / 2);
+    }
+    /** |g| має горб між a і b: ідемо на вершину — вона або є, або це розрив без зміни знака (1/x²). */
+    function peak(a, b) {
+      var lo = a, hi = b;
+      for (var k = 0; k < 100; k++) {
+        var c1 = lo + (hi - lo) / 3, c2 = hi - (hi - lo) / 3, y1 = g(c1), y2 = g(c2);
+        if (endless(y1)) return overflow(c1, a, b);
+        if (endless(y2)) return overflow(c2, a, b);
+        if (Math.abs(y1) < Math.abs(y2)) lo = c1; else hi = c2;
+      }
+      test((lo + hi) / 2);
+    }
+
+    for (i = 1; i < xs.length; i++) {
+      var y0 = ys[i - 1], y1 = ys[i];
+      if (endless(y1)) {
+        var j = i;
+        while (j < xs.length && endless(ys[j])) j++;
+        if (!endless(y0) && j < xs.length) overflow(xs[i], xs[i - 1], xs[j]);
+      } else if (endless(y0)) continue;
+      else if (isNaN(y0) !== isNaN(y1)) test(isNaN(y0) ? last(xs[i], xs[i - 1], finite) : last(xs[i - 1], xs[i], finite));
+      else if (y0 * y1 < 0) signs(xs[i - 1], xs[i], y0);
+      else if (finite(ys[i + 1]) && Math.abs(y1) > Math.abs(y0) && Math.abs(y1) >= Math.abs(ys[i + 1])) peak(xs[i - 1], xs[i + 1]);
+    }
+    return out.sort(function (a, b) { return a - b; });
+  }
+
+  /* Де шукаємо границю на нескінченності. Далеко — для дробів і коренів;
+     близько — для показникової: далеко e^x не вміщається в число. У межах
+     кожного кроку — п'ять точок: синус видає себе тим, що не вщухає. */
+  var FAR = { at: [1e2, 1e3, 1e4, 1e5, 1e6], q: [1.0123457, 1.143, 1.306, 1.488, 1.731] };
+  var NEAR = { at: [8, 16, 32, 64, 128], q: [1.0123457, 1.05, 1.08, 1.12, 1.16] };
+
+  /** До чого прямує v(t), коли t росте; null — ні до чого. */
+  function settles(v, S) {
+    var R = [], y = [];
+    for (var i = 0; i < S.at.length; i++) {
+      var lo = Infinity, hi = -Infinity;
+      for (var j = 0; j < S.q.length; j++) {
+        var w = v(S.at[i] * S.q[j]);
+        if (!finite(w)) return null;
+        if (!j) y.push(w);
+        lo = Math.min(lo, w); hi = Math.max(hi, w);
+      }
+      R.push(hi - lo);
+    }
+    var eps = 1e-9 * Math.max(1, Math.abs(y[4]));
+    if (R[4] > 0.02 * R[0] && R[4] > eps) return null;           // не вщухає: росте чи коливається
+    // останні три значення продовжуємо до границі: похибка зменшується щоразу в ту саму кількість разів
+    var d1 = y[3] - y[2], d2 = y[4] - y[3], r = d2 / d1, L = y[4];
+    if (Math.abs(d2) > 1e-13 && r > 0 && r < 0.6) L += d2 * r / (1 - r);
+    var near = Math.round(L * 1000) / 1000;
+    return Math.abs(L - near) <= Math.max(eps, 3 * R[4]) ? near : L;
+  }
+
+  /* Пряма, з якою графік просто збігається (y = 2x + 1, |x|), — не асимптота:
+     наближення видно за тим, що відстань дрібнішає, а не одразу нуль. */
+  function approaches(g, k, b, side) {
+    var n = 0;
+    for (var t = 0.5; t < 1e6; t *= 1.15) {
+      var y = g(side * t), d = Math.abs(y - k * side * t - b) / Math.max(1, Math.abs(y));
+      if (d > 1e-12 && d < 1e-2) n++;
+    }
+    return n > 1;
+  }
+
+  /** Горизонтальна чи похила з одного боку: { k, b } або null. */
+  function lineAt(g, side) {
+    var sets = [FAR, NEAR];
+    for (var i = 0; i < sets.length; i++) {
+      var k = settles(function (t) { return (g(2 * side * t) - g(side * t)) / (side * t); }, sets[i]);
+      if (k === null) continue;
+      if (Math.abs(k) < 1e-7) k = 0;
+      var b = settles(function (t) { return g(side * t) - k * side * t; }, sets[i]);
+      if (b !== null) return approaches(g, k, b, side) ? { k: k, b: b } : null;
+    }
+    return null;
+  }
+
+  /**
+   * Усі асимптоти: x — вертикальні на проміжку [xa, xb]; lines — прямі
+   * y = kx + b, at — де графік до неї наближається: '-', '+' чи '±'.
+   */
+  P.asymptotes = function (f, xa, xb) {
+    var g = f.raw || f, l = lineAt(g, -1), r = lineAt(g, 1), lines = [];
+    if (l && r && Math.abs(l.k - r.k) < 1e-7 && Math.abs(l.b - r.b) < 1e-6) lines.push({ k: l.k, b: l.b, at: '±' });
+    else {
+      if (l) lines.push({ k: l.k, b: l.b, at: '-' });
+      if (r) lines.push({ k: r.k, b: r.b, at: '+' });
+    }
+    return { x: verticals(g, xa, xb), lines: lines };
+  };
+
   /**
    * Сума прямокутників — те, з чого пояснюють інтеграл.
    * k: 'l' — висота в лівому кінці, 'r' — у правому, 'm' — посередині.
@@ -431,22 +592,35 @@
   /**
    * Яке вікно показати, щоб графіки було видно, а клітинки були квадратні:
    * 10 одиниць на 8 (для синуса — 14 на 8). По висоті кадр стає там, де
-   * кривих найбільше, осі — завжди в кадрі. Крива високо чи крута —
-   * одиниці по y стають дрібнішими.
+   * кривих найбільше, осі — завжди в кадрі. Далеко рознесені гілки — кадр
+   * ширший; крива високо чи крута — одиниці по y стають дрібнішими.
    */
   P.autoWindow = function (fs, src) {
-    var X = /sin|cos|tg|tan/i.test(src || '') ? 7 : 5, H = 8, N = 200;
-    var ys = [];
-    fs.forEach(function (f) {
-      for (var i = 0; f && i <= N; i++) { var y = f(-X + 2 * X * i / N); if (!isNaN(y)) ys.push(y); }
-    });
-    function share(ya, yb) { return ys.length ? ys.filter(function (y) { return y >= ya && y <= yb; }).length / ys.length : 1; }
-    var best = -H / 2, top = share(-H / 2, H / 2);
-    for (var ya = 1 - H; ya <= -1; ya++) {
-      var got = share(ya, ya + H);
-      if (got > top + 0.03 || (got > top - 1e-9 && Math.abs(ya + H / 2) < Math.abs(best + H / 2))) { best = ya; top = got; }
+    var X = /sin|cos|tg|tan/i.test(src || '') ? 7 : 5, N = 200;
+    function values(X) {
+      var ys = [];
+      fs.forEach(function (f) {
+        for (var i = 0; f && i <= N; i++) { var y = f(-X + 2 * X * i / N); if (!isNaN(y)) ys.push(y); }
+      });
+      return ys;
     }
-    if (top >= 0.15) return { xa: -X, xb: X, ya: best, yb: best + H };
+    /** Найкращий кадр заввишки 8k одиниць: де видно найбільшу частку кривих. */
+    function frame(k) {
+      var ys = values(X * k), H = 8 * k, best = -H / 2, top = share(best);
+      function share(ya) { return ys.length ? ys.filter(function (y) { return y >= ya && y <= ya + H; }).length / ys.length : 1; }
+      for (var ya = k - H; ya <= -k; ya += k) {
+        var got = share(ya);
+        if (got > top + 0.03 || (got > top - 1e-9 && Math.abs(ya + H / 2) < Math.abs(best + H / 2))) { best = ya; top = got; }
+      }
+      return { top: top, w: { xa: -X * k, xb: X * k, ya: best, yb: best + H, square: true } };
+    }
+    var one = frame(1);
+    for (var k = 1.5; one.top < 0.6 && k <= 3; k += 0.5) {
+      var wide = frame(k);
+      if (wide.top > one.top + 0.12 && wide.top >= 0.5) return wide.w;
+    }
+    if (one.top >= 0.15) return one.w;
+    var ys = values(X);
     ys.sort(function (a, b) { return a - b; });
     var lo = Math.min(0, ys[Math.floor(ys.length * 0.1)]), hi = Math.max(0, ys[Math.floor(ys.length * 0.9)]);
     var step = Math.pow(10, Math.floor(Math.log(hi - lo) / Math.LN10)) / 2;

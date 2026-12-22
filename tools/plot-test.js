@@ -45,6 +45,37 @@ ok(win(['sin x']).xb === 7, 'синус — ширше: видно цілий п
 var s0 = win(['x']); ok(s0.ya === -4 && s0.yb === 4, 'пряма — початок координат посередині');
 ['x^2+20', '100x', '(x-30)^2', '2^x', '1/x', 'x^3-3x', 'ln x'].forEach(function (s) { var w = win([s]); ok(shown([s]) >= 15 && w.ya < 0 && w.yb > 0, s + ' — у кадрі (' + shown([s]) + '% кривої, y від ' + w.ya + ' до ' + w.yb + ')'); });
 ok(win([]).xb === 5, 'без формул — звичайні осі');
+var hyp = win(['(x^2+1)/(x-1)']);
+ok(hyp.ya < -3 && hyp.yb > 6 && Math.abs((hyp.xb - hyp.xa) / (hyp.yb - hyp.ya) - 10 / 8) < 1e-9, 'дві гілки далеко одна від одної — видно обидві, клітинки квадратні (y від ' + hyp.ya + ' до ' + hyp.yb + ')');
+ok(win(['x^3-3x']).xb === 5 && win(['tg x']).xb === 7, 'а де й так добре — вікно звичайне');
+
+/* 22.12: «асимптоти теж треба, усі 3 види». Рядок очікування: вертикальні через
+   кому; далі прямі «k b де» — на якій нескінченності графік до неї наближається. */
+console.log('• Асимптоти: вертикальні, горизонтальні, похилі');
+function n(v) { return String(Math.round(v * 1000) / 1000).replace('-0', '0').replace(/^0(\d)/, '-0$1'); }
+function asy(src, want, xa, xb) {
+  var A = Plot.asymptotes(Plot.compile(src).f, xa == null ? -5 : xa, xb == null ? 5 : xb);
+  var got = A.x.map(function (v) { return Math.round(v * 1000) / 1000 + 0; }).join(',') + ' | ' +
+    A.lines.map(function (l) { return (Math.round(l.k * 1000) / 1000 + 0) + ' ' + (Math.round(l.b * 1000) / 1000 + 0) + ' ' + l.at; }).join(', ');
+  ok(got === want, src + ' → ' + (got === ' | ' ? 'немає' : got) + (got === want ? '' : '   (має бути ' + want + ')'));
+}
+asy('1/x', '0 | 0 0 ±'); asy('(x+1)/(x-2)', '2 | 0 1 ±'); asy('1/(x^2-4)', '-2,2 | 0 0 ±');
+asy('x + 1/x', '0 | 1 0 ±'); asy('(x^2+1)/(x-1)', '1 | 1 1 ±'); asy('(2x^2-3x)/(x+1)', '-1 | 2 -5 ±'); asy('x^3/(x^2-1)', '-1,1 | 1 0 ±');
+asy('1/x^2', '0 | 0 0 ±'); asy('1/(x-0.30017)^2', '0.3 | 0 0 ±'); asy('-3/(x+1.7)^4+2', '-1.7 | 0 2 ±');
+asy('ln x', '0 | '); asy('ln(x-1)', '1 | '); asy('log2(3-x)', '3 | '); asy('1/ln x', '1 | ');
+asy('tg x', '-4.712,-1.571,1.571,4.712 | ', -7, 7); asy('ctg x', '-6.283,-3.142,0,3.142,6.283 | ', -7, 7); asy('1/cos x', '-1.571,1.571 | ', -3, 3);
+asy('e^x', ' | 0 0 -'); asy('2^x-3', ' | 0 -3 -'); asy('e^(-x)', ' | 0 0 +'); asy('e^x/(e^x+1)', ' | 0 0 -, 0 1 +'); asy('ln(e^x+1)', ' | 0 0 -, 1 0 +');
+asy('arctg x', ' | 0 -1.571 -, 0 1.571 +'); asy('x arctg x', ' | -1.571 -1 -, 1.571 -1 +'); asy('sqrt(x^2+1)', ' | -1 0 -, 1 0 +'); asy('sqrt(x^2+x)-x', ' | -2 -0.5 -, 0 0.5 +');
+asy('sin(x)/x', ' | 0 0 ±'); asy('10sin(x)/x + 2', ' | 0 2 ±'); asy('1/(x^2+1)', ' | 0 0 ±'); asy('1/sqrt(x)', '0 | 0 0 +'); asy('100/x', '0 | 0 0 ±');
+asy('x*e^(1/x)', '0 | 1 1 ±'); asy('e^(1/x)', '0 | 0 1 ±'); asy('1/(3x-1)', '0.333 | 0 0 ±');
+console.log('• Асимптот немає — і вигаданих теж');
+['x^2', 'x^3-3x', 'sin x', '2x+1', '3', '|x|', 'sqrt(x)', '(x^2-1)/(x-1)', 'x+sin x', 'floor(x)', 'x^2 sin x', 'cbrt(x)', 'x ln x', '|x-2|+|x+1|', 'sin(1/x)+x^2'].forEach(function (s) { asy(s, ' | '); });
+var third = Plot.asymptotes(Plot.compile('x/(3x-1)').f, -5, 5);
+ok(Math.abs(third.x[0] - 1 / 3) < 1e-12 && Math.abs(third.lines[0].b - 1 / 3) < 1e-9, 'точність — досить, щоб підписати 1/3, а не 0,33');
+var pi = Plot.asymptotes(Plot.compile('arctg x').f, -5, 5).lines[1].b, tg = Plot.asymptotes(Plot.compile('tg x').f, 0, 3).x[0];
+ok(Math.abs(pi - Math.PI / 2) < 1e-10 && Math.abs(tg - Math.PI / 2) < 1e-10, 'і π/2');
+var t0 = Date.now(); for (var w0 = 0; w0 < 20; w0++) Plot.asymptotes(Plot.compile('tg x + 1/(x-1)').f, -7 - w0, 7);
+ok((Date.now() - t0) / 20 < 60, 'швидко: ' + Math.round((Date.now() - t0) / 20) + ' мс на функцію');
 
 console.log('• Сума прямокутників');
 function rs(k) { return Plot.riemann(Plot.compile('x^2').f, 0, 2, 4, k); }

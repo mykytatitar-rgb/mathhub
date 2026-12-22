@@ -2008,11 +2008,20 @@ scenario('Графік одразу з формули: без рамки, вік
   var tall = g.yb - g.ya;
   b.zoomGraph(g, 2);
   same([g.xa, g.xb, Math.abs(g.yb - g.ya - 2 * tall) < 0.05].join(), '-14,14,true', 'віддалили осі вдвічі');
+  b.setGraph(g, { xa: -5, xb: 5, ya: -7, yb: 1 }); b.zoomGraph(g, 2);
+  same([g.xa, g.xb, g.ya, g.yb].join(), '-10,10,-11,5', 'віддаляємо від середини кадру: нове видно з обох боків');
+  b.setGraph(g, { xa: -5, xb: 5, ya: -7, yb: 1 }); b.zoomGraph(g, 0.5);
+  ok(g.yb > 0 && g.ya < 0 && Math.abs(g.yb - g.ya - 4) < 0.01, 'наближаємо — осі не губляться (y від ' + g.ya + ' до ' + g.yb + ')');
+  b.setGraph(g, { xa: -14, xb: 14 });
   b.setGraph(g, { fns: [{ ex: 'x^2', c: '#111111' }] });
   same(g.xb, 14, 'масштаб обрали самі — він більше не стрибає');
   b.setGraph(g, { fns: [] });
   same(g.ex, '', 'усі формули прибрали — лишаються осі'); ok(texts().length > 0, 'і малюються');
 
+  ['100x', 'x^2+20', '(x^2+1)/(x-1)', 'tg x'].forEach(function (ex) {
+    var q = engine({ plot: true }).b.addGraph([ex]), pw = q.a[2] - q.a[0], ph = q.a[3] - q.a[1];
+    ok(ph > 300 && pw / ph > 1 && pw / ph < 2, ex + ' — рамка звичайного розміру (' + Math.round(pw) + '×' + Math.round(ph) + ')');
+  });
   var g2 = b.addGraph([]);
   ok(g2 && b.items().length === 2, 'без формули — порожні осі');
   ok(g2.a[0] > g.a[2], 'новий графік стає поруч, а не поверх попереднього');
@@ -2063,6 +2072,60 @@ scenario('Інтеграл прямокутниками, похідна, нул�
   ok(!/x = 0/.test((b.setGraph(g, { fns: [{ ex: '1/x', c: '#000000' }] }), texts())), 'розрив 1/x — не нуль');
   b.setGraph(g, { fns: [{ ex: 'x^2-4', c: '#000000' }] });
   ok(/x = −2/.test(texts()) && /x = 2/.test(texts()), 'нулі функції');
+});
+
+scenario('Асимптоти на графіку: усі три види, з точними підписами', function () {
+  var e = engine({ plot: true }), b = e.b;
+  function look(ex, w) {
+    b.items().length = 0;
+    var g = b.addGraph([ex]);
+    b.slide.bg = 'blank';
+    b.setGraph(g, Object.assign({ asy: 1, grid: 0, nums: 0, leg: 0 }, w));
+    paint = []; b.render(); frameNow(b);
+    var p = paint; paint = null;
+    return { g: g, p: p, t: p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(' # ') };
+  }
+  var r = look('(x^2+1)/(x-1)');
+  ok(/x = 1( |$)/.test(r.t) && r.t.indexOf('y = x + 1') >= 0, 'вертикальна x = 1 і похила y = x + 1 (' + r.t + ')');
+  var g = r.g, sx = g.a[0] + (1 - g.xa) / (g.xb - g.xa) * (g.a[2] - g.a[0]);
+  var at = r.p.map(function (x, i) { return x.op === 'moveTo' && Math.abs(x.a[0] - sx) < 0.6 && r.p[i + 1].op === 'lineTo' && Math.abs(r.p[i + 1].a[0] - sx) < 0.6 ? Math.round(Math.abs(r.p[i + 1].a[1] - x.a[1])) : 0; });
+  same(Math.max.apply(null, at), Math.round(g.a[3] - g.a[1]), 'вертикальна — на всю висоту рамки, рівно на своєму місці');
+  ok(r.p.every(function (s) { return !/To$/.test(s.op) || (s.a[0] >= g.a[0] - 0.6 && s.a[0] <= g.a[2] + 0.6 && s.a[1] >= g.a[1] - 0.6 && s.a[1] <= g.a[3] + 0.6); }), 'ніщо не вилазить за рамку');
+  same(look('x/(3x-1)').t, 'x = 1/3 # y = 1/3', 'дріб, а не 0,33');
+  same(look('1/(x^2-2)').t, 'x = −√2 # x = √2 # y = 0', 'корінь');
+  same(look('arctg x').t, 'y = −π/2 # y = π/2', 'π/2 — і зліва, і справа своя');
+  ok(/x = −3π\/2 # x = −π\/2 # x = π\/2 # x = 3π\/2/.test(look('tg x').t), 'тангенс (' + look('tg x').t + ')');
+  same(look('e^x-2').t, 'y = −2', 'горизонтальна — навіть якщо лише з одного боку');
+  ok(/x ≈ 0,57/.test(look('1/(x-0.5671)').t), 'неточне — зі знаком «≈»');
+  same(look('-x/2+1/x').t, 'x = 0 # y = −0,5x', 'від’ємний нахил');
+  same(look('x/3+1/x').t, 'x = 0 # y = (1/3)x', 'дробовий нахил — у дужках');
+  same(look('x arctg x').t, 'y = −(π/2)x − 1 # y = (π/2)x − 1', 'і з мінусом перед ними');
+  same(look('x^2').t, '', 'у параболи асимптот немає');
+  same(look('1/(x-1)', { asy: 0 }).t, '', 'не ввімкнули — не показуємо');
+  /* Підпис — з того боку лінії, де немає самої кривої: інакше вона його перекреслює.
+     Повертає, де напис щодо своєї лінії: для вертикальної — ліворуч чи праворуч і
+     вгорі чи внизу, для решти — над чи під. */
+  function where(ex, label, w) {
+    var r = look(ex, w), g = r.g, t = r.p.filter(function (x) { return x.op === 'fillText' && x.a[0] === label; })[0].a;
+    var kx = (g.a[2] - g.a[0]) / (g.xb - g.xa), ky = (g.a[3] - g.a[1]) / (g.yb - g.ya);
+    var x = g.xa + (t[1] - g.a[0]) / kx, y = g.ya + (g.a[3] - t[2]) / ky, A = e.Board.asymptotes(g)[0];
+    if (A.v.indexOf(label) >= 0) return (x < Number(label.slice(4).replace(',', '.')) ? 'ліворуч' : 'праворуч') + (y > (g.ya + g.yb) / 2 ? ' угорі' : ' внизу');
+    var m = /^y = (.*)x( [+−] .*)?$/.exec(label), k = m ? (m[1] === '' ? 1 : m[1] === '−' ? -1 : Number(m[1].replace('−', '-'))) : 0;
+    var b0 = m ? Number((m[2] || '0').replace(/\s/g, '').replace('−', '-')) : label === 'y = π/2' ? Math.PI / 2 : label === 'y = −π/2' ? -Math.PI / 2 : Number(label.slice(4));
+    return y > k * x + b0 ? 'над' : 'під';
+  }
+  same(where('(x^2+1)/(x-1)', 'x = 1'), 'ліворуч угорі', 'праворуч угорі злітає крива — підпис ліворуч');
+  same(where('1/(1-x)', 'x = 1'), 'праворуч угорі', 'а тут навпаки');
+  same(where('1/(x-1)^2', 'x = 1'), 'праворуч внизу', 'крива вгорі з обох боків — підпис унизу');
+  same(where('(x^2+1)/(x-1)', 'y = x + 1'), 'під', 'крива над похилою — підпис під нею');
+  same(where('x-1/x', 'y = x'), 'над', 'під похилою — над нею');
+  same(where('-x-1/x', 'y = −x'), 'над', 'і для спадної');
+  same([where('arctg x', 'y = π/2'), where('arctg x', 'y = −π/2')].join(), 'над,під', 'горизонтальні — так само');
+  var lab = look('5x+1/x', { xa: -5, xb: 5, ya: -4, yb: 4 }), lx = lab.p.filter(function (x) { return x.op === 'fillText' && x.a[0] === 'y = 5x'; })[0];
+  ok(lx && lx.a[1] > lab.g.a[0] && lx.a[1] < lab.g.a[2], 'підпис не вилазить за рамку');
+  same(JSON.stringify(e.Board.asymptotes({ t: 'f', ex: '(x^2+1)/(x-1)', gc: '#111111', xa: -5, xb: 5, ya: -5, yb: 5 })),
+    JSON.stringify([{ ex: '(x^2+1)/(x-1)', c: '#111111', v: ['x = 1'], h: [], o: ['y = x + 1'] }]), 'перелік для панелі — за видами');
+  same(e.Board.asymptotes({ t: 'f', ex: '1/x + 20', xa: -5, xb: 5, ya: -5, yb: 5 })[0].h.join(), 'y = 20', 'і та, що поза вікном, у переліку є');
 });
 
 /* 22.12: «змінити назву точки». */

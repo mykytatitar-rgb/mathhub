@@ -30,7 +30,7 @@
   /* ---------- Вигляд ---------- */
 
   var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], ['a/b', '/'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln ']];
-  var CHIPS = [['cross', 'Перетини'], ['zero', 'Нулі'], ['der', 'Похідна f ′'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
+  var CHIPS = [['cross', 'Перетини'], ['zero', 'Нулі'], ['asy', 'Асимптоти'], ['der', 'Похідна f ′'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
 
   function isOn(k) { return k === 'grid' || k === 'nums' ? item[k] !== 0 : k === 'tan' ? !!item.tan && item.pts !== 0 : !!item[k]; }
@@ -43,6 +43,19 @@
         '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Формула">' +
       '<button class="icon-btn" data-gdel title="Прибрати"' + (r.src ? '' : ' hidden') + '>' + icon('x', 15) + '</button>' +
       '<div class="graph-row__err" data-gerr hidden></div></div>';
+  }
+
+  /* Перелік асимптот за видами: на графіку видно лише ті, що у вікні, та й
+     «немає» треба сказати словом — інакше кнопка ніби не спрацювала. */
+  function asyHtml() {
+    if (!item.asy) return '';
+    var KINDS = [['v', 'вертикальна', 'вертикальні'], ['h', 'горизонтальна', 'горизонтальні'], ['o', 'похила', 'похилі']];
+    return '<div class="graph-asy">' + Board.asymptotes(item).map(function (A) {
+      var said = KINDS.filter(function (k) { return A[k[0]].length; }).map(function (k) {
+        return '<span class="muted">' + (A[k[0]].length > 1 ? k[2] : k[1]) + '</span> ' + U.esc(A[k[0]].join(', '));
+      }).join('<br>');
+      return '<div><i style="background:' + U.esc(A.c) + '"></i><div>' + (said || '<span class="muted">асимптот немає</span>') + '</div></div>';
+    }).join('') + '</div>';
   }
 
   function areaHtml() {
@@ -66,7 +79,7 @@
       '<button class="btn btn--soft btn--sm" data-gaxes>Лише осі</button>';
     return '<div class="graph-chips">' + CHIPS.map(function (c) {
         return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '">' + c[1] + '</button>';
-      }).join('') + '</div>' + areaHtml() +
+      }).join('') + '</div>' + asyHtml() + areaHtml() +
       '<div class="graph-area"><span class="muted small">Осі</span>' +
         '<button class="btn btn--soft btn--sm" data-gzoom="0.5" title="Ближче">' + icon('zoomIn', 15) + '</button>' +
         '<button class="btn btn--soft btn--sm" data-gzoom="2" title="Далі">' + icon('zoomOut', 15) + '</button>' +
@@ -124,6 +137,7 @@
     err.textContent = res.err || '';
     el.querySelector('[data-gdel]').hidden = !r.src;
     if (item) change({ fns: fnsOf() });
+    if (item && item.asy) renderTools();
     if (!enter || !r.src || res.err) return;
     if (!item) create([r.ex]);
     render();
@@ -159,8 +173,8 @@
       change(CHIP_ACT[k] ? CHIP_ACT[k](on) : patch);
       renderTools();
     } else if (t.hasAttribute('data-grk')) { change({ rk: t.getAttribute('data-grk') }); renderTools(); }
-    else if (t.hasAttribute('data-gzoom')) { writing = true; engine().zoomGraph(item, Number(t.getAttribute('data-gzoom'))); writing = false; }
-    else if (t.hasAttribute('data-gfit')) change({ auto: 1, fns: fnsOf() });
+    else if (t.hasAttribute('data-gzoom')) { writing = true; engine().zoomGraph(item, Number(t.getAttribute('data-gzoom'))); writing = false; renderTools(); }
+    else if (t.hasAttribute('data-gfit')) { change({ auto: 1, fns: fnsOf() }); renderTools(); }
     else if (t.hasAttribute('data-gaxes')) { create([]); render(); focusRow(0); }
     else if (t.hasAttribute('data-gnew')) { engine().clearSelection(); engine().render(); load(null); focusRow(0); }
   }

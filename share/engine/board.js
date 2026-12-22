@@ -955,6 +955,25 @@
     };
   }
 
+  /**
+   * Розмір написів на площині. Іде за рамкою (розтягнули — виросли), а на
+   * екрані не дрібніший за 14 px, хоч як віддалили дошку: 22.12 на скрині
+   * Микити числа були заввишки чотири пікселі. На мініатюрі слайда —
+   * не більший за шістнадцяту частину рамки.
+   */
+  function planeFont(it, m, scale) {
+    var w = m.x2 - m.x1, h = m.y2 - m.y1;
+    return Math.max(10, (it.w || 2) * 4.5, Math.min(w / 30, h / 22), Math.min(14 / scale, w / 16, h / 13));
+  }
+
+  /** Через скільки поділок підписувати, щоб на число було щонайменше need: 1, 2, 5, 10, 20… */
+  function everyNth(px, need) {
+    for (var ten = 1; ten < 1e4; ten *= 10) {
+      for (var i = 0, k = [1, 2, 5]; i < 3; i++) if (px * ten * k[i] >= need) return ten * k[i];
+    }
+    return 1e4;
+  }
+
   /** Крок сітки: круглий і такий, щоб поділок було приблизно 5–10. */
   function niceStep(span) {
     var raw = span / 10;
@@ -1001,11 +1020,13 @@
      не проходить (1/x, tg x), — розриваємо. */
   function drawCurve(ctx, it, m, f, color, look) {       // look: { dash, w } — пунктир і товщина, якщо не звичайні
     var W = m.win, span = W.yb - W.ya;
-    /* Понад дві сотні ланок крива вже не стає гладкішою, зате саме з
-       них складається те, що їде на сторінку учня: там площина
-       розкладається на окремі відрізки, і зайва тисяча — це зайва
-       тисяча рядків у знімку уроку. */
-    var steps = Math.max(120, Math.min(240, Math.round((m.x2 - m.x1) / 2)));
+    /* На екрані — точка на кожні півтора пікселя: на віддалених осях синус
+       інакше перетворюється на випадкову ламану. А в стару копію уроку
+       (bake) крива їде окремими відрізками, тож там їх не більше 240:
+       зайва тисяча — це зайва тисяча рядків у знімку уроку. */
+    var bake = ctx.bake === true;
+    var steps = Math.round((m.x2 - m.x1) / (bake ? 2 : 1.5 * (m.px || 1)));
+    steps = Math.max(120, Math.min(bake ? 240 : 1500, steps));
     function seen(y) { return y >= W.ya && y <= W.yb; }
     function edge(xin, xout) {
       for (var k = 0; k < 30; k++) { var c = (xin + xout) / 2; if (seen(f(c))) xin = c; else xout = c; }
@@ -1025,8 +1046,9 @@
     function to(x, y, line) { ctx[line ? 'lineTo' : 'moveTo'](m.sx(x), m.sy(y)); }
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = (look && look.w) || Math.max(2, (it.w || 2) * 1.15);
-    if (look) ctx.setLineDash(look.dash);
+    var unit = m.px || 1;                      // віддалили дошку — лінії на екрані не тоншають до волосини
+    ctx.lineWidth = (look && look.w) || Math.max(2, (it.w || 2) * 1.15, 2.4 * unit);
+    if (look) ctx.setLineDash(look.dash.map(function (d) { return d * Math.max(1, unit); }));
     ctx.beginPath();
     var px = null, py = NaN;
     for (var q = 0; q <= steps; q++) {
@@ -1112,20 +1134,20 @@
 
   /* Асимптоти — тонким пунктиром кольору своєї кривої, кожна з рівнянням. */
   function drawAsymptotes(ctx, it, m, fsz) {
-    var W = m.win, look = { dash: [5, 5], w: Math.max(1.2, (it.w || 2) * 0.6) };
+    var W = m.win, look = { dash: [5, 5], w: Math.max(1.2, (it.w || 2) * 0.6, 1.4 * (m.px || 1)) };
     function label(s, x, y, align, base) {
       ctx.textAlign = align; ctx.textBaseline = base;
       ctx.strokeText(s, x, y); ctx.fillText(s, x, y);
     }
     ctx.save();
     asymptotesOf(it).forEach(function (A, row) {
-      ctx.strokeStyle = A.c; ctx.lineWidth = look.w; ctx.setLineDash(look.dash);
+      ctx.strokeStyle = A.c; ctx.lineWidth = look.w; ctx.setLineDash(look.dash.map(function (d) { return d * Math.max(1, m.px || 1); }));
       A.x.forEach(function (v) {
         ctx.beginPath(); ctx.moveTo(m.sx(v.x), m.y1); ctx.lineTo(m.sx(v.x), m.y2); ctx.stroke();
       });
       A.lines.forEach(function (l) { drawCurve(ctx, it, m, function (x) { return l.k * x + l.b; }, A.c, look); });
 
-      ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.fillStyle = A.c;
+      ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28; ctx.fillStyle = A.c;
       // підпис — там, де немає самої кривої, інакше вона його перекреслює
       var f = fnOf(A.ex);
       A.x.forEach(function (v) {
@@ -1164,7 +1186,7 @@
 
   /** Особливі точки: перетини графіків між собою (cross) і нулі (zero). */
   function drawCrossings(ctx, it, m, fns, fsz) {
-    var r = Math.max(3.5, (it.w || 2) * 1.5);
+    var r = Math.max(3.5, (it.w || 2) * 1.5, 3.5 * (m.px || 1));
     function mark(p, label, color) {
       ctx.beginPath(); ctx.arc(m.sx(p.x), m.sy(p.y), r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
       ctx.strokeText(label, m.sx(p.x) + r * 1.6, m.sy(p.y) - fsz * 0.7);
@@ -1172,7 +1194,7 @@
     }
     ctx.save();
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;            // світла обводка: підпис читається й поверх кривої
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;            // світла обводка: підпис читається й поверх кривої
     if (it.zero) fns.forEach(function (f) { crossings(f.ex, '', m.win).forEach(function (p) { mark(p, 'x = ' + num2(p.x), f.c); }); });
     if (it.cross) fns.forEach(function (f, i) {
       fns.slice(i + 1).forEach(function (g) {
@@ -2282,8 +2304,9 @@
       var m = planeMap(it);
       var W = m.win;
       var fn = planeFn(it);
-      var thin = Math.max(1, (it.w || 2) * 0.5);
-      var fsz = Math.max(10, (it.w || 2) * 4.5);
+      m.px = Math.min(1 / (scale || 1), (m.x2 - m.x1) / 400);      // піксель екрана в одиницях дошки (на мініатюрі — менше)
+      var thin = Math.max(1, (it.w || 2) * 0.5, 0.8 * m.px);
+      var fsz = planeFont(it, m, scale || 1);
 
       var wasCap = ctx.lineCap, wasJoin = ctx.lineJoin;
       ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
@@ -2328,7 +2351,7 @@
       var onY = ox >= m.x1 && ox <= m.x2;
       var head = Math.max(7, (it.w || 2) * 3);
 
-      ctx.lineWidth = Math.max(1.4, (it.w || 2) * 0.9);
+      ctx.lineWidth = Math.max(1.4, (it.w || 2) * 0.9, 1.6 * m.px);
       ctx.beginPath();
       if (onX) { ctx.moveTo(m.x1, oy); ctx.lineTo(m.x2, oy); }
       if (onY) { ctx.moveTo(ox, m.y2); ctx.lineTo(ox, m.y1); }
@@ -2354,19 +2377,24 @@
       /* Підписи осей ставимо через стільки поділок, скільки треба, щоб
          числа не наповзали, — тим самим правилом, що й на числовій осі. */
       if (it.nums !== 0) {
-        var everyX = 1;
-        while (m.kx * stepX * everyX < fsz * 2.4) everyX++;
-        var everyY = 1;
-        while (m.ky * stepY * everyY < fsz * 1.9) everyY++;
+        var everyX = everyNth(m.kx * stepX, fsz * 2.6);
+        var everyY = everyNth(m.ky * stepY, fsz * 1.9);
 
+        /* Числа — завжди темні й зі світлою обводкою, хоч якого кольору осі:
+           їх читають, а сітка й крива проходять просто крізь них. */
         ctx.save();
-        ctx.globalAlpha = 0.85;
+        ctx.font = '650 ' + fsz + 'px Manrope, "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = '#17163A';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = fsz * 0.28;
+        var put = function (s, x, y) { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); };
+        var axisNum = function (v, step) { return numLabel(v, step).replace('-', '−').replace('.', ','); };
         var labY = onX ? oy : m.y2;
         gridTicks(W.xa, W.xb, stepX).forEach(function (t) {
           if (t.k % everyX || t.k === 0) return;
           var g = m.sx(t.v);
           if (g > m.x2 - head * 1.6) return;
-          ctx.fillText(numLabel(t.v, stepX), g, labY + fsz * 0.34);
+          put(axisNum(t.v, stepX), g, labY + fsz * 0.34);
         });
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
@@ -2375,11 +2403,11 @@
           if (t.k % everyY || t.k === 0) return;
           var g = m.sy(t.v);
           if (g < m.y1 + head * 1.6) return;
-          ctx.fillText(numLabel(t.v, stepY), labX - fsz * 0.34, g);
+          put(axisNum(t.v, stepY), labX - fsz * 0.34, g);
         });
         if (onX && onY) {
           ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-          ctx.fillText('0', ox - fsz * 0.28, oy + fsz * 0.3);
+          put('0', ox - fsz * 0.28, oy + fsz * 0.3);
         }
         ctx.restore();
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -2545,7 +2573,7 @@
          крок треба поправити. */
       if (count < 1) { count = 1; step = span; }
 
-      var fs = Math.max(11, (it.w || 3) * 4.2);
+      var fs = Math.max(11, (it.w || 3) * 4.2, Math.min(14 / (scale || 1), (x2 - x1) / 16));      // на екрані — не дрібніше за 14 px (як planeFont)
       var tick = Math.max(5, (it.w || 3) * 2.2);
       var mode = numFmt(it);
 
@@ -6279,6 +6307,7 @@
     }
 
     var rec = {
+      bake: true,                             // не полотно, а перелік простих фігур
       set strokeStyle(v) { st.stroke = v; }, get strokeStyle() { return st.stroke; },
       set fillStyle(v) { st.fill = v; },     get fillStyle() { return st.fill; },
       set lineWidth(v) { st.lw = v; },       get lineWidth() { return st.lw; },
@@ -6344,6 +6373,7 @@
         return c.measureText(txt);
       },
 
+      strokeText: function () {},             // обводка напису: у простих фігурах її немає
       fillText: function (txt, x, y) {
         var fs = fontSize();
         var w = rec.measureText(txt).width;
@@ -6454,7 +6484,7 @@
     o = o || {};
     if (!this.slide || this.readOnly) return null;
     var fns = exs.map(function (ex, i) { return { ex: ex, c: GRAPH_COLORS[i % GRAPH_COLORS.length] }; });
-    var it = { t: 'f', id: uid('pl'), c: this.color, w: 3, ex: '', gc: null, more: [], auto: 1, pts: 0, hlab: 0, cross: 1, leg: 1, a: null };
+    var it = { t: 'f', id: uid('pl'), c: '#0D2149', w: 3, ex: '', gc: null, more: [], auto: 1, pts: 0, hlab: 0, cross: 1, leg: 1, a: null };
     // рамка — за вікном, коли одиниці по осях однакові; інакше — звичайні 10 на 8
     var win = fitGraph(it, fns), cols = it.xb - it.xa, rows = win.square ? it.yb - it.ya : cols * 0.8;
     var free = this.cssW - (o.right || 0);
@@ -6499,16 +6529,19 @@
     this.render();
   };
 
-  /** Масштаб осей: k > 1 — видно більше, з усіх боків; осі, що були в кадрі, з нього не зникають. Рамка на дошці та сама. */
+  /** Масштаб осей: k > 1 — видно більше. Рамка на дошці та сама. */
   Board.prototype.zoomGraph = function (it, k) {
     var W = planeWin(it);
-    function r(v) { return Math.round(v * 100) / 100; }
+    /* Від нуля: осі стоять на місці, а «ближче» й «далі» точно скасовують одне
+       одного. Тому й не округлюємо: округлення до сотих за кілька кроків
+       згортало вікно, і графік «зповзав» униз. Нуля в кадрі немає — від середини. */
     function span(a, b) {
-      var half = (b - a) * k / 2, c = (a + b) / 2, room = half / 4;
-      if (a <= 0 && b >= 0) c = Math.max(room - half, Math.min(half - room, c));
-      return [r(c - half), r(c + half)];
+      var c = a <= 0 && b >= 0 ? 0 : (a + b) / 2;
+      return [c + (a - c) * k, c + (b - c) * k];
     }
     var X = span(W.xa, W.xb), Y = span(W.ya, W.yb);
+    function sane(s) { return s[1] - s[0] > 0.01 && s[1] - s[0] < 1e6; }
+    if (!sane(X) || !sane(Y)) return;
     this.setGraph(it, { auto: 0, xa: X[0], xb: X[1], ya: Y[0], yb: Y[1] });
   };
 

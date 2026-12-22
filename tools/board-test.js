@@ -32,7 +32,7 @@ function makeCtx(cvId) {
   return new Proxy(target, {
     get: function (t, k) {
       if (k in t) return t[k];
-      return function () { if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments) }); };
+      return function () { if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font }); };
     },
     set: function (t, k, v) { t[k] = v; return true; }
   });
@@ -2037,9 +2037,7 @@ scenario('Графік одразу з формули: без рамки, вік
   b.zoomGraph(g, 2);
   same([g.xa, g.xb, Math.abs(g.yb - g.ya - 2 * tall) < 0.05].join(), '-14,14,true', 'віддалили осі вдвічі');
   b.setGraph(g, { xa: -5, xb: 5, ya: -7, yb: 1 }); b.zoomGraph(g, 2);
-  same([g.xa, g.xb, g.ya, g.yb].join(), '-10,10,-11,5', 'віддаляємо від середини кадру: нове видно з обох боків');
-  b.setGraph(g, { xa: -5, xb: 5, ya: -7, yb: 1 }); b.zoomGraph(g, 0.5);
-  ok(g.yb > 0 && g.ya < 0 && Math.abs(g.yb - g.ya - 4) < 0.01, 'наближаємо — осі не губляться (y від ' + g.ya + ' до ' + g.yb + ')');
+  same([g.xa, g.xb, g.ya, g.yb].join(), '-10,10,-14,2', 'масштаб осей — від нуля: самі осі на екрані не рушать');
   b.setGraph(g, { xa: -14, xb: 14 });
   b.setGraph(g, { fns: [{ ex: 'x^2', c: '#111111' }] });
   same(g.xb, 14, 'масштаб обрали самі — він більше не стрибає');
@@ -2088,6 +2086,19 @@ scenario('Крива не вилазить за рамку й не зʼєдну�
   same(c.filter(function (s) { return s.op === 'moveTo'; }).length, 1, 'крута, але суцільна пряма не рветься');
 });
 
+scenario('Віддалили осі — синус лишається синусом, а не випадковою ламаною', function () {
+  var e = engine({ plot: true }), b = e.b, g = b.addGraph(['10sin x']);
+  b.slide.bg = 'blank';
+  b.setGraph(g, { xa: -200, xb: 200, ya: -12, yb: 12, grid: 0, nums: 0, leg: 0, a: [0, 0, 900, 720] });
+  paint = []; b.render(); frameNow(b);
+  var y = paint.filter(function (s) { return s.op === 'lineTo' && s.a[1] !== 360; }).map(function (s) { return s.a[1]; }), turns = 0, high = 0;
+  paint = null;
+  for (var i = 1; i < y.length - 1; i++) if ((y[i] - y[i - 1]) * (y[i + 1] - y[i]) < 0) { turns++; if (Math.abs(y[i] - 360) > 0.8 * 300) high++; }
+  ok(turns >= 124 && turns <= 132, 'усі 127 вершин на місці (є ' + turns + ')');
+  ok(high / turns > 0.95, 'і всі заввишки з амплітуду (' + Math.round(100 * high / turns) + ' %)');
+  ok(e.Board.bakePrimitives(g).length < 300, 'а в стару копію уроку їде небагато ліній: ' + e.Board.bakePrimitives(g).length);
+});
+
 scenario('Інтеграл прямокутниками, похідна, нулі', function () {
   var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2']);
   function texts() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); paint = null; return t.join(' # '); }
@@ -2100,6 +2111,83 @@ scenario('Інтеграл прямокутниками, похідна, нул�
   ok(!/x = 0/.test((b.setGraph(g, { fns: [{ ex: '1/x', c: '#000000' }] }), texts())), 'розрив 1/x — не нуль');
   b.setGraph(g, { fns: [{ ex: 'x^2-4', c: '#000000' }] });
   ok(/x = −2/.test(texts()) && /x = 2/.test(texts()), 'нулі функції');
+});
+
+/* 22.12 (скрин): «графік зповз вниз чомусь, коли збільшив, а потім зменшив». Вікно
+   округлювалось до сотих: на дванадцятому «ближче» від [−7; 7] лишалось [0; 0,01], і
+   «далі» розгортало його в [0; 40,96] — вісь опинялась унизу. */
+scenario('Осі: скільки ближче, стільки далі — графік на тому самому місці', function () {
+  var b = engine({ plot: true }).b;
+  ['sin x', 'x^2', '100x', '(x^2+1)/(x-1)'].forEach(function (ex) {
+    b.items().length = 0;
+    var g = b.addGraph([ex]), was = [g.xa, g.xb, g.ya, g.yb].join(), n;
+    for (n = 0; n < 5; n++) b.zoomGraph(g, 0.5);
+    ok(g.xb - g.xa > 0 && g.xa < 0 && g.xb > 0, ex + ': пʼять разів ближче — осі в кадрі');
+    for (n = 0; n < 5; n++) b.zoomGraph(g, 2);
+    same([g.xa, g.xb, g.ya, g.yb].join(), was, ex + ': пʼять ближче й пʼять далі — те саме вікно');
+  });
+  var s = b.addGraph(['sin x']), i;
+  for (i = 0; i < 60; i++) b.zoomGraph(s, 0.5);
+  ok(s.xa === -s.xb && s.xb - s.xa > 0.005 && s.yb - s.ya > 0.005, 'шістдесят разів ближче — вікно не згортається (x до ' + s.xb + ')');
+  for (i = 0; i < 120; i++) b.zoomGraph(s, 2);
+  ok(s.xa === -s.xb && s.xb < 1e6, 'сто двадцять далі — вісь так само посередині (x до ' + s.xb + ')');
+  b.setGraph(s, { xa: 100, xb: 200, ya: -4, yb: 4 }); b.zoomGraph(s, 2);
+  same([s.xa, s.xb].join(), '50,250', 'нуля в кадрі немає — від середини');
+});
+
+/* 22.12 (той самий скрин): «дуже погано видно числа на вісях, треба вглядуватися та
+   приближати»: дошку віддалено, рамка велика, а числа — чотири пікселі, ще й червоні. */
+scenario('Числа на осях читаються за будь-якого наближення дошки', function () {
+  function axis(o) {
+    var e = engine({ plot: true }), b = e.b;
+    b.color = '#E24A4A';
+    b.scale = o.scale;
+    var g = b.addGraph(['sin x']);
+    if (o.a) g.a = o.a;
+    b.slide.bg = 'blank';
+    b.clearSelection();
+    b.setGraph(g, Object.assign({ leg: 0, cross: 0 }, o.win));
+    paint = []; b.render(); frameNow(b);
+    var t = paint.filter(function (x) { return x.op === 'fillText'; }); paint = null;
+    return { g: g, t: t.map(function (x) { return { s: x.a[0], x: x.a[1], y: x.a[2], px: parseFloat(/([\d.]+)px/.exec(x.font)[1]) * o.scale }; }) };
+  }
+  [0.2, 0.35, 1, 2.5].forEach(function (scale) {
+    var r = axis({ scale: scale }), min = Math.min.apply(null, r.t.map(function (x) { return x.px; }));
+    ok(r.t.length >= 4 && min >= 13.9, 'дошка ' + Math.round(scale * 100) + ' % — числа щонайменше 14 px (є ' + Math.round(min) + ', написів ' + r.t.length + ')');
+    same(tight(r, scale), 0, 'і не налазять одне на одне');
+  });
+  // скільки підписів осі x налазять: до сусіда ближче, ніж завширшки сам напис
+  function tight(r, scale) {
+    var row = r.t.filter(function (x) { return x.y === r.t[0].y; }).sort(function (p, q) { return p.x - q.x; }), close = 0;
+    for (var i = 1; i < row.length; i++) if ((row[i].x - row[i - 1].x) * scale < row[i].s.length * row[i].px * 0.6) close++;
+    return close;
+  }
+  var half = axis({ scale: 0.5, a: [0, 0, 500, 400] });
+  ok(half.t.every(function (x) { return x.px >= 13.9; }), 'невелика рамка на віддаленій удвічі дошці — теж 14 px');
+  var tightly = axis({ scale: 0.35, a: [0, 0, 500, 400], win: { xa: -100, xb: 100, ya: -100, yb: 100 } });
+  ok(tight(tightly, 0.35) === 0 && tightly.t.length >= 6, 'тісно — підписано через одне, але не злипається (' + tightly.t.map(function (x) { return x.s; }).join(' ') + ')');
+  var big = axis({ scale: 0.35, a: [0, 0, 2000, 1600] });
+  ok(big.t.every(function (x) { return x.px >= 13.9; }), 'рамку розтягнули, дошку віддалили — так само');
+  var tiny = axis({ scale: 0.04, a: [0, 0, 500, 400] });
+  ok(tiny.t.every(function (x) { return x.px <= 500 * 0.04 / 10; }), 'на мініатюрі слайда числа не більші за саму рамку (' + Math.round(tiny.t[0].px * 10) / 10 + ' px у рамці ' + 500 * 0.04 + ' px)');
+  // числова пряма — ті самі числа, та сама біда
+  var nl = engine().b; nl.slide.bg = 'blank'; nl.scale = 0.35;
+  nl.items().push({ id: 'n1', t: 'n', c: '#000', w: 3, from: -5, to: 5, step: 1, fmt: 'dec', a: [0, 100, 1200, 100] });
+  paint = []; nl.render(); frameNow(nl);
+  var np = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return parseFloat(/([\d.]+)px/.exec(x.font)[1]) * 0.35; }); paint = null;
+  ok(np.length >= 5 && Math.min.apply(null, np) >= 13.9, 'і на числовій прямій (є ' + Math.round(Math.min.apply(null, np)) + ' px, чисел ' + np.length + ')');
+  same(axis({ scale: 1 }).g.c, '#0D2149', 'перо червоне, а осі — темні: на них дивляться, а не ними пишуть');
+  ok(axis({ scale: 1 }).t.some(function (x) { return x.s === '−2'; }), 'мінус — справжній, помітний');
+});
+
+/* Стара копія уроку (коли жива дошка не відкрилась) малюється з простих ліній і
+   написів. Усе, що вміє графік, має проходити й туди. */
+scenario('Графік з усіма можливостями лягає і в стару копію уроку', function () {
+  var e = engine({ plot: true }), g = e.b.addGraph(['x^2-3', '1/x']);
+  e.b.setGraph(g, { asy: 1, zero: 1, der: 1, integ: 1, rn: 5, tan: 1, pts: 1, one: 1 });
+  var out = e.Board.bakePrimitives(g);
+  ok(out.length > 50, 'не порожньо: ' + out.length + ' простих фігур');
+  ok(out.some(function (p) { return p.t === 'x' && /^\(/.test(p.v); }), 'з підписами точок перетину');
 });
 
 scenario('Асимптоти на графіку: усі три види, з точними підписами', function () {

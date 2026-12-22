@@ -77,15 +77,16 @@
   function toolsHtml() {
     if (!item) return '<div class="field__hint">Напишіть формулу й натисніть Enter — графік з’явиться на дошці.</div>' +
       '<button class="btn btn--soft btn--sm" data-gaxes>Лише осі</button>';
-    return '<div class="graph-chips">' + CHIPS.map(function (c) {
-        return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '">' + c[1] + '</button>';
-      }).join('') + '</div>' + asyHtml() + areaHtml() +
-      '<div class="graph-area"><span class="muted small">Осі</span>' +
+    // масштаб осей — одразу під формулами: по нього ходять найчастіше
+    return '<div class="graph-area"><span class="muted small">Осі</span>' +
         '<button class="btn btn--soft btn--sm" data-gzoom="0.5" title="Ближче">' + icon('zoomIn', 15) + '</button>' +
         '<button class="btn btn--soft btn--sm" data-gzoom="2" title="Далі">' + icon('zoomOut', 15) + '</button>' +
-        '<button class="btn btn--ghost btn--sm" data-gfit>Підібрати</button>' +
+        '<button class="btn btn--ghost btn--sm" data-gfit title="Повернути вигляд, де графік видно найкраще">Підібрати</button>' +
         '<button class="btn btn--ghost btn--sm" data-act="board-plane">Точно…</button></div>' +
-      '<button class="btn btn--soft btn--sm" data-gnew>' + icon('plus', 14) + 'Новий графік</button>';
+      '<div class="graph-chips">' + CHIPS.map(function (c) {
+        return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '">' + c[1] + '</button>';
+      }).join('') + '</div>' + asyHtml() + areaHtml() +
+      '<button class="btn btn--soft btn--sm graph-new" data-gnew>' + icon('plus', 14) + 'Новий графік</button>';
   }
 
   function render() {

@@ -636,6 +636,12 @@
     ctx.restore();
   }
 
+  /** Перпендикуляр до напряму u, що дивиться праворуч, а для горизонтальної лінії — вгору. */
+  function sideways(u) {
+    var k = u[1] > 1e-6 || (u[1] > -1e-6 && u[0] > 0) ? 1 : -1;
+    return [u[1] * k, -u[0] * k];
+  }
+
   /**
    * Підпис лінії (висоти, радіуса, хорди…): { k: 'd', it, text, x, y, px, w, h } чи null. Біля середини, праворуч,
    * від горизонтальної — над нею; а де з того боку тісно (дуга, сторона, сусідня лінія) — з другого.
@@ -644,8 +650,8 @@
   function lineLabel(it, scale, items) {
     var g = prims.get(it), seg = g && g.segs[0], text = it.sl && it.sl[0];
     if (!seg || !text) return null;
-    var s = 1 / (scale || 1), u = unit2([seg[0], seg[1]], [seg[2], seg[3]]), px = 16 * s, w = textWidth(text, px);
-    var side = u[1] > 1e-6 || (u[1] > -1e-6 && u[0] > 0) ? 1 : -1, out = [u[1] * side, -u[0] * side], far = 6 * s + reach(out, w, px);
+    var s = 1 / (scale || 1), px = 16 * s, w = textWidth(text, px);
+    var out = sideways(unit2([seg[0], seg[1]], [seg[2], seg[3]])), far = 6 * s + reach(out, w, px);
     var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items).filter(function (n) { return distTo(M, n) > s; });
     function room(k) { return Math.min.apply(null, near.map(function (n) { return distTo([M[0] + out[0] * far * k, M[1] + out[1] * far * k], n); })); }
     if (room(-1) > room(1) * 1.2) far = -far;
@@ -1307,12 +1313,14 @@
     return root ? { s: root } : { s: num2(v), near: true };
   }
 
+  /** Число K перед x: одиницю не пишуть, дріб — у дужках. */
+  function factor(K) { return K.s === '1' ? '' : /\//.test(K.s) ? '(' + K.s + ')' : K.s; }
+
   /** Рівняння прямої y = kx + b, як його пишуть; y — літера вертикальної осі. */
   function lineEq(k, b, y) {
-    var K = tidyNum(Math.abs(k)), B = tidyNum(Math.abs(b));
-    if (!k) return y + ' ' + (B.near ? '≈ ' : '= ') + (b < 0 ? '−' : '') + B.s;
-    return y + ' ' + (K.near || B.near ? '≈ ' : '= ') + (k < 0 ? '−' : '') + (K.s === '1' ? '' : /\//.test(K.s) ? '(' + K.s + ')' : K.s) + 'x' +
-      (B.s === '0' ? '' : (b < 0 ? ' − ' : ' + ') + B.s);
+    var K = tidyNum(Math.abs(k)), B = tidyNum(Math.abs(b)), head = y + (K.near || B.near ? ' ≈ ' : ' = ');
+    if (!k) return head + (b < 0 ? '−' : '') + B.s;
+    return head + (k < 0 ? '−' : '') + factor(K) + 'x' + (B.s === '0' ? '' : (b < 0 ? ' − ' : ' + ') + B.s);
   }
 
   /** Асимптоти кожної функції площини, з підписами. */
@@ -1642,6 +1650,63 @@
     ctx.restore();
   }
 
+  /* Літери біля стрілок осей: [літера, x, y]; вісь поза рамкою — без літери. */
+  function axisNames(ctx, fsz, names) {
+    ctx.save();
+    ctx.font = 'italic 600 ' + fsz * 1.1 + 'px "Source Serif 4", Georgia, serif';
+    ctx.fillStyle = '#17163A'; ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    names.filter(Boolean).forEach(function (L) { ctx.strokeText(L[0], L[1], L[2]); ctx.fillText(L[0], L[1], L[2]); });
+    ctx.restore();
+  }
+
+  /* Кружок у точці (x, y) графіка з пунктиром до обох осей — щоб було видно, звідки береться число. */
+  function drawDot(ctx, it, m, fsz, x, y, color, name) {
+    if (isNaN(y)) return null;
+    var px = m.sx(x), py = m.sy(y), dot = Math.max(3.5, (it.w || 2) * 1.7);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.2, (it.w || 2) * 0.7);
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(px, py); ctx.lineTo(px, m.sy(0));
+    ctx.moveTo(px, py); ctx.lineTo(m.sx(0), py);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(px, py, dot, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (name) {
+      ctx.font = '600 ' + fsz + 'px "Source Serif 4", Georgia, serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(name, px + dot * 1.6, m.sy(0) + fsz * 0.3);
+      ctx.textBaseline = 'middle';
+      ctx.fillText('f(' + name + ')', m.sx(0) + fsz * 0.4, py - fsz * 0.75);
+    }
+    ctx.restore();
+    return [px, py];
+  }
+
+  /* Одна точка (it.one), що котиться по графіку: з координатами, а коли просять — і з дотичною. */
+  function drawOnePoint(ctx, it, m, fsz) {
+    var g = dotFn(it), fn = fnOf(g.ex), W = m.win, x = planeP1(it);
+    if (!fn || !inFrame(fn, W, x)) return;                // масштаб осей змінили — точка поза рамкою
+    var y = fn(x), k = it.tan ? Plot.slopeAt(fn, x) : NaN;
+    drawDot(ctx, it, m, fsz, x, y, '#17B26A');
+    if (!isNaN(k)) {
+      drawCurve(ctx, it, m, function (t) { return y + k * (t - x); }, '#F79009');
+      ctx.save();
+      ctx.fillStyle = '#B45309'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(primeOf(g) + '(' + num2(x) + ') = ' + num2(k), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
+      ctx.restore();
+    }
+    labelPoint(ctx, it, m, fsz, x, y, '(' + num2(x, digitsOf(W.xb - W.xa)) + '; ' + num2(y, digitsOf(W.yb - W.ya)) + ')');
+  }
+
   /**
    * Точки на графіку й усе, що з них випливає.
    *
@@ -1651,50 +1716,14 @@
    */
   function drawPlanePoints(ctx, it, m, fn, fsz) {
     if (it.pts === 0) return;
-    if (it.one) fn = fnOf(dotFn(it).ex);
+    if (it.one) { drawOnePoint(ctx, it, m, fsz); return; }
     if (!fn) return;
 
-    var W = m.win;
     var G = '#17B26A', R = '#E5484D';          // як у підручнику: перша зелена, друга червона
     var x1 = planeP1(it), x2 = planeP2(it);
     var y1 = fn(x1), y2 = fn(x2);
-    var dot = Math.max(3.5, (it.w || 2) * 1.7);
-
-    function point(mx, my, color, name) {
-      if (isNaN(my)) return null;
-      var px = m.sx(mx), py = m.sy(my);
-
-      // пунктирні проєкції на обидві осі — щоб було видно, звідки береться число
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(1.2, (it.w || 2) * 0.7);
-      ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      ctx.moveTo(px, py); ctx.lineTo(px, m.sy(0));
-      ctx.moveTo(px, py); ctx.lineTo(m.sx(0), py);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(px, py, dot, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (name) {
-        ctx.font = '600 ' + fsz + 'px "Source Serif 4", Georgia, serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(name, px + dot * 1.6, m.sy(0) + fsz * 0.3);
-        ctx.textBaseline = 'middle';
-        ctx.fillText('f(' + name + ')', m.sx(0) + fsz * 0.4, py - fsz * 0.75);
-      }
-      ctx.restore();
-      return [px, py];
-    }
-
-    if (it.one && !inFrame(fn, W, x1)) return;            // масштаб осей змінили — точка поза рамкою
-    var P1 = point(x1, y1, G, it.one ? '' : 'x₁');
-    var P2 = it.one ? null : point(x2, y2, R, 'x₂');      // one — лише точка дотику
+    var P1 = drawDot(ctx, it, m, fsz, x1, y1, G, 'x₁');
+    var P2 = drawDot(ctx, it, m, fsz, x2, y2, R, 'x₂');
 
     // ---- січна через обидві точки
     if (it.sec && P1 && P2 && Math.abs(x2 - x1) > 1e-9) {
@@ -1705,18 +1734,8 @@
     // ---- дотична в першій точці
     if (it.tan && P1 && window.Plot && Plot.slopeAt) {
       var kTan = Plot.slopeAt(fn, x1);
-      if (!isNaN(kTan)) {
-        drawCurve(ctx, it, m, function (x) { return y1 + kTan * (x - x1); }, '#F79009');
-        if (it.one) {
-          ctx.save();
-          ctx.fillStyle = '#B45309'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-          ctx.fillText(primeOf(dotFn(it)) + '(' + num2(x1) + ') = ' + num2(kTan), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
-          ctx.restore();
-        }
-      }
+      if (!isNaN(kTan)) drawCurve(ctx, it, m, function (x) { return y1 + kTan * (x - x1); }, '#F79009');
     }
-
-    if (it.one) labelPoint(ctx, it, m, fsz, x1, y1, '(' + num2(x1, digitsOf(W.xb - W.xa)) + '; ' + num2(y1, digitsOf(W.yb - W.ya)) + ')');
 
     // ---- h під віссю: приріст аргументу, з якого й починається похідна
     if (it.hlab !== 0 && P1 && P2) {
@@ -2359,11 +2378,6 @@
   /** Назва вершини фігури. it.vn — лише перейменовані: {номер вершини: назва}. */
   function vertexName(it, i) { return (it.vn && it.vn[i]) || defaultVertexName(it, i); }
 
-  /**
-   * Підписи вершин. Літера ставиться назовні від центру фігури, щоб не
-   * налазити на саму лінію. Розмір і відступ ділимо на масштаб — тоді
-   * підпис лишається однаковим на екрані за будь-якого наближення.
-   */
   /* Літера центра — посередині найширшого проміжку між лініями, що виходять із центра o (за годинником від правого боку). */
   function centreDir(it, o) {
     var dirs = [];
@@ -2384,50 +2398,37 @@
     return [Math.cos(best.mid * D2R), Math.sin(best.mid * D2R)];
   }
 
+  /* Біля чого стоять літери фігури. У кола вершин немає — підписуємо центр, як заведено. Але якщо в центрі вже
+     стоїть справжня точка, літеру не малюємо: два підписи один на одному виглядають як брудна пляма. */
+  function letteredPoints(it, round) {
+    if (!round) return shapePoints(it) || [];
+    var taken = (drawItems || []).some(function (x) { return x.t === 'o' && x.on && x.on.kind === 'center' && x.on.pid === it.id && x.n; });
+    return taken ? [] : [[(it.a[0] + it.a[2]) / 2, (it.a[1] + it.a[3]) / 2]];
+  }
+
+  /**
+   * Підписи вершин. Літера ставиться назовні від центру фігури, щоб не
+   * налазити на саму лінію. Розмір і відступ ділимо на масштаб — тоді
+   * підпис лишається однаковим на екрані за будь-якого наближення.
+   */
   function drawVertexLabels(ctx, it, scale) {
-    var s = scale || 1;
-    var sh = SHAPES[it.sh];
-    var pts;
-
-    if (sh && sh.round) {
-      /* У кола вершин немає — підписуємо центр, як заведено. Але якщо в
-         центрі вже стоїть справжня точка, літеру не малюємо: два підписи
-         один на одному виглядають як брудна пляма. */
-      var taken = (drawItems || []).some(function (x) {
-        return x.t === 'o' && x.on && x.on.kind === 'center' && x.on.pid === it.id && x.n;
-      });
-      if (taken) return;
-      pts = [[(it.a[0] + it.a[2]) / 2, (it.a[1] + it.a[3]) / 2]];
-    } else {
-      pts = shapePoints(it);
-      if (!pts || !pts.length) return;
-    }
-
-    var cx = 0, cy = 0, i;
-    for (i = 0; i < pts.length; i++) { cx += pts[i][0]; cy += pts[i][1]; }
-    cx /= pts.length; cy /= pts.length;
-
-    var round = !!(sh && sh.round);
-    var size = 15 / s;
-    var away = (round ? 15 : 13) / s;
+    var s = scale || 1, round = (SHAPES[it.sh] || {}).round, pts = letteredPoints(it, round), n = pts.length;
+    if (!n) return;
+    var c = pts.reduce(function (a, p) { return [a[0] + p[0] / n, a[1] + p[1] / n]; }, [0, 0]), away = (round ? 15 : 13) / s;
 
     ctx.save();
-    ctx.font = '700 ' + size + 'px Manrope, "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 ' + 15 / s + 'px Manrope, "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3 / s;
     ctx.strokeStyle = '#fff';                 // світла обводка, щоб читалось на лінії
     ctx.fillStyle = it.c || '#0D2149';
-    if (round) { ctx.beginPath(); ctx.arc(cx, cy, 3 / s, 0, Math.PI * 2); ctx.fill(); }      // сам центр
-
-    for (i = 0; i < pts.length && i < VERTEX_LETTERS.length; i++) {
-      var dir = round ? centreDir(it, pts[i]) : unit2([cx, cy], pts[i]);
-      var lx = pts[i][0] + dir[0] * away;
-      var ly = pts[i][1] + dir[1] * away;
-      var ch = vertexName(it, i);
-      ctx.strokeText(ch, lx, ly);
-      ctx.fillText(ch, lx, ly);
-    }
+    if (round) { ctx.beginPath(); ctx.arc(c[0], c[1], 3 / s, 0, Math.PI * 2); ctx.fill(); }      // сам центр
+    pts.slice(0, VERTEX_LETTERS.length).forEach(function (p, i) {
+      var dir = round ? centreDir(it, p) : unit2(c, p), x = p[0] + dir[0] * away, y = p[1] + dir[1] * away, ch = vertexName(it, i);
+      ctx.strokeText(ch, x, y);
+      ctx.fillText(ch, x, y);
+    });
     ctx.restore();
   }
 
@@ -2763,16 +2764,7 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       }
 
-      if (letters) {
-        ctx.save();
-        ctx.font = 'italic 600 ' + fsz * 1.1 + 'px "Source Serif 4", Georgia, serif';
-        ctx.fillStyle = '#17163A'; ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        [onX && ['x', m.x2 - fsz * 0.5, oy + fsz * 0.85], onY && [axisLetter(it), ox - fsz * 0.75, m.y1 + fsz * 0.55]].forEach(function (L) {
-          if (L) { ctx.strokeText(L[0], L[1], L[2]); ctx.fillText(L[0], L[1], L[2]); }
-        });
-        ctx.restore();
-      }
+      if (letters) axisNames(ctx, fsz, [onX && ['x', m.x2 - fsz * 0.5, oy + fsz * 0.85], onY && [axisLetter(it), ox - fsz * 0.75, m.y1 + fsz * 0.55]]);
 
       // ---- прямокутники — під кривою
       if (fn && it.rn > 0) drawRiemann(ctx, it, m, fn, fsz);
@@ -4232,14 +4224,19 @@
   function turnOnCircle(items, host, M) {
     if (!(SHAPES[host.sh] || {}).round) return;
     var k = M.axis ? -1 : 1, d = M.axis === 'x' ? 180 : M.axis ? 0 : -M.deg;
+    function to(t) { return d + k * t; }
     items.forEach(function (x) {
-      if (x.t === 'o' && x.on && x.on.pid === host.id && x.on.kind === 'circle') x.on.t = roundDeg(normDeg(d + k * x.on.t));
-      if (x.t !== 'd' || x.pid !== host.id || x.a1 == null) return;
-      var a = d + k * x.a1, lap = normDeg(a) - a, b = x.a2 == null ? null : d + k * x.a2 + lap;
-      var swap = M.axis && b != null && x.k !== 'chord' && x.k !== 'secant';
-      x.a1 = swap ? b : a + lap;
-      if (b != null) x.a2 = swap ? a + lap : b;
+      if (x.t === 'o' && x.on && x.on.pid === host.id && x.on.kind === 'circle') x.on.t = roundDeg(normDeg(to(x.on.t)));
+      if (x.t === 'd' && x.pid === host.id && x.a1 != null) turnEnds(x, to, M.axis);
     });
+  }
+
+  function turnEnds(x, to, mirror) {
+    var a = to(x.a1), lap = normDeg(a) - a, ends = [a + lap];
+    if (x.a2 != null) ends.push(to(x.a2) + lap);
+    if (mirror && x.k !== 'chord' && x.k !== 'secant') ends.reverse();
+    x.a1 = ends[0];
+    if (ends.length > 1) x.a2 = ends[1];
   }
 
   /* Що має сенс дзеркалити й крутити: креслення, а не написи й фото. */
@@ -4402,6 +4399,26 @@
     if (this.selection.length > 1 && this.selection.indexOf(hit) >= 0) return null;      // тягнуть кілька обʼєктів разом
     var m = planeMap(hit), px = 1 / this.scale, reach = this._coarse ? 20 : 9;
     return graphFns(hit).some(function (g) { var f = fnOf(g.ex), p = f && nearOnCurve(f, m, w.x, w.y, px); return p && p.d <= reach; }) ? hit : null;
+  };
+
+  /** Натиснули на точку графіка чи на саму криву: точка вже під рукою й далі котиться за нею. */
+  Board.prototype._startRoll = function (e, w) {
+    var it = !e.shiftKey && e.button === 0 && this._rollAt(w, this._hitTest(w.x, w.y));
+    if (!it) return false;
+    if (this.selection.length !== 1 || this.selection[0] !== it) this.setSelection([it]);
+    this.snapshot();
+    this._resize = { id: 'fx1', item: it, dx: 0, dy: 0 };
+    rollPoint(it, w.x, w.y, 1 / this.scale, false);
+    this.render();
+    return true;
+  };
+
+  /** Маркер, за який тягнуть, — під руку; free — без прилипання. */
+  Board.prototype._dragHandle = function (w, free) {
+    var rz = this._resize, it = rz.item, rot = it.rot || 0;
+    if (rz.id === 'fx1' && it.one) { rollPoint(it, w.x, w.y, 1 / this.scale, free); this._rolled(it); }
+    else resizeByHandle(it, rz.id, w.x + rz.dx, w.y + rz.dy, free);
+    if (rz.id === 'rot') turnOnCircle(this.items(), it, { deg: (it.rot || 0) - rot });
   };
 
   Board.prototype._handleAt = function (x, y) {
@@ -4881,15 +4898,7 @@
       var part = one && this.partAt(one, w.x, w.y);
       this._tap = part ? { id: e.pointerId, x: p.x, y: p.y, w: w, part: part, it: part.it || one, fig: one } : null;
       var handle = this._handleAt(w.x, w.y);
-      var roll = !handle && !e.shiftKey && e.button === 0 && this._rollAt(w, this._hitTest(w.x, w.y));
-      if (roll) {
-        if (this.selection.length !== 1 || this.selection[0] !== roll) this.setSelection([roll]);
-        this.snapshot();
-        this._resize = { id: 'fx1', item: roll, dx: 0, dy: 0 };
-        rollPoint(roll, w.x, w.y, 1 / this.scale, false);
-        this.render();
-        return;
-      }
+      if (!handle && this._startRoll(e, w)) return;
       if (part && part.hold && !handle) return;            // чекаємо: дотик чи рамка виділення
       if (handle && handle.id.charAt(0) === 'g' && handle.id.length === 3) {
         // кут спільної рамки: уся група масштабується навколо протилежного кута
@@ -4910,7 +4919,8 @@
       }
       if (handle) {
         this.snapshot();
-        this._resize = { id: handle.id, item: this.selection[0], dx: handle.at ? handle.at[0] - handle.x : 0, dy: handle.at ? handle.at[1] - handle.y : 0 };
+        var grip = handle.at || [handle.x, handle.y];        // справжній кут під маркером
+        this._resize = { id: handle.id, item: this.selection[0], dx: grip[0] - handle.x, dy: grip[1] - handle.y };
         return;
       }
       var hit = this._hitTest(w.x, w.y);
@@ -6111,10 +6121,7 @@
     if (this._erasing) { this._erase(w.x, w.y); return; }
 
     if (this._resize) {
-      var rz = this._resize, rot0 = rz.item.rot || 0;
-      if (rz.id === 'fx1' && rz.item.one) { rollPoint(rz.item, w.x, w.y, 1 / this.scale, e.shiftKey); this._rolled(rz.item); }
-      else resizeByHandle(rz.item, rz.id, w.x + rz.dx, w.y + rz.dy, e.shiftKey);
-      if (rz.id === 'rot') turnOnCircle(this.items(), rz.item, { deg: (rz.item.rot || 0) - rot0 });
+      this._dragHandle(w, e.shiftKey);
       this.render();
       if (this.opts.onSelect) this.opts.onSelect(this.selection);
       return;

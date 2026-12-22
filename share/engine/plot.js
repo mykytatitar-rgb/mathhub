@@ -625,18 +625,22 @@
       }
       return { top: top, w: { xa: -X * k, xb: X * k, ya: best, yb: best + H, square: true } };
     }
+    /** Чи є вершина кривої під самим краєм кадру: side 1 — верхнім, −1 — нижнім. */
+    function peakAtEdge(w, k, side) {
+      var edge = side * (side > 0 ? w.yb : w.ya);
+      return fs.some(function (f) {
+        function at(i) { return side * f(w.xa + (w.xb - w.xa) * i / N); }
+        for (var i = 1; f && i < N; i++) {
+          var y = at(i);
+          if (y <= edge && y > edge - k / 2 && y >= at(i - 1) && y >= at(i + 1)) return true;
+        }
+        return false;
+      });
+    }
     /** Вершина на самому краю кадру — майже не видна вершина: зсуваємо кадр на клітинку (k), якщо інший край вільний. */
     function clear(w, k) {
-      var low = 0, high = 0;
-      fs.forEach(function (f) {
-        function at(i) { return f(w.xa + (w.xb - w.xa) * i / N); }
-        for (var i = 1; f && i < N; i++) {
-          var y = at(i), p = at(i - 1), q = at(i + 1);
-          if (y <= p && y <= q && y >= w.ya && y < w.ya + k / 2) low = k;
-          if (y >= p && y >= q && y <= w.yb && y > w.yb - k / 2) high = k;
-        }
-      });
-      w.ya += high - low; w.yb += high - low;
+      var by = k * (peakAtEdge(w, k, 1) - peakAtEdge(w, k, -1));
+      w.ya += by; w.yb += by;
       return w;
     }
     var one = frame(1);

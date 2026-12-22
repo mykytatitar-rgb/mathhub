@@ -858,16 +858,15 @@
       }, env.live.alive() ? 10000 : 2500);
     }
 
+    /* Те, що репетитор показує, а не змінює: указка (сама згасає), точка котиться по графіку,
+       відео чи GIF відкрили, пустили, зупинили, закрили. */
+    var SHOWS = { lz: 'showLaser', pt: 'showRoll', md: 'showMedia' };
+
     /* Живий канал: зміни репетитора — одразу; сигнал «перевидано» — свіжі
        матеріали й адреси картинок. */
     env.live.onMessage = function (event, data) {
       if (pres && pres.message(event, data)) return;   // «я тут» репетитора
-      // указка репетитора: показує місце на слайді й сама згасає
-      if (event === 'lz') { if (engine.showLaser) engine.showLaser(data); return; }
-      // точка котиться по графіку
-      if (event === 'pt') { if (engine.showRoll) engine.showRoll(data); return; }
-      // відео чи GIF на дошці: відкрили, пустили, зупинили, закрили — так само в учня
-      if (event === 'md') { if (engine.showMedia) engine.showMedia(data); return; }
+      if (SHOWS[event]) { if (engine[SHOWS[event]]) engine[SHOWS[event]](data); return; }
       if (event === 'ops' && data.ops) {
         applyRemote(data.ops.map(function (op) { return { op: op, author: 'tutor' }; }));
       } else if (event === 'ops' && data.from === 'student') {

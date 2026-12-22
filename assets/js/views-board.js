@@ -6437,6 +6437,13 @@
     });
   }
 
+  /** Підписи кутів із полів «Розмірів» — у фігуру. Полів немає — підписи як були. */
+  function readAngles(it, fields) {
+    var ang = {};
+    fields.forEach(function (el) { if (el.value.trim()) ang[el.dataset.ang] = el.value.trim(); });
+    if (fields.length) it.ang = Object.keys(ang).length ? ang : null;
+  }
+
   function dimensionsDialog(it) {
     var B = window.Board;
     var m = B.shapeMeasure(it);
@@ -6554,15 +6561,7 @@
                Крок назад — до будь-якої зміни, інакше підписи не скасовувались. */
             cur.engine.snapshot();
             var was = it.ang;
-            var angEls = U.$$('[data-ang]', root);
-            if (angEls.length) {
-              var ang = {};
-              angEls.forEach(function (el) {
-                var s = el.value.trim();
-                if (s) ang[el.dataset.ang] = s;
-              });
-              it.ang = Object.keys(ang).length ? ang : null;
-            }
+            readAngles(it, U.$$('[data-ang]', root));
 
             var mode = root.querySelector('.seg__btn.is-active').dataset.mode;
             var v = C.readForm(root);

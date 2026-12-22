@@ -181,6 +181,26 @@ test('учень пише лише своє і не на прихованому'
   assert.equal((await w([{ t: 'i+', s: 'a', it: { id: 'st3', by: 'student' } }])).status, 400, 'лише перегляд');
 });
 
+/* 22.12: гумка стирає частину штриха. Стерла репетиторова середину учнівського —
+   друга половина приходить новим обʼєктом від репетитора, але писав її учень. */
+test('частина учнівського штриха після гумки репетитора — і далі учнева', async () => {
+  const s = await published();
+  const student = (ops) => s.call('POST', '/rest/v1/rpc/share_ops_write', { p_token: 'tok1', p_ops: ops });
+  const tutorOps = (ops) => s.call('POST', '/rest/v1/rpc/append_board_ops', { p_board: 'L1', p_ops: ops }, { token: s.token });
+  await student([{ t: 'i+', s: 'a', it: { id: 'st1', by: 'student', t: 'p', d: [0, 0, 9, 0] } }]);
+  assert.equal((await tutorOps([{ t: 'i~', s: 'a', it: { id: 'st1', by: 'student', t: 'p', d: [0, 0, 3, 0] } },
+    { t: 'i+', s: 'a', it: { id: 'part2', by: 'student', t: 'p', d: [6, 0, 9, 0] } },
+    { t: 'i+', s: 'a', it: { id: 'mine', t: 'p', d: [1, 1, 2, 2] } }])).status, 200);
+  assert.equal((await student([{ t: 'i~', s: 'a', it: { id: 'part2', by: 'student', t: 'p', d: [7, 0, 9, 0] } }])).status, 200, 'змінити другу половину');
+  assert.equal((await student([{ t: 'i-', s: 'a', ids: ['part2', 'st1'] }])).status, 200, 'стерти обидві');
+  assert.equal((await student([{ t: 'i-', s: 'a', ids: ['mine'] }])).status, 400, 'репетиторове — ні');
+  assert.equal((await student([{ t: 'i~', s: 'a', it: { id: 'mine', by: 'student', t: 'p' } }])).status, 400, 'і не перезаписати');
+  // репетитор стер учнівське й повернув «кроком назад» — воно лишається учневим
+  await student([{ t: 'i+', s: 'a', it: { id: 'st5', by: 'student', t: 'p' } }]);
+  await tutorOps([{ t: 'i-', s: 'a', ids: ['st5'] }, { t: 'i+', s: 'a', it: { id: 'st5', by: 'student', t: 'p' } }]);
+  assert.equal((await student([{ t: 'i~', s: 'a', it: { id: 'st5', by: 'student', t: 'p', c: 'red' } }])).status, 200, 'повернуте репетитором');
+});
+
 test('зміна сторінки учня піднімає rev; видалення посилання закриває доступ', async () => {
   const s = await published();
   await s.call('POST', '/rest/v1/shares?on_conflict=token', { token: 'tok1', lesson_id: 'L1', data: '{"v":2}' },

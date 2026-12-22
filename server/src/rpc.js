@@ -188,8 +188,12 @@ F.share_ops_write = { run(db, a) {
   const board = s.lesson_id;
   const hidden = hiddenOf(db, board);
   const tutorItems = tutorItemsOf(db, board);
-  const added = (id, author) => !!db.one("select 1 as x from board_ops where board = ? and item = ? and t = 'i+' and author = ? limit 1",
-    board, id, author);
+  /* Чий обʼєкт — за тим, чий він у собі, а не хто надіслав: гумка репетитора
+     ділить учнівський штрих на частини, його «крок назад» вертає стерте —
+     і те, й те приходить від репетитора, але з by: 'student'. */
+  const added = (id, author) => !!db.one("select 1 as x from board_ops where board = ? and item = ? and t = 'i+' and " +
+    "(author = 'student' or coalesce(json_extract(op, '$.it.by'), '') = 'student') = ? limit 1",
+    board, id, author === 'student' ? 1 : 0);
   ops.forEach((o) => {
     const t = o && o.t;
     if (['i+', 'i~', 'i-'].indexOf(t) < 0) throw oops('Учень може лише писати на дошці');

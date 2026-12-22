@@ -57,8 +57,10 @@ w.pass(3 * 60000);
 ok(sent.length === 4 && sent.every(function (s) { return s.indexOf('v1:') === 0; }), '3 хв — ще три позначки того самого візиту');
 
 console.log('• Сховали ненадовго — той самий візит; надовго — новий');
-w.hide(true);
 var before = sent.length;
+w.hide(true);
+ok(sent.length === before + 1 && sent[before].indexOf('v1:') === 0, 'сховали — одразу остання позначка: тривалість до цієї миті, а не до минулої хвилини (є: ' + (sent.length - before) + ')');
+before = sent.length;
 w.pass(5 * 60000);
 ok(sent.length === before, 'поки сторінка схована — позначок немає (час не набігає)');
 w.hide(false);
@@ -84,12 +86,13 @@ w.pass(2999);
 ok(sent.length === before, 'гортає — ще не шле (є: ' + (sent.length - before) + ')');
 w.pass(1);
 ok(sent.length === before + 1, 'зупинився на 3 с — одна позначка (є: ' + (sent.length - before) + ')');
-w.hide(true); stop.nudge(); w.pass(10000);
-ok(sent.length === before + 1, 'сторінка схована — нічого не шле');
+w.hide(true); before = sent.length;           // сховав — остання позначка вже пішла
+stop.nudge(); w.pass(10000);
+ok(sent.length === before, 'сторінка схована — нічого не шле');
 w.hide(false); before = sent.length;          // показали знову — позначка одразу, як і була
 stop.nudge(); w.hide(true);
 w.pass(10000);
-ok(sent.length === before, 'перейшов і одразу сховав — та позначка вже не йде');
+ok(sent.length === before + 1, 'перейшов і одразу сховав — одна позначка, остання; відкладена вже не йде (є: ' + (sent.length - before) + ')');
 w.hide(false); before = sent.length;
 stop(); stop.nudge(); w.pass(10000);
 ok(sent.length === before, 'після stop — тиша');
@@ -111,6 +114,39 @@ ok(sent.slice(before).join() === 'B', 'перейшов на інший слай
 here = 'A'; stop.nudge(); w.pass(1000); here = 'B'; stop.nudge(); w.pass(5000);
 ok(sent.length === before + 1, 'зазирнув на мить і повернувся — сервер і так знає цей слайд, позначки немає (є: ' + (sent.length - before) + ')');
 stop();
+
+/* 22.12: рамка «тут був учень» показувала вигляд з останньої щохвилинної
+   позначки, а не той, що учень бачив, ідучи зі слайда: наблизив задачу 3 і за
+   пів хвилини перейшов далі — на рамці весь слайд. Тепер перехід одразу несе
+   те, що було на екрані останньої миті, а новий слайд — за 3 с, як і був. */
+console.log('• Пішов зі слайда — одразу позначка з тим, що бачив там востаннє');
+w = world(); sent = []; here = 'A';
+stop = w.V.track(function (id, device, at) {
+  sent.push(at ? 'пішов ' + at.sl + ' ' + at.v.join('/') : 'тут ' + here);
+  return Promise.resolve();
+}, function () { return here; });
+function since() { return sent.slice(before).join(', '); }
+before = sent.length;
+here = 'B'; stop.nudge({ sl: 'A', v: [1, 2, 3, 4] });
+ok(since() === 'пішов A 1/2/3/4', 'одразу — слайд, з якого пішов, і те, що там бачив (є: ' + since() + ')');
+w.pass(3000);
+ok(since() === 'пішов A 1/2/3/4, тут B', 'за 3 с — новий слайд (є: ' + since() + ')');
+before = sent.length;
+here = 'C'; stop.nudge({ sl: 'B', v: [5, 6, 7, 8] }); w.pass(1000);
+here = 'D'; stop.nudge({ sl: 'C', v: [9, 9, 10, 10] }); w.pass(3000);
+ok(since() === 'пішов B 5/6/7/8, тут D', 'прогортав крізь C — про C жодної, сервер його й не знає (є: ' + since() + ')');
+before = sent.length;
+stop.nudge({ sl: 'D', v: [0, 0, 5, 5] }); w.pass(5000);
+ok(since() === '', 'той самий слайд перемальовано (штрих репетитора) — нічого (є: ' + since() + ')');
+here = 'E'; stop.nudge({ sl: 'D', v: [2, 2, 3, 3] }); w.pass(1000);
+here = 'D'; stop.nudge({ sl: 'E', v: [0, 0, 1, 1] }); w.pass(5000);
+ok(since() === 'пішов D 2/2/3/3', 'зазирнув на мить і повернувся — лише те, що бачив, ідучи (є: ' + since() + ')');
+before = sent.length;
+w.hide(true); stop.nudge({ sl: 'D', v: [1, 1, 2, 2] });
+ok(since() === 'тут D', 'сховав сторінку — остання позначка з тим, де він; більше нічого (є: ' + since() + ')');
+w.hide(false); before = sent.length;
+stop(); here = 'F'; stop.nudge({ sl: 'D', v: [1, 1, 2, 2] });
+ok(since() === '', 'після stop — тиша (є: ' + since() + ')');
 
 console.log('• Пристрій і тривалість');
 ok(w.V.deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') === 'компʼютер', 'Windows — компʼютер');

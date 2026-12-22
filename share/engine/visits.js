@@ -5,17 +5,18 @@
    «ще тут» (кілька байтів — трафіку від неї не набігає). Тривалість —
    від входу до останньої позначки.
 
-   Сховали сторінку (згорнули, перемкнулись) — позначки зупиняються, час
-   не набігає. Повернулись за 5 хв — той самий візит; пізніше — новий.
+   Сховали сторінку (згорнули, перемкнулись, закрили) — одна остання
+   позначка, і вони зупиняються: час не набігає. Повернулись за 5 хв — той
+   самий візит; пізніше — новий.
 
-   Сам запис робить send(id, device) — у кожної сторінки свій шлях до
+   Сам запис робить send(id, device, at) — у кожної сторінки свій шлях до
    сервера (учень — за посиланням, репетитор — під своїм входом). Читати
    журнал може лише репетитор: на сервері — RLS, див. supabase/board-visits.sql.
 
    Сторінка учня шле з позначкою й те, де він на дошці (слайд і видиму
    частину, share.html), — так кабінет показує, де саме учень був. Перейшов на
-   інший слайд — nudge(): позначка трохи згодом, щоб і коротка зупинка
-   лишилась у сліді. */
+   інший слайд — nudge(was): одразу позначка з тим, що бачив на попередньому
+   востаннє, а з новим — трохи згодом, щоб і коротка зупинка лишилась у сліді. */
 (function () {
   'use strict';
 
@@ -47,8 +48,9 @@
 
   /**
    * Почати облік. Повертає stop() — викликати, коли з дошки пішли.
-   * send(id, device) — записати позначку; помилки мовчки ковтаються:
-   * облік не має заважати уроку.
+   * send(id, device, at) — записати позначку; помилки мовчки ковтаються:
+   * облік не має заважати уроку. at — місце, з якого учень щойно пішов
+   * ({ sl, v }); без нього позначка — про те, де він зараз.
    * where() — де учень зараз (слайд), якщо сторінка це знає: позначка з
    * nudge() іде лише тоді, коли місце інше, ніж у сервера. 17.12: на живому
    * уроці кожен штрих репетитора перемальовує той самий слайд, і без цього
@@ -59,17 +61,17 @@
     var id = newId(), timer = null, nudged = null, hiddenAt = null, stopped = false, sent;
 
     function place() { return where ? where() : undefined; }
-    function beat() {
+    function beat(at) {
       try {
-        sent = place();
-        var p = send(id, device);
+        sent = at ? at.sl : place();
+        var p = send(id, device, at);
         if (p && p.catch) p.catch(function () {});
       } catch (e) {}
     }
     function run() {
       if (timer) return;
       beat();
-      timer = setInterval(beat, BEAT_MS);
+      timer = setInterval(function () { beat(); }, BEAT_MS);
     }
     function pause() {
       if (timer) { clearInterval(timer); timer = null; }
@@ -79,6 +81,7 @@
       if (stopped) return;
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now();
+        beat();
         pause();
       } else {
         if (hiddenAt !== null && Date.now() - hiddenAt >= NEW_AFTER_MS) id = newId();
@@ -96,11 +99,15 @@
       pause();
       document.removeEventListener('visibilitychange', onVis);
     }
-    /** Місце на дошці змінилось: позначка за NUDGE_MS. Схована сторінка чи облік зупинено — нічого. */
-    stop.nudge = function () {
+    /** Місце на дошці змінилось: позначка за NUDGE_MS. Схована сторінка чи облік зупинено — нічого.
+        was — де учень був щойно ({ sl, v }): пішов зі слайда, який знає сервер, — одразу
+        позначка з тим, що там бачив, інакше лишився б вигляд з минулої хвилини. */
+    stop.nudge = function (was) {
       if (!timer) return;
       if (nudged) { clearTimeout(nudged); nudged = null; }
-      if (where && place() === sent) return;          // сервер і так знає це місце
+      var here = place();
+      if (was && was.sl === sent && was.sl !== here) beat(was);
+      if (where && here === sent) return;             // сервер і так знає це місце
       nudged = setTimeout(function () { nudged = null; beat(); }, NUDGE_MS);
     };
     return stop;

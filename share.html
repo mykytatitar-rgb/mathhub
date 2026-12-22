@@ -204,9 +204,12 @@
     if (location.hash !== bootHash) location.reload();
   });
 
-  function rpc(name, body) {
+  /* keep — запит має пережити саму сторінку: остання позначка «ще тут» іде,
+     коли вкладку вже закривають. */
+  function rpc(name, body, keep) {
     return fetch(API + '/rest/v1/rpc/' + name, {
       method: 'POST',
+      keepalive: !!keep,
       headers: { apikey: KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
@@ -812,8 +815,8 @@
         meta: res[0],
         root: root,
         readMeta: readMeta,
-        // перейшов на інший слайд — позначка «ще тут» трохи згодом, з новим місцем
-        onPlace: function () { if (visit && visit.nudge) visit.nudge(); },
+        // перейшов на інший слайд — позначка «ще тут» з тим, що бачив на попередньому (was)
+        onPlace: function (was) { if (visit && visit.nudge) visit.nudge(was); },
         shrink: shrink,
         uploadPhoto: uploadPhoto,
         sendHomework: sendHomework
@@ -880,10 +883,10 @@
   function trackVisit() {
     loadScript('share/engine/visits.js?v=' + ENGINE_V).then(function () {
       if (!window.Visits) return;
-      visit = window.Visits.track(function (id, device) {
-        var p = placeNow();
+      visit = window.Visits.track(function (id, device, at) {
+        var p = at || placeNow();
         return rpc('visit_beat', { p_visit: id, p_token: token, p_device: device,
-          p_slide: p ? p.sl : undefined, p_view: p ? p.v : undefined });
+          p_slide: p ? p.sl : undefined, p_view: p ? p.v : undefined }, true);
       }, function () { var p = placeNow(); return p ? p.sl : null; });
     }, function () {});
   }

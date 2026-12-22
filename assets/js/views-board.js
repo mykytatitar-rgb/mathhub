@@ -3404,6 +3404,19 @@
     return true;
   }
 
+  /* Одна виділена фігура. Трикутник, чотирикутник, коло — усе в «Кресленні»;
+     окремі вікна лишаються тим, кого умовою не назвеш: еліпс, зірка. */
+  function figureBtns(it, nameBtn) {
+    var known = !!FigurePanel.textOf(it), more = known
+      ? (columnHidden('figure') ? '<button class="sel-bar__btn" data-act="board-figure" title="Креслення: умова, висота, медіана…">' + icon('figure', 16) + '</button>' : '')
+      : '<button class="sel-bar__btn" data-act="board-constr" title="Побудови: висота, медіана, коло…">' + icon('compass', 16) + '</button>' +
+        '<button class="sel-bar__btn" data-act="board-dims" title="Задати сторони й кути">' + icon('target', 16) + '</button>' + nameBtn;
+    return more +
+      '<button class="sel-bar__btn" data-act="board-facts-sel" title="Властивості фігури">' + icon('info', 16) + '</button>' +
+      '<button class="sel-bar__btn' + (it.m ? ' is-on' : '') + '" data-act="board-toggle-measures" title="Показати або сховати розміри">' +
+        icon('checklist', 16) + '</button>';
+  }
+
   function updateSelBar() {
     if (!cur) return;
     var bar = document.querySelector('[data-sel-bar]');
@@ -3432,25 +3445,13 @@
 
     // точка, фігура чи тіло — своя назва замість A, B, C
     var nameBtn = n === 1 && e.namesOf(e.selection[0]).length
-      ? '<button class="sel-bar__btn" data-act="board-names" title="' +
-          (e.selection[0].t === 'o' ? 'Назва точки' : 'Назви вершин') + '">' + icon('edit', 16) + '</button>'
+      ? '<button class="sel-bar__btn" data-act="board-names" title="' + namesTitle(e.selection[0]) + '">' + icon('edit', 16) + '</button>'
       : '';
 
     // контекстні дії: залежать від того, що саме виділено
     var extra = '';
     if (n === 1 && e.selection[0].t === 'g') {
-      var sid = e.selection[0].sh;
-      extra =
-        '<button class="sel-bar__btn" data-act="board-constr" title="Побудови: висота, медіана, коло…">' +
-          icon('compass', 16) + '</button>' +
-        '<button class="sel-bar__btn" data-act="board-dims" title="Задати сторони й кути">' +
-          icon('target', 16) + '</button>' +
-        '<button class="sel-bar__btn" data-act="board-facts-sel" title="Властивості фігури">' +
-          icon('info', 16) + '</button>' +
-        '<button class="sel-bar__btn' + (e.selection[0].m ? ' is-on' : '') +
-          '" data-act="board-toggle-measures" title="Показати або сховати розміри">' +
-          icon('checklist', 16) + '</button>' + nameBtn +
-        '<span class="sel-bar__sep"></span>';
+      extra = figureBtns(e.selection[0], nameBtn) + '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 's') {
       // ребра тіла — товщі й тонші, як лінії; поруч — вибір тіла, кути й підписи
       extra =
@@ -3595,7 +3596,16 @@
         : '';
     // одне фото (не відео й не сцена) — зберегти собі на компʼютер
     var saveImg = n === 1 && e.selection[0].t === 'i' && e.selection[0].k && !e.selection[0].m && !e.selection[0].sc;
-    var rotBtns = (hasImg
+    // креслення: перевернути й повернути — разом з усім, що виділено
+    var hasFig = !hasImg && e.selection.some(function (i) { return i.t === 'g'; });
+    var rotBtns = (hasFig
+        ? '<button class="sel-bar__btn" data-act="board-mirror" data-arg="x" title="Перевернути зліва направо">' +
+            svg('<path d="M10 2v16" stroke-dasharray="1.5 2"/><path d="M7 5v10H1.5z"/><path d="M13 5v10h5.5z" fill="currentColor"/>') + '</button>' +
+          '<button class="sel-bar__btn" data-act="board-mirror" data-arg="y" title="Перевернути згори донизу">' +
+            svg('<path d="M2 10h16" stroke-dasharray="1.5 2"/><path d="M5 7h10V1.5z"/><path d="M5 13h10v5.5z" fill="currentColor"/>') + '</button>' +
+          '<button class="sel-bar__btn" data-act="board-turn" title="Повернути на 90°">' + icon('rotR', 16) + '</button>'
+        : '') +
+      (hasImg
         ? '<button class="sel-bar__btn" data-act="board-rotate" data-arg="-1" title="Повернути ліворуч на 90°">' +
             icon('rotL', 16) + '</button>' +
           '<button class="sel-bar__btn" data-act="board-rotate" data-arg="1" title="Повернути праворуч на 90°">' +
@@ -6191,6 +6201,8 @@
       holdSelBar();
       cur.engine.rotateImages(d);
     },
+    'board-mirror': function (axis) { holdSelBar(); cur.engine.mirrorSelection(axis); },
+    'board-turn': function () { holdSelBar(); cur.engine.turnSelection(90); },
     'board-stroke-up': function () { stepStroke(1); },
     'board-stroke-down': function () { stepStroke(-1); },
     'board-point-up': function () { stepPoint(1); },
@@ -6202,12 +6214,12 @@
       if (it && cur.engine.namesOf(it).length) namesDialog(it);
     },
     'board-dims': function () {
-      var it = cur.engine.selection[0];
-      if (it && it.t === 'g') dimensionsDialog(it);
+      var it = cur.engine.selectedFigure();
+      if (it) dimensionsDialog(it);
     },
     'board-constr': function () {
-      var it = cur.engine.selection[0];
-      if (it && it.t === 'g') constructionsDialog(it);
+      var it = cur.engine.selectedFigure();
+      if (it) constructionsDialog(it);
     },
     'board-facts-sel': function () {
       var it = cur.engine.selection[0];
@@ -6392,11 +6404,13 @@
       'Можна вписати не лише число, а й позначення: α, 2x.</div>';
   }
 
+  function namesTitle(it) { return it.t === 'o' ? 'Назва точки' : cur.engine.namesOf(it).length > 1 ? 'Назви вершин' : 'Назва центра'; }
+
   /** Перейменувати точку чи вершини фігури. */
   function namesDialog(it) {
     var one = it.t === 'o', names = cur.engine.namesOf(it);
     C.modal({
-      title: one ? 'Назва точки' : names.length > 1 ? 'Назви вершин' : 'Назва центра',
+      title: namesTitle(it),
       body: '<div class="ang-grid">' + names.map(function (nm, i) {
           return '<label class="ang-cell">' + (one ? '' : '<span>' + U.esc(nm) + '</span>') +
             '<input class="input" data-name="' + i + '" value="' + U.esc(nm) + '" maxlength="12" autocomplete="off"></label>';
@@ -6427,7 +6441,8 @@
     if (!m) { U.toast('Для цієї фігури розміри недоступні', 'err'); return; }
     var sh = B.SHAPES[it.sh] || {};
     var isTri = !m.round && m.pts && m.pts.length === 3;
-    var u = function (v) { return B.fmtLen(v); };
+    var unit = B.unitOf(it);                 // фігура за умовою міряється в її одиницях
+    var u = function (v) { return B.fmtLen(v, unit); };
 
     /* --- поточні виміри --- */
     var info;
@@ -6439,7 +6454,7 @@
         '</div>';
     } else {
       var sides = m.sides.map(function (s, i) {
-        return row('Сторона ' + (i + 1), u(s.len));
+        return row('Сторона ' + sideName(i), u(s.len));
       }).join('');
       var angles = m.angles.map(function (A, i) {
         return row('Кут ' + B.vertexName(it, i), Math.round(A.deg) + '°');
@@ -6456,7 +6471,8 @@
     function row(k, v) {
       return '<div class="dim-row"><span>' + U.esc(k) + '</span><b>' + U.esc(v) + '</b></div>';
     }
-    function u2(area) { return (Math.round(area / (B.UNIT * B.UNIT) * 10) / 10).toString().replace('.', ',') + ' од²'; }
+    function sideName(i) { return window.Constructions.sideName(it, i, m.sides.length); }
+    function u2(area) { return (Math.round(area / (unit * unit) * 10) / 10).toString().replace('.', ',') + ' од²'; }
 
     /* --- режими задання --- */
     var modes = [{ v: 'box', l: 'Рамка' }];
@@ -6467,43 +6483,43 @@
     function fields(mode) {
       if (mode === 'box') {
         if (sh.lock) {
-          return C.field('Ширина, од', C.input('w', dec(m.w / B.UNIT), 'type="number" min="0.1" step="0.5"'),
+          return C.field('Ширина, од', C.input('w', dec(m.w / unit), 'type="number" min="0.1" step="0.5"'),
             'Це правильна фігура, тому висота підбирається сама — інакше вона перестане бути правильною.');
         }
         return '<div class="field-row">' +
-          C.field('Ширина, од', C.input('w', dec(m.w / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
-          C.field('Висота, од', C.input('h', dec(m.h / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Ширина, од', C.input('w', dec(m.w / unit), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Висота, од', C.input('h', dec(m.h / unit), 'type="number" min="0.1" step="0.5"')) +
           '</div>';
       }
       if (mode === 'sss') {
         return '<div class="field-row field-row--3">' +
-          C.field('Сторона 1', C.input('s1', dec(m.sides[0].len / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
-          C.field('Сторона 2', C.input('s2', dec(m.sides[1].len / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
-          C.field('Сторона 3', C.input('s3', dec(m.sides[2].len / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Сторона ' + sideName(0), C.input('s1', dec(m.sides[0].len / unit), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Сторона ' + sideName(1), C.input('s2', dec(m.sides[1].len / unit), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Сторона ' + sideName(2), C.input('s3', dec(m.sides[2].len / unit), 'type="number" min="0.1" step="0.5"')) +
           '</div><div class="field__hint">Сума будь-яких двох сторін мусить бути більшою за третю.</div>';
       }
       if (mode === 'sas') {
         return '<div class="field-row field-row--3">' +
-          C.field('Сторона 1', C.input('s1', dec(m.sides[0].len / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
-          C.field('Сторона 2', C.input('s2', dec(m.sides[1].len / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Сторона ' + sideName(0), C.input('s1', dec(m.sides[0].len / unit), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Сторона ' + sideName(1), C.input('s2', dec(m.sides[1].len / unit), 'type="number" min="0.1" step="0.5"')) +
           C.field('Кут між ними, °', C.input('deg', Math.round(m.angles[1].deg), 'type="number" min="1" max="179" step="1"')) +
-          '</div><div class="field__hint">Кут між сторонами 1 і 2 — це кут при їхній спільній вершині.</div>';
+          '</div><div class="field__hint">Кут між ними — це кут ' + U.esc(B.vertexName(it, 1)) + '.</div>';
       }
       if (mode === 'side') {
         var opts = m.sides.map(function (s, i) {
-          return { value: String(i), label: 'Сторона ' + (i + 1) + ' (зараз ' + u(s.len) + ')' };
+          return { value: String(i), label: 'Сторона ' + sideName(i) + ' (зараз ' + u(s.len) + ')' };
         });
         return '<div class="field-row">' +
           C.field('Яку сторону', C.select('idx', '0', opts)) +
-          C.field('Зробити рівною, од', C.input('len', dec(m.sides[0].len / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
+          C.field('Зробити рівною, од', C.input('len', dec(m.sides[0].len / unit), 'type="number" min="0.1" step="0.5"')) +
           '</div><div class="field__hint">Фігура масштабується пропорційно, тому решта сторін і всі кути збережуться.</div>';
       }
       if (mode === 'circle') {
         return it.sh === 'circle'
-          ? C.field('Радіус, од', C.input('r', dec(m.rx / B.UNIT), 'type="number" min="0.1" step="0.5"'))
+          ? C.field('Радіус, од', C.input('r', dec(m.rx / unit), 'type="number" min="0.1" step="0.5"'))
           : '<div class="field-row">' +
-            C.field('Піввісь a, од', C.input('rx', dec(m.rx / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
-            C.field('Піввісь b, од', C.input('ry', dec(m.ry / B.UNIT), 'type="number" min="0.1" step="0.5"')) +
+            C.field('Піввісь a, од', C.input('rx', dec(m.rx / unit), 'type="number" min="0.1" step="0.5"')) +
+            C.field('Піввісь b, од', C.input('ry', dec(m.ry / unit), 'type="number" min="0.1" step="0.5"')) +
             '</div>';
       }
       return '';
@@ -6513,7 +6529,7 @@
 
     C.modal({
       title: 'Розміри: ' + (sh.label || 'фігура'),
-      sub: '1 умовна одиниця = ' + B.UNIT + ' пікселів полотна',
+      sub: it.u ? '' : '1 умовна одиниця = ' + B.UNIT + ' пікселів полотна',
       wide: true,
       body:
         '<div class="dim-cols">' +
@@ -6535,8 +6551,8 @@
                лишили без змін: людина могла зайти саме заради них.
                Крок назад — до будь-якої зміни, інакше підписи не скасовувались. */
             cur.engine.snapshot();
-            var was = { ang: it.ang, m: it.m };
-            var angEls = U.$('[data-ang]', root);
+            var was = it.ang;
+            var angEls = U.$$('[data-ang]', root);
             if (angEls.length) {
               var ang = {};
               angEls.forEach(function (el) {
@@ -6544,7 +6560,6 @@
                 if (s) ang[el.dataset.ang] = s;
               });
               it.ang = Object.keys(ang).length ? ang : null;
-              if (it.ang) it.m = 1;            // підписаний кут має бути видно
             }
 
             var mode = root.querySelector('.seg__btn.is-active').dataset.mode;
@@ -6558,7 +6573,7 @@
 
             var ok = cur.engine.setShapeGeometry(it, spec);
             if (!ok) {
-              it.ang = was.ang; it.m = was.m;  // нічого не застосовано — і підписи як були
+              it.ang = was;                    // нічого не застосовано — і підписи як були
               cur.engine.history.pop();
               U.toast(mode === 'sss'
                 ? 'Такого трикутника не існує: перевірте нерівність трикутника'
@@ -7106,6 +7121,7 @@
   function columnToggle(name) {
     Object.keys(COLUMN).forEach(function (k) { if (k !== name && !columnHidden(k)) COLUMN[k](); });
     COLUMN[name]();
+    updateSelBar();                                        // відкрите — уже не пропонуємо відкрити
   }
   function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); }
 

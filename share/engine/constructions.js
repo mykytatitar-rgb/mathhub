@@ -558,9 +558,10 @@
   /** Назва вершини фігури it: своя, а як її не міняли — 0 → A, 1 → B… */
   C.vertexName = function (it, i) { return window.Board.vertexName(it, i); };
 
-  /** Сторона i — від вершини i до наступної: 0 → «AB». */
+  /** Сторона i — від вершини i до наступної: 0 → «AB»; остання — як у підручнику, «AC» чи «AD», а не «CA». */
   C.sideName = function (it, i, n) {
-    return C.vertexName(it, i) + C.vertexName(it, (i + 1) % n);
+    var a = C.vertexName(it, i), b = C.vertexName(it, (i + 1) % n);
+    return i === n - 1 ? b + a : a + b;
   };
 
   /** Чи така сама побудова вже є (щоб «усі» неклало другий шар поверх). */

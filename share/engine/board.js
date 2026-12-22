@@ -3599,6 +3599,12 @@
     if (!silent && this.opts.onSelect) this.opts.onSelect([]);
   };
 
+  /** Виділена фігура — чи та, на якій проведено виділену висоту чи радіус; інакше null. */
+  Board.prototype.selectedFigure = function () {
+    var s = this.selection.length === 1 ? this.selection[0] : null, id = s && (s.t === 'd' ? s.pid : s.id);
+    return this.items().filter(function (x) { return x.t === 'g' && x.id === id; })[0] || null;
+  };
+
   /** Предмети слайда замінили (крок назад, свіжа версія): виділені — ті самі за номером, чого немає — те й не виділено. */
   Board.prototype._keepSelection = function () {
     var was = {};

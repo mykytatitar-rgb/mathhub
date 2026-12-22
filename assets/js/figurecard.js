@@ -68,9 +68,9 @@
         V.rename = function (v) { engine().setNames(item, v.match(/[^\d₀-₉'’′][\d₀-₉'’′]*/g) || []); };
       }
       V.acts = [{ label: 'Прибрати', run: function () {
-        var e = engine(), whole = e.items().filter(function (x) { return x.id === item.pid; });
+        var e = engine(), whole = e.selectedFigure();
         e.deleteSelection();
-        e.setSelection(whole);                             // фігура під рукою — можна провести інше
+        e.setSelection([whole]);                           // фігура під рукою — можна провести інше
         e.render();
       } }];
       return V;

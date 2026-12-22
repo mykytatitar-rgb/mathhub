@@ -1,6 +1,6 @@
 /* Панель «Креслення»: пишеш умову, Enter — точна фігура на дошці. Виділив
    фігуру — у полі її умова: допиши, перепиши, Enter. Тут-таки за один дотик
-   висота, медіана, вписане коло; перевернути й повернути.
+   висота, медіана, вписане коло.
 
    22.12.2026, /grill-me: «плутаю, де що знайти», «довго налаштовувати
    параметри фігури», «висота, медіана — далеко». Умову розбирає figures.js,
@@ -31,12 +31,7 @@
     return F.describe({ sh: it.sh, round: !pts, names: e.namesOf(it), pts: pts, sl: it.sl, ang: it.ang, tk: it.tk, cons: e.constructionsOf(it) });
   };
 
-  /** Виділена фігура — чи та, якій належить виділена висота. */
-  function selected() {
-    var e = engine(), s = e.selection.length === 1 ? e.selection[0] : null;
-    if (s && s.t === 'd') s = e.items().filter(function (x) { return x.id === s.pid; })[0];
-    return s && s.t === 'g' && P.textOf(s) ? s : null;
-  }
+  function selected() { var s = engine().selectedFigure(); return s && P.textOf(s) ? s : null; }
 
   /* ---------- Вигляд ---------- */
 
@@ -77,15 +72,13 @@
     return of(/vertex|side$/).map(function (o) { return lineRow(o, had); }).join('') +
       '<div class="graph-chips">' + of(/none/).map(function (o) { return chip(o.label, 'data-fline="' + o.k + '" data-i="0"', isDrawn(had, o.k, 0)); }).join('') +
         all.filter(function (o) { return ROUND[o.k]; }).map(function (o) { return chip('+ ' + o.label, 'data-fround="' + o.k + '"'); }).join('') +
-        '<button class="graph-chip" data-act="board-constr">Ще побудови…</button></div>';
+        '<button class="graph-chip" data-act="board-constr">Ще побудови…</button><button class="graph-chip" data-act="board-dims">Розміри…</button></div>';
   }
 
   function figureHtml() {
     return '<div class="graph-row"><button class="btn btn--primary btn--sm" data-fbuild title="Сторони й кути — рівно такі, як написано">Точно за умовою</button>' +
         '<button class="btn btn--soft btn--sm" data-fnew>' + icon('plus', 14) + 'Нове</button></div>' +
-      linesHtml() +
-      '<div class="graph-chips"><button class="graph-chip" data-fturn="x">Зліва направо</button><button class="graph-chip" data-fturn="y">Згори донизу</button>' +
-        '<button class="graph-chip" data-fturn="90">На 90°</button></div>';
+      linesHtml();
   }
 
   /** Те, що під полем: кнопки нової фігури або вже виділеної. */
@@ -153,15 +146,14 @@
     'data-fnew': function () { engine().clearSelection(); engine().render(); show(null); focusField(); },
     'data-fstart': function (v) { field().value = v; build(); focusField(); },
     'data-fline': function (v, t) { engine().toggleConstruction(item, { k: v, i: Number(t.getAttribute('data-i')) }); },
-    'data-fround': drawRound,
-    'data-fturn': function (v) { if (v === '90') engine().turnSelection(90); else engine().mirrorSelection(v); }
+    'data-fround': drawRound
   };
 
   function onClick(e) {
     var t = e.target.closest('button');
     if (!t) return;
     // дописане в полі, але ще не накреслене, — спершу воно: інакше дотик до «Висота» його стер би
-    if (/fline|fround|fturn/.test(Object.keys(ACTS).filter(function (k) { return t.hasAttribute(k); })[0]) && field().value !== shown && !build()) return;
+    if (/fline|fround/.test(Object.keys(ACTS).filter(function (k) { return t.hasAttribute(k); })[0]) && field().value !== shown && !build()) return;
     Object.keys(ACTS).forEach(function (k) { if (t.hasAttribute(k)) ACTS[k](t.getAttribute(k), t); });
   }
 

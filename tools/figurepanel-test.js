@@ -14,7 +14,7 @@ var world = T.world, ok = T.ok, same = T.same, scenario = T.scenario;
 /* Відкрита дошка: b — рушій, panel і card — частини сторінки, open() — кнопка «Креслення». */
 function desk() {
   var w = world(), st = w.student('Мусаед'), les = w.lesson(st, '2026-12-13T19:00:00');
-  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), log: w.live('[data-stlog]') };
+  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), log: w.live('[data-stlog]'), bar: w.live('[data-sel-bar]') };
   ['panel', 'card', 'graph', 'log'].forEach(function (k) { d[k].hidden = true; });
   w.open(les);
   w.V.boardActions['board-slide-add']();
@@ -25,6 +25,12 @@ function desk() {
   d.says = function () { var e = d.panel.querySelector('[data-ferr]'); return e.hidden ? '' : e.textContent; };
   d.build = function (text) { D.type(d.field(), text); return D.key(d.field(), 'Enter'); };
   d.press = function (label) { D.click(D.button(d.panel, label)); };
+  /* Кнопка з дією (data-act) у панелі виділеного чи деінде — як її розбирає кабінет. */
+  d.act = function (root, label) {
+    var b = D.button(root, label);
+    if (!b) throw new Error('немає кнопки «' + label + '»');
+    w.V.boardActions[b.getAttribute('data-act')](b.getAttribute('data-arg'));
+  };
   /* Кнопка в рядку: «Висота» → «A» */
   d.line = function (row, name) {
     return D.button(d.panel.querySelectorAll('.fig-line').filter(function (r) { return r.querySelector('span').textContent === row; })[0], name);
@@ -144,18 +150,65 @@ scenario('Перевернути, повернути, накреслити то�
   d.open();
   d.build('прямокутний ABC, AC=4, BC=3');
   var it = d.figs()[0], P0 = d.w.screen.Board.shapePoints(it);
-  d.press('Зліва направо');
+  d.act(d.bar, 'Перевернути зліва направо');
   var P1 = d.w.screen.Board.shapePoints(it);
   ok(P0[1][0] > P0[2][0] && P1[1][0] < P1[2][0], 'B була праворуч від C — стала ліворуч');
-  d.press('Згори донизу');
+  d.act(d.bar, 'Перевернути згори донизу');
   ok(d.w.screen.Board.shapePoints(it)[0][1] > P1[0][1] + 10, 'A опинилась унизу');
-  d.press('На 90°');
+  d.act(d.bar, 'Повернути на 90°');
   same(it.rot, 90, 'чверть оберту');
   // підписали сторони рукою, а намальовано абияк
   var t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [100, 100, 300, 200], sl: { 0: '6', 1: '8', 2: '10' } };
   d.b.items().push(t); d.b.setSelection([t]);
   d.press('Точно за умовою');
   ok(Math.abs(side(d, t, 0) / side(d, t, 2) - 0.6) < 0.01, 'сторони стали 6 : 10, як підписані');
+});
+
+/* 22.12: «плутаю, де що знайти», «забагато кроків». */
+scenario('Панель виділеної фігури: перевернути, повернути й «Креслення» — під рукою', function () {
+  var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: [100, 100, 300, 200] }, e = { id: 'E', t: 'g', sh: 'ellipse', c: '#000', w: 3, a: [500, 100, 700, 200] };
+  var o = { id: 'O', t: 'o', n: 'M', p: [150, 260], r: 6, c: '#000' };
+  d.b.items().push(t, e, o);
+  function has(label) { return !!D.button(d.bar, label); }
+  d.b.setSelection([t]);
+  same([has('Побудови: висота, медіана, коло…'), has('Задати сторони й кути'), has('Назви вершин')].join(), 'false,false,false', 'окремих вікон для трикутника не треба — усе в «Кресленні»');
+  d.act(d.bar, 'Креслення: умова, висота, медіана…');
+  same([d.panel.hidden, d.field().value].join(), 'false,прямокутний ABC', 'відкрило його умову');
+  ok(!has('Креслення: умова, висота, медіана…'), 'відкрито — кнопка вже зайва');
+  d.act(d.panel, 'Розміри…');
+  same(d.w.win.title, 'Розміри: Прямокутний трикутник', 'виміряне, площа й точні розміри — звідси');
+  d.b.setSelection([e]);
+  ok(has('Побудови: висота, медіана, коло…') && has('Задати сторони й кути') && has('Назва центра') && !has('Креслення: умова, висота, медіана…'), 'еліпса умовою не назвеш — для нього вікна, як були');
+  d.b.setSelection([t, o]);
+  d.act(d.bar, 'Перевернути згори донизу');
+  ok(o.p[1] < 130 && d.w.screen.Board.shapePoints(t)[0][1] > 250, 'трикутник із точкою перевертаються разом, як одне креслення: ' + o.p[1]);
+  d.b.setSelection([o]);
+  ok(!has('Повернути на 90°'), 'саму точку крутити нема чого');
+});
+
+scenario('Вікно «Розміри»: підписи кутів зберігаються, одиниці — з умови', function () {
+  var d = desk(), win;
+  d.open();
+  d.build('ABC, AB=5, BC=8, B=60');
+  var it = d.figs()[0], was = JSON.stringify(d.w.screen.Board.shapePoints(it));
+  d.act(d.panel, 'Розміри…');
+  win = d.w.win;
+  ok(/Сторона AB\s*5\s/.test(win.text) && /Сторона BC\s*8\s/.test(win.text) && /Сторона AC\s*7\s/.test(win.text), 'сторони — у числах умови: ' + win.text.slice(0, 120));
+  ok(/Площа\s*17,3/.test(win.text), 'і площа теж');
+  D.type(win.find('[data-ang="0"]'), 'α');
+  win.press('Застосувати');
+  same(JSON.stringify(it.ang), '{"0":"α","1":"60"}', 'кут A підписано, інші лишились');
+  var now = d.w.screen.Board.shapePoints(it), old = JSON.parse(was);
+  ok(now.every(function (p, i) { return Math.hypot(p[0] - old[i][0], p[1] - old[i][1]) < 3; }), 'а фігура та сама — не більша й не менша');
+
+  d.press('Нове'); d.press('коло');
+  d.act(d.panel, 'Розміри…');
+  win = d.w.win;
+  win.find('[data-mode="circle"]').click();
+  D.type(win.find('[name="r"]'), '2');
+  win.press('Застосувати');
+  var c = d.figs()[1];
+  same(Math.round((c.a[2] - c.a[0]) / 2 / d.w.screen.Board.unitOf(c)), 2, 'коло теж: радіус 2');
 });
 
 /* Українська розкладка: клавіша F друкує «а», V — «м». Досі такі клавіші мовчали. */

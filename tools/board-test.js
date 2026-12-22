@@ -1965,6 +1965,34 @@ scenario('Гумка стирає лише те, що накрила: решта
   same(ids(b), 't', 'крапка зникає ціла, текст гумка не чіпає');
 });
 
+/* 22.12: «щоб гумка могла стирати і як зараз, і як було до цього, а я обирав». */
+scenario('Гумка двох видів: лише під колом або весь штрих, якого торкнулась', function () {
+  function line(id, y) { return { id: id, t: 'p', c: '#000', w: 4, d: [100, y, 200, y, 300, y] }; }
+  function wipe(b, x, y1, y2) { b.setTool('eraser'); pid++; b._pointerDown(ev(x, y1)); b._pointerMove(ev(x, y2)); b._pointerUp(ev(x, y2)); }
+  var e = engine({ dom: true }), b = e.b;
+  b.setEraserSize(20);
+  b.items().push(line('a', 100), line('b', 150), line('c', 300));
+  b.setEraserWhole(true);
+  wipe(b, 200, 90, 160);
+  same(ids(b), 'c', 'весь штрих: зникли обидва, яких торкнулась, — цілком; третій на місці');
+  b.undo();
+  same(ids(b), 'a,b,c', 'крок назад вернув обидва');
+  same(b.items().filter(function (i) { return i.id === 'a'; })[0].d.join(), '100,100,200,100,300,100', 'цілими');
+  wipe(b, 200, 200, 230);
+  same(ids(b), 'a,b,c', 'повз — нічого');
+
+  b.setEraserWhole(false);
+  wipe(b, 200, 90, 110);
+  same(b.items().length, 4, 'під колом: той самий рух лише ділить штрих навпіл');
+
+  function ring() { return e.canvas.parentElement.children[0].children.filter(function (c) { return c.className === 'board-eraser'; })[0].style; }
+  b._pointerMove(ev(200, 200));
+  var part = ring().background + ring().borderStyle;
+  b.setEraserWhole(true);
+  ok(ring().background + ring().borderStyle !== part, 'по колу видно, котра гумка в руці');
+  same(b.eraserSize, 20, 'розмір — спільний');
+});
+
 scenario('Назви вершин тіла: свої на підписах і в перерізі', function () {
   var e = engine({ solids: true }), b = e.b, s = { id: 's1', t: 's', k: 'cube', yaw: 28, pitch: 22, a: [100, 100, 300, 300], c: '#000', w: 3 };
   function shown() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(); paint = null; return t; }

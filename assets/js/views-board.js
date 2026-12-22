@@ -20,7 +20,7 @@
   var TOOLS = [
     { id: 'select',  icon: 'cursor',     label: 'Вибір і переміщення (V)' },
     { id: 'pen',     icon: 'pen',        label: 'Олівець (P)',    opts: 'stroke' },
-    { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем під колом (E)', opts: 'eraser' },
+    { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем: частину або весь штрих (E)', opts: 'eraser' },
     { id: 'text',    icon: 'textT',      label: 'Текст (T)',      opts: 'text' },
 
     { id: 'shape',   icon: 'shapes',     label: 'Фігури (S)',       opts: 'shape',  group: 'geo' },
@@ -480,6 +480,7 @@
 
     try { engine.solidKind = localStorage.getItem(SOLID_KIND) || 'cube'; } catch (e) {}
     try { engine.setEraserSize(localStorage.getItem(ERASER_SIZE)); } catch (e) {}
+    try { engine.setEraserWhole(localStorage.getItem(ERASER_WHOLE) === '1'); } catch (e) {}
     try { engine.laserColor = localStorage.getItem(LASER_COLOR) || LASER_COLORS[0]; } catch (e) {}
     engine.setSlide(board.slides[cur.index]);
     cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
@@ -747,6 +748,12 @@
       if (val) val.textContent = w;
 
       applyToSelection({ w: w });
+    });
+
+    U.onClick(root, '[data-eraser-whole]', function (el) {
+      engine.setEraserWhole(el.dataset.eraserWhole === '1');
+      try { localStorage.setItem(ERASER_WHOLE, engine.eraserWhole ? '1' : '0'); } catch (e) {}
+      renderOpts();
     });
 
     /* Розмір гумки: справжній розмір показує коло на дошці, тож тут лише число. */
@@ -3057,9 +3064,17 @@
       '</div></div>';
   }
 
-  function eraserSizeHtml() {
-    var d = cur.engine.eraserSize;
-    return '<div><div class="board-opts__label">Розмір гумки</div>' +
+  /* Гумка: яка саме (22.12: «обирати, яку гумку хочу в моменті») і якого розміру. */
+  function eraserHtml() {
+    var d = cur.engine.eraserSize, whole = cur.engine.eraserWhole;
+    function kind(v, label, title) {
+      var on = whole === (v === '1');
+      return '<button class="seg__btn' + (on ? ' is-active' : '') + '" data-eraser-whole="' + v + '" aria-pressed="' + on +
+        '" title="' + title + '">' + label + '</button>';
+    }
+    return '<div class="seg">' + kind('0', 'Під колом', 'Стирає лише ту частину штриха, що під колом') +
+        kind('1', 'Весь штрих', 'Стирає цілком кожен штрих, якого торкнеться') + '</div>' +
+      '<div><div class="board-opts__label">Розмір гумки</div>' +
       '<div class="w-row">' +
         '<input class="w-range" type="range" data-eraser-range min="' + Board.ERASER_MIN + '" max="' + Board.ERASER_MAX +
           '" step="2" value="' + d + '" title="Розмір гумки ' + d + ' px">' +
@@ -3143,6 +3158,7 @@
 
   var SOLID_KIND = 'mathhub.solidKind';
   var ERASER_SIZE = 'mathhub.eraserSize';
+  var ERASER_WHOLE = 'mathhub.eraserWhole';       // '1' — гумка стирає весь штрих
   function solidKindsHtml() {
     var K = window.Solids ? Solids.KINDS : {};
     var on = cur.engine.solidKind || 'cube';
@@ -3271,13 +3287,14 @@
       '<div class="w-sep"></div>' + stripColorsHtml();
     else if (kind === 'text') inner = colorsHtml() + sizesHtml();
     else if (kind === 'laser') inner = laserColorsHtml();
-    else if (kind === 'eraser') inner = eraserSizeHtml();
+    else if (kind === 'eraser') inner = eraserHtml();
     else if (kind === 'shape') inner = shapesHtml() + colorsHtml() + widthsHtml();
 
     panel.innerHTML = inner;
     panel.classList.toggle('board-opts--wide', kind === 'shape');
     panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point' || kind === 'solid' || kind === 'laser' || kind === 'eraser');
     panel.classList.toggle('board-opts--solid', kind === 'solid');
+    panel.classList.toggle('board-opts--eraser', kind === 'eraser');
   }
 
   function toggleOpts() {

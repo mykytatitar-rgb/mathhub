@@ -254,6 +254,9 @@
   padding: 13px 14px;
   gap: 12px;
 }
+/* гумка: два види поруч — «Весь штрих» має вміститись в один рядок */
+.board-opts--eraser { width: 226px; }
+.board-opts--eraser .seg__btn { padding: 8px 6px; white-space: nowrap; }
 .strip-group {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

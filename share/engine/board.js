@@ -2747,6 +2747,7 @@
     this.width = 3;
     this.fontSize = 26;
     this.eraserSize = 20;       // діаметр гумки на екрані, px (setEraserSize)
+    this.eraserWhole = false;   // стирає весь штрих, якого торкнулась, а не лише те, що під колом (setEraserWhole)
     /* Розмір точки живе окремо від товщини пера. На кресленні вершини мають
        бути помітними, а відрізки між ними — тонкими, і одна спільна товщина
        такого поєднання не давала. */
@@ -5763,6 +5764,12 @@
     return this._hover || (this._erPeek ? { x: this.cssW / 2, y: this.cssH / 2 } : null);
   };
 
+  /** Яка гумка: true — весь штрих, якого торкнулась; false — лише те, що під колом. */
+  Board.prototype.setEraserWhole = function (on) {
+    this.eraserWhole = !!on;
+    this._placeEraser();
+  };
+
   /* Коло гумки: саме та площа, яку вона зітре. Лежить у шарі над полотном,
      тож рух курсора дошку не перемальовує. */
   Board.prototype._placeEraser = function () {
@@ -5775,12 +5782,15 @@
       el = this._eraserEl = document.createElement('div');
       el.className = 'board-eraser';
       el.style.cssText = 'position:absolute;left:0;top:0;box-sizing:border-box;border-radius:50%;' +
-        'border:1.5px solid #3D3B63;box-shadow:0 0 0 1.5px rgba(255,255,255,.85);background:rgba(75,63,219,.10)';
+        'border:1.5px solid #3D3B63;box-shadow:0 0 0 1.5px rgba(255,255,255,.85)';
       host.appendChild(el);
     }
     this._sizePeerHost(host);
     var d = this.eraserSize;
     el.style.width = el.style.height = d + 'px';
+    // залите — зітре саме цю площу; порожнє пунктирне — штрихи, яких торкнеться
+    el.style.background = this.eraserWhole ? 'none' : 'rgba(75,63,219,.10)';
+    el.style.borderStyle = this.eraserWhole ? 'dashed' : 'solid';
     el.style.transform = 'translate(' + Math.round(p.x - d / 2) + 'px,' + Math.round(p.y - d / 2) + 'px)';
     el.style.display = '';
   };
@@ -5821,7 +5831,7 @@
   }
 
   /* Стирає саме те, що накрила: штрих ділиться на частини, перша лишається
-     тим самим обʼєктом. Між двома положеннями курсора коло йде кроками —
+     тим самим обʼєктом. А гумка «весь штрих» прибирає його цілком. Між двома положеннями курсора коло йде кроками —
      інакше після швидкого руху лишались би острівці. */
   Board.prototype._erase = function (x, y) {
     var r = this.eraserSize / 2 / this.scale;
@@ -5842,6 +5852,7 @@
         }, []);
       }
       if (!hit) continue;
+      if (this.eraserWhole) parts = [];
       changed = true;
       if (ids && it.id) ids.push(it.id);
       var fresh = parts.map(function (d, n) {

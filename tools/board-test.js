@@ -2904,7 +2904,7 @@ scenario('Висота, радіус, хорда виділеної фігури
   same([tapAt(750, 500), b.selection[0].id].join(), ' | ,P', 'точка на стороні — торкнулись точки, а не сторони');
 });
 
-scenario('Підпис лінії: хорди — з боку центра, горизонтальної — над нею', function () {
+scenario('Підпис лінії — з того боку, де просторіше; горизонтальної — над нею', function () {
   function at(spec) {
     var b = engine().b, K = { id: 'K', t: 'g', sh: 'circle', c: '#000', w: 3, a: [200, 200, 500, 500] };
     b.items().push(K); b.addConstruction(K, spec); b.setPart(b.constructionsOf(K)[0], 'line', 0, '6');
@@ -2916,6 +2916,22 @@ scenario('Підпис лінії: хорди — з боку центра, го
     ok(L.r < 150 * Math.cos(37 * Math.PI / 180) - 6 && L.r > 90, 'хорда на ' + a + '°: підпис між нею й центром, а не на дузі (' + Math.round(L.r) + ')');
   });
   ok([0, 180].every(function (a) { return at({ k: 'radius', a1: a }).dy < -8; }), 'радіус праворуч і ліворуч — підпис над ним');
+
+  // «коло O, радіус OA=5, хорда AB=6»: обидва числа стояли в гострому куті OAB поруч і читались як 56
+  var got = [], e = engine({ onPart: function (p, xy, it) { got.push(p.k + ' ' + (it.k || it.sh)); } }), b = e.b, w = [150 * 0.6, 150 * 0.8];
+  function put(sh, a, lines) { var it = { id: sh, t: 'g', sh: sh, c: '#000', w: 3, a: a }; b.items().push(it); lines.forEach(function (x) { b.setPart(b.addConstruction(it, x[0]), 'line', 0, x[1]); }); return it; }
+  function where(text) { var x = drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === text; })[0].a; return [x[1], x[2]]; }
+  function off(p, q, r) { return Math.abs((r[0] - q[0]) * (p[1] - q[1]) - (r[1] - q[1]) * (p[0] - q[0])) / Math.hypot(r[0] - q[0], r[1] - q[1]); }
+  var K = put('circle', [200, 200, 500, 500], [[{ k: 'radius', a1: 233.13 }, '5'], [{ k: 'chord', a1: 233.13, a2: 306.87 }, '6']]);
+  var O = [350, 350], A = [350 - w[0], 350 + w[1]], B = [350 + w[0], 350 + w[1]], five = where('5'), six = where('6');
+  ok(off(five, O, A) < 16 && off(five, A, B) > 50, '5 — біля радіуса й подалі від хорди: ' + Math.round(off(five, A, B)));
+  ok(off(six, A, B) < 16 && Math.hypot(five[0] - six[0], five[1] - six[1]) > 60, '6 — біля хорди, числа не поруч: ' + Math.round(Math.hypot(five[0] - six[0], five[1] - six[1])));
+  var t = put('tri-right', [600, 100, 1000, 400], [[{ k: 'height', i: 1 }, 'h']]), h = where('h'), P = e.Board.shapePoints(t);
+  var gap = P.map(function (p, i) { return off(h, p, P[(i + 1) % 3]); }), line = e.Board.constructionPrims(b.constructionsOf(t)[0]).segs[0];
+  ok(off(h, [line[0], line[1]], [line[2], line[3]]) < 16 && Math.min.apply(null, gap) > 50, 'h — біля висоти й не під стороною: ' + gap.map(Math.round));
+  b.setTool('select'); b.setSelection([K]);
+  pid++; b._pointerDown(ev(six[0], six[1])); b._pointerUp(ev(six[0], six[1]));
+  same([got.join(), b.selection.map(function (x) { return x.k; }).join()].join(' | '), 'd chord | chord', 'торкнулись самого числа — правиться воно');
 });
 
 scenario('Висота, медіана, бісектриса від вершини — одним дотиком, з літерою', function () {

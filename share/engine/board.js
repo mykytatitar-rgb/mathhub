@@ -631,15 +631,38 @@
       var d = unit2(from, at);
       haloText(ctx, nm, at[0] + d[0] * 14 * s, at[1] + d[1] * 14 * s, 15 * s, col);
     });
-    var text = it.sl && it.sl[0];
-    if (text && seg) {
-      var u = unit2([seg[0], seg[1]], [seg[2], seg[3]]), out = [u[1], -u[0]], to = [1, -1e-3];               // праворуч, від горизонтального — над ним
-      if (it.k === 'chord') to = [g.mid[0] - (seg[0] + seg[2]) / 2 + 1e-3, g.mid[1] - (seg[1] + seg[3]) / 2];  // у хорди — з боку центра: між нею й дугою тісно
-      if (out[0] * to[0] + out[1] * to[1] < 0) out = [-out[0], -out[1]];
-      var px = 16 * s, far = 6 * s + Math.abs(out[0]) * textWidth(text, px) / 2 + Math.abs(out[1]) * px / 2;
-      haloText(ctx, text, (seg[0] + seg[2]) / 2 + out[0] * far, (seg[1] + seg[3]) / 2 + out[1] * far, px, col);
-    }
+    var L = lineLabel(it, scale, drawItems || []);
+    if (L) haloText(ctx, L.text, L.x, L.y, L.px, col);
     ctx.restore();
+  }
+
+  /**
+   * Підпис лінії (висоти, радіуса, хорди…): { k: 'd', it, text, x, y, px, w, h } чи null. Біля середини, праворуч,
+   * від горизонтальної — над нею; а де з того боку тісно (дуга, сторона, сусідня лінія) — з другого.
+   * items — усе, що на слайді. Як і partLabels, — і для малювання, і для дотику.
+   */
+  function lineLabel(it, scale, items) {
+    var g = prims.get(it), seg = g && g.segs[0], text = it.sl && it.sl[0];
+    if (!seg || !text) return null;
+    var s = 1 / (scale || 1), u = unit2([seg[0], seg[1]], [seg[2], seg[3]]), px = 16 * s, w = textWidth(text, px);
+    var side = u[1] > 1e-6 || (u[1] > -1e-6 && u[0] > 0) ? 1 : -1, out = [u[1] * side, -u[0] * side], far = 6 * s + reach(out, w, px);
+    var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items).filter(function (n) { return distTo(M, n) > s; });
+    function room(k) { return Math.min.apply(null, near.map(function (n) { return distTo([M[0] + out[0] * far * k, M[1] + out[1] * far * k], n); })); }
+    if (room(-1) > room(1) * 1.2) far = -far;
+    return { k: 'd', it: it, text: text, px: px, w: w, h: px, x: M[0] + out[0] * far, y: M[1] + out[1] * far };
+  }
+
+  function distTo(p, s) { return distToSegment(p[0], p[1], s[0], s[1], s[2], s[3]); }
+
+  /** Лінії навколо побудови: обвід її фігури (коло — ламаною) і решта побудов на ній. */
+  function linesAround(it, items) {
+    var fig = items.filter(function (x) { return x.id === it.pid; })[0], out = [];
+    if (!fig) return out;
+    var P = shapePoints(fig) || [], b = itemBounds(fig);
+    if (!P.length) for (var a = 0; a < 360; a += 10) P.push([(b.x1 + b.x2 + (b.x2 - b.x1) * Math.cos(a * D2R)) / 2, (b.y1 + b.y2 + (b.y2 - b.y1) * Math.sin(a * D2R)) / 2]);
+    P.forEach(function (p, i) { out.push(p.concat(P[(i + 1) % P.length])); });
+    items.forEach(function (x) { var g = x !== it && x.t === 'd' && x.pid === it.pid && prims.get(x); if (g) out.push.apply(out, g.segs); });
+    return out;
   }
 
   /* ============================================================
@@ -4610,16 +4633,17 @@
    */
   Board.prototype.partAt = function (it, x, y) {
     var tol = (this._coarse ? 22 : 12) / this.scale, w = [x, y], best = null, bd = tol;
-    var line = this._lineAt(it, x, y, tol);
+    var scale = this.scale, items = this.items(), line = this._lineAt(it, x, y, tol);
+    var lines = this.constructionsOf(it).map(function (c) { return lineLabel(c, scale, items); }).filter(Boolean);
+    var lab = partLabels(it, scale).concat(lines).filter(function (L) {
+      return Math.abs(x - L.x) <= L.w / 2 + tol / 2 && Math.abs(y - L.y) <= L.h / 2 + tol / 2;
+    })[0];
+    if (lab) return { k: lab.k, i: lab.i, it: lab.it, hold: true };
     if ((SHAPES[it.sh] || {}).round) {
       if (line) return line;
       var c = [(it.a[0] + it.a[2]) / 2, (it.a[1] + it.a[3]) / 2];
       return hitItem(it, x, y, tol) ? { k: 'r', a: Math.round(normDeg(Math.atan2(c[1] - y, x - c[0]) / D2R)) } : null;
     }
-    var lab = partLabels(it, this.scale).filter(function (L) {
-      return Math.abs(x - L.x) <= L.w / 2 + tol / 2 && Math.abs(y - L.y) <= L.h / 2 + tol / 2;
-    })[0];
-    if (lab) return { k: lab.k, i: lab.i, hold: true };
     var pts = shapePoints(it) || [], n = pts.length;
     pts.forEach(function (p, i) { var d = Math.hypot(p[0] - x, p[1] - y); if (d <= bd) { bd = d; best = { k: 'v', i: i }; } });
     if (best) return best;

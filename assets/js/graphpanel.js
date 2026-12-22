@@ -39,13 +39,18 @@
   /* ---------- Вигляд ---------- */
 
   var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], ['a/b', '/'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln ']];
-  var CHIPS = [['zero', 'Перетини з осями', 'Нулі функції й точка на вертикальній осі'], ['cross', 'Перетини графіків', 'Спільні точки графіків'], ['asy', 'Асимптоти'], ['der', 'Похідна f ′'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
+  var CHIPS = [['zero', 'Перетини з осями', 'Нулі функції й точка на вертикальній осі'], ['cross', 'Перетини графіків', 'Спільні точки графіків'], ['asy', 'Асимптоти'], ['der', 'Похідна f ′'],
+    ['dot', 'Точка', 'Котиться по графіку, поруч — її координати'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
 
   /** Кнопка, що нічого б не змінила, лише збиває: перетинів графіків немає, поки графік один. */
   function usable(c) { return c[0] !== 'cross' || Board.graphFns(item).length > 1; }
 
-  function isOn(k) { return k === 'grid' || k === 'nums' ? item[k] !== 0 : k === 'tan' ? !!item.tan && item.pts !== 0 : !!item[k]; }
+  function isOn(k) {
+    if (k === 'grid' || k === 'nums') return item[k] !== 0;
+    if (k === 'dot') return !!item.one && item.pts !== 0;
+    return !!item[k] && (k !== 'tan' || item.pts !== 0);
+  }
 
   function rowHtml(r, i) {
     return '<div class="graph-row" data-row="' + i + '">' +
@@ -183,8 +188,11 @@
     focusRow(i + 1);
   }
 
+  /* Точка на графіку одна, її вмикають і «Точка», і «Дотична». dot — просили саме точку: тоді без дотичної вона лишається. */
+  function point(patch) { return Object.assign({ pts: 1, one: 1, sec: 0, quot: 0, hlab: 0, p1: Board.dotStart(item) }, patch); }
   var CHIP_ACT = {
-    tan: function (on) { return on ? { tan: 1, pts: 1, one: 1, sec: 0, quot: 0, hlab: 0 } : { tan: 0, pts: 0 }; },
+    dot: function (on) { return on ? point({ dot: 1 }) : { dot: 0, tan: 0, pts: 0 }; },
+    tan: function (on) { return on ? point({ tan: 1 }) : { tan: 0, pts: item.dot ? 1 : 0 }; },
     integ: function (on) { return Object.assign({ integ: on ? 1 : 0 }, bounds()); },
     rn: function (on) { return Object.assign({ rn: on ? 6 : 0 }, bounds()); }
   };

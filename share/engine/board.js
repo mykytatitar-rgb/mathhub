@@ -1429,6 +1429,80 @@
     });
   }
 
+  /* ---------- Точка, що котиться по графіку (it.one): x — it.p1, крива — it.pf ---------- */
+
+  /** Крива, на якій стоїть точка; прибрали її — перша. */
+  function dotFn(it) { var fns = graphFns(it); return fns[it.pf] || fns[0] || null; }
+
+  /* Стільки знаків, скільки розрізняє око: рамка на 10 одиниць — соті, на 100 — десяті. */
+  function digitsOf(span) { return Math.pow(10, Math.max(0, Math.min(6, 2 - Math.round(Math.log(span / 10) / Math.LN10)))); }
+
+  /* Найближче до миші місце кривої, але не далі 12 px убік: { x, d } — d у пікселях екрана. Саме «той самий x» на
+     крутій ділянці — це точка за сотню пікселів від миші, і вона не котиться, а стрибає. px — піксель у одиницях дошки. */
+  function nearOnCurve(f, m, wx, wy, px) {
+    var best = null;
+    for (var i = -48; i <= 48; i++) {
+      var x = m.mx(wx + i * px / 4);
+      if (!inFrame(f, m.win, x)) continue;
+      var d = Math.hypot(i / 4, (m.sy(f(x)) - wy) / px);
+      if (!best || d < best.d) best = { x: x, d: d };
+    }
+    return best;
+  }
+
+  /** Де точка зупиняється сама: лінії сітки, нулі, вершини. */
+  function stopsOf(ex, W) {
+    return once(['stops', ex, W.xa, W.xb].join('\n'), function () {
+      var f = fnOf(ex);
+      function zeros(g) {
+        var r = Plot.roots(g, W.xa, W.xb).filter(function (p) { return p.kind === 'root'; });
+        return r.length > 40 ? [] : r.map(function (p) { return p.x; });          // стала похідна сходинок — не вершини
+      }
+      return gridTicks(W.xa, W.xb, niceStep(W.xb - W.xa)).map(function (t) { return t.v; })
+        .concat(zeros(f), zeros(function (x) { return Plot.slopeAt(f, x); }));
+    });
+  }
+
+  /** x точки, яку тягнуть по кривій f: миша біля кривої — найближче до неї місце, далеко — просто той самий x;
+     за рамкою чи областю визначення — її край. null — кривої тут не видно. */
+  function rollX(it, f, m, wx, near) {
+    var want = m.mx(wx), good = it.p1, bad = want;
+    if (near) {
+      var x = want + (near.x - want) * Math.max(0, Math.min(1, (40 - near.d) / 28));
+      return inFrame(f, m.win, x) ? x : near.x;
+    }
+    if (!inFrame(f, m.win, good)) return null;
+    for (var k = 0; k < 40; k++) { var mid = (good + bad) / 2; if (inFrame(f, m.win, mid)) good = mid; else bad = mid; }
+    return good;
+  }
+
+  /** Повели точку до (wx, wy). Кілька кривих — перескакує на ту, до якої підвели впритул. free — не липнути. */
+  function rollPoint(it, wx, wy, px, free) {
+    var m = planeMap(it), W = m.win, fns = graphFns(it), at = fns[it.pf] ? it.pf : 0;
+    var near = fns.map(function (g) { var f = fnOf(g.ex); return f && nearOnCurve(f, m, wx, wy, px); });
+    var mine = near[at];
+    near.forEach(function (p, i) { if (p && i !== at && p.d < 24 && (!mine || p.d + 16 < mine.d)) { at = i; mine = p; } });
+    var f = fns[at] && fnOf(fns[at].ex), x = f ? rollX(it, f, m, wx, near[at]) : null;
+    if (x == null) return;
+    // до 4 px убік, але на крутій ділянці — не далі 15 px уздовж кривої
+    function off(v) { return Math.max(Math.abs(v - x) * m.kx / 4, Math.hypot((v - x) * m.kx, (f(v) - f(x)) * m.ky) / 15) / px; }
+    var stop = free ? null : stopsOf(fns[at].ex, W).filter(function (v) { return inFrame(f, W, v) && off(v) <= 1; })
+      .sort(function (a, b) { return off(a) - off(b); })[0];
+    var k = digitsOf(W.xb - W.xa), r = Math.round(x * k) / k;
+    it.pf = at;
+    it.p1 = stop != null ? stop : inFrame(f, W, r) ? r : x;
+  }
+
+  /** Де поставити точку, коли її вмикають: де була, інакше — біля x = 1, але там, де криву видно. */
+  Board.dotStart = function (it) {
+    var W = planeWin(it), g = dotFn(it), f = g && fnOf(g.ex);
+    if (!f) return 1;
+    var list = [it.p1, 1];
+    for (var i = 1; i < 200; i++) list.push(W.xa + (W.xb - W.xa) * i / 200);
+    return list.filter(function (x) { return typeof x === 'number' && inFrame(f, W, x); })
+      .sort(function (a, b) { return a === it.p1 ? -1 : b === it.p1 ? 1 : Math.abs(a - 1) - Math.abs(b - 1); })[0];
+  };
+
   /** Сума прямокутників під першою функцією: rn — скільки, rk — де беруть висоту. */
   function drawRiemann(ctx, it, m, f, fsz) {
     var a = typeof it.ia === 'number' ? it.ia : 0, b = typeof it.ib === 'number' ? it.ib : 2;
@@ -1557,6 +1631,8 @@
    */
   function drawPlanePoints(ctx, it, m, fn, fsz) {
     if (it.pts === 0) return;
+    if (it.one) fn = fnOf(dotFn(it).ex);
+    if (!fn) return;
 
     var W = m.win;
     var G = '#17B26A', R = '#E5484D';          // як у підручнику: перша зелена, друга червона
@@ -1584,17 +1660,20 @@
       ctx.arc(px, py, dot, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.font = '600 ' + fsz + 'px "Source Serif 4", Georgia, serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(name, px + dot * 1.6, m.sy(0) + fsz * 0.3);
-      ctx.textBaseline = 'middle';
-      ctx.fillText('f(' + name + ')', m.sx(0) + fsz * 0.4, py - fsz * 0.75);
+      if (name) {
+        ctx.font = '600 ' + fsz + 'px "Source Serif 4", Georgia, serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(name, px + dot * 1.6, m.sy(0) + fsz * 0.3);
+        ctx.textBaseline = 'middle';
+        ctx.fillText('f(' + name + ')', m.sx(0) + fsz * 0.4, py - fsz * 0.75);
+      }
       ctx.restore();
       return [px, py];
     }
 
-    var P1 = point(x1, y1, G, 'x₁');
+    if (it.one && !inFrame(fn, W, x1)) return;            // масштаб осей змінили — точка поза рамкою
+    var P1 = point(x1, y1, G, it.one ? '' : 'x₁');
     var P2 = it.one ? null : point(x2, y2, R, 'x₂');      // one — лише точка дотику
 
     // ---- січна через обидві точки
@@ -1611,11 +1690,13 @@
         if (it.one) {
           ctx.save();
           ctx.fillStyle = '#B45309'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-          ctx.fillText(primeOf(graphFns(it)[0]) + '(' + num2(x1) + ') = ' + num2(kTan), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
+          ctx.fillText(primeOf(dotFn(it)) + '(' + num2(x1) + ') = ' + num2(kTan), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
           ctx.restore();
         }
       }
     }
+
+    if (it.one) labelPoint(ctx, it, m, fsz, x1, y1, '(' + num2(x1, digitsOf(W.xb - W.xa)) + '; ' + num2(y1, digitsOf(W.yb - W.ya)) + ')');
 
     // ---- h під віссю: приріст аргументу, з якого й починається похідна
     if (it.hlab !== 0 && P1 && P2) {
@@ -4253,8 +4334,8 @@
         { id: 'se', x: fa[2], y: fa[3] }, { id: 'sw', x: fa[0], y: fa[3] }
       ];
       if (it.pts !== 0) {
-        var pm = planeMap(it), pf = planeFn(it);
-        if (pf) {
+        var pm = planeMap(it), pf = it.one ? dotFn(it) && fnOf(dotFn(it).ex) : planeFn(it);
+        if (pf && !(it.one && !inFrame(pf, pm.win, planeP1(it)))) {
           [['fx1', planeP1(it)], ['fx2', planeP2(it)]].slice(0, it.one ? 1 : 2).forEach(function (p) {
             var yv = pf(p[1]);
             if (!isNaN(yv)) hs.push({ id: p[0], x: pm.sx(p[1]), y: pm.sy(yv) });
@@ -4273,6 +4354,14 @@
       ];
     }
     return null;
+  };
+
+  /** Площина hit, якщо її точку можна котити, взявши криву тут (w), — інакше null. */
+  Board.prototype._rollAt = function (w, hit) {
+    if (!hit || hit.t !== 'f' || !hit.one || hit.pts === 0) return null;
+    if (this.selection.length > 1 && this.selection.indexOf(hit) >= 0) return null;      // тягнуть кілька обʼєктів разом
+    var m = planeMap(hit), px = 1 / this.scale, reach = this._coarse ? 20 : 9;
+    return graphFns(hit).some(function (g) { var f = fnOf(g.ex), p = f && nearOnCurve(f, m, w.x, w.y, px); return p && p.d <= reach; }) ? hit : null;
   };
 
   Board.prototype._handleAt = function (x, y) {
@@ -4732,6 +4821,15 @@
       var part = one && this.partAt(one, w.x, w.y);
       this._tap = part ? { id: e.pointerId, x: p.x, y: p.y, w: w, part: part, it: one } : null;
       var handle = this._handleAt(w.x, w.y);
+      var roll = !handle && !e.shiftKey && e.button === 0 && this._rollAt(w, this._hitTest(w.x, w.y));
+      if (roll) {
+        if (this.selection.length !== 1 || this.selection[0] !== roll) this.setSelection([roll]);
+        this.snapshot();
+        this._resize = { id: 'fx1', item: roll, dx: 0, dy: 0 };
+        rollPoint(roll, w.x, w.y, 1 / this.scale, false);
+        this.render();
+        return;
+      }
       if (part && part.hold && !handle) return;            // чекаємо: дотик чи рамка виділення
       if (handle && handle.id.charAt(0) === 'g' && handle.id.length === 3) {
         // кут спільної рамки: уся група масштабується навколо протилежного кута
@@ -5954,7 +6052,8 @@
 
     if (this._resize) {
       var rz = this._resize, rot0 = rz.item.rot || 0;
-      resizeByHandle(rz.item, rz.id, w.x + rz.dx, w.y + rz.dy, e.shiftKey);
+      if (rz.id === 'fx1' && rz.item.one) rollPoint(rz.item, w.x, w.y, 1 / this.scale, e.shiftKey);
+      else resizeByHandle(rz.item, rz.id, w.x + rz.dx, w.y + rz.dy, e.shiftKey);
       if (rz.id === 'rot') turnOnCircle(this.items(), rz.item, { deg: (rz.item.rot || 0) - rot0 });
       this.render();
       if (this.opts.onSelect) this.opts.onSelect(this.selection);
@@ -5986,7 +6085,8 @@
                      gnw: 'nwse-resize', gse: 'nwse-resize', gne: 'nesw-resize', gsw: 'nesw-resize' };
           this.canvas.style.cursor = cs[h.id] || 'pointer';
         } else {
-          this.canvas.style.cursor = this._hitTest(w.x, w.y) ? 'move' : 'default';
+          var under = this._hitTest(w.x, w.y);
+          this.canvas.style.cursor = this._rollAt(w, under) ? 'pointer' : under ? 'move' : 'default';
         }
       }
       return;

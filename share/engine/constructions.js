@@ -328,7 +328,8 @@
     var B = window.Board;
     if (!parent || parent.t !== 'g') return null;
     var sh = B.SHAPES[parent.sh] || {};
-    var out = { segs: [], dashed: [], circles: [], right: [], ticks: [], dots: [] };
+    // mid — середина фігури: літеру біля основи висоти ставимо від неї назовні
+    var out = { segs: [], dashed: [], circles: [], right: [], ticks: [], dots: [], mid: null };
 
     if (sh.round) {
       var b = B.itemBounds(parent);
@@ -428,6 +429,7 @@
 
     var pts = B.shapePoints(parent);
     if (!pts) return null;
+    out.mid = polyCentroid(pts);
     var n = pts.length;
     var i = ((item.i || 0) % n + n) % n;
 

@@ -117,7 +117,7 @@ function engine(o) {
   var changes = 0;
   var cv = makeCanvas(size);
   if (o.dom) cv.parentElement = fakeEl();
-  var b = new ctx.Board(cv, { onChange: function () { changes++; }, onTextPlace: o.onTextPlace, onCursor: o.onCursor, onMedia: o.onMedia });
+  var b = new ctx.Board(cv, { onChange: function () { changes++; }, onTextPlace: o.onTextPlace, onCursor: o.onCursor, onMedia: o.onMedia, onPart: o.onPart });
   if (o.imageSource) ctx.Board.imageSource = o.imageSource;
   b.setSlide({ id: 'sl1', items: [], bg: 'grid' });
   b.scale = 1; b.cam = { x: 0, y: 0 };
@@ -2279,6 +2279,140 @@ scenario('Назви вершин фігури: свої, решта — як б
   b.items().length = 0; b.items().push(c); b.setNames(c, ['Q']);
   same(shown(), 'Q', 'у кола — назва центра');
   same(b.namesOf({ t: 'p' }).length, 0, 'у штриха назв немає');
+});
+
+/* ============================================================
+   Фігури як у зошиті (/grill-me 22.12.26): «перевернути прямокутний трикутник»,
+   «підписи не ті, що в умові», «висота, медіана — далеко».
+   ============================================================ */
+
+// вершини цілими числами — порівнювати
+function corners(e, it) { return e.Board.shapePoints(it).map(function (p) { return Math.round(p[0]) + ',' + Math.round(p[1]); }).join(' '); }
+function drawn(b) { b.slide.bg = 'blank'; paint = []; b.render(); frameNow(b); var p = paint; paint = null; return p; }
+function words(b) { return drawn(b).filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); }
+function right(id, a) { return { id: id || 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: a || [100, 100, 300, 200] }; }
+
+scenario('Перевернути фігуру: зліва направо й згори донизу; повернути на чверть', function () {
+  var e = engine(), b = e.b, t = right();
+  b.items().push(t); b.setSelection([t]);
+  same(corners(e, t), '100,100 100,200 300,200', 'прямий кут унизу ліворуч');
+  ok(b.mirrorSelection('x'), 'перевернуто');
+  same(corners(e, t), '300,100 300,200 100,200', 'зліва направо — прямий кут праворуч, на тому самому місці');
+  b.mirrorSelection('y');
+  same(corners(e, t), '300,200 300,100 100,100', 'і згори донизу');
+  b.mirrorSelection('x'); b.mirrorSelection('y');
+  same(corners(e, t), '100,100 100,200 300,200', 'двічі — як було');
+  b.turnSelection(90);
+  same(corners(e, t), '250,50 150,50 150,250', 'чверть за годинником — навколо середини');
+  b.mirrorSelection('x');
+  same(corners(e, t), '150,50 250,50 250,250', 'повернуту теж перевертає рівно, а не навскіс');
+  b.mirrorSelection('x'); b.turnSelection(-90);
+  same(corners(e, t), '100,100 100,200 300,200', 'назад');
+  b.undo();
+  ok(corners(e, b.items()[0]) !== '100,100 100,200 300,200', 'кожна дія — свій крок назад');
+
+  // кілька обʼєктів — разом, навколо спільної середини
+  b.items().length = 0;
+  var g = right('G', [0, 0, 100, 100]), l = { id: 'l', t: 'l', c: '#000', w: 2, a: [100, 100, 300, 50] },
+    pen = { id: 'p', t: 'p', c: '#000', w: 2, d: [0, 0, 50, 20] }, txt = { id: 'x', t: 'x', c: '#000', s: 20, p: [0, 20], v: 'умова' };
+  b.items().push(g, l, pen); b.setSelection([g, l, pen]);
+  b.mirrorSelection('x');
+  same([g.a[0], g.a[2], l.a.join(), pen.d.join()].join(' '), '200 300 200,100,0,50 300,0,250,20', 'креслення з кількох частин перевертається цілим');
+  b.items().push(txt); b.setSelection([txt]);
+  ok(!b.mirrorSelection('x') && b.history.length, 'сам напис не дзеркалиться');
+});
+
+scenario('Підпис сторони й кута — як в умові, а не виміряне', function () {
+  var e = engine(), b = e.b, t = right();
+  b.items().push(t);
+  same(words(b).join(), '', 'без підписів — чисто');
+  b.setPart(t, 'side', 1, '5');
+  b.setPart(t, 'side', 2, ' x ');
+  b.setPart(t, 'angle', 2, '30');
+  b.setPart(t, 'angle', 0, 'alpha');
+  same(words(b).slice().sort().join(), '30°,5,x,α', 'видно рівно те, що підписали; число кута — з градусом, alpha — буквою');
+  same(JSON.stringify([t.sl, t.ang]), '[{"1":"5","2":"x"},{"0":"α","2":"30"}]', 'зберігається лише підписане');
+  b.setPart(t, 'side', 2, '');
+  same(JSON.stringify(t.sl), '{"1":"5"}', 'стерли підпис — його немає');
+  b.setPart(t, 'side', 1, ''); same(t.sl, null, 'жодного — поле порожнє');
+  b.undo(); same(JSON.stringify(b.items()[0].sl), '{"1":"5"}', 'крок назад вертає');
+
+  // підписане не повторюється виміряним
+  t = b.items()[0]; t.m = 1; b.setPart(t, 'side', 1, '5');
+  var w = words(b);
+  ok(w.indexOf('5') >= 0 && w.indexOf('20') < 0 && w.indexOf('10') >= 0, 'розміри ввімкнено: підписана сторона — «5», решта — виміряна (' + w.join(' ') + ')');
+  same(w.filter(function (x) { return x === '5'; }).length, 1, 'і лише раз');
+
+  // прямий кут — квадратик, без «90°»
+  b.items().length = 0; t = right('R'); b.items().push(t);
+  b.setPart(t, 'angle', 1, '90');
+  same(words(b).join(), '', '90 — без напису');
+  var p = drawn(b), sq = p.filter(function (x) { return x.op === 'lineTo' && x.a[0] > 100 && x.a[0] < 130 && x.a[1] > 170 && x.a[1] < 200; });
+  ok(sq.length === 1, 'а квадратик у самому куті, всередині фігури');
+});
+
+scenario('Підпис стоїть поза фігурою, а кут — усередині; читається за будь-якого масштабу', function () {
+  var e = engine(), b = e.b;
+  [['tri-right', 3], ['tri-sca', 3], ['rect', 4], ['parallel', 4], ['quad-concave', 4]].forEach(function (k) {
+    [0.4, 1, 2.5].forEach(function (scale) {
+      b.items().length = 0; b.scale = scale;
+      var t = { id: 'f', t: 'g', sh: k[0], c: '#000', w: 3, a: [100, 100, 500, 400] };
+      b.items().push(t);
+      for (var i = 0; i < k[1]; i++) { b.setPart(t, 'side', i, 'с' + i); b.setPart(t, 'angle', i, 'к' + i); }
+      var pts = e.Board.shapePoints(t), wrong = [];
+      e.Board.partLabels(t, scale).forEach(function (L) {
+        if (inside([L.x, L.y], pts) !== (L.k === 'v')) wrong.push(L.text);
+      });
+      same(wrong.join(), '', k[0] + ' ×' + scale);
+    });
+  });
+  function inside(p, pts) { var r = false; for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) if ((pts[i][1] > p[1]) !== (pts[j][1] > p[1]) && p[0] < (pts[j][0] - pts[i][0]) * (p[1] - pts[i][1]) / (pts[j][1] - pts[i][1]) + pts[i][0]) r = !r; return r; }
+});
+
+scenario('Торкнулись частини виділеної фігури — кажемо, якої саме', function () {
+  var got = [], e = engine({ onPart: function (part, at, it) { got.push(part.k + (part.i == null ? '' : part.i) + ' ' + it.id); } }), b = e.b, t = right();
+  function tapAt(x, y) { pid++; b._pointerDown(ev(x, y)); b._pointerUp(ev(x, y)); }
+  b.items().push(t); b.setTool('select');
+  tapAt(200, 200); same([got.join(), b.selection.length].join(), ',1', 'перший дотик — лише виділяє');
+  tapAt(200, 200); same(got.join(), 's1 T', 'другий по стороні — сторона B–C');
+  tapAt(200, 150); same(got.pop(), 's2 T', 'по гіпотенузі');
+  tapAt(300, 200); same(got.pop(), 'v2 T', 'по вершині');
+  tapAt(120, 180); same([got.pop(), b.selection.length].join(), 'v1 T,1', 'усередині біля вершини — теж вона, і виділення лишилось');
+  var steps = b.history.length, was = JSON.stringify(t.a);
+  tapAt(300, 200); same([b.history.length, JSON.stringify(b.items()[0].a)].join(), [steps, was].join(), 'дотик нічого не зсунув і кроку не лишив');
+  got.length = 0;
+  drag2(300, 200, 40, 10); same(got.join(), '', 'потягнули вершину — це перетягування, а не дотик');
+  ok(corners(e, b.items()[0]).indexOf('340,210') > 0, 'і вона поїхала');
+  tapAt(700, 600); same(b.selection.length, 0, 'повз фігуру — виділення знято');
+  b.setSelection([b.items()[0]]);
+  drag2(130, 180, 300, 200); ok(!got.length && b.selection.length <= 1, 'повели зсередини — рамка виділення, як завжди');
+
+  // підпис поза фігурою — теж дотик до сторони
+  b.items().length = 0; t = right('L'); b.items().push(t); b.setPart(t, 'side', 1, '12'); b.setSelection([t]); got.length = 0;
+  var L = e.Board.partLabels(t, 1)[0];
+  tapAt(L.x, L.y); same([got.join(), b.selection.length].join(), 's1 L,1', 'торкнулись самого підпису');
+  function drag2(x, y, dx, dy) { pid++; b._pointerDown(ev(x, y)); b._pointerMove(ev(x + dx / 2, y + dy / 2)); b._pointerMove(ev(x + dx, y + dy)); b._pointerUp(ev(x + dx, y + dy)); }
+});
+
+scenario('Висота, медіана, бісектриса від вершини — одним дотиком, з літерою', function () {
+  var e = engine(), b = e.b, t = right('T', [0, 0, 300, 400]);
+  b.items().push(t);
+  same(b.toggleConstruction(t, { k: 'height', i: 1 }), 'added', 'додано');
+  var h = b.constructionsOf(t)[0];
+  same(h.nm, 'H', 'основа висоти — H');
+  ok(words(b).indexOf('H') >= 0, 'і підписана');
+  b.toggleConstruction(t, { k: 'median', i: 1 }); b.toggleConstruction(t, { k: 'height', i: 0 });
+  same(b.constructionsOf(t).map(function (d) { return d.nm; }).join(), 'H,M,K', 'медіана — M; друга висота — вже не H');
+  same(b.toggleConstruction(t, { k: 'height', i: 1 }), 'removed', 'та сама ще раз — прибрано');
+  same(b.constructionsOf(t).map(function (d) { return d.k + d.i; }).join(), 'median1,height0', 'решта на місці');
+  b.undo(); same(b.constructionsOf(b.items()[0]).length, 3, 'крок назад');
+  b.setNames(b.items()[0], ['H', 'M', 'K']);
+  b.toggleConstruction(b.items()[0], { k: 'bisector', i: 2 });
+  same(b.constructionsOf(b.items()[0]).pop().nm, 'L', 'бісектриса — L');
+  var d = b.constructionsOf(b.items()[0])[0];
+  b.setPart(d, 'line', 0, 'h'); ok(words(b).indexOf('h') >= 0, 'саму висоту теж можна підписати');
+  same(b.namesOf(d).join(), 'H', 'а літеру — перейменувати'); b.setNames(d, ['P']); same(d.nm, 'P', 'P');
+  same(b.namesOf(right()).length, 3, 'назви вершин — як і були');
 });
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');

@@ -39,8 +39,11 @@
   /* ---------- Вигляд ---------- */
 
   var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], ['a/b', '/'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln ']];
-  var CHIPS = [['cross', 'Перетини'], ['zero', 'Нулі'], ['asy', 'Асимптоти'], ['der', 'Похідна f ′'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
+  var CHIPS = [['zero', 'Перетини з осями', 'Нулі функції й точка на вертикальній осі'], ['cross', 'Перетини графіків', 'Спільні точки графіків'], ['asy', 'Асимптоти'], ['der', 'Похідна f ′'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
+
+  /** Кнопка, що нічого б не змінила, лише збиває: перетинів графіків немає, поки графік один. */
+  function usable(c) { return c[0] !== 'cross' || Board.graphFns(item).length > 1; }
 
   function isOn(k) { return k === 'grid' || k === 'nums' ? item[k] !== 0 : k === 'tan' ? !!item.tan && item.pts !== 0 : !!item[k]; }
 
@@ -93,8 +96,9 @@
         '<button class="btn btn--soft btn--sm" data-gzoom="2" title="Далі">' + icon('zoomOut', 15) + '</button>' +
         '<button class="btn btn--ghost btn--sm" data-gfit title="Повернути вигляд, де графік видно найкраще">Підібрати</button>' +
         '<button class="btn btn--ghost btn--sm" data-act="board-plane">Точно…</button></div>' +
-      '<div class="graph-chips">' + CHIPS.map(function (c) {
-        return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '">' + c[1] + '</button>';
+      '<div class="graph-chips">' + CHIPS.filter(usable).map(function (c) {
+        return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '"' +
+          (c[2] ? ' title="' + c[2] + '"' : '') + '>' + c[1] + '</button>';
       }).join('') + '</div>' + asyHtml() + areaHtml() +
       '<button class="btn btn--soft btn--sm graph-new" data-gnew>' + icon('plus', 14) + 'Новий графік</button>';
   }
@@ -172,7 +176,7 @@
     err.textContent = res.err || '';
     el.querySelector('[data-gdel]').hidden = !r.src;
     redraw();
-    if (item && item.asy) renderTools();
+    if (item) renderTools();
     if (!enter || !r.src || res.err) return;
     if (!item) create([r.ex]);
     render();

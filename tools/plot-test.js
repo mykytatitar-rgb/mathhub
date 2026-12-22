@@ -48,6 +48,10 @@ named('x = 2', ''); named('AB = x', '');
 var many = Plot.functionsIn([{ kind: 'text', tex: 'Побудуйте $y=x^2$ і $y=2x+3$' }, { kind: 'math', tex: '\\begin{aligned} y&=x \\\\ y&=\\sin x\\end{aligned}' }, { kind: 'figure', tex: 'y=x' }]);
 ok(many.length === 4 && near(Plot.compile(many[1]).f(1), 5), 'кілька формул у тексті й рядками — усі (' + many.join('; ') + ')');
 
+console.log('• Корені: досить точні, щоб упізнати √2 чи 1/3');
+function root(src, want) { var r = Plot.roots(Plot.compile(src).f, -5, 5).map(function (p) { return p.x; }); ok(r.length === want.length && r.every(function (x, i) { return Math.abs(x - want[i]) < 1e-11; }), src + ' → ' + r.join('; ')); }
+root('x^2-2', [-Math.SQRT2, Math.SQRT2]); root('3x-1', [1 / 3]); root('x^2-4', [-2, 2]);
+
 console.log('• Вікно: графік видно, осі в кадрі, клітинки квадратні');
 function win(list) { return Plot.autoWindow(list.map(function (s) { return Plot.compile(s).f; }), list.join(' ')); }
 function shown(list) { var w = win(list), f = Plot.compile(list[0]).f, n = 0; for (var i = 0; i <= 100; i++) { var y = f(w.xa + (w.xb - w.xa) * i / 100); if (y >= w.ya && y <= w.yb) n++; } return n; }

@@ -121,7 +121,7 @@ function engine(o) {
   if (o.imageSource) ctx.Board.imageSource = o.imageSource;
   b.setSlide({ id: 'sl1', items: [], bg: 'grid' });
   b.scale = 1; b.cam = { x: 0, y: 0 };
-  return { b: b, Board: ctx.Board, size: size, canvas: cv };
+  return { b: b, Board: ctx.Board, Plot: ctx.Plot, size: size, canvas: cv };
 }
 
 var fails = 0, passes = 0;
@@ -2169,6 +2169,49 @@ scenario('Функцію названо «a» — так і в підписі, �
   same(JSON.stringify(e.Board.graphFns(b.items()[0])), '[{"ex":"x^2","c":"#1358F5","n":"f(x)"}]', 'а назва зі старої формули читається');
 });
 
+/* 22.12 (скрини): «функція перетини нічого не змінює» — графік був один, перетинати не було чого, а кнопка світилась. */
+scenario('Перетини з осями: нулі й точка на осі y', function () {
+  var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2 - x - 1']);
+  function marks() { return words(b).filter(function (x) { return /;/.test(x); }).sort().join(' '); }
+  function one(ex) { b.setGraph(g, { auto: 1, fns: [{ ex: ex, c: '#000000' }] }); return marks(); }
+  same(marks(), '', 'новий графік — без підказок');
+  b.setGraph(g, { zero: 1 });
+  same(marks(), '(0; −1) (1,62; 0) (−0,62; 0)', 'обидва нулі й точка на осі y');
+  same(one('x^2'), '(0; 0)', 'через початок координат — одна точка, а не дві');
+  same(one('3x-1'), '(0; −1) (1/3; 0)', 'дріб — дробом');
+  same(one('x^2-2'), '(0; −2) (−√2; 0) (√2; 0)', 'корінь — коренем');
+  same(one('sin x'), '(0; 0) (2π; 0) (π; 0) (−2π; 0) (−π; 0)', 'синус — у π');
+  same(one('ln x'), '(1; 0)', 'на осі y значення немає — лише нуль');
+  same(one('1/x'), '', 'осей не торкається — нічого');
+  b.setGraph(g, { auto: 0, xa: 1, xb: 9, ya: -1, yb: 40, fns: [{ ex: 'x^2-4', c: '#000000' }] });
+  same(marks(), '(2; 0)', 'осі y в кадрі немає — і точки на ній');
+  b.setGraph(g, { auto: 1, fns: [{ ex: 'x^2', c: '#000000' }, { ex: 'x', c: '#111111' }] });
+  same(marks(), '(0; 0) (1; 1)', 'дві криві й вісь сходяться в одній точці — підпис один');
+});
+
+scenario('Підписи точок не лягають на криву, один на одного й за рамку', function () {
+  var e = engine({ plot: true }), b = e.b;
+  function meet(p, q) { return p.x1 < q.x2 && p.x2 > q.x1 && p.y1 < q.y2 && p.y2 > q.y1; }
+  ['x^2 - x - 1', 'x^2-4', '4-x^2', 'x^3-3x', '2x+1', '2-x', 'sin x', 'cos x', 'sqrt(x+4)-1', '|x|-2', '2^x-1', '(x-1)^2'].forEach(function (ex) {
+    b.items().length = 0;
+    var g = b.addGraph([ex]);
+    b.setGraph(g, { zero: 1 });
+    var kx = (g.a[2] - g.a[0]) / (g.xb - g.xa), ky = (g.a[3] - g.a[1]) / (g.yb - g.ya), f = e.Plot.compile(ex).f;
+    // рядок підпису: 8 px на знак (полотно перевірок), заввишки 16
+    var L = drawn(b).filter(function (x) { return x.op === 'fillText' && /;/.test(x.a[0]); }).map(function (x) { return { s: x.a[0], x1: x.a[1], x2: x.a[1] + 8 * x.a[0].length, y1: x.a[2] - 8, y2: x.a[2] + 8 }; });
+    var bad = L.filter(function (l, i) {
+      var on = false;
+      for (var px = l.x1; px <= l.x2; px += 2) { var y = g.a[3] - (f(g.xa + (px - g.a[0]) / kx) - g.ya) * ky; if (y > l.y1 && y < l.y2) on = true; }
+      return on || l.x1 < g.a[0] || l.x2 > g.a[2] || l.y1 < g.a[1] || l.y2 > g.a[3] || L.some(function (q, j) { return j > i && meet(l, q); });
+    });
+    ok(L.length > 0 && !bad.length, ex + ': ' + L.map(function (l) { return l.s; }).join(' ') + (bad.length ? '   погано стоїть ' + bad.map(function (l) { return l.s; }).join(' ') : ''));
+  });
+  b.items().length = 0;
+  var p = b.addGraph(['x^2 - x - 1']); b.setGraph(p, { zero: 1 });
+  var axis = p.a[3] - (0 - p.ya) * (p.a[3] - p.a[1]) / (p.yb - p.ya);
+  ok(drawn(b).filter(function (x) { return x.op === 'fillText' && /; 0\)/.test(x.a[0]); }).every(function (x) { return x.a[2] < axis; }), 'нулі підписано над віссю: під нею — числа');
+});
+
 scenario('Панель виділеного — над підписом формули, а не поверх нього', function () {
   var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2']);
   function title() { return drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === 'y = x²'; })[0].a[2]; }
@@ -2189,7 +2232,7 @@ scenario('Інтеграл прямокутниками, похідна, нул�
   b.setGraph(g, { der: 0, zero: 1, fns: [{ ex: 'x^2-4', c: '#000000' }] });
   ok(!/x = 0/.test((b.setGraph(g, { fns: [{ ex: '1/x', c: '#000000' }] }), texts())), 'розрив 1/x — не нуль');
   b.setGraph(g, { fns: [{ ex: 'x^2-4', c: '#000000' }] });
-  ok(/x = −2/.test(texts()) && /x = 2/.test(texts()), 'нулі функції');
+  ok(/\(−2; 0\)/.test(texts()) && /\(2; 0\)/.test(texts()), 'нулі функції');
 });
 
 /* 22.12 (скрин): «графік зповз вниз чомусь, коли збільшив, а потім зменшив». Вікно

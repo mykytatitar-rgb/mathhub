@@ -1370,24 +1370,63 @@
     });
   }
 
-  /** Особливі точки: перетини графіків між собою (cross) і нулі (zero). */
+  /** Чи видно криву при цьому x: значення є, і воно в рамці. */
+  function inFrame(f, W, x) { var y = f(x); return x >= W.xa && x <= W.xb && y >= W.ya - 1e-9 && y <= W.yb + 1e-9; }
+
+  /** Де крива виходить на осі: нулі й точка на осі y. */
+  function onAxes(ex, W) {
+    var f = fnOf(ex), zeros = crossings(ex, '', W);
+    return f && inFrame(f, W, 0) && Math.abs(f(0)) > 1e-9 ? zeros.concat({ x: 0, y: f(0) }) : zeros;
+  }
+
+  function overlaps(p, q) { return p.x1 < q.x2 && p.x2 > q.x1 && p.y1 < q.y2 && p.y2 > q.y1; }
+
+  /** Чи заходить крива f у прямокутник b (координати дошки). */
+  function curveMeets(f, m, b) {
+    for (var i = 0, was = null; i <= 16; i++) {
+      var y = m.sy(f(m.mx(b.x1 + (b.x2 - b.x1) * i / 16))), side = y < b.y1 ? -1 : y > b.y2 ? 1 : y === y ? 0 : null;
+      if (side === 0 || (side && was === -side)) return true;
+      was = side;
+    }
+    return false;
+  }
+
+  /* Підпис біля точки — у тому з чотирьох кутів, де він нічого не закриє: ні іншого підпису, ні кривої, ні чисел
+     осей, і не вилізе за рамку. Той самий напис удруге (дві криві перетнулись на осі) не ставимо. */
+  function labelPoint(ctx, it, m, fsz, x, y, s) {
+    var px = m.sx(x), py = m.sy(y), gap = fsz * 0.8, h = fsz * 0.6, taken = m.labels = m.labels || [];
+    if (taken.some(function (t) { return t.s === s; })) return;
+    ctx.save();
+    ctx.font = '700 ' + fsz + 'px Manrope, "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#17163A'; ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;      // світла обводка: читається й поверх сітки
+    var w = ctx.measureText(s).width, curves = graphFns(it).map(function (g) { return fnOf(g.ex); }).filter(Boolean);
+    var numbers = it.nums === 0 ? [] : [{ x1: m.x1, x2: m.x2, y1: m.sy(0), y2: m.sy(0) + fsz * 1.4 }, { x1: m.sx(0) - fsz * 2, x2: m.sx(0), y1: m.y1, y2: m.y2 }];
+    function spot(cx, cy) {
+      var x1 = cx > 0 ? px + gap : px - gap - w, b = { s: s, x1: x1, x2: x1 + w, y1: py + cy * gap - h, y2: py + cy * gap + h };
+      function on(list) { return list.filter(function (t) { return overlaps(t, b); }).length; }
+      b.cost = 8 * (b.x1 < m.x1 || b.x2 > m.x2 || b.y1 < m.y1 || b.y2 > m.y2) + 4 * on(taken) +
+        2 * curves.filter(function (f) { return curveMeets(f, m, b); }).length + on(numbers);
+      return b;
+    }
+    var best = [spot(1, -1), spot(1, 1), spot(-1, -1), spot(-1, 1)].sort(function (a, b) { return a.cost - b.cost; })[0];
+    taken.push(best);
+    ctx.strokeText(s, best.x1, best.y1 + h);
+    ctx.fillText(s, best.x1, best.y1 + h);
+    ctx.restore();
+  }
+
+  /** Особливі точки: перетини графіків між собою (cross) і з осями (zero). */
   function drawCrossings(ctx, it, m, fns, fsz) {
     var r = Math.max(3.5, (it.w || 2) * 1.5, 3.5 * (m.px || 1));
-    function mark(p, label, color) {
+    function mark(p, color) {
       ctx.beginPath(); ctx.arc(m.sx(p.x), m.sy(p.y), r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
-      ctx.strokeText(label, m.sx(p.x) + r * 1.6, m.sy(p.y) - fsz * 0.7);
-      ctx.fillText(label, m.sx(p.x) + r * 1.6, m.sy(p.y) - fsz * 0.7);
+      labelPoint(ctx, it, m, fsz, p.x, p.y, '(' + tidyNum(p.x).s + '; ' + tidyNum(p.y).s + ')');
     }
-    ctx.save();
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;            // світла обводка: підпис читається й поверх кривої
-    if (it.zero) fns.forEach(function (f) { crossings(f.ex, '', m.win).forEach(function (p) { mark(p, 'x = ' + num2(p.x), f.c); }); });
+    if (it.zero) fns.forEach(function (f) { onAxes(f.ex, m.win).forEach(function (p) { mark(p, f.c); }); });
     if (it.cross) fns.forEach(function (f, i) {
-      fns.slice(i + 1).forEach(function (g) {
-        crossings(f.ex, g.ex, m.win).forEach(function (p) { mark(p, '(' + num2(p.x) + '; ' + num2(p.y) + ')', '#17163A'); });
-      });
+      fns.slice(i + 1).forEach(function (g) { crossings(f.ex, g.ex, m.win).forEach(function (p) { mark(p, '#17163A'); }); });
     });
-    ctx.restore();
   }
 
   /** Сума прямокутників під першою функцією: rn — скільки, rk — де беруть висоту. */

@@ -31,7 +31,11 @@ function desk() {
   d.write = function (i, text) { D.type(d.ex(i), text); D.key(d.ex(i), 'Enter'); };
   d.rows = function () { return d.graph.querySelectorAll('[data-row]').map(function (r, i) { return d.name(i).value + ' = ' + d.ex(i).value; }).join(' | '); };
   d.it = function () { return d.b.items().filter(function (x) { return x.t === 'f'; }).pop(); };
-  d.picture = function () { var log = []; if (d.it()) d.w.screen.Board.drawItem(recorder(log), d.it(), 1); return log; };
+  d.picture = function () {
+    var log = [];
+    if (d.it()) d.w.screen.Board.drawItem(recorder(log), d.it(), 1);
+    return log.filter(function (c) { return /^(fill|stroke|arc|(line|move|curve)To|rect)/i.test(c[0]); });          // лише те, що видно
+  };
   d.said = function () { return d.picture().filter(function (c) { return c[0] === 'fillText' && !/^[−\d,]+$/.test(c[1]); }).map(function (c) { return c[1]; }).sort().join(' | '); };
   d.press = function (label) { D.click(D.button(d.graph, label)); };
   return d;
@@ -86,6 +90,34 @@ scenario('Самі осі: літеру обирають і без формул�
   same(d.said(), 'S | x', 'змінили літеру');
   d.write(0, '2x+1');
   same(d.said(), 'S | S = 2x+1 | x', 'і формула — з нею');
+});
+
+/* 22.12 (скрини): «функція перетини нічого не змінює». */
+scenario('Кожна кнопка під формулами щось робить, а вдруге — повертає, як було', function () {
+  [['x^2 - x - 1'], ['x^2', 'x+2']].forEach(function (exs) {
+    var d = desk(), dead = [], stuck = [];
+    exs.forEach(function (ex, i) { d.write(i, ex); });
+    function look() { return JSON.stringify(d.picture()) + d.graph.querySelectorAll('.graph-asy').map(function (e) { return e.textContent; }).join(); }
+    var was = look(), names = d.graph.querySelectorAll('[data-gchip]').map(function (c) { return c.textContent; });
+    names.forEach(function (n) {
+      d.press(n); if (look() === was) dead.push(n);
+      d.press(n); if (look() !== was) stuck.push(n);
+    });
+    same([dead.join(), stuck.join()].join('|'), '|', exs.join(' і ') + ' — ' + names.join(', '));
+  });
+});
+
+scenario('Перетини: з осями — завжди, графіків між собою — коли їх кілька', function () {
+  var d = desk();
+  function has(label) { return !!D.button(d.graph, label); }
+  d.write(0, 'x^2 - x - 1');
+  same([has('Перетини з осями'), has('Перетини графіків')].join(), 'true,false', 'графік один — лише з осями');
+  d.press('Перетини з осями');
+  ok(d.said().indexOf('(1,62; 0)') >= 0 && d.said().indexOf('(0; −1)') >= 0, 'натиснули — точки підписано: ' + d.said());
+  D.type(d.ex(1), 'x+2');
+  ok(has('Перетини графіків') && d.said().indexOf('(3; 5)') >= 0, 'дописують другий — кнопка вже є, і перетин видно: ' + d.said());
+  D.type(d.ex(1), '');
+  ok(!has('Перетини графіків'), 'другий стерли — кнопки немає');
 });
 
 T.run();

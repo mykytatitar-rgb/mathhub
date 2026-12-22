@@ -1106,7 +1106,7 @@
     cur.board = fresh;
     if (cur.index >= fresh.slides.length) cur.index = fresh.slides.length - 1;
 
-    cur.engine.setSlide(fresh.slides[cur.index], true);   // true — лишити масштаб і позицію
+    putSlide(true);                             // true — лишити масштаб і позицію
     renderRail();
     refreshEmpty();
     updateSlideName();
@@ -1758,7 +1758,7 @@
     }
     cur.index = at >= 0 ? at : Math.min(cur.index, cur.board.slides.length - 1);
     if (cur.index < 0) cur.index = 0;
-    cur.engine.setSlide(cur.board.slides[cur.index], true);   // true — лишити масштаб
+    putSlide(true);
     renderRail();
     refreshEmpty();
     updateSlideName();
@@ -2431,7 +2431,7 @@
     cur.index = 0;
     cur.thumbs = {};
     cur.snapAt = 0;                             // нова версія має потрапити в історію
-    cur.engine.setSlide(cur.board.slides[0]);
+    putSlide();
     markDirty();
     flushSave();
     renderRail();
@@ -2474,6 +2474,12 @@
 
   function slide() { return cur.board.slides[cur.index]; }
 
+  /** Слайд cur.index — на полотно. Панелі поруч дивляться на обʼєкти слайда, тож і їм — нові. */
+  function putSlide(keepView) {
+    cur.engine.setSlide(slide(), keepView);
+    syncPanels();
+  }
+
   /* cur.said — слайд, про який ця дошка востаннє «сказала»: відкрилась на
      ньому чи перемкнула на нього. Вихід пише лише тоді, коли слайд відтоді
      змінився сам (відкат, зміна з іншого пристрою). Інакше дошка, що
@@ -2496,7 +2502,7 @@
     flushSave();
     cur.index = i;
     cur.railKind = null;                 // на телефоні видно рядок того слайда, який відкрили
-    cur.engine.setSlide(cur.board.slides[i]);
+    putSlide();
     rememberSlide();
     renderRail();
     updateZoom();

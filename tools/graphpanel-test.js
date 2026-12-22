@@ -81,6 +81,21 @@ scenario('Назву можна змінити й біля готової фор
   same(d.rows(), 'f(x) = x^2 | g(x) = 2x | h(x) = ', 'виділили попередній — його назви');
 });
 
+scenario('Інший слайд чи свіжа версія дошки — панель править те, що перед очима', async function () {
+  var d = desk();
+  d.write(0, 'x^2');
+  var first = d.b.slide;
+  d.w.V.boardActions['board-slide-add']();
+  same(d.rows(), 'y = ', 'новий слайд — порожня панель');
+  d.write(0, '2x');
+  same([first.items.length, first.items[0].ex, d.b.items().length, d.it().ex].join(), '1,x^2,1,2x', 'графік ліг на новий слайд, а той лишився, як був');
+  await d.w.wait(60000);
+  d.w.S.db().boards = JSON.parse(JSON.stringify(d.w.S.db().boards));
+  ok(d.w.V.boardReload(), 'дошку перечитали: обʼєкти на ній — інші');
+  D.type(d.ex(0), '3x');
+  same([d.it().ex, d.rows()].join(' / '), '3x / y = 3x | y = ', 'пишемо далі — змінюється той графік, що на дошці');
+});
+
 scenario('Самі осі: літеру обирають і без формули', function () {
   var d = desk();
   D.type(d.ex(0), 'a=');

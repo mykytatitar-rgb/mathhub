@@ -63,6 +63,17 @@ scenario('Умова рядком і Enter — точна фігура з під
   same(d.field().value, 'ABC, AB=5, BC=8, B=60, висота AH', 'і в полі теж');
 });
 
+scenario('Інший слайд — порожнє поле: умова з попереднього на нього не лягає', function () {
+  var d = desk();
+  d.open();
+  d.build('ABC, AB=5, BC=8, B=60, висота AH');
+  var first = d.b.slide, n = first.items.length;
+  d.w.V.boardActions['board-slide-add']();
+  same(d.field().value, '', 'поле порожнє');
+  d.build('коло O, R=5');
+  same([first.items.length === n, d.figs().length, d.figs()[0].sh, d.lines()].join(), 'true,1,circle,radius0', 'на новому слайді — лише нове коло зі своїм радіусом, без чужої висоти');
+});
+
 scenario('Помилка чи незрозуміле слово — під полем, тихо', function () {
   var d = desk();
   d.open();

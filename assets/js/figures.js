@@ -653,12 +653,21 @@
     return short ? short + v : LINE_WORD[c.k] + (nm ? ' ' + nm : '') + v;
   };
 
-  /** Яким словом назвати фігуру: лише якщо вона й справді така (вершину могли потягнути). */
+  /**
+   * Яким словом назвати фігуру: лише якщо вона й справді така (вершину могли потягнути).
+   * Чотирикутник — найточнішим: розтягнутий квадрат — «прямокутник», бо про прямі кути
+   * й паралельні сторони в умові більше ніде не сказано.
+   */
   function wordFor(f) {
-    var k = f.pts && KINDS.filter(function (x) { return x.word && x.sh === f.sh && x.n === f.pts.length; })[0];
-    if (!k) return null;
-    var P = area(f.pts) < 0 ? f.pts.map(function (p) { return [-p[0], p[1]]; }) : f.pts, by = turnFor(k, P);
-    return wrong(shift(k.rules, by, k.n), P, extent(P)) < 2e-3 ? { k: k, by: by } : null;
+    if (!f.pts) return null;
+    var n = f.pts.length, P = area(f.pts) < 0 ? f.pts.map(function (p) { return [-p[0], p[1]]; }) : f.pts, best = null;
+    KINDS.forEach(function (k) {
+      if (!k.word || k.n !== n || (k.sh !== f.sh && n !== 4)) return;
+      // що більше сказано — то точніше; паралельність важить удвічі: паралелограм точніший за рівнобічну трапецію
+      var W = { k: k, by: turnFor(k, P), exact: k.sh === f.sh ? 99 : k.rules.concat(k.rules.filter(function (r) { return r[0] === 'par'; })).length };
+      if ((!best || W.exact > best.exact) && wrong(shift(k.rules, W.by, n), P, extent(P)) < 2e-3) best = W;
+    });
+    return best;
   }
 
   /** Чи про рівність саме цих сторін уже каже назва — «рівнобедрений», «ромб». */

@@ -150,12 +150,19 @@
     if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   }
 
+  /** Функція в рядку i тепер зветься n; порожній рядок під нею — наступна. */
+  function called(i, n) {
+    var next = box().querySelectorAll('[data-gname]')[i + 1];
+    rows[i].n = n;
+    if (next && !rows[i + 1].src) next.value = rows[i + 1].n = nextName(n);
+  }
+
   /** Набрали «a = …» у полі формули: назва йде ліворуч, у полі лишається формула, курсор — де був. */
-  function takeName(el, input, r) {
+  function takeName(el, input, i) {
     var S = Plot.split(input.value), ex = S.n ? S.ex : input.value.replace(/^\s+/, '');
     var at = Math.max(0, ex.length - (input.value.length - input.selectionEnd));
     if (ex === input.value) return;
-    if (S.n) r.n = el.querySelector('[data-gname]').value = S.n;
+    if (S.n) { called(i, S.n); el.querySelector('[data-gname]').value = S.n; }
     input.value = ex;
     input.setSelectionRange(at, at);
   }
@@ -164,16 +171,14 @@
   function renamed(input) {
     var i = Number(input.closest('[data-row]').getAttribute('data-row')), n = Plot.split(input.value + '=').n;
     if (!n || n === rows[i].n) return;
-    rows[i].n = n;
-    var next = box().querySelectorAll('[data-gname]')[i + 1];
-    if (next && !rows[i + 1].src) next.value = rows[i + 1].n = nextName(n);
+    called(i, n);
     redraw();
   }
 
   /** Рядок змінили. enter — людина закінчила: тоді й помилку показуємо, і графік створюємо. */
   function typed(input, enter) {
     var el = input.closest('[data-row]'), i = Number(el.getAttribute('data-row')), r = rows[i];
-    takeName(el, input, r);
+    takeName(el, input, i);
     r.src = input.value.trim();
     var bad = r.src ? Plot.compile(r.src).err || '' : '', err = el.querySelector('[data-gerr]');
     if (!bad) r.ex = r.src;                                      // з недописаною формулою лишається попередня крива

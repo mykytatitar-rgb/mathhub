@@ -652,7 +652,7 @@
     if (!seg || !text) return null;
     var s = 1 / (scale || 1), px = 16 * s, w = textWidth(text, px);
     var out = sideways(unit2([seg[0], seg[1]], [seg[2], seg[3]])), far = 6 * s + reach(out, w, px);
-    var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items).filter(function (n) { return distTo(M, n) > s; });
+    var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items);
     function room(k) { return Math.min.apply(null, near.map(function (n) { return distTo([M[0] + out[0] * far * k, M[1] + out[1] * far * k], n); })); }
     if (room(-1) > room(1) * 1.2) far = -far;
     return { k: 'd', it: it, text: text, px: px, w: w, h: px, x: M[0] + out[0] * far, y: M[1] + out[1] * far };
@@ -1405,7 +1405,7 @@
   /** Де крива виходить на осі: нулі й точка на осі y. */
   function onAxes(ex, W) {
     var f = fnOf(ex), zeros = crossings(ex, '', W);
-    return f && inFrame(f, W, 0) && Math.abs(f(0)) > 1e-9 ? zeros.concat({ x: 0, y: f(0) }) : zeros;
+    return f && inFrame(f, W, 0) ? zeros.concat({ x: 0, y: f(0) }) : zeros;
   }
 
   function overlaps(p, q) { return p.x1 < q.x2 && p.x2 > q.x1 && p.y1 < q.y2 && p.y2 > q.y1; }
@@ -1493,14 +1493,13 @@
   }
 
   /** x точки, яку тягнуть по кривій f: миша біля кривої — найближче до неї місце, далеко — просто той самий x;
-     за рамкою чи областю визначення — її край. null — кривої тут не видно. */
+     за рамкою чи областю визначення — її край. */
   function rollX(it, f, m, wx, near) {
     var want = m.mx(wx), good = it.p1, bad = want;
     if (near) {
       var x = want + (near.x - want) * Math.max(0, Math.min(1, (40 - near.d) / 28));
       return inFrame(f, m.win, x) ? x : near.x;
     }
-    if (!inFrame(f, m.win, good)) return null;
     for (var k = 0; k < 40; k++) { var mid = (good + bad) / 2; if (inFrame(f, m.win, mid)) good = mid; else bad = mid; }
     return good;
   }
@@ -1511,8 +1510,9 @@
     var near = fns.map(function (g) { var f = fnOf(g.ex); return f && nearOnCurve(f, m, wx, wy, px); });
     var mine = near[at];
     near.forEach(function (p, i) { if (p && i !== at && p.d < 24 && (!mine || p.d + 16 < mine.d)) { at = i; mine = p; } });
-    var f = fns[at] && fnOf(fns[at].ex), x = f ? rollX(it, f, m, wx, near[at]) : null;
-    if (x == null) return;
+    var f = fns[at] && fnOf(fns[at].ex);
+    if (!f) return;
+    var x = rollX(it, f, m, wx, near[at]);
     // до 4 px убік, але на крутій ділянці — не далі 15 px уздовж кривої
     function off(v) { return Math.max(Math.abs(v - x) * m.kx / 4, Math.hypot((v - x) * m.kx, (f(v) - f(x)) * m.ky) / 15) / px; }
     var stop = free ? null : stopsOf(fns[at].ex, W).filter(function (v) { return inFrame(f, W, v) && off(v) <= 1; })
@@ -7334,7 +7334,10 @@
   Board.prototype.setGraph = function (it, patch) {
     this.beginEdit('graph:' + it.id);
     Object.keys(patch).forEach(function (k) { if (k !== 'fns') it[k] = patch[k]; });
-    if (patch.fns) fitGraph(it, patch.fns);
+    if (patch.fns) {
+      fitGraph(it, patch.fns);
+      if (it.one) it.p1 = Board.dotStart(it);              // нової кривої тут може й не бути — точка йде туди, де вона є
+    }
     this.changed();
     this.render();
   };

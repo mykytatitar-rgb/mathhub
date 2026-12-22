@@ -2171,6 +2171,8 @@ scenario('Точка котиться по графіку й показує св
   same(d.to(-1.52, 2.31), '(−1,52; 2,31)', 'і назад на першу');
   same(d.to(-4.5, 3), '(−2,24; 5)'.replace('5)', d.said().split('; ')[1]), 'перша вийшла за рамку — далека друга її не перехоплює');
   d.to(-0.9, 4.9); d.b.setGraph(d.g, { fns: [{ ex: 'x^2', c: '#000000' }] }); same(d.said(), '(−0,9; 0,81)', 'другу прибрали — точка на першій');
+  d.b.setGraph(d.g, { fns: [{ ex: 'ln(x-2)', c: '#000000' }] }); ok(d.g.p1 > 2, 'формула інша, за x = −0,9 кривої немає — точка перейшла на неї: ' + d.said());
+  d.b.setGraph(d.g, { one: 0, sec: 1, p1: -4, p2: 3, fns: [{ ex: 'ln x', c: '#000000' }] }); same(d.g.p1, -4, 'у січної дві точки, їх ставлять самі');
 
   // узяти можна криву будь-де, і площину для цього не треба виділяти; порожнє місце — рух площини
   d = desk(['x^2']); d.b.clearSelection();
@@ -2179,6 +2181,27 @@ scenario('Точка котиться по графіку й показує св
   drag(d.b, 760, 640, 50, 0); same(d.g.a.join(), '150,100,950,740', 'за порожнє місце — рухається площина');
   d.b.setGraph(d.g, { dot: 0, pts: 0, a: [100, 100, 900, 740] }); d.b.clearSelection();
   drag(d.b, 500 + 80 * -1.5, 500 - 80 * 2.25, 50, 0); same(d.g.a.join(), '150,100,950,740', 'точку вимкнули — за криву теж рухається площина');
+
+  // натиснули на криву й не вели; o — чим і як: { shiftKey }, { pointerType: 'touch' }
+  function press(x, y, o, to) { pid++; d.b._pointerDown(ev(500 + 80 * x, 500 - 80 * y, o)); if (to) d.b._pointerMove(ev(500 + 80 * to[0], 500 - 80 * to[1], o)); d.b._pointerUp(ev(500 + 80 * (to || [x, y])[0], 500 - 80 * (to || [x, y])[1], o)); return d.said(); }
+  d = desk(['x^2']); d.b.clearSelection();
+  same([press(-1.5, 2.25), d.b.selection[0] === d.g].join(), '(−1,5; 2,25),true', 'торкнулись кривої — точка вже там, і графік виділено');
+  d.b.undo(); same(d.said(), '(1; 1)', 'і це теж один крок назад'); d.g = d.b.items()[0];
+  var line = { id: 'L', t: 'l', c: '#000', w: 3, a: [100, 800, 300, 800] }; d.b.items().push(line); d.b.setSelection([line]);
+  same([press(-1.5, 2.25, { shiftKey: true }), d.b.selection.length].join(), '(1; 1),2', 'з Shift — додали графік до виділеного, а точка стоїть');
+  drag(d.b, 500 + 80 * -1.5, 500 - 80 * 2.25, 50, 0);
+  same([d.said(), d.g.a[0], line.a[0]].join(), '(1; 1),150,150', 'виділено кілька — за криву їдуть усі разом');
+  d = desk(['x^2']); d.b.clearSelection();
+  press(-0.6, 0.6, {}, [-0.6, 1.6]); same([d.said(), d.g.a[1]].join(), '(1; 1),20', 'мишею за 15 px від кривої — узялись за площину');
+  d = desk(['x^2']); d.b.clearSelection();
+  same(press(-0.6, 0.6, { pointerType: 'touch' }).replace(/;.*/, ''), '(−0,72', 'пальцем туди ж — за криву: палець товщий');
+  function roll(x, y, o) { var h = handle(d.b, 'fx1'); pid++; d.b._pointerDown(ev(h.x, h.y)); d.b._pointerMove(ev(500 + 80 * x, 500 - 80 * y, o)); d.b._pointerUp(ev(500 + 80 * x, 500 - 80 * y, o)); return d.said(); }
+  d = desk(['x^2']);
+  same([roll(1.03, 1.06), roll(1.03, 1.06, { shiftKey: true })].join(' '), '(1; 1) (1,03; 1,06)', 'біля цілого — зупинка, а з Shift — рівно де миша');
+  d = desk(['20x'], { p1: 0.2 }); same(roll(0.04, 0.8), '(0,04; 0,8)', 'на крутій прямій нуль не тягне до себе з 64 px');
+  d = desk(['0x', '0x+0,25']);
+  same([roll(2.33, 0.15), roll(2.33, 0.25)].join(' '), '(2,33; 0) (2,33; 0,25)', 'дві лінії поруч: на другу — лише коли миша вже на ній; уздовж рівної ніде не чіпляється');
+  d = desk(['x^2']); d.b.setGraph(d.g, { xa: 2, xb: 6, ya: -1, yb: 30 }); same(d.said(), '', 'масштаб змінили, точка поза рамкою — її не видно');
 
   // дотична — у тій самій точці
   d = desk(['x^2'], { tan: 1, p1: 1 }); same(d.said(), 'f ′(1) = 2 (1; 1)', 'з дотичною — те саме, і кутовий коефіцієнт');
@@ -2229,6 +2252,9 @@ scenario('Точку котять — учень бачить це одразу,
   wait(); same(JSON.stringify(sent), JSON.stringify([{ sl: 'sl1', id: g.id, x: 1.4, f: 0 }]), 'а раз на мить — де точка тепер');
   to(-0.9, 4.9); b._pointerUp(penEv(pid, 428, 108)); wait();
   same([sent.length, sent[1].x, sent[1].f].join(), '2,-0.9,1', 'останнє місце — завжди, і на якій кривій');
+  b.opts.onRoll = null; pid++;
+  b._pointerDown(penEv(pid, 428, 108)); to(-1, 5); b._pointerUp(penEv(pid, 420, 100));
+  same(due.length, 0, 'дивитись нікому (сама сторінка учня) — нічого й не шлемо');
 
   var s = engine({ plot: true }), n = 0, copy = JSON.parse(JSON.stringify(g));
   copy.p1 = 1; copy.pf = 0;
@@ -2283,10 +2309,12 @@ scenario('Підписи точок не лягають на криву, оди�
     });
     ok(L.length > 0 && !bad.length, ex + ': ' + L.map(function (l) { return l.s; }).join(' ') + (bad.length ? '   погано стоїть ' + bad.map(function (l) { return l.s; }).join(' ') : ''));
   });
-  b.items().length = 0;
-  var p = b.addGraph(['x^2 - x - 1']); b.setGraph(p, { zero: 1 });
-  var axis = p.a[3] - (0 - p.ya) * (p.a[3] - p.a[1]) / (p.yb - p.ya);
-  ok(drawn(b).filter(function (x) { return x.op === 'fillText' && /; 0\)/.test(x.a[0]); }).every(function (x) { return x.a[2] < axis; }), 'нулі підписано над віссю: під нею — числа');
+  ['x^2 - x - 1', '2x+1', '2-x'].forEach(function (ex) {
+    b.items().length = 0;
+    var p = b.addGraph([ex]); b.setGraph(p, { zero: 1 });
+    var axis = p.a[3] - (0 - p.ya) * (p.a[3] - p.a[1]) / (p.yb - p.ya);
+    ok(drawn(b).filter(function (x) { return x.op === 'fillText' && /; 0\)/.test(x.a[0]); }).every(function (x) { return x.a[2] < axis; }), ex + ': нулі підписано над віссю: під нею — числа');
+  });
 });
 
 scenario('Панель виділеного — над підписом формули, а не поверх нього', function () {
@@ -2414,9 +2442,11 @@ scenario('Асимптоти на графіку: усі три види, з т�
   same(look('e^x-2').t, 'y = −2', 'горизонтальна — навіть якщо лише з одного боку');
   ok(/x ≈ 0,57/.test(look('1/(x-0.5671)').t), 'неточне — зі знаком «≈»');
   same(look('-x/2+1/x').t, 'x = 0 # y = −0,5x', 'від’ємний нахил');
+  same([look('0,777x+1/x').t, look('1/x+0,777').t].join(' | '), 'x = 0 # y ≈ 0,78x | x = 0 # y ≈ 0,78', 'неточний нахил чи висота — теж «≈»');
   same(look('x/3+1/x').t, 'x = 0 # y = (1/3)x', 'дробовий нахил — у дужках');
   same(look('x arctg x').t, 'y = −(π/2)x − 1 # y = (π/2)x − 1', 'і з мінусом перед ними');
   same(look('x^2').t, '', 'у параболи асимптот немає');
+  same(look('x^', { zero: 1, cross: 1, der: 1, pts: 1, one: 1, dot: 1 }).t, '', 'зіпсована формула зі старої дошки — порожня площина, а не поламаний слайд');
   same(look('1/(x-1)', { asy: 0 }).t, '', 'не ввімкнули — не показуємо');
   /* Підпис — з того боку лінії, де немає самої кривої: інакше вона його перекреслює.
      Повертає, де напис щодо своєї лінії: для вертикальної — ліворуч чи праворуч і
@@ -2657,6 +2687,9 @@ scenario('Літера центра кола — поруч із точкою, �
   same(look([{ k: 'radius', a1: 90 }]).deg, 270, 'радіус угору — літера внизу');
   same([look([{ k: 'diameter', a1: 0 }, { k: 'radius', a1: 90 }]).deg, look([{ k: 'diameter', a1: 0 }, { k: 'radius', a1: 270 }]).deg].join(), '270,90', 'діаметр і радіус — по другий бік від радіуса');
   same(look([{ k: 'chord', a1: 10, a2: 80 }]).deg, L.deg, 'хорда повз центр не заважає');
+  var b = engine().b;
+  b.items().push({ id: 'K', t: 'g', sh: 'circle', c: '#000', w: 3, a: [200, 200, 500, 500], lb: 1 }, { id: 'P', t: 'o', n: 'S', c: '#000', on: { pid: 'K', kind: 'center' }, p: [350, 350] });
+  same(words(b).join(), 'S', 'у центрі вже стоїть точка з назвою — другої літери поверх неї немає');
 });
 
 /* Кут самого кола не видно: кнопка «Повернути» крутила його, а радіуси й хорди стояли. */
@@ -2696,6 +2729,10 @@ scenario('Коло повертається й перевертається ра
   drag(b, h.x, h.y, 500 - h.x, 350 - h.y);
   same(look(b), '270,10,80,315', 'маркером повороту — так само');
   b.undo(); same(look(b), '0,100,170,45', 'і назад — одним кроком');
+
+  var el = { t: 'g', sh: 'ellipse', a: [100, 200, 500, 400] }, Bd = engine().Board;
+  function frame(rot) { var f = Bd.itemBounds(Object.assign({ rot: rot }, el)); return [f.x1, f.y1, f.x2, f.y2].map(Math.round).join(); }
+  same([frame(0), frame(90), frame(30)].join(' | '), '100,200,500,400 | 200,100,400,500 | 120,168,480,432', 'рамка еліпса — рівно по ньому, хоч як його повернули');
 
   // дуга після дзеркала — та сама дуга, а не решта кола
   b = desk(); b.addConstruction(b.items()[0], { k: 'arc', a1: 200, a2: 260 }); b.setSelection([b.items()[0]]);
@@ -2916,6 +2953,20 @@ scenario('Висота, радіус, хорда виділеної фігури
   same(tapAt(350, 350 + 150 * Math.SQRT1_2), ' | chord', 'хорда іншої фігури — спершу лише виділяється');
   b.items().push({ id: 'P', t: 'o', n: 'P', c: '#000', p: [750, 500] }); b.setSelection([t]);
   same([tapAt(750, 500), b.selection[0].id].join(), ' | ,P', 'точка на стороні — торкнулись точки, а не сторони');
+  var foot = e.Board.constructionPrims(b.constructionsOf(t)[0]).segs[0], u = [P[0][0] - foot[2], P[0][1] - foot[3]], n = Math.hypot(u[0], u[1]) / 8;
+  b.setSelection([t]);
+  same(tapAt(foot[2] + u[0] / n, foot[3] + u[1] / n), 's2 tri-right | tri-right', 'на стороні за 8 px від висоти — сторона');
+
+  b.items().length = 0; b.items().push(K);
+  [{ k: 'tangent', a1: 90 }, { k: 'radius', a1: 90 }, { k: 'diameter', a1: 0 }, { k: 'radius', a1: 10 }].forEach(function (x) { b.addConstruction(K, x); });
+  b.setSelection([K]);
+  same(tapAt(350, 260), 'd radius | radius', 'дотичну провели раніше за радіус — на радіусі все одно він');
+  b.setSelection([K]);
+  same(tapAt(390, 350), 'd diameter | diameter', 'рівно на діаметрі, хоч поруч і коротший радіус, — діаметр');
+  b.opts.canEdit = function (x) { return x.k !== 'radius'; };
+  b.clearSelection();
+  same(tapAt(350, 260), ' | tangent', 'радіус чужий — береться своя лінія, що під ним');
+  b.opts.canEdit = null;
 });
 
 scenario('Підпис лінії — з того боку, де просторіше; горизонтальної — над нею', function () {
@@ -2930,6 +2981,12 @@ scenario('Підпис лінії — з того боку, де простор�
     ok(L.r < 150 * Math.cos(37 * Math.PI / 180) - 6 && L.r > 90, 'хорда на ' + a + '°: підпис між нею й центром, а не на дузі (' + Math.round(L.r) + ')');
   });
   ok([0, 180].every(function (a) { return at({ k: 'radius', a1: a }).dy < -8; }), 'радіус праворуч і ліворуч — підпис над ним');
+  function apexAt(k) {
+    var b = engine().b, T = { id: 'T', t: 'g', sh: 'tri-sca', pts: [[k, 0], [0, 1], [1, 1]], c: '#000', w: 3, a: [200, 200, 500, 500] };
+    b.items().push(T); b.setPart(b.addConstruction(T, { k: 'height', i: 0 }), 'line', 0, 'h');
+    return drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === 'h'; })[0].a[1] > 200 + 300 * k ? 'праворуч' : 'ліворуч';
+  }
+  same([apexAt(0.5), apexAt(0.52), apexAt(0.75)].join(), 'праворуч,праворуч,ліворуч', 'майже однаково просторо — праворуч, без стрибків; помітно просторіше — туди');
 
   // «коло O, радіус OA=5, хорда AB=6»: обидва числа стояли в гострому куті OAB поруч і читались як 56
   var got = [], e = engine({ onPart: function (p, xy, it) { got.push(p.k + ' ' + (it.k || it.sh)); } }), b = e.b, w = [150 * 0.6, 150 * 0.8];

@@ -61,6 +61,25 @@ scenario('Умова рядком і Enter — точна фігура з під
   d.b.undo();
   same([d.figs()[0].ang[1], d.lines()].join(' '), '60 height0H', 'крок назад — як було');
   same(d.field().value, 'ABC, AB=5, BC=8, B=60, висота AH', 'і в полі теж');
+  d.build('ABC, AB=5, BC=8, B=120');
+  same([d.figs().length, d.figs()[0].ang[1]].join(), '1,120', 'і далі панель міняє ту фігуру, що на дошці');
+});
+
+scenario('Умову дописують, а фігуру тим часом міняють на дошці', function () {
+  var d = desk();
+  d.open();
+  d.build('ABC, AB=5, BC=8, B=60');
+  D.type(d.field(), 'ABC, AB=5, BC=8, B=60, мед');
+  d.b.setPart(d.figs()[0], 'side', 2, 'x');
+  same(d.field().value, 'ABC, AB=5, BC=8, B=60, мед', 'набране лишається під руками');
+  d.field().blur();
+  d.b.setTool('select'); d.b.changed();
+  same(d.field().value, 'ABC, AB=5, BC=8, B=60, мед', 'відійшли від поля, фігура та сама — теж');
+  d.b.setPart(d.figs()[0], 'side', 2, 'y');
+  same(d.field().value, 'ABC, AB=5, BC=8, AC=y, B=60', 'далі правлять на дошці — в полі те, що на ній');
+  d.field().focus();
+  d.b.setPart(d.figs()[0], 'side', 2, 'z');
+  same(d.field().value, 'ABC, AB=5, BC=8, AC=z, B=60', 'курсор у полі, але нічого не дописано — теж');
 });
 
 scenario('Інший слайд — порожнє поле: умова з попереднього на нього не лягає', function () {
@@ -322,10 +341,47 @@ scenario('Торкнувся кута — його величина, назва 
   same(d.lines(), 'diagonal1 median1M', 'у чотирикутнику — діагональ');
 });
 
+scenario('Картка живе, поки є що підписувати', function () {
+  var d = desk(), q = { id: 'Q', t: 'g', sh: 'rect', c: '#000', w: 3, a: [300, 300, 500, 400], lb: 1 };
+  d.b.items().push(q); d.b.setTool('select'); d.b.setSelection([q]);
+  function f() { return d.card.querySelector('[data-cval]'); }
+  function title() { return d.card.querySelector('b').textContent; }
+  touch(d, q, 's', 3);
+  var was = f(), first = title();
+  D.type(was, '12');
+  same([f() === was, d.w.focused() === was, q.sl[3]].join(), 'true,true,12', 'друкують — поле під руками те саме');
+  D.key(f(), 'Tab', { shiftKey: true });
+  ok(title() !== first && /C/.test(title()), 'Shift+Tab — попередня сторона: ' + title());
+  D.key(f(), 'Tab');
+  same([title(), f().value].join(), first + ',12', 'Tab — знову ця');
+  D.key(f(), 'Enter');
+  ok(d.card.hidden && !d.card.contains(d.w.focused()), 'закрили — клавіші знов для дошки');
+  touch(d, q, 's', 3);
+  d.w.screen.FigurePanel.toggle();
+  d.build('ABC, AB=5');
+  same([d.b.namesOf(q).length, d.card.hidden].join(), '3,true', 'чотирикутник став трикутником — четвертої сторони немає, картки теж');
+});
+
+scenario('Картка — на найближчому вільному місці й не під панеллю', function () {
+  function box(c) { var l = parseFloat(c.style.left), u = parseFloat(c.style.top); return { l: l, u: u, r: l + c.offsetWidth, d: u + c.offsetHeight }; }
+  var d = desk(), q = { id: 'Q', t: 'g', sh: 'rect', c: '#000', w: 3, a: [10, 200, 500, 500], lb: 1 };
+  d.b.items().push(q); d.b.setTool('select'); d.b.setSelection([q]);
+  var P = d.w.screen.Board.shapePoints(q), left = [0, 1, 2, 3].filter(function (i) { return P[i][0] < 20 && P[(i + 1) % 4][0] < 20; })[0];
+  touch(d, q, 's', left);
+  var c = box(d.card);
+  ok(c.d <= 200 || c.u >= 500, 'фігура при лівому краї — картка над нею чи під нею, а не через усю дошку: ' + JSON.stringify(c));
+
+  d = desk(); q = { id: 'Q', t: 'g', sh: 'rect', c: '#000', w: 3, a: [400, 300, 620, 400], lb: 1 };
+  d.open(); d.b.items().push(q); d.b.setTool('select'); d.b.setSelection([q]);
+  touch(d, q, 'v', 2);
+  c = box(d.card);
+  ok(c.r <= 1000 - d.w.screen.FigurePanel.inset() - 8, 'праворуч відкрита панель — картка перед нею, а не під нею: ' + JSON.stringify(c));
+});
+
 /* Вершина вгорі екрана: картка, притиснута до краю, лягала просто на неї. */
 scenario('Картка не закриває того, що підписують, — хоч де на екрані фігура', function () {
-  [[300, 300], [20, 10], [740, 10], [20, 560], [740, 560], [380, 10]].forEach(function (p) {
-    var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [p[0], p[1], p[0] + 240, p[1] + 130], lb: 1 }, near = [];
+  [[300, 300], [20, 10], [740, 10], [20, 560], [740, 560], [380, 10], [20, 10, 60, 45]].forEach(function (p) {
+    var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [p[0], p[1], p[0] + (p[2] || 240), p[1] + (p[3] || 130)], lb: 1 }, near = [];
     d.b.items().push(t); d.b.setTool('select'); d.b.setSelection([t]);
     [['v', 0], ['v', 1], ['v', 2], ['s', 0], ['s', 1], ['s', 2]].forEach(function (x) {
       var q = at(d, t, x[0], x[1]), c = d.card, l, u;

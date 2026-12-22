@@ -91,7 +91,9 @@ scenario('Інший слайд чи свіжа версія дошки — па
   same([first.items.length, first.items[0].ex, d.b.items().length, d.it().ex].join(), '1,x^2,1,2x', 'графік ліг на новий слайд, а той лишився, як був');
   await d.w.wait(60000);
   d.w.S.db().boards = JSON.parse(JSON.stringify(d.w.S.db().boards));
+  d.b.scale = 1.7; d.b.cam = { x: 40, y: 30 };
   ok(d.w.V.boardReload(), 'дошку перечитали: обʼєкти на ній — інші');
+  same([d.b.scale, d.b.cam.x, d.b.cam.y].join(), '1.7,40,30', 'а дивимось туди ж');
   D.type(d.ex(0), '3x');
   same([d.it().ex, d.rows()].join(' / '), '3x / y = 3x | y = ', 'пишемо далі — змінюється той графік, що на дошці');
 });
@@ -105,6 +107,83 @@ scenario('Самі осі: літеру обирають і без формул�
   same(d.said(), 'S | x', 'змінили літеру');
   d.write(0, '2x+1');
   same(d.said(), 'S | S = 2x+1 | x', 'і формула — з нею');
+});
+
+scenario('Формулу ще не дописали — на графіку попередня; помилка — лише після Enter', function () {
+  var d = desk();
+  function err(i) { var e = d.graph.querySelectorAll('[data-gerr]')[i]; return e.hidden ? '' : e.textContent; }
+  function del(i) { return d.graph.querySelectorAll('[data-gdel]')[i]; }
+  D.key(d.ex(0), 'Enter');
+  D.type(d.ex(0), 'x^2 +'); D.key(d.ex(0), 'Enter');
+  same([d.b.items().length, d.rows(), d.w.focused() === d.ex(0), !!err(0)].join(), '0,y = x^2 +,true,true', 'порожній рядок чи недописана формула — графіка немає, курсор на місці: ' + err(0));
+  D.type(d.ex(0), 'x^2'); D.key(d.ex(0), 'Enter');
+  same([d.b.items().length, d.it().ex, err(0)].join(), '1,x^2,', 'дописали — є');
+  D.type(d.ex(0), 'x^2 - ');
+  same([d.it().ex, err(0)].join(), 'x^2,', 'правлять — крива поки та сама, і помилкою не лякаємо');
+  D.key(d.ex(0), 'Enter');
+  ok(err(0), 'Enter — кажемо, що не так: ' + err(0));
+  D.type(d.ex(0), 'x^2 - 1');
+  same([d.it().ex, err(0)].join(), 'x^2 - 1,', 'виправили — і напису немає');
+  D.key(d.ex(0), 'Enter');
+  same(d.b.items().length, 1, 'ще один Enter — не ще один графік');
+  same([del(0).hidden, del(1).hidden].join(), 'false,true', 'прибрати можна лише написане');
+  D.type(d.ex(1), '2x');
+  same(del(1).hidden, false, 'почали писати — вже й цей');
+  D.click(del(0));
+  same([d.it().ex, (d.it().more || []).length, d.rows()].join(' / '), '2x / 0 / y = 2x | y = ', 'прибрали першу — на графіку лише друга');
+});
+
+scenario('«a=» перед готовою формулою — курсор лишається перед нею; друга назва — своя', function () {
+  var d = desk(), f = d.ex(0);
+  D.type(f, 'x^2'); D.key(f, 'Enter');
+  f = d.ex(0); f.focus(); f.value = 'a=x^2'; f.setSelectionRange(2, 2); f.fire('input');
+  same([d.rows(), f.selectionStart, f.selectionEnd].join(), 'a = x^2 | a = ,0,0', 'літера пішла ліворуч, курсор — перед x²');
+  d.write(1, 'g(x) = 2x');
+  D.type(d.name(0), 'f(x)');
+  same(d.rows(), 'f(x) = x^2 | g(x) = 2x | h(x) = ', 'першу перейменували — друга лишилась g(x)');
+  D.type(d.name(1), 'S');
+  D.type(d.name(0), 'h');
+  same(d.rows(), 'h = x^2 | S = 2x | S = ', 'і будь-яка інша — теж: назву міняємо лише порожньому рядку');
+});
+
+scenario('Площа прямокутниками: ліві, середні, праві; межі — теж тут', async function () {
+  var d = desk();
+  function kinds(i) { return d.graph.querySelectorAll('[data-grk]')[i]; }
+  function num(k) { return d.graph.querySelector('[data-gnum="' + k + '"]'); }
+  function sum() { return /[\d,]+$/.exec(d.said().split(' | ').filter(function (t) { return /Σ|S/.test(t); })[0] || '')[0]; }
+  d.write(0, 'x^2');
+  d.press('Прямокутники');
+  var said = [0, 1, 2].map(function (i) { D.click(kinds(i)); return [d.it().rk, kinds(i).classList.contains('is-active'), sum()].join(' '); });
+  same(said.join(' | '), 'l true 2,04 | m true 2,65 | r true 3,37', 'сума — своя в кожного виду');
+  await d.w.wait(5000);
+  var to = num('ib');
+  D.type(to, '3');
+  same([d.it().ib, num('ib') === to].join(), '3,true', 'межу дописують — поле під руками те саме');
+  d.b.setGraph(d.it(), { w: 4 });
+  same([num('ib') === to, to.value].join(), 'true,3', 'на дошці тим часом щось змінилось — поле все одно те саме');
+  D.type(to, '3π/');
+  same(Math.round(d.it().ib * 100) / 100, 9.42, 'можна й 3π; недописане «3π/» нічого не міняє');
+});
+
+scenario('Масштаб осей: ближче, далі, підібрати', function () {
+  var d = desk();
+  function win() { var g = d.it(); return [g.xa, g.xb, g.ya, g.yb].map(function (v) { return Math.round(v * 100) / 100; }).join(' '); }
+  d.write(0, 'x^2');
+  var was = win(), z = d.graph.querySelectorAll('[data-gzoom]');
+  D.click(z[0]); same(win(), '-2.5 2.5 -0.5 3.5', 'ближче — удвічі менше');
+  D.type(d.ex(0), 'x^2 - 4'); same(win(), '-2.5 2.5 -0.5 3.5', 'масштаб обрали самі — формула його не збиває');
+  D.type(d.ex(0), 'x^2');
+  D.click(d.graph.querySelectorAll('[data-gzoom]')[1]); same(win(), was, 'далі — як було');
+  D.click(d.graph.querySelectorAll('[data-gzoom]')[1]); d.press('Підібрати'); same(win(), was, 'підібрати — знову найкращий');
+});
+
+scenario('«Новий графік» — поруч, а не замість виділеного', function () {
+  var d = desk();
+  d.write(0, 'x^2');
+  d.press('Новий графік');
+  same([d.b.selection.length, d.rows(), d.w.focused() === d.ex(0)].join(), '0,y = ,true', 'порожній рядок, курсор у ньому');
+  d.write(0, '2x');
+  same(d.b.items().map(function (x) { return x.ex; }).join(), 'x^2,2x', 'на дошці обидва');
 });
 
 /* 22.12 (скрини): «функція перетини нічого не змінює». */
@@ -152,9 +231,12 @@ scenario('«Точка» — без дотичної й з координата�
   same(on(), 'Точка+Дотична', 'дотична без точки не буває');
   d.press('Точка');
   same(on(), '', 'прибрали точку — і дотичної немає');
-  d.write(0, 'ln(x-2)');
   d.press('Точка');
-  ok(/^\(2,\d+; −?\d/.test(d.said()), 'за x = 1 кривої немає — точка там, де вона є: ' + d.said());
+  same([d.said(), on()].join(' — '), '(1; 1) | x | y | y = x² — Точка', 'точку повернули — без дотичної');
+  d.write(0, 'ln(x-2)');
+  ok(/^\(2,\d+; −?\d/.test(d.said()), 'формулу змінили, за x = 1 кривої вже немає — точка там, де вона є: ' + d.said());
+  d.press('Новий графік'); d.write(0, 'ln(x-3)'); d.press('Точка');
+  ok(/^\(3,\d+; −?\d/.test(d.said()), 'і вперше вмикають — теж там: ' + d.said());
 });
 
 scenario('Точку котять — учневі живим каналом; з прихованого слайда — ні', async function () {

@@ -2871,6 +2871,53 @@ scenario('Торкнулись частини виділеної фігури �
   function drag2(x, y, dx, dy) { pid++; b._pointerDown(ev(x, y)); b._pointerMove(ev(x + dx / 2, y + dy / 2)); b._pointerMove(ev(x + dx, y + dy)); b._pointerUp(ev(x + dx, y + dy)); }
 });
 
+/* 22.12, на стенді: «коло O, R=5, радіус OA, дотична в точці A» — торкаєшся радіуса, а відкривалась
+   дотична, що лежить на ньому; а до хорди виділеного кола — лише з другого дотику. */
+scenario('Висота, радіус, хорда виділеної фігури — теж її частини', function () {
+  var got = [], e = engine({ onPart: function (part, at, it) { got.push(part.k + (part.i == null ? '' : part.i) + ' ' + (it.k || it.sh)); } }), b = e.b;
+  function tapAt(x, y) { pid++; got.length = 0; b._pointerDown(ev(x, y)); b._pointerUp(ev(x, y)); return got.join() + ' | ' + b.selection.map(function (x) { return x.k || x.sh; }).join(); }
+  function on(a, r) { return [350 + r * Math.cos(a * Math.PI / 180), 350 - r * Math.sin(a * Math.PI / 180)]; }
+  var K = { id: 'K', t: 'g', sh: 'circle', c: '#000', w: 3, a: [200, 200, 500, 500] };
+  b.items().push(K);
+  [{ k: 'radius', a1: 135, nm: 'A' }, { k: 'chord', a1: 225, a2: 315 }, { k: 'tangent', a1: 135, nm: 'A' }].forEach(function (x) { b.addConstruction(K, x); });
+  b.setTool('select');
+  var r = on(135, 75), arc = on(20, 150), touch = on(135, 150); touch = [touch[0] + 60, touch[1] - 60];
+  b.clearSelection();
+  same(tapAt(r[0], r[1]), ' | radius', 'нічого не виділено: на радіусі лежить і дотична — береться радіус');
+  b.setSelection([K]);
+  same(tapAt(350, 350 + 150 * Math.SQRT1_2), 'd chord | chord', 'виділено коло: перший же дотик до хорди — про неї');
+  same(tapAt(r[0], r[1]), 'd radius | radius', 'виділено хорду, торкнулись радіуса — про радіус');
+  same(tapAt(touch[0], touch[1]), 'd tangent | tangent', 'дотична там, де вона сама');
+  same(tapAt(arc[0], arc[1]), 'r circle | circle', 'і назад до самого кола');
+
+  var t = right('T', [600, 100, 900, 500]);                                               // прямий кут — унизу ліворуч
+  b.items().push(t); b.addConstruction(t, { k: 'height', i: 1 }); b.setPart(t, 'side', 0, '4');
+  var P = e.Board.shapePoints(t), s = e.Board.constructionPrims(b.constructionsOf(t)[0]).segs[0], L = e.Board.partLabels(t, 1)[0];
+  function along(k) { return [s[0] + (s[2] - s[0]) * k, s[1] + (s[3] - s[1]) * k]; }
+  b.setSelection([t]);
+  same(tapAt(along(0.17)[0], along(0.17)[1]), 'd height | height', 'висота біля самої вершини — висота, а не кут');
+  same(tapAt(L.x, L.y), 's0 tri-right | tri-right', 'підпис сторони, поки виділено висоту, — про сторону');
+  b.setSelection([b.constructionsOf(t)[0]]);
+  same(tapAt(P[2][0], P[2][1]), 'v2 tri-right | tri-right', 'і вершина');
+  same(tapAt(350, 350 + 150 * Math.SQRT1_2), ' | chord', 'хорда іншої фігури — спершу лише виділяється');
+  b.items().push({ id: 'P', t: 'o', n: 'P', c: '#000', p: [750, 500] }); b.setSelection([t]);
+  same([tapAt(750, 500), b.selection[0].id].join(), ' | ,P', 'точка на стороні — торкнулись точки, а не сторони');
+});
+
+scenario('Підпис лінії: хорди — з боку центра, горизонтальної — над нею', function () {
+  function at(spec) {
+    var b = engine().b, K = { id: 'K', t: 'g', sh: 'circle', c: '#000', w: 3, a: [200, 200, 500, 500] };
+    b.items().push(K); b.addConstruction(K, spec); b.setPart(b.constructionsOf(K)[0], 'line', 0, '6');
+    var x = drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === '6'; })[0].a;
+    return { dx: x[1] - 350, dy: x[2] - 350, r: Math.hypot(x[1] - 350, x[2] - 350) };
+  }
+  [270, 90, 180, 0, 233].forEach(function (a) {
+    var L = at({ k: 'chord', a1: a - 37, a2: a + 37 });
+    ok(L.r < 150 * Math.cos(37 * Math.PI / 180) - 6 && L.r > 90, 'хорда на ' + a + '°: підпис між нею й центром, а не на дузі (' + Math.round(L.r) + ')');
+  });
+  ok([0, 180].every(function (a) { return at({ k: 'radius', a1: a }).dy < -8; }), 'радіус праворуч і ліворуч — підпис над ним');
+});
+
 scenario('Висота, медіана, бісектриса від вершини — одним дотиком, з літерою', function () {
   var e = engine(), b = e.b, t = right('T', [0, 0, 300, 400]);
   b.items().push(t);

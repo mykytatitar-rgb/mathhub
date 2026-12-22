@@ -633,7 +633,9 @@
     });
     var text = it.sl && it.sl[0];
     if (text && seg) {
-      var u = unit2([seg[0], seg[1]], [seg[2], seg[3]]), out = u[1] >= 0 ? [u[1], -u[0]] : [-u[1], u[0]];     // праворуч від відрізка
+      var u = unit2([seg[0], seg[1]], [seg[2], seg[3]]), out = [u[1], -u[0]], to = [1, -1e-3];               // праворуч, від горизонтального — над ним
+      if (it.k === 'chord') to = [g.mid[0] - (seg[0] + seg[2]) / 2 + 1e-3, g.mid[1] - (seg[1] + seg[3]) / 2];  // у хорди — з боку центра: між нею й дугою тісно
+      if (out[0] * to[0] + out[1] * to[1] < 0) out = [-out[0], -out[1]];
       var px = 16 * s, far = 6 * s + Math.abs(out[0]) * textWidth(text, px) / 2 + Math.abs(out[1]) * px / 2;
       haloText(ctx, text, (seg[0] + seg[2]) / 2 + out[0] * far, (seg[1] + seg[3]) / 2 + out[1] * far, px, col);
     }
@@ -877,24 +879,19 @@
     return b && x >= b.x1 - tol && x <= b.x2 + tol && y >= b.y1 - tol && y <= b.y2 + tol;
   }
 
+  /** Відстань до ліній побудови. */
+  function lineDist(it, x, y) {
+    var g = prims.get(it);
+    if (!g) return Infinity;
+    return Math.min.apply(null, g.segs.concat(g.dashed || []).map(function (s) { return distToSegment(x, y, s[0], s[1], s[2], s[3]); })
+      .concat(g.circles.map(function (c) { return Math.abs(Math.hypot(x - c.c[0], y - c.c[1]) - c.r); })));
+  }
+
   /** Чи потрапляє точка (світові координати) в об'єкт. */
   function hitItem(it, x, y, tol) {
     var i, b;
     if (it.t === 'q') return it.o && it.r > 0 ? arcHit(it, x, y, tol) : false;
-    if (it.t === 'd') {
-      var g = prims.get(it);
-      if (!g) return false;
-      var segs = g.dashed && g.dashed.length ? g.segs.concat(g.dashed) : g.segs;
-      for (i = 0; i < segs.length; i++) {
-        var s = segs[i];
-        if (distToSegment(x, y, s[0], s[1], s[2], s[3]) <= tol + (it.w || 2) / 2) return true;
-      }
-      for (i = 0; i < g.circles.length; i++) {
-        var c = g.circles[i];
-        if (Math.abs(Math.hypot(x - c.c[0], y - c.c[1]) - c.r) <= tol + (it.w || 2)) return true;
-      }
-      return false;
-    }
+    if (it.t === 'd') return lineDist(it, x, y) <= tol + (it.w || 2) / 2;
     if (it.t === 'p') {
       for (i = 0; i < it.d.length - 2; i += 2) {
         if (distToSegment(x, y, it.d[i], it.d[i + 1], it.d[i + 2], it.d[i + 3]) <= tol + it.w / 2) return true;
@@ -4608,14 +4605,14 @@
   /**
    * Якої частини фігури торкнулись: { k: 's', i } — сторона, { k: 'v', i } —
    * вершина чи її кут, { k: 'r', a } — коло (a — кут у градусах, як у школі),
-   * { k: 'd' } — побудова. hold — торкнулись не самої лінії, а підпису чи
-   * середини кута: звичайне виділення тут нічого б не знайшло.
+   * { k: 'd', it } — її побудова it. hold — торкнулись не самої лінії, а підпису
+   * чи середини кута: звичайне виділення тут нічого б не знайшло.
    */
   Board.prototype.partAt = function (it, x, y) {
     var tol = (this._coarse ? 22 : 12) / this.scale, w = [x, y], best = null, bd = tol;
-    if (it.t === 'd') return hitItem(it, x, y, tol) ? { k: 'd' } : null;
-    if (it.t !== 'g') return null;
+    var line = this._lineAt(it, x, y, tol);
     if ((SHAPES[it.sh] || {}).round) {
+      if (line) return line;
       var c = [(it.a[0] + it.a[2]) / 2, (it.a[1] + it.a[3]) / 2];
       return hitItem(it, x, y, tol) ? { k: 'r', a: Math.round(normDeg(Math.atan2(c[1] - y, x - c[0]) / D2R)) } : null;
     }
@@ -4630,6 +4627,7 @@
       var q = pts[(i + 1) % n], d = distToSegment(x, y, p[0], p[1], q[0], q[1]);
       if (d <= bd) { bd = d; best = { k: 's', i: i }; }
     });
+    if (line && line.d < bd) return line;
     if (best || !insidePoly(w, pts)) return best;
     // усередині: кут найближчої вершини, якщо до неї недалеко
     bd = 60 / this.scale;
@@ -4638,6 +4636,17 @@
       var near = Math.min(Math.hypot(q[0] - p[0], q[1] - p[1]), Math.hypot(o[0] - p[0], o[1] - p[1])) * 0.45;
       var d = Math.hypot(p[0] - x, p[1] - y);
       if (d <= Math.min(bd, near)) { bd = d; best = { k: 'v', i: i, hold: true }; }
+    });
+    return best;
+  };
+
+  /** Побудова фігури під пальцем: найближча, а з тих, що лежать одна на одній (радіус і дотична з ним), — менша. */
+  Board.prototype._lineAt = function (fig, x, y, tol) {
+    var px = 2 / this.scale, best = null, self = this;
+    this.constructionsOf(fig).forEach(function (it) {
+      if (!self.editable(it) || !hitItem(it, x, y, tol)) return;
+      var b = itemBounds(it), c = { k: 'd', it: it, d: lineDist(it, x, y), size: Math.hypot(b.x2 - b.x1, b.y2 - b.y1) };
+      if (!best || c.d < best.d - px || (c.d < best.d + px && c.size < best.size)) best = c;
     });
     return best;
   };
@@ -4691,7 +4700,8 @@
     if (best) return best;
 
     for (var i = items.length - 1; i >= 0; i--) {
-      if (this.editable(items[i]) && hitItem(items[i], x, y, tol)) return items[i];
+      if (!this.editable(items[i]) || !hitItem(items[i], x, y, tol)) continue;
+      return items[i].t === 'd' ? this._lineAt({ id: items[i].pid }, x, y, tol).it : items[i];
     }
     return null;
   };
@@ -4837,9 +4847,9 @@
     if (this.tool === 'select') {
       /* Дотик без руху до частини вже виділеної фігури — її можна підписати
          (opts.onPart, див. _pointerUp). Поворотний маркер — не частина. */
-      var one = this.selection.length === 1 && e.button === 0 && !e.shiftKey && this.opts.onPart ? this.selection[0] : null;
+      var one = e.button === 0 && !e.shiftKey && this.opts.onPart ? this.selectedFigure() : null;
       var part = one && this.partAt(one, w.x, w.y);
-      this._tap = part ? { id: e.pointerId, x: p.x, y: p.y, w: w, part: part, it: one } : null;
+      this._tap = part ? { id: e.pointerId, x: p.x, y: p.y, w: w, part: part, it: part.it || one, fig: one } : null;
       var handle = this._handleAt(w.x, w.y);
       var roll = !handle && !e.shiftKey && e.button === 0 && this._rollAt(w, this._hitTest(w.x, w.y));
       if (roll) {
@@ -6167,7 +6177,8 @@
     var tap = this._tap;
     this._tap = null;
     this._lift(e);
-    if (tap && tap.id === e.pointerId && e.type !== 'pointercancel' && this.selection[0] === tap.it) {
+    if (tap && tap.id === e.pointerId && e.type !== 'pointercancel' && this.selectedFigure() === tap.fig) {
+      if (this.selection[0] !== tap.it) { this.setSelection([tap.it]); this.render(); }
       this.opts.onPart(tap.part, { x: tap.x, y: tap.y }, tap.it);
     }
   };

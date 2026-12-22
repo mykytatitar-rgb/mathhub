@@ -2674,6 +2674,7 @@ scenario('Коло повертається й перевертається ра
     drawn(b).forEach(function (x) { if (x.op === 'fillText' && /^[MAB]$/.test(x.a[0])) o[x.a[0]] = Math.round((Math.atan2(350 - x.a[2], x.a[1] - 350) * 180 / Math.PI + 360) % 360); });
     b.setSelection([b.items()[1]]);
     var h = handle(b, 'pt'); o.P = Math.round((Math.atan2(350 - h.y, h.x - 350) * 180 / Math.PI + 360) % 360);
+    if (Math.abs(Math.hypot(h.x - 350, h.y - 350) - 150) > 1) o.P += ' не на колі';
     b.setSelection([b.items()[0]]);
     return [o.M, o.A, o.B, o.P].join();
   }
@@ -2683,6 +2684,10 @@ scenario('Коло повертається й перевертається ра
   same(look(b), '270,10,80,315', 'чверть за годинником — разом радіус, хорда й точка');
   b.undo();
   same(look(b), '0,100,170,45', 'один крок назад');
+  b.turnSelection(-30);
+  same(look(b), '30,130,200,75', 'на 30° проти годинника — теж');
+  tap(b, 350, 200 - 25); same(b.selection.length, 0, 'і саме коло лишилось тим самим: за 25 px від нього — порожньо');
+  tap(b, 350, 201); same(b.selection.length, 1, 'а на ньому — воно');
   b = desk(); b.mirrorSelection('x');
   same(look(b), '180,80,10,135', 'зліва направо');
   b = desk(); b.mirrorSelection('y');
@@ -2697,10 +2702,19 @@ scenario('Коло повертається й перевертається ра
   function arc() {
     var t = drawn(b).filter(function (x) { return x.op === 'lineTo' && Math.abs(Math.hypot(x.a[0] - 350, x.a[1] - 350) - 150) < 1; })
       .map(function (x) { return Math.round((Math.atan2(350 - x.a[1], x.a[0] - 350) * 180 / Math.PI + 360) % 360); })
-      .filter(function (x) { return x > 185 && x < 355; });
+      .filter(function (x) { return x > 202 && x < 355; });          // без хорди
     return Math.min.apply(null, t) + '…' + Math.max.apply(null, t);
   }
   same(arc(), '204…260', 'дуга від 200° до 260°'); b.mirrorSelection('x'); same(arc(), '284…340', 'віддзеркалена — від 280° до 340°');
+  b.mirrorSelection('x'); b.turnSelection(-30); same(arc(), '234…290', 'повернута на 30° — від 230° до 290°, а не решта кола');
+
+  // вписаний кут: вершина навпроти дуги — і після повороту теж; сусіднє коло стоїть
+  var e = engine(); b = e.b;
+  [['K', 200], ['Q', 700]].forEach(function (c) { var it = { id: c[0], t: 'g', sh: 'circle', c: '#000', w: 3, a: [c[1], 200, c[1] + 300, 500] }; b.items().push(it); b.addConstruction(it, { k: 'inscang', a1: 320, a2: 350 }); });
+  function apex(i) { drawn(b); var s = e.Board.constructionPrims(b.items().filter(function (x) { return x.t === 'd'; })[i]).segs[0], c = i ? 850 : 350; return Math.round((Math.atan2(350 - s[1], s[0] - c) * 180 / Math.PI + 360) % 360); }
+  same([apex(0), apex(1)].join(), '155,155', 'вершина — навпроти дуги 320°…350°');
+  b.setSelection([b.items()[0]]); b.turnSelection(-90);
+  same([apex(0), apex(1)].join(), '245,155', 'чверть проти годинника — кут поїхав разом із дугою, а в сусіднього кола все на місці');
 });
 
 /* Кут рамки лягав просто на літеру: виділив трикутник — і не видно, де A, а де C. */

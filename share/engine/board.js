@@ -856,11 +856,12 @@
       if (rp) {
         rp.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); });
       } else {
-        // коло: описуємо його рамкою, повернутою навколо центра
+        /* Коло чи еліпс: рамка самої кривої, а не її повернутої рамки — у кола
+           та більша за нього, і радіуси з хордами, що беруть розмір звідси, вилазили за нього. */
         var cx0 = (it.a[0] + it.a[2]) / 2, cy0 = (it.a[1] + it.a[3]) / 2;
-        var corners = rotatePts([[it.a[0], it.a[1]], [it.a[2], it.a[1]],
-                                 [it.a[2], it.a[3]], [it.a[0], it.a[3]]], it.rot, cx0, cy0);
-        corners.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); });
+        var rx = (it.a[2] - it.a[0]) / 2, ry = (it.a[3] - it.a[1]) / 2, co = Math.cos(it.rot * D2R), si = Math.sin(it.rot * D2R);
+        var hw = Math.hypot(rx * co, ry * si), hh = Math.hypot(rx * si, ry * co);
+        xs = [cx0 - hw, cx0 + hw]; ys = [cy0 - hh, cy0 + hh];
       }
     } else {
       xs = [it.a[0], it.a[2]]; ys = [it.a[1], it.a[3]];

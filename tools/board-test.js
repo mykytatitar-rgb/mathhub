@@ -111,7 +111,7 @@ function engine(o) {
   if (o.touch) ctx.matchMedia = function (q) { return { matches: /coarse/.test(q) }; };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['share/engine/points.js', 'share/engine/constructions.js'].concat(o.solids ? ['share/engine/solids.js'] : [], 'share/engine/board.js').forEach(function (f) {
+  ['share/engine/points.js', 'share/engine/constructions.js'].concat(o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], 'share/engine/board.js').forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   var changes = 0;
@@ -1935,6 +1935,13 @@ scenario('Гумка стирає лише те, що накрила: решта
   same(b.items().length, 3, 'крок назад — штрих знову цілий');
   same(b.items()[1].d.join(), '100,100,200,100,300,100', 'з тими самими точками');
 
+  b = engine().b; b.setEraserSize(20);
+  b.items().push({ id: 'sl', t: 'p', c: '#000', w: 3, d: [0, 0, 97, 61, 203, 118] });
+  wipe(b, [[97, 61]]); before = b.items()[0].d.slice(-2);
+  for (var again = 0; again < 40; again++) wipe(b, [[97, 61]]);
+  var end = b.items()[0].d.slice(-2);
+  ok(Math.hypot(end[0] - before[0], end[1] - before[1]) < 0.3, 'косий штрих від повторів на місці не тане');
+
   b = engine().b; b.setEraserSize(40); b.items().push(line('L'));
   wipe(b, [[90, 100]]); same(parts(b), '112…300', 'з краю — просто коротший');
   wipe(b, [[112, 100], [300, 100]]); same(b.items().length, 0, 'швидким рухом уздовж — увесь, без острівців між точками руху');
@@ -1969,6 +1976,93 @@ scenario('Назви вершин тіла: свої на підписах і в
   var opts = e.Board.solidPoints(s).map(function (p) { return p.name; });
   ok(opts.indexOf('K') === 0 && opts.indexOf('сер. KB') > 0, 'у виборі точок перерізу — теж (' + opts.slice(0, 3).join() + ')');
   same(b.namesOf({ t: 's', k: 'sphere' }).length, 0, 'у кулі вершин немає');
+});
+
+/* 22.12 (/grill-me): «забагато кроків», «лише одна формула», «беру Desmos». */
+scenario('Графік одразу з формули: без рамки, вікна й стрілки', function () {
+  var e = engine({ plot: true }), b = e.b;
+  function texts() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); paint = null; return t; }
+  function curve(c) { paint = []; b.render(); frameNow(b); var p = paint; paint = null; return p; }
+  b.scale = 2; b.cam = { x: 100, y: 50 };
+  var g = b.addGraph(['x^2']);
+  ok(g && b.items().indexOf(g) === 0, 'площина на дошці');
+  var A = b.toScreen(g.a[0], g.a[1]), B = b.toScreen(g.a[2], g.a[3]);
+  ok(A.x > 0 && A.y > 0 && B.x < 1000 && B.y < 700 && B.y - A.y > 300, 'уся в кадрі й помітного розміру');
+  ok(Math.abs((g.a[2] - g.a[0]) / (g.xb - g.xa) - (g.a[3] - g.a[1]) / (g.yb - g.ya)) < 0.01, 'клітинки квадратні');
+  same(g.ya, -1, 'вікно дібрано під параболу');
+  same(b.selection[0], g, 'виділена — одразу можна правити');
+  b.undo(); same(b.items().length, 0, 'один крок назад — і її немає');
+
+  g = b.addGraph(['x^2', 'x+2']);
+  same(e.Board.graphFns(g).map(function (f) { return f.ex; }).join(' | '), 'x^2 | x+2', 'дві функції');
+  ok(e.Board.graphFns(g)[0].c !== e.Board.graphFns(g)[1].c, 'різного кольору');
+  var t = texts();
+  ok(t.indexOf('(−1; 1)') >= 0 && t.indexOf('(2; 4)') >= 0, 'точки перетину підписано (' + t.filter(function (x) { return /;/.test(x); }).join(' ') + ')');
+  ok(t.indexOf('y = x²') >= 0 && t.indexOf('y = x+2') >= 0, 'і самі формули');
+  b.setGraph(g, { cross: 0 });
+  ok(!texts().some(function (x) { return /;/.test(x); }), 'перетини вимикаються');
+
+  b.setGraph(g, { fns: [{ ex: 'sin x', c: '#111111' }] });
+  same([g.ex, g.gc, g.more.length, g.xb].join(), 'sin x,#111111,0,7', 'поміняли формулу — вікно саме підлаштувалось');
+  ok(Math.abs((g.a[2] - g.a[0]) / (g.xb - g.xa) - (g.a[3] - g.a[1]) / (g.yb - g.ya)) < 0.05, 'і клітинки лишились квадратними в тій самій рамці');
+  var tall = g.yb - g.ya;
+  b.zoomGraph(g, 2);
+  same([g.xa, g.xb, Math.abs(g.yb - g.ya - 2 * tall) < 0.05].join(), '-14,14,true', 'віддалили осі вдвічі');
+  b.setGraph(g, { fns: [{ ex: 'x^2', c: '#111111' }] });
+  same(g.xb, 14, 'масштаб обрали самі — він більше не стрибає');
+  b.setGraph(g, { fns: [] });
+  same(g.ex, '', 'усі формули прибрали — лишаються осі'); ok(texts().length > 0, 'і малюються');
+
+  var g2 = b.addGraph([]);
+  ok(g2 && b.items().length === 2, 'без формули — порожні осі');
+  ok(g2.a[0] > g.a[2], 'новий графік стає поруч, а не поверх попереднього');
+  same(JSON.stringify(e.Board.graphFns({ t: 'f' })), JSON.stringify([{ ex: 'x^2', c: '#1358F5' }]), 'старі площини без формули — як і були');
+  ok(e.Board.graphFns({ t: 'f', ex: '__proto__' }).length === 1, 'сміття замість формули не ламає'); b.items().push({ id: 'bad', t: 'f', ex: '__proto__', a: [0, 0, 100, 100], more: 'сміття' }); texts();
+});
+
+scenario('Крива не вилазить за рамку й не зʼєднується через розрив', function () {
+  var e = engine({ plot: true }), b = e.b;
+  function run(ex, w) {
+    b.items().length = 0;
+    b.items().push(Object.assign({ id: 'f1', t: 'f', c: '#000', w: 3, ex: ex, gc: '#AB', xa: -5, xb: 5, ya: -5, yb: 5, pts: 0, grid: 0, nums: 0, a: [0, 0, 500, 500] }, w));
+    paint = []; b.render(); frameNow(b);
+    var out = [], p = paint, i; paint = null;
+    // остання серія moveTo/lineTo перед найдовшим stroke — крива
+    var seg = []; for (i = 0; i < p.length; i++) { if (p[i].op === 'beginPath') seg = []; else if (/To$/.test(p[i].op)) seg.push(p[i]); else if (p[i].op === 'stroke' && seg.length > out.length) out = seg; }
+    return out;
+  }
+  var c = run('x^2');
+  ok(c.every(function (s) { return s.a[1] >= -0.6 && s.a[1] <= 500.6; }), 'парабола обрізана рівно по рамці');
+  same(c.filter(function (s) { return s.a[1] < 1; }).length, 2, 'і доходить до самого краю з обох боків');
+  paint = null;
+  c = run('0x', { pts: 1, one: 1, tan: 1, p1: 1, hlab: 0, sec: 0, quot: 0 });
+  b.items()[0].ex = 'x^3'; b.slide.bg = 'blank'; paint = []; b.render(); frameNow(b);
+  var low = paint.filter(function (s) { return /To$/.test(s.op) && (s.a[1] < -0.6 || s.a[1] > 500.6); }).length;
+  same(low, 0, 'дотична теж не вилазить за рамку');
+  ok(paint.some(function (s) { return s.op === 'fillText' && s.a[0] === 'f ′(1) = 3'; }), 'і її кутовий коефіцієнт підписано'); paint = null;
+  c = run('1/x');
+  var jump = 0; for (var i = 1; i < c.length; i++) if (c[i].op === 'lineTo' && Math.abs(c[i].a[1] - c[i - 1].a[1]) > 250) jump++;
+  same(jump, 0, '1/x — дві гілки, без вертикальної риски між ними');
+  c = run('tg x'); jump = 0; for (i = 1; i < c.length; i++) if (c[i].op === 'lineTo' && Math.abs(c[i].a[1] - c[i - 1].a[1]) > 250) jump++;
+  same(jump, 0, 'тангенс — так само');
+  c = run('floor(x)'); jump = 0; for (i = 1; i < c.length; i++) if (c[i].op === 'lineTo' && Math.abs(c[i].a[1] - c[i - 1].a[1]) > 20) jump++;
+  same(jump, 0, 'ціла частина — сходинки без вертикальних рисок');
+  c = run('100x', { ya: -400, yb: 400 });
+  same(c.filter(function (s) { return s.op === 'moveTo'; }).length, 1, 'крута, але суцільна пряма не рветься');
+});
+
+scenario('Інтеграл прямокутниками, похідна, нулі', function () {
+  var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2']);
+  function texts() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); paint = null; return t.join(' # '); }
+  b.setGraph(g, { rn: 4, rk: 'l', ia: 0, ib: 2 });
+  ok(texts().indexOf('S₄ ≈ 1,75') >= 0, 'чотири ліві прямокутники: S₄ ≈ 1,75 (' + texts() + ')');
+  b.setGraph(g, { rk: 'r', rn: 10 }); ok(texts().indexOf('S₁₀ ≈ 3,08') >= 0, 'десять правих: 3,08');
+  b.setGraph(g, { rn: 0, integ: 1, ib: 1 }); ok(texts().indexOf('∫ від 0 до 1 = 0,333') >= 0, 'саме число інтеграла — з комою (' + texts() + ')');
+  b.setGraph(g, { integ: 0, der: 1 }); ok(texts().indexOf('y = f ′(x)') >= 0, 'похідну підписано');
+  b.setGraph(g, { der: 0, zero: 1, fns: [{ ex: 'x^2-4', c: '#000000' }] });
+  ok(!/x = 0/.test((b.setGraph(g, { fns: [{ ex: '1/x', c: '#000000' }] }), texts())), 'розрив 1/x — не нуль');
+  b.setGraph(g, { fns: [{ ex: 'x^2-4', c: '#000000' }] });
+  ok(/x = −2/.test(texts()) && /x = 2/.test(texts()), 'нулі функції');
 });
 
 /* 22.12: «змінити назву точки». */

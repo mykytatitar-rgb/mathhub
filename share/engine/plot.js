@@ -10,7 +10,8 @@
      вираз  → доданок { (+|-) доданок }
      доданок → степінь { (*|/) степінь }
      степінь → множник [ ^ степінь ]        (справа наліво: 2^3^2 = 2^9)
-     множник → число | x | π | e | функція(вираз) | (вираз) | -множник */
+     множник → число | x | π | e | функція(вираз) | (вираз) | |вираз| | -множник
+   Дужки після функції не обовʼязкові: sin x, sin 2x, sin²x. */
 (function () {
   'use strict';
 
@@ -19,9 +20,14 @@
   var FN = {
     sin: Math.sin, cos: Math.cos, tan: Math.tan,
     asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    // як у школі
+    tg: Math.tan, ctg: function (v) { return 1 / Math.tan(v); }, cot: function (v) { return 1 / Math.tan(v); },
+    arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan, arctg: Math.atan,
+    arcctg: function (v) { return Math.PI / 2 - Math.atan(v); },
     sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp,
     ln: Math.log, lg: function (v) { return Math.log(v) / Math.LN10; },
     log: function (v) { return Math.log(v) / Math.LN10; },
+    log10: function (v) { return Math.log(v) / Math.LN10; },
     /* Логарифм за основою 2 трапляється в задачах не рідше за десятковий,
        а писати ln(x)/ln(2) щоразу — зайва робота на уроці. */
     log2: function (v) { return Math.log(v) / Math.LN2; },
@@ -38,15 +44,30 @@
      Лексика
      ============================================================ */
 
+  /** Що написано літерами з місця i: найдовша відома назва (функція, x, π, e) або null. */
+  function nameAt(s, i) {
+    for (var len = 6; len > 0; len--) {
+      var w = s.substr(i, len).toLowerCase();
+      if (w.length !== len) continue;
+      if (FN[w]) return { n: len, tok: { t: 'fn', v: w } };
+      if (w === 'x') return { n: 1, tok: { t: 'x' } };
+      if (CONST[w] != null) return { n: len, tok: { t: 'num', v: CONST[w] } };
+    }
+    return null;
+  }
+
   function tokenize(src) {
     var s = String(src || '')
+      .replace(/[хХ]/g, 'x').replace(/[уУ]/g, 'y')      // українська розкладка
+      .replace(/²/g, '^2').replace(/³/g, '^3').replace(/√/g, 'sqrt')
       .replace(/,/g, '.')          // кома як десяткова крапка
       .replace(/−/g, '-')          // типографський мінус
       .replace(/[×·]/g, '*')
       .replace(/[÷:]/g, '/')
-      .replace(/\s+/g, '');
+      .replace(/\s+/g, '')
+      .replace(/^(y|[a-z]\(x\))=/i, '');       // «y =», «f(x) =»
 
-    var out = [], i = 0;
+    var out = [], i = 0, bars = 0;
     while (i < s.length) {
       var ch = s.charAt(i);
 
@@ -59,20 +80,29 @@
       }
 
       if (/[A-Za-zπ]/.test(ch)) {
-        var name = '';
-        while (i < s.length && /[A-Za-zπ0-9]/.test(s.charAt(i))) name += s.charAt(i++);
-        var low = name.toLowerCase();
-        if (FN[low]) out.push({ t: 'fn', v: low });
-        else if (low === 'x') out.push({ t: 'x' });
-        else if (CONST[low] != null || CONST[name] != null) {
-          out.push({ t: 'num', v: CONST[low] != null ? CONST[low] : CONST[name] });
-        } else throw new Error('Невідоме позначення «' + name + '»');
+        var nm = nameAt(s, i);
+        if (!nm) throw new Error('Невідоме позначення «' + /^[A-Za-zπ]+/.exec(s.slice(i))[0] + '»');
+        out.push(nm.tok);
+        i += nm.n;
+        if (nm.tok.t === 'x' && /[0-9]/.test(s.charAt(i))) {
+          throw new Error('Після x потрібен знак: x^' + s.charAt(i) + ' або x*' + s.charAt(i));
+        }
+        continue;
+      }
+
+      // модуль: |…| — та сама abs(…); риска закриває, якщо перед нею вже є що закрити
+      if (ch === '|') {
+        var last = out[out.length - 1];
+        if (bars && last && (last.t === 'num' || last.t === 'x' || last.t === ')')) { out.push({ t: ')' }); bars--; }
+        else { out.push({ t: 'fn', v: 'abs' }, { t: '(' }); bars++; }
+        i++;
         continue;
       }
 
       if ('+-*/^()'.indexOf(ch) >= 0) { out.push({ t: ch }); i++; continue; }
       throw new Error('Незрозумілий символ «' + ch + '»');
     }
+    if (bars) throw new Error('Не вистачає другої риски «|»');
     return out;
   }
 
@@ -86,7 +116,7 @@
       if (!b) break;
       var aEnd = a.t === 'num' || a.t === 'x' || a.t === ')';
       var bStart = b.t === 'num' || b.t === 'x' || b.t === '(' || b.t === 'fn';
-      if (aEnd && bStart) out.push({ t: '*' });
+      if (aEnd && bStart) out.push({ t: '*', im: 1 });       // im — знака не писали: sin 2x — це sin(2x)
     }
     return out;
   }
@@ -146,10 +176,19 @@
 
       if (t.t === 'fn') {
         pos++;
-        if (!eat('(')) throw new Error('Після ' + t.v + ' потрібна дужка');
-        var arg = expr();
-        if (!eat(')')) throw new Error('Не вистачає закритої дужки');
-        return { op: 'fn', v: t.v, a: arg };
+        var pow = eat('^') ? atom() : null;                  // sin²x — це (sin x)²
+        if (pow && peek() && peek().im) pos++;
+        var arg;
+        if (eat('(')) {
+          arg = expr();
+          if (!eat(')')) throw new Error('Не вистачає закритої дужки');
+        } else {
+          if (!peek()) throw new Error('Після ' + t.v + ' потрібен аргумент: ' + t.v + '(x)');
+          arg = power();
+          while (peek() && peek().im && tok[pos + 1].t !== 'fn') { pos++; arg = { op: '*', a: arg, b: power() }; }
+        }
+        var call = { op: 'fn', v: t.v, a: arg };
+        return pow ? { op: '^', a: call, b: pow } : call;
       }
 
       if (t.t === '(') {
@@ -372,6 +411,95 @@
     }
     if (bad > n * 0.02) return NaN;               // забагато розривів — числа не буде
     return s * h / 3;
+  };
+
+  /**
+   * Сума прямокутників — те, з чого пояснюють інтеграл.
+   * k: 'l' — висота в лівому кінці, 'r' — у правому, 'm' — посередині.
+   */
+  P.riemann = function (f, a, b, n, k) {
+    n = Math.max(1, Math.min(200, Math.round(n) || 1));
+    var w = (b - a) / n, rects = [], sum = 0;
+    for (var i = 0; i < n; i++) {
+      var x = a + w * i, h = f(k === 'r' ? x + w : k === 'm' ? x + w / 2 : x);
+      rects.push({ a: x, b: x + w, h: h });
+      sum += h * w;
+    }
+    return { rects: rects, sum: sum };
+  };
+
+  /**
+   * Яке вікно показати, щоб графіки було видно, а клітинки були квадратні:
+   * 10 одиниць на 8 (для синуса — 14 на 8). По висоті кадр стає там, де
+   * кривих найбільше, осі — завжди в кадрі. Крива високо чи крута —
+   * одиниці по y стають дрібнішими.
+   */
+  P.autoWindow = function (fs, src) {
+    var X = /sin|cos|tg|tan/i.test(src || '') ? 7 : 5, H = 8, N = 200;
+    var ys = [];
+    fs.forEach(function (f) {
+      for (var i = 0; f && i <= N; i++) { var y = f(-X + 2 * X * i / N); if (!isNaN(y)) ys.push(y); }
+    });
+    function share(ya, yb) { return ys.length ? ys.filter(function (y) { return y >= ya && y <= yb; }).length / ys.length : 1; }
+    var best = -H / 2, top = share(-H / 2, H / 2);
+    for (var ya = 1 - H; ya <= -1; ya++) {
+      var got = share(ya, ya + H);
+      if (got > top + 0.03 || (got > top - 1e-9 && Math.abs(ya + H / 2) < Math.abs(best + H / 2))) { best = ya; top = got; }
+    }
+    if (top >= 0.15) return { xa: -X, xb: X, ya: best, yb: best + H };
+    ys.sort(function (a, b) { return a - b; });
+    var lo = Math.min(0, ys[Math.floor(ys.length * 0.1)]), hi = Math.max(0, ys[Math.floor(ys.length * 0.9)]);
+    var step = Math.pow(10, Math.floor(Math.log(hi - lo) / Math.LN10)) / 2;
+    return { xa: -X, xb: X, ya: Math.floor(lo / step - 1) * step, yb: Math.ceil(hi / step + 1) * step };
+  };
+
+  /** Вміст {…} чи (…), що починається з i (після пробілів), — або один знак — і де він скінчився. */
+  function braces(s, i) {
+    while (s.charAt(i) === ' ') i++;
+    var open = s.charAt(i), close = { '{': '}', '(': ')' }[open];
+    if (!close) return { in: open, end: i + 1 };
+    for (var d = 0, j = i; j < s.length; j++) {
+      if (s.charAt(j) === open) d++;
+      else if (s.charAt(j) === close && !--d) return { in: s.slice(i + 1, j), end: j + 1 };
+    }
+    return { in: s.slice(i + 1), end: s.length };
+  }
+
+  /* Команда з аргументами у дужках → звичайний запис. */
+  function unfold(s, cmd, n, make) {
+    for (var at; (at = s.search(cmd)) >= 0;) {
+      var head = cmd.exec(s), i = at + head[0].length, args = [head[1]];
+      for (var k = 0; k < n; k++) { var b = braces(s, i); args.push(b.in); i = b.end; }
+      s = s.slice(0, at) + make.apply(null, args) + s.slice(i);
+    }
+    return s;
+  }
+
+  /** Формула LaTeX (з рукопису) → запис, який читає compile. null — це не функція від x. */
+  P.fromTex = function (tex) {
+    var s = String(tex || '').replace(/\\(begin|end)\{[^}]*\}/g, '').replace(/[$&]/g, '')
+      .replace(/\\(left|right|displaystyle|,|;|!|:|quad|qquad)(?![a-z])/g, ' ')
+      .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname/g, '');
+    s = unfold(s, /\\[dt]?frac()/, 2, function (_, a, b) { return '((' + a + ')/(' + b + '))'; });
+    s = unfold(s, /\\sqrt\s*\[([^\]]*)\]/, 1, function (n, a) { return n.trim() === '3' ? 'cbrt(' + a + ')' : '((' + a + ')^(1/(' + n + ')))'; });
+    s = unfold(s, /\\sqrt()/, 1, function (_, a) { return 'sqrt(' + a + ')'; });
+    s = unfold(s, /\\log\s*_()/, 2, function (_, b, a) { return '(ln(' + a + ')/ln(' + b + '))'; });
+    s = s.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\\/g, '').replace(/[.,;]\s*$/, '').trim();
+    var eq = /^(?:y|у|[a-z]\s*\(\s*[xх]\s*\))\s*=([^=]+)$/i.exec(s);
+    var ex = (eq ? eq[1].trim() : s).replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2');       // (1)/(x) → 1/x
+    if (ex.charAt(0) === '(' && braces(ex, 0).end === ex.length) ex = ex.slice(1, -1);
+    return ex.indexOf('=') < 0 && /[xх]/i.test(ex) && !P.compile(ex).err ? ex : null;
+  };
+
+  /** Усі функції в розпізнаному рукописі (блоки board-latex): і рядками, і посеред тексту. */
+  P.functionsIn = function (blocks) {
+    var out = [];
+    (blocks || []).forEach(function (b) {
+      if (b.kind === 'figure') return;
+      var parts = b.kind === 'math' ? String(b.tex).split(/\\\\/) : (String(b.tex).match(/\$[^$]+\$/g) || []);
+      parts.forEach(function (p) { var ex = P.fromTex(p); if (ex) out.push(ex); });
+    });
+    return out;
   };
 
   /** Похідна за означенням — саме так, як її показують на уроці. */

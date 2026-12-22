@@ -173,6 +173,7 @@
     var tools =
       base.slice(0, 4).map(toolBtn).join('') +
       '<div class="tool-sep"></div>' +
+      '<button class="tool-btn" data-act="board-graph" title="Графік за формулою (G)">' + icon('graph', 20) + '</button>' +
       GROUPS.map(function (g) {
         return '<button class="tool-btn tool-grp" data-group="' + g.id + '" ' +
           'title="' + U.esc(g.label) + '">' +
@@ -295,6 +296,7 @@
 
         // журнал учня: що робив, коли й де (stLog)
         '<aside class="board-log" data-stlog hidden></aside>' +
+        '<aside class="board-log graph-panel" data-graph hidden aria-label="Графік"></aside>' +
 
         // multiple — інакше кілька картинок за раз просто не позначити
         // PDF — теж сюди: розрізається на сторінки-картинки (insertPdfFiles)
@@ -420,9 +422,9 @@
     var lessonId = S.boardOf(visitId);
     var board = S.ensureBoard(lessonId);
     var engine = new window.Board(canvas, {
-      onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); },
+      onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); GraphPanel.sync(); },
       onViewChange: function () { updateZoom(); updateSelBar(); },
-      onSelect: function (sel) { if (swapPicked(sel)) return; refreshUndo(); updateSelBar(); },
+      onSelect: function (sel) { if (swapPicked(sel)) return; refreshUndo(); updateSelBar(); GraphPanel.sync(); },
       onToolChange: function (t) {
         syncToolButtons(t); renderOpts();
         if (t === 'arc') hint('Дуга: натисніть у центрі й ведіть до початку дуги, далі — ведіть по колу');
@@ -3435,7 +3437,10 @@
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'f') {
       extra =
-        '<button class="sel-bar__btn" data-act="board-plane" title="Формула, вікно, що показувати">' +
+        (graphHidden()
+          ? '<button class="sel-bar__btn" data-act="board-graph" title="Формули: додати чи змінити">' + icon('graph', 16) + '</button>'
+          : '') +
+        '<button class="sel-bar__btn" data-act="board-plane" title="Точні межі, січна, учень рухає точку">' +
           icon('target', 16) + '</button>' +
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'n') {
@@ -3594,7 +3599,8 @@
         ? '<button class="sel-bar__btn sel-bar__btn--tex' + (typesetBusy ? ' is-busy' : '') +
           '" data-act="board-typeset" title="Друкований вигляд — слайд LaTeX Beamer"' +
           (typesetBusy ? ' disabled' : '') + '>' +
-          (typesetBusy ? '<span class="sel-bar__spin"></span>' : '<b>T<sub>E</sub>X</b>') + '</button>'
+          (typesetBusy ? '<span class="sel-bar__spin"></span>' : '<b>T<sub>E</sub>X</b>') + '</button>' +
+          (typesetBusy ? '' : '<button class="sel-bar__btn" data-act="board-ink-graph" title="Графік за написаною формулою">' + icon('graph', 16) + '</button>')
         : '') +
       // готовий напис чи слайд — поправити вручну
       (hasTx && e.selection.length === 1
@@ -4139,6 +4145,53 @@
       }).catch(function () {});
   }
 
+  /** Прочитати рукопис виділеного (функція board-latex): зміст блоками. Помилка — код у message. */
+  function recognize(sel) {
+    // картинка виділеного — те, що бачить розпізнавач
+    var image = Board.renderToCanvas({ items: sel }, 1000).toDataURL('image/png').split(',')[1];
+    return Cloud.request('/functions/v1/board-latex', {
+      method: 'POST',
+      body: JSON.stringify({ image: image })
+    }).then(function (res) {
+      if (res.ok) return res.json();
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        var code = res.status === 404 ? 'not-deployed' : (j && j.error) || 'net';
+        var er = new Error(code);
+        er.detail = j && j.detail;            // що саме сказав Google чи Anthropic
+        throw er;
+      });
+    }, function () { throw new Error(navigator.onLine === false ? 'net' : 'unreachable'); });
+  }
+
+  function recognizeFailed(err) {
+    var code = err && err.message;
+    if (code === 'moved') return;       // перейшли на інший слайд — мовчки нічого не кладемо
+    var msg = TYPESET_ERRORS[code] || 'Не вдалося перетворити: ' + (code || 'невідома помилка');
+    // без причини від постачальника «повернув помилку» нічого не пояснює
+    if (err.detail && /^(api|busy|bad-key|server)$/.test(code)) msg += ' (' + String(err.detail).slice(0, 180) + ')';
+    U.toast(msg, 'err');
+    console.warn('рукопис', err);
+  }
+
+  /** Написане від руки «y = x²» → графік поруч. Рукопис лишається. */
+  function inkGraph() {
+    if (!cur || typesetBusy) return;
+    var e = cur.engine, sel = e.selection.slice(), near = e.selectionBounds(), slideRef = e.slide;
+    if (!near) return;
+    if (!window.Cloud || !Cloud.signedIn()) { U.toast('Щоб читати рукопис, увійдіть у кабінет', 'err'); return; }
+    typesetBusy = true;
+    updateSelBar();
+    recognize(sel).then(function (slide) {
+      if (!cur || cur.engine.slide !== slideRef) return;
+      var exs = Plot.functionsIn(slide.blocks);
+      if (!exs.length) { U.toast('У виділеному не видно формули на зразок y = x² + 1', 'err'); return; }
+      GraphPanel.fromInk(exs, near);
+    }).catch(recognizeFailed).then(function () {
+      typesetBusy = false;
+      updateSelBar();
+    });
+  }
+
   /* mode 'ink' — каліграфія: той самий розпізнаний зміст, але не слайд
      Beamer, а охайний напис кольором рукопису на місці написаного. */
   function typesetSelection(mode) {
@@ -4155,24 +4208,9 @@
     if (!b) return;
     var slideRef = e.slide;
 
-    // картинка виділеного — те, що бачить розпізнавач
-    var image = Board.renderToCanvas({ items: sel }, 1000).toDataURL('image/png').split(',')[1];
-
     typesetBusy = true;
     updateSelBar();
-
-    var recognized = Cloud.request('/functions/v1/board-latex', {
-      method: 'POST',
-      body: JSON.stringify({ image: image })
-    }).then(function (res) {
-      if (res.ok) return res.json();
-      return res.json().catch(function () { return {}; }).then(function (j) {
-        var code = res.status === 404 ? 'not-deployed' : (j && j.error) || 'net';
-        var er = new Error(code);
-        er.detail = j && j.detail;            // що саме сказав Google чи Anthropic
-        throw er;
-      });
-    }, function () { throw new Error(navigator.onLine === false ? 'net' : 'unreachable'); });
+    var recognized = recognize(sel);
 
     // набирач слайда вантажимо, поки розпізнавач читає
     var engine = App.need('beamer').then(function () { return window.Beamer.ready(); });
@@ -4198,15 +4236,7 @@
         if (!cur || cur.engine.slide !== slideRef) throw new Error('moved');
         placeTypeset(meta, slide, strokes, b);
       });
-    }).catch(function (err) {
-      var code = err && err.message;
-      if (code === 'moved') return;       // перейшли на інший слайд — мовчки нічого не кладемо
-      var msg = TYPESET_ERRORS[code] || 'Не вдалося перетворити: ' + (code || 'невідома помилка');
-      // без причини від постачальника «повернув помилку» нічого не пояснює
-      if (err.detail && /^(api|busy|bad-key|server)$/.test(code)) msg += ' (' + String(err.detail).slice(0, 180) + ')';
-      U.toast(msg, 'err');
-      console.warn('typeset', err);
-    }).then(function () {
+    }).catch(recognizeFailed).then(function () {
       typesetBusy = false;
       updateSelBar();
     });
@@ -5208,6 +5238,7 @@
                 l: 'line', a: 'arrow', n: 'numline', k: 'plane', j: 'solid', o: 'point', c: 'link', h: 'hand',
                 u: 'arc', z: 'laser' };
     var kk = e.key.toLowerCase();
+    if (kk === 'g') { e.preventDefault(); graphToggle(); return; }
     if (map[kk]) { e.preventDefault(); setTool(map[kk]); return; }
     if (kk === 'r') { e.preventDefault(); eng.setShape('rect'); renderOpts(); return; }
     // «O» зайнята точкою (див. map вище) — коло обирається в панелі фігур
@@ -5593,7 +5624,7 @@
       sub: 'формула, вікно й що показувати',
       wide: true,
       body:
-        C.field('Формула f(x)', C.input('ex', it.ex || 'x^2', 'inputmode="text"'),
+        C.field('Формула f(x)', C.input('ex', it.ex == null ? 'x^2' : it.ex, 'inputmode="text"'),
           'Можна писати як звично: x^2-3x+1, 2sin(x), sqrt(x), 1/x') +
         '<div data-plane-check style="margin:-4px 0 14px;line-height:1.5"></div>' +
 
@@ -5653,7 +5684,7 @@
           onClick: function (root) {
             var v = C.readForm(root);
             var r = window.Plot ? Plot.compile(v.ex) : { err: 'Модуль формул не завантажився' };
-            if (r.err) { U.toast(r.err, 'err'); return false; }
+            if (r.err && String(v.ex).trim()) { U.toast(r.err, 'err'); return false; }      // порожньо — самі осі
 
             var xa = numValue(v.xa), xb = numValue(v.xb);
             var ya = numValue(v.ya), yb = numValue(v.yb);
@@ -5665,9 +5696,11 @@
 
             cur.engine.snapshot();
             it.ex = String(v.ex).trim();
+            if (it.xa !== xa || it.xb !== xb || it.ya !== ya || it.yb !== yb) it.auto = 0;
             it.xa = xa; it.xb = xb; it.ya = ya; it.yb = yb;
             it.p1 = Math.max(xa, Math.min(xb, p1));
             it.p2 = Math.max(xa, Math.min(xb, p2));
+            if (v.pts && (v.sec || v.quot || v.hlab)) it.one = 0;      // січній потрібні обидві точки
             ['grid', 'nums', 'pts', 'hlab', 'sec', 'tan', 'quot', 'integ', 'live'].forEach(function (k) {
               it[k] = v[k] ? 1 : 0;
             });
@@ -6184,7 +6217,9 @@
     'board-hw': function () { homeworkDialog(); },
     'board-mats': function () { materialsDialog(); },
     'board-tg': function () { tgDialog(); },
-    'board-stlog': function () { stLogToggle(); },
+    'board-stlog': function () { if (!graphHidden()) GraphPanel.toggle(); stLogToggle(); },
+    'board-graph': function () { graphToggle(); },
+    'board-ink-graph': function () { inkGraph(); },
     'board-stlog-go': function (arg) { stLogGo(Number(arg)); },
     'board-stvisit-go': function (arg) { stVisitGo(arg); },
     'board-hw-edit': function (hwId) {
@@ -7034,6 +7069,15 @@
         ? '<div class="board-log__list">' + html + '</div>' +
           (old ? '<div class="board-log__note">«Час невідомий» — записано до 2 грудня, тоді час ще не зберігався.</div>' : '')
         : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');
+  }
+
+  function graphHidden() { var g = document.querySelector('[data-graph]'); return !g || g.hidden; }
+
+  /* «Графік» і «Що робив учень» — та сама колонка: відкрита лише одна. */
+  function graphToggle() {
+    var st = stLogEl();
+    if (st && !st.hidden) stLogToggle();
+    GraphPanel.toggle();
   }
 
   function stLogToggle() {

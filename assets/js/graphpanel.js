@@ -1,0 +1,240 @@
+/* Панель «Графік»: пишеш формулу, Enter — графік на дошці; ще рядок — ще
+   одна крива на тій самій площині. Тут-таки вмикається решта: перетини,
+   нулі, похідна, площа, прямокутники, масштаб осей.
+
+   22.12.2026, /grill-me: «плутаю, де що знайти», «забагато кроків», «лише
+   одна формула», «беру Desmos». Малює все рушій (share/engine/board.js,
+   addGraph і setGraph), тож учень бачить те саме. */
+(function () {
+  'use strict';
+
+  var U = window.U, icon = window.icon;
+  var G = {};
+  var item = null;              // площина, яку правимо; null — графіка ще немає
+  var rows = [];                // [{ src — як набрано, ex — остання справна формула, c — колір }]
+  var writing = false;          // зміна йде від панелі: перечитувати її не треба
+
+  function box() { return document.querySelector('[data-graph]'); }
+  function engine() { return window.V.boardEngine(); }
+  function isOpen() { var b = box(); return !!b && !b.hidden; }
+
+  /** Скільки пікселів праворуч займає відкрита панель. */
+  function inset() { return isOpen() && window.innerWidth > 700 ? box().offsetWidth + 24 : 0; }
+
+  function freeColor() {
+    return Board.GRAPH_COLORS.filter(function (c) { return !rows.some(function (r) { return r.c === c; }); })[0] || Board.GRAPH_COLORS[0];
+  }
+
+  function fnsOf() { return rows.filter(function (r) { return r.ex; }).map(function (r) { return { ex: r.ex, c: r.c }; }); }
+
+  /* ---------- Вигляд ---------- */
+
+  var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], ['a/b', '/'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln ']];
+  var CHIPS = [['cross', 'Перетини'], ['zero', 'Нулі'], ['der', 'Похідна f ′'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
+    ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
+
+  function isOn(k) { return k === 'grid' || k === 'nums' ? item[k] !== 0 : k === 'tan' ? !!item.tan && item.pts !== 0 : !!item[k]; }
+
+  function rowHtml(r, i) {
+    return '<div class="graph-row" data-row="' + i + '">' +
+      '<button class="graph-row__c" data-gcolor style="background:' + U.esc(r.c) + '" title="Інший колір"></button>' +
+      '<span class="graph-row__y">y =</span>' +
+      '<input class="input" data-gex value="' + U.esc(r.src) + '" placeholder="' + (i ? 'ще одна функція' : 'x^2, sin x, 1/x') +
+        '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Формула">' +
+      '<button class="icon-btn" data-gdel title="Прибрати"' + (r.src ? '' : ' hidden') + '>' + icon('x', 15) + '</button>' +
+      '<div class="graph-row__err" data-gerr hidden></div></div>';
+  }
+
+  function areaHtml() {
+    if (!item.integ && !(item.rn > 0)) return '';
+    function num(k, label, dflt) {
+      return '<label>' + label + ' <input class="input" data-gnum="' + k + '" inputmode="text" value="' +
+        U.esc(String(typeof item[k] === 'number' ? item[k] : dflt).replace('.', ',')) + '"></label>';
+    }
+    return '<div class="graph-area">' + num('ia', 'від', 0) + num('ib', 'до', 2) + '</div>' +
+      (item.rn > 0
+        ? '<div class="graph-area"><input class="w-range" type="range" data-grn min="1" max="60" value="' + item.rn + '" title="Скільки прямокутників">' +
+          '<span class="w-val" data-grnval>' + item.rn + '</span></div>' +
+          '<div class="seg">' + [['l', 'ліві'], ['m', 'середні'], ['r', 'праві']].map(function (x) {
+            return '<button class="seg__btn' + ((item.rk || 'l') === x[0] ? ' is-active' : '') + '" data-grk="' + x[0] + '">' + x[1] + '</button>';
+          }).join('') + '</div>'
+        : '');
+  }
+
+  function toolsHtml() {
+    if (!item) return '<div class="field__hint">Напишіть формулу й натисніть Enter — графік з’явиться на дошці.</div>' +
+      '<button class="btn btn--soft btn--sm" data-gaxes>Лише осі</button>';
+    return '<div class="graph-chips">' + CHIPS.map(function (c) {
+        return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '">' + c[1] + '</button>';
+      }).join('') + '</div>' + areaHtml() +
+      '<div class="graph-area"><span class="muted small">Осі</span>' +
+        '<button class="btn btn--soft btn--sm" data-gzoom="0.5" title="Ближче">' + icon('zoomIn', 15) + '</button>' +
+        '<button class="btn btn--soft btn--sm" data-gzoom="2" title="Далі">' + icon('zoomOut', 15) + '</button>' +
+        '<button class="btn btn--ghost btn--sm" data-gfit>Підібрати</button>' +
+        '<button class="btn btn--ghost btn--sm" data-act="board-plane">Точно…</button></div>' +
+      '<button class="btn btn--soft btn--sm" data-gnew>' + icon('plus', 14) + 'Новий графік</button>';
+  }
+
+  function render() {
+    var b = box();
+    if (!b) return;
+    if (!rows.length || rows[rows.length - 1].src) rows.push({ src: '', ex: '', c: freeColor() });
+    b.innerHTML = '<div class="board-log__head"><b>Графік</b><button class="icon-btn" data-act="board-graph" aria-label="Закрити" title="Закрити">' +
+        icon('x', 16) + '</button></div>' +
+      '<div class="graph-body"><div data-grows>' + rows.map(rowHtml).join('') + '</div>' +
+      '<div class="graph-keys">' + KEYS.map(function (k) { return '<button data-gkey="' + U.esc(k[1]) + '">' + k[0] + '</button>'; }).join('') + '</div>' +
+      '<div data-gtools>' + toolsHtml() + '</div></div>';
+  }
+
+  function renderTools() { var t = box() && box().querySelector('[data-gtools]'); if (t) t.innerHTML = toolsHtml(); }
+
+  /* ---------- Дії ---------- */
+
+  function change(patch) {
+    if (!item) return;
+    writing = true;
+    try { engine().setGraph(item, patch); } finally { writing = false; }
+  }
+
+  function load(it) {
+    item = it;
+    rows = it ? Board.graphFns(it).map(function (f) { return { src: f.ex, ex: f.ex, c: f.c }; }) : [];
+    render();
+  }
+
+  function create(exs) {
+    writing = true;
+    try { item = engine().addGraph(exs, { right: inset() }); } finally { writing = false; }
+    if (item) change({ fns: exs.length ? fnsOf() : [] });
+  }
+
+  function focusRow(i) {
+    var inp = box().querySelectorAll('[data-gex]')[i];
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+
+  /** Рядок змінили. enter — людина закінчила: тоді й помилку показуємо, і графік створюємо. */
+  function typed(input, enter) {
+    var el = input.closest('[data-row]'), i = Number(el.getAttribute('data-row')), r = rows[i];
+    r.src = input.value.trim();
+    var res = r.src ? Plot.compile(r.src) : { err: '' };
+    if (!r.src || !res.err) r.ex = r.src;                        // з недописаною формулою лишається попередня крива
+    var err = el.querySelector('[data-gerr]');
+    err.hidden = !(enter && res.err);
+    err.textContent = res.err || '';
+    el.querySelector('[data-gdel]').hidden = !r.src;
+    if (item) change({ fns: fnsOf() });
+    if (!enter || !r.src || res.err) return;
+    if (!item) create([r.ex]);
+    render();
+    focusRow(i + 1);
+  }
+
+  var CHIP_ACT = {
+    tan: function (on) { return on ? { tan: 1, pts: 1, one: 1, sec: 0, quot: 0, hlab: 0 } : { tan: 0, pts: 0 }; },
+    integ: function (on) { return Object.assign({ integ: on ? 1 : 0 }, bounds()); },
+    rn: function (on) { return Object.assign({ rn: on ? 6 : 0 }, bounds()); }
+  };
+  function bounds() {
+    return typeof item.ia === 'number' && typeof item.ib === 'number' ? {} : { ia: 0, ib: 2 };
+  }
+
+  function onClick(e) {
+    var t = e.target.closest('button');
+    if (!t || !box().contains(t)) return;
+    var row = t.closest('[data-row]'), r = row && rows[Number(row.getAttribute('data-row'))];
+    if (t.hasAttribute('data-gcolor')) {
+      var cs = Board.GRAPH_COLORS;
+      r.c = cs[(cs.indexOf(r.c) + 1) % cs.length];
+      t.style.background = r.c;
+      change({ fns: fnsOf() });
+    } else if (t.hasAttribute('data-gdel')) {
+      rows.splice(rows.indexOf(r), 1);
+      change({ fns: fnsOf() });
+      render();
+    } else if (t.hasAttribute('data-gkey')) insert(t.getAttribute('data-gkey'));
+    else if (t.hasAttribute('data-gchip')) {
+      var k = t.getAttribute('data-gchip'), on = !isOn(k), patch = {};
+      patch[k] = on ? 1 : 0;
+      change(CHIP_ACT[k] ? CHIP_ACT[k](on) : patch);
+      renderTools();
+    } else if (t.hasAttribute('data-grk')) { change({ rk: t.getAttribute('data-grk') }); renderTools(); }
+    else if (t.hasAttribute('data-gzoom')) { writing = true; engine().zoomGraph(item, Number(t.getAttribute('data-gzoom'))); writing = false; }
+    else if (t.hasAttribute('data-gfit')) change({ auto: 1, fns: fnsOf() });
+    else if (t.hasAttribute('data-gaxes')) { create([]); render(); focusRow(0); }
+    else if (t.hasAttribute('data-gnew')) { engine().clearSelection(); engine().render(); load(null); focusRow(0); }
+  }
+
+  /** Кнопка символа: у рядок, де курсор (або останній). */
+  var lastInput = null;
+  function insert(text) {
+    var all = box().querySelectorAll('[data-gex]');
+    var inp = lastInput && box().contains(lastInput) ? lastInput : all[all.length - 1];
+    var a = inp.selectionStart, b = inp.selectionEnd;
+    // степінь без основи — це степінь ікса
+    var put = text.charAt(0) === '^' && !inp.value.slice(0, a).trim() ? 'x' + text : text;
+    inp.value = inp.value.slice(0, a) + put + inp.value.slice(b);
+    inp.focus();
+    inp.setSelectionRange(a + put.length, a + put.length);
+    typed(inp, false);
+  }
+
+  function onInput(e) {
+    var t = e.target;
+    if (t.hasAttribute('data-gex')) typed(t, false);
+    else if (t.hasAttribute('data-grn')) {
+      change({ rn: Number(t.value) });
+      box().querySelector('[data-grnval]').textContent = t.value;
+    } else if (t.hasAttribute('data-gnum')) {
+      var c = Plot.compile(t.value + '+0x'), v = c.f ? c.f(0) : NaN;         // π, 3/2, 1,5 — теж числа
+      if (isNaN(v)) return;
+      var p = {}; p[t.getAttribute('data-gnum')] = v;
+      change(p);
+    }
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') { e.stopPropagation(); G.toggle(); return; }
+    if (e.key === 'Enter' && e.target.hasAttribute('data-gex')) { e.preventDefault(); typed(e.target, true); }
+  }
+
+  /* ---------- Назовні ---------- */
+
+  /** Відкрити чи закрити. Виділено площину — одразу її формули. */
+  G.toggle = function () {
+    var b = box();
+    if (!b || !engine()) return;
+    b.hidden = !b.hidden;
+    if (b.hidden) return;
+    if (!b.hasAttribute('data-wired')) {
+      b.setAttribute('data-wired', '1');
+      b.addEventListener('click', onClick);
+      b.addEventListener('input', onInput);
+      b.addEventListener('keydown', onKey);
+      b.addEventListener('focusin', function (e) { if (e.target.hasAttribute('data-gex')) lastInput = e.target; });
+    }
+    load(selected());
+    focusRow(rows.length - 1);
+  };
+
+  function selected() {
+    var s = engine().selection;
+    return s.length === 1 && s[0].t === 'f' ? s[0] : null;
+  }
+
+  /** Дошка змінилась чи виділили інше: панель показує те, що є (крок назад, інший графік). */
+  G.sync = function () {
+    if (writing || !isOpen()) return;
+    var s = selected();
+    var it = s || (item && engine().items().filter(function (x) { return x.id === item.id; })[0]) || null;
+    var same = it && item && it.id === item.id &&
+      JSON.stringify(Board.graphFns(it)) === JSON.stringify(fnsOf());
+    if (same) { item = it; if (!box().contains(document.activeElement)) renderTools(); return; }
+    if (it || item) load(it);
+  };
+
+  /** Кілька формул одразу — з рукопису: near — де він лежить. */
+  G.fromInk = function (exs, near) { return engine().addGraph(exs, { near: near, right: inset() }); };
+
+  window.GraphPanel = G;
+})();

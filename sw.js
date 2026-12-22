@@ -68,6 +68,7 @@ var CODE = [
   './assets/js/views-main.js',
   './assets/js/views-schedule.js',
   './assets/js/views-student.js',
+  './assets/js/graphpanel.js',
   './assets/js/views-board.js',
   './assets/js/views-tg.js',
   './assets/js/bankseal.js',

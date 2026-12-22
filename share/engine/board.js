@@ -906,10 +906,22 @@
     };
   }
 
-  var planeCache = {};       // формула → готова функція; розбирати щоразу дорого
+  var planeCache = Object.create(null);       // формула → готова функція; розбирати щоразу дорого
+  var GRAPH_COLORS = ['#1358F5', '#E5484D', '#17B26A', '#F79009', '#7A5AF8', '#DB2777'];
 
-  function planeFn(it) {
-    var src = it.ex || 'x^2';
+  /* Функції площини: перша — it.ex кольором it.gc, решта — it.more. Немає ex
+     (старі площини) — x²; порожній — самі осі. */
+  function graphFns(it) {
+    var ex = it.ex == null ? 'x^2' : String(it.ex);
+    return (ex ? [{ ex: ex, c: it.gc || GRAPH_COLORS[0] }] : [])
+      .concat((Array.isArray(it.more) ? it.more : []).filter(function (f) { return f && f.ex; }));
+  }
+  Board.graphFns = graphFns;
+  Board.GRAPH_COLORS = GRAPH_COLORS;
+
+  function planeFn(it) { return fnOf(it.ex == null ? 'x^2' : String(it.ex)); }
+
+  function fnOf(src) {
     if (planeCache[src] !== undefined) return planeCache[src];
     var r = (window.Plot && Plot.compile) ? Plot.compile(src) : { f: null };
     planeCache[src] = r.f;
@@ -984,6 +996,135 @@
     return out;
   }
 
+  /* Крива в межах рамки. Де вона виходить за край — доводимо рівно до краю
+     (діленням навпіл); де між двома точками стрибок, якого функція насправді
+     не проходить (1/x, tg x), — розриваємо. */
+  function drawCurve(ctx, it, m, f, color, dash) {
+    var W = m.win, span = W.yb - W.ya;
+    /* Понад дві сотні ланок крива вже не стає гладкішою, зате саме з
+       них складається те, що їде на сторінку учня: там площина
+       розкладається на окремі відрізки, і зайва тисяча — це зайва
+       тисяча рядків у знімку уроку. */
+    var steps = Math.max(120, Math.min(240, Math.round((m.x2 - m.x1) / 2)));
+    function seen(y) { return y >= W.ya && y <= W.yb; }
+    function edge(xin, xout) {
+      for (var k = 0; k < 30; k++) { var c = (xin + xout) / 2; if (seen(f(c))) xin = c; else xout = c; }
+      return xin;
+    }
+    // стрибок лишається стрибком, хоч як близько підійти; крута крива — ні
+    function torn(x0, y0, x1, y1) {
+      var gap = Math.abs(y1 - y0);
+      if (gap < span * 0.02) return false;
+      for (var k = 0; k < 12; k++) {
+        var c = (x0 + x1) / 2, yc = f(c);
+        if (isNaN(yc)) return true;
+        if (Math.abs(yc - y0) > Math.abs(y1 - yc)) { x1 = c; y1 = yc; } else { x0 = c; y0 = yc; }
+      }
+      return Math.abs(y1 - y0) > gap / 2;
+    }
+    function to(x, y, line) { ctx[line ? 'lineTo' : 'moveTo'](m.sx(x), m.sy(y)); }
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, (it.w || 2) * 1.15);
+    if (dash) ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    var px = null, py = NaN;
+    for (var q = 0; q <= steps; q++) {
+      var x = W.xa + (W.xb - W.xa) * q / steps, y = f(x), was = seen(py), now = seen(y);
+      if (was && now) {
+        to(x, y, !torn(px, py, x, y));
+      } else if (now) {
+        var ein = px === null ? x : edge(x, px);
+        to(ein, f(ein), false); to(x, y, true);
+      } else if (was) {
+        var eout = edge(px, x);
+        to(eout, f(eout), true);
+      }
+      px = x; py = y;
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Формула для підпису: x^2 → x², sqrt(x) → √(x). */
+  function prettyEx(ex) {
+    return String(ex).replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³').replace(/sqrt/g, '√').replace(/\*/g, '·').replace(/-/g, '−')
+      .replace(/^\s*(y|у|[a-z]\([xх]\))\s*=\s*/i, '');
+  }
+
+  function num2(v, k) { k = k || 100; return String(Math.round(v * k) / k).replace('.', ',').replace('-', '−'); }
+
+  /* Перетини й нулі шукаються перебором у тисячі точок — рахуємо раз на
+     пару формул і вікно, а не щокадру. */
+  var crossCache = Object.create(null), crossN = 0;
+  function crossings(a, b, W) {
+    var key = [a, b, W.xa, W.xb].join('\n');
+    if (crossCache[key]) return crossCache[key];
+    if (++crossN > 200) { crossCache = Object.create(null); crossN = 1; }
+    var f = fnOf(a), g = b === '' ? function () { return 0; } : fnOf(b);
+    var out = !f || !g ? [] : Plot.roots(function (x) { return f(x) - g(x); }, W.xa, W.xb)
+      .filter(function (r) { return r.kind === 'root'; })
+      .map(function (r) { return { x: r.x, y: b === '' ? 0 : f(r.x) }; })
+      .filter(function (p) { return p.y >= W.ya && p.y <= W.yb; }).slice(0, 12);
+    return (crossCache[key] = out);
+  }
+
+  /** Особливі точки: перетини графіків між собою (cross) і нулі (zero). */
+  function drawCrossings(ctx, it, m, fns, fsz) {
+    var r = Math.max(3.5, (it.w || 2) * 1.5);
+    function mark(p, label, color) {
+      ctx.beginPath(); ctx.arc(m.sx(p.x), m.sy(p.y), r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+      ctx.strokeText(label, m.sx(p.x) + r * 1.6, m.sy(p.y) - fsz * 0.7);
+      ctx.fillText(label, m.sx(p.x) + r * 1.6, m.sy(p.y) - fsz * 0.7);
+    }
+    ctx.save();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;            // світла обводка: підпис читається й поверх кривої
+    if (it.zero) fns.forEach(function (f) { crossings(f.ex, '', m.win).forEach(function (p) { mark(p, 'x = ' + num2(p.x), f.c); }); });
+    if (it.cross) fns.forEach(function (f, i) {
+      fns.slice(i + 1).forEach(function (g) {
+        crossings(f.ex, g.ex, m.win).forEach(function (p) { mark(p, '(' + num2(p.x) + '; ' + num2(p.y) + ')', '#17163A'); });
+      });
+    });
+    ctx.restore();
+  }
+
+  /** Сума прямокутників під першою функцією: rn — скільки, rk — де беруть висоту. */
+  function drawRiemann(ctx, it, m, f, fsz) {
+    var a = typeof it.ia === 'number' ? it.ia : 0, b = typeof it.ib === 'number' ? it.ib : 2;
+    if (!(b > a)) return;
+    var R = Plot.riemann(f, a, b, it.rn, it.rk), W = m.win;
+    function y(v) { return m.sy(Math.max(W.ya, Math.min(W.yb, v))); }
+    function x(v) { return m.sx(Math.max(W.xa, Math.min(W.xb, v))); }
+    ctx.save();
+    ctx.lineWidth = Math.max(1, (it.w || 2) * 0.5);
+    R.rects.forEach(function (q) {
+      if (isNaN(q.h) || q.b <= W.xa || q.a >= W.xb) return;
+      ctx.beginPath();
+      ctx.moveTo(x(q.a), y(0)); ctx.lineTo(x(q.a), y(q.h)); ctx.lineTo(x(q.b), y(q.h)); ctx.lineTo(x(q.b), y(0));
+      ctx.closePath();
+      ctx.fillStyle = q.h < 0 ? 'rgba(229,72,77,.18)' : 'rgba(247,144,9,.22)'; ctx.fill();
+      ctx.strokeStyle = q.h < 0 ? '#E5484D' : '#F79009'; ctx.stroke();
+    });
+    if (!isNaN(R.sum)) {
+      ctx.fillStyle = '#B45309'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      var n = String(R.rects.length).replace(/\d/g, function (d) { return '₀₁₂₃₄₅₆₇₈₉'.charAt(+d); });
+      ctx.fillText('S' + n + ' ≈ ' + num2(R.sum), m.x1 + fsz * 0.6, m.y2 - fsz * 3.1);
+    }
+    ctx.restore();
+  }
+
+  /** Формули над рамкою, кожна своїм кольором: учень бачить, який графік чий. */
+  function drawLegend(ctx, it, m, fns, fsz) {
+    ctx.save();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    var x = m.x1;
+    fns.map(function (f) { return { s: 'y = ' + prettyEx(f.ex), c: f.c }; })
+      .concat(it.der && fns.length ? [{ s: 'y = f ′(x)', c: '#F79009' }] : [])
+      .forEach(function (L) { ctx.fillStyle = L.c; ctx.fillText(L.s, x, m.y1 - fsz * 0.4); x += ctx.measureText(L.s).width + fsz * 1.4; });
+    ctx.restore();
+  }
+
   function planeP1(it) { return typeof it.p1 === 'number' ? it.p1 : 0.5; }
   function planeP2(it) { return typeof it.p2 === 'number' ? it.p2 : 2; }
 
@@ -1051,8 +1192,8 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#1358F5';
-    ctx.fillText(numLabel(a, 0.01), m.sx(a), y0 + fsz * 0.3);
-    ctx.fillText(numLabel(b, 0.01), m.sx(b), y0 + fsz * 0.3);
+    if (a !== 0 || it.nums === 0) ctx.fillText(num2(a), m.sx(a), y0 + fsz * 0.3);      // нуль уже стоїть на осі
+    ctx.fillText(num2(b), m.sx(b), y0 + fsz * 0.3);
 
     /* Саме число. Без нього площа — просто пляма: учень бачить, що щось
        зафарбовано, але не бачить, скільки це. */
@@ -1060,8 +1201,7 @@
       var val = Plot.integral(fn, a, b);
       if (!isNaN(val)) {
         ctx.textAlign = 'left';
-        ctx.fillText('∫ від ' + numLabel(a, 0.01) + ' до ' + numLabel(b, 0.01) +
-                     ' = ' + numLabel(val, 0.001),
+        ctx.fillText('∫ від ' + num2(a) + ' до ' + num2(b) + ' = ' + num2(val, 1000),
                      m.x1 + fsz * 0.6, m.y2 - fsz * 1.6);
       }
     }
@@ -1115,33 +1255,25 @@
     }
 
     var P1 = point(x1, y1, G, 'x₁');
-    var P2 = point(x2, y2, R, 'x₂');
+    var P2 = it.one ? null : point(x2, y2, R, 'x₂');      // one — лише точка дотику
 
     // ---- січна через обидві точки
     if (it.sec && P1 && P2 && Math.abs(x2 - x1) > 1e-9) {
       var kSec = (y2 - y1) / (x2 - x1);
-      ctx.save();
-      ctx.strokeStyle = '#7A5AF8';
-      ctx.lineWidth = Math.max(1.6, (it.w || 2) * 0.9);
-      ctx.beginPath();
-      ctx.moveTo(m.sx(W.xa), m.sy(y1 + kSec * (W.xa - x1)));
-      ctx.lineTo(m.sx(W.xb), m.sy(y1 + kSec * (W.xb - x1)));
-      ctx.stroke();
-      ctx.restore();
+      drawCurve(ctx, it, m, function (x) { return y1 + kSec * (x - x1); }, '#7A5AF8');
     }
 
     // ---- дотична в першій точці
     if (it.tan && P1 && window.Plot && Plot.slopeAt) {
       var kTan = Plot.slopeAt(fn, x1);
       if (!isNaN(kTan)) {
-        ctx.save();
-        ctx.strokeStyle = '#F79009';
-        ctx.lineWidth = Math.max(1.6, (it.w || 2) * 0.9);
-        ctx.beginPath();
-        ctx.moveTo(m.sx(W.xa), m.sy(y1 + kTan * (W.xa - x1)));
-        ctx.lineTo(m.sx(W.xb), m.sy(y1 + kTan * (W.xb - x1)));
-        ctx.stroke();
-        ctx.restore();
+        drawCurve(ctx, it, m, function (x) { return y1 + kTan * (x - x1); }, '#F79009');
+        if (it.one) {
+          ctx.save();
+          ctx.fillStyle = '#B45309'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.fillText('f ′(' + num2(x1) + ') = ' + num2(kTan), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
+          ctx.restore();
+        }
       }
     }
 
@@ -2077,6 +2209,7 @@
       }
 
       var stepX = niceStep(W.xb - W.xa), stepY = niceStep(W.yb - W.ya);
+      if (Math.abs(m.kx - m.ky) < m.kx * 0.02) stepX = stepY = Math.min(stepX, stepY);      // однакові одиниці — квадратні клітинки
 
       // ---- сітка
       if (it.grid !== 0) {
@@ -2159,37 +2292,21 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       }
 
-      // ---- графік
-      var col = it.gc || '#1358F5';
-      if (fn) {
-        ctx.save();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = Math.max(2, (it.w || 2) * 1.15);
-        ctx.beginPath();
-        /* Понад дві сотні ланок крива вже не стає гладкішою, зате саме з
-           них складається те, що їде на сторінку учня: там площина
-           розкладається на окремі відрізки, і зайва тисяча — це зайва
-           тисяча рядків у знімку уроку. */
-        var steps = Math.max(120, Math.min(240, Math.round((m.x2 - m.x1) / 2)));
-        var drawing = false;
-        for (var q = 0; q <= steps; q++) {
-          var mxv = W.xa + (W.xb - W.xa) * q / steps;
-          var myv = fn(mxv);
-          if (isNaN(myv) || myv < W.ya - (W.yb - W.ya) || myv > W.yb + (W.yb - W.ya)) {
-            drawing = false; continue;      // розрив або далеко за вікном
-          }
-          var px = m.sx(mxv), py = m.sy(myv);
-          if (drawing) ctx.lineTo(px, py); else { ctx.moveTo(px, py); drawing = true; }
-        }
-        ctx.stroke();
-        ctx.restore();
-      }
+      // ---- прямокутники — під кривою
+      if (fn && it.rn > 0) drawRiemann(ctx, it, m, fn, fsz);
+
+      // ---- графіки
+      var fns = graphFns(it);
+      fns.forEach(function (g) { var f = fnOf(g.ex); if (f) drawCurve(ctx, it, m, f, g.c); });
+      if (fn && it.der) drawCurve(ctx, it, m, function (x) { return Plot.slopeAt(fn, x); }, '#F79009', true);
+      if (it.leg) drawLegend(ctx, it, m, fns, fsz);
 
       // ---- визначений інтеграл: площа під кривою
       if (fn && it.integ) drawIntegral(ctx, it, m, fn, fsz);
 
       // ---- точки, проєкції, січна, дотична
       if (fn) drawPlanePoints(ctx, it, m, fn, fsz);
+      if (it.cross || it.zero) drawCrossings(ctx, it, m, fns, fsz);
 
       ctx.lineCap = wasCap; ctx.lineJoin = wasJoin;
       return;
@@ -3625,7 +3742,7 @@
       if (it.pts !== 0) {
         var pm = planeMap(it), pf = planeFn(it);
         if (pf) {
-          [['fx1', planeP1(it)], ['fx2', planeP2(it)]].forEach(function (p) {
+          [['fx1', planeP1(it)], ['fx2', planeP2(it)]].slice(0, it.one ? 1 : 2).forEach(function (p) {
             var yv = pf(p[1]);
             if (!isNaN(yv)) hs.push({ id: p[0], x: pm.sx(p[1]), y: pm.sy(yv) });
           });
@@ -5588,9 +5705,7 @@
       var D = B * B - A * ((ax - x) * (ax - x) + (ay - y) * (ay - y) - r * r);
       if (!A) continue;                                  // та сама точка двічі
       var root = Math.sqrt(Math.max(0, D)), t0 = (-B - root) / A, t1 = (-B + root) / A;
-      // край, що вже на межі кола, вдруге не підрізаємо: координати округлено
-      var inside = (Math.min(1, t1) - Math.max(0, t0)) * Math.sqrt(A);
-      if (inside < 0.3 && !(t0 <= 0 && t1 >= 1)) { cur.push(d[i + 2], d[i + 3]); continue; }
+      if (Math.min(1, t1) <= Math.max(0, t0)) { cur.push(d[i + 2], d[i + 3]); continue; }
       hit = true;
       if (t0 > 0) cur.push(round(ax + dx * t0), round(ay + dy * t0));
       if (cur.length >= 4) out.push(cur);
@@ -6225,6 +6340,65 @@
   /* Панель тут не перемальовуємо: розмір тягнуть повзунком, а перемальовка
      вирвала б його з-під пальця посеред руху. Підпис і кружечок поруч
      оновлює сама панель. */
+  /**
+   * Графік одразу з формул: площина посередині екрана, вікно дібране.
+   * exs може бути порожнім — самі осі. o.right — скільки px праворуч зайнято
+   * панеллю; o.near — праворуч від цього місця (рукопис). Повертає обʼєкт.
+   */
+  Board.prototype.addGraph = function (exs, o) {
+    o = o || {};
+    if (!this.slide || this.readOnly) return null;
+    var fns = exs.map(function (ex, i) { return { ex: ex, c: GRAPH_COLORS[i % GRAPH_COLORS.length] }; });
+    var it = { t: 'f', id: uid('pl'), c: this.color, w: 3, ex: '', gc: null, more: [], auto: 1, pts: 0, hlab: 0, cross: 1, leg: 1, a: null };
+    fitGraph(it, fns);
+    var free = this.cssW - (o.right || 0);
+    var unit = Math.min(free * 0.6 / (it.xb - it.xa), this.cssH * 0.62 / 8) / this.scale;
+    var others = this.items().filter(function (x) { return x.t === 'f'; });
+    var near = o.near || (others.length ? unionBounds(others) : null);      // не поверх попереднього графіка
+    var c = this.toWorld(free / 2, this.cssH / 2), w = unit * (it.xb - it.xa) / 2, h = unit * 4;
+    if (near) c = { x: near.x2 + 40 / this.scale + w, y: (near.y1 + near.y2) / 2 };
+    it.a = [round(c.x - w), round(c.y - h), round(c.x + w), round(c.y + h)];
+    this.snapshot();
+    this.slide.items.push(it);
+    this.setTool('select');
+    this.setSelection([it]);
+    this.changed();
+    if (near) this.showBounds(unionBounds([it]), this.scale, o.right);
+    return it;
+  };
+
+  /* Записати функції в площину; поки масштаб не обрали руками (auto), вікно — під них. */
+  function fitGraph(it, fns) {
+    it.ex = fns.length ? fns[0].ex : '';
+    it.gc = fns.length ? fns[0].c : null;
+    it.more = fns.slice(1).map(function (f) { return { ex: f.ex, c: f.c }; });
+    if (!it.auto) return;
+    var w = Plot.autoWindow(fns.map(function (f) { return fnOf(f.ex); }), fns.map(function (f) { return f.ex; }).join(' '));
+    if (it.a && w.yb - w.ya === 8) {
+      // рамка вже на дошці: добираємо той бік, якого бракує, — клітинки лишаються квадратними
+      var ratio = Math.abs((it.a[2] - it.a[0]) / (it.a[3] - it.a[1])) || 1;
+      var dx = Math.max(0, 8 * ratio - (w.xb - w.xa)) / 2, dy = Math.max(0, (w.xb - w.xa) / ratio - 8) / 2;
+      w = { xa: w.xa - dx, xb: w.xb + dx, ya: w.ya - dy, yb: w.yb + dy };
+    }
+    ['xa', 'xb', 'ya', 'yb'].forEach(function (k) { it[k] = Math.round(w[k] * 100) / 100; });
+  }
+
+  /** Змінити графік: patch — поля обʼєкта, а fns — увесь перелік функцій [{ex, c}]. Поспіль — один крок назад. */
+  Board.prototype.setGraph = function (it, patch) {
+    this.beginEdit('graph:' + it.id);
+    Object.keys(patch).forEach(function (k) { if (k !== 'fns') it[k] = patch[k]; });
+    if (patch.fns) fitGraph(it, patch.fns);
+    this.changed();
+    this.render();
+  };
+
+  /** Масштаб осей: k > 1 — видно більше. Рамка на дошці та сама. */
+  Board.prototype.zoomGraph = function (it, k) {
+    var W = planeWin(it);
+    function r(v) { return Math.round(v * 100) / 100; }
+    this.setGraph(it, { auto: 0, xa: r(W.xa * k), xb: r(W.xb * k), ya: r(W.ya * k), yb: r(W.yb * k) });
+  };
+
   /** Назви, які можна змінити: у точки — одна, у фігури й тіла — вершини (у кола — центр), у решти — жодної. */
   Board.prototype.namesOf = function (it) {
     if (it.t === 'o') return [it.n || ''];

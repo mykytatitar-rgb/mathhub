@@ -549,19 +549,12 @@
      Назви вершин і сторін — ті самі літери, що підписані на фігурі
      ============================================================ */
 
-  function letters() {
-    return (window.Board && window.Board.VERTEX_LETTERS) || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  }
-
-  /** Літера вершини: 0 → A, 1 → B… Якщо вершин більше за абетку — номер. */
-  C.vertexName = function (i) {
-    var L = letters();
-    return i < L.length ? L[i] : String(i + 1);
-  };
+  /** Назва вершини фігури it: своя, а як її не міняли — 0 → A, 1 → B… */
+  C.vertexName = function (it, i) { return window.Board.vertexName(it, i); };
 
   /** Сторона i — від вершини i до наступної: 0 → «AB». */
-  C.sideName = function (i, n) {
-    return C.vertexName(i) + C.vertexName((i + 1) % n);
+  C.sideName = function (it, i, n) {
+    return C.vertexName(it, i) + C.vertexName(it, (i + 1) % n);
   };
 
   /** Чи така сама побудова вже є (щоб «усі» неклало другий шар поверх). */

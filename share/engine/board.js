@@ -1776,6 +1776,15 @@
      і в підручниках теж — A, B, C, а не А, Б, В. */
   var VERTEX_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
+  /** Назва вершини без перейменувань: A, B, C… (за абеткою — номер); у кола — центр O. */
+  function defaultVertexName(it, i) {
+    if ((SHAPES[it.sh] || {}).round) return 'O';
+    return VERTEX_LETTERS[i] || String(i + 1);
+  }
+
+  /** Назва вершини фігури. it.vn — лише перейменовані: {номер вершини: назва}. */
+  function vertexName(it, i) { return (it.vn && it.vn[i]) || defaultVertexName(it, i); }
+
   /**
    * Підписи вершин. Літера ставиться назовні від центру фігури, щоб не
    * налазити на саму лінію. Розмір і відступ ділимо на масштаб — тоді
@@ -1820,7 +1829,7 @@
       var len = Math.hypot(dx, dy) || 1;
       var lx = pts[i][0] + (dx / len) * away;
       var ly = pts[i][1] + (dy / len) * away;
-      var ch = (sh && sh.round) ? 'O' : VERTEX_LETTERS[i];
+      var ch = vertexName(it, i);
       ctx.strokeText(ch, lx, ly);
       ctx.fillText(ch, lx, ly);
     }
@@ -2525,6 +2534,7 @@
     this.color = '#0D2149';
     this.width = 3;
     this.fontSize = 26;
+    this.eraserSize = 20;       // діаметр гумки на екрані, px (setEraserSize)
     /* Розмір точки живе окремо від товщини пера. На кресленні вершини мають
        бути помітними, а відрізки між ними — тонкими, і одна спільна товщина
        такого поєднання не давала. */
@@ -2570,6 +2580,8 @@
     this._onCtx = function (e) { e.preventDefault(); };
     // мишу прибрали з дошки — курсор ховається; палець і перо після дотику лишають його на місці
     this._onLeave = function (e) {
+      self._hover = null;
+      self._placeEraser();
       if (e && e.pointerType && e.pointerType !== 'mouse') return;
       if (self.opts.onCursor) { try { self.opts.onCursor(null); } catch (err) {} }
     };
@@ -2604,6 +2616,8 @@
     this.canvas.removeEventListener('contextmenu', this._onCtx);
     this.canvas.removeEventListener('pointerleave', this._onLeave);
     this.hideSpot();
+    clearTimeout(this._erPeek);
+    this._eraserEl = null;               // іде разом із шаром
     if (this._peersEl) { this._peersEl.remove(); this._peersEl = null; }
     if (this._lzCv && this._lzCv.remove) { this._lzCv.remove(); this._lzCv = null; }
     if (this._lzSend) clearTimeout(this._lzSend);
@@ -5154,6 +5168,9 @@
     if (e.pointerType === 'touch' && !this._pointers[e.pointerId]) return;
     var p = this.eventPos(e);
     this.lastPointer = p;
+    // палець без гумки в роботі нічого не показує: дотик може бути початком масштабу
+    this._hover = e.pointerType === 'touch' && !this._erasing ? null : p;
+    this._placeEraser();
     if (this._pointers[e.pointerId]) this._pointers[e.pointerId] = p;
 
     var ids = Object.keys(this._pointers);
@@ -5513,9 +5530,50 @@
      фото ДЗ зникало саме фото. Фото, текст, фігури й графіки — окремі
      обʼєкти: їх прибирають виділенням і Delete. */
   var ERASABLE = { p: 1 };
+  var ERASER_MIN = 10, ERASER_MAX = 120, ERASER_PEEK_MS = 900;
+  Board.ERASER_MIN = ERASER_MIN;
+  Board.ERASER_MAX = ERASER_MAX;
+
+  /** Розмір гумки — діаметр на екрані. Поки курсор не над дошкою, коло на мить показується посередині. */
+  Board.prototype.setEraserSize = function (d) {
+    if (!(Number(d) > 0)) return;
+    this.eraserSize = Math.max(ERASER_MIN, Math.min(ERASER_MAX, Math.round(Number(d))));
+    var self = this;
+    clearTimeout(this._erPeek);
+    this._erPeek = setTimeout(function () { self._erPeek = null; self._placeEraser(); }, ERASER_PEEK_MS);
+    this._placeEraser();
+  };
+
+  /** Де показати коло гумки: під курсором, посередині (поки міняють розмір) або ніде — null. */
+  Board.prototype._eraserAt = function () {
+    if (this.tool !== 'eraser' || this.readOnly || this.spaceDown) return null;
+    return this._hover || (this._erPeek ? { x: this.cssW / 2, y: this.cssH / 2 } : null);
+  };
+
+  /* Коло гумки: саме та площа, яку вона зітре. Лежить у шарі над полотном,
+     тож рух курсора дошку не перемальовує. */
+  Board.prototype._placeEraser = function () {
+    var p = this._eraserAt();
+    if (!p) { if (this._eraserEl) this._eraserEl.style.display = 'none'; return; }
+    var host = this._peerHost();
+    if (!host) return;
+    var el = this._eraserEl;
+    if (!el) {
+      el = this._eraserEl = document.createElement('div');
+      el.className = 'board-eraser';
+      el.style.cssText = 'position:absolute;left:0;top:0;box-sizing:border-box;border-radius:50%;' +
+        'border:1.5px solid #3D3B63;box-shadow:0 0 0 1.5px rgba(255,255,255,.85);background:rgba(75,63,219,.10)';
+      host.appendChild(el);
+    }
+    this._sizePeerHost(host);
+    var d = this.eraserSize;
+    el.style.width = el.style.height = d + 'px';
+    el.style.transform = 'translate(' + Math.round(p.x - d / 2) + 'px,' + Math.round(p.y - d / 2) + 'px)';
+    el.style.display = '';
+  };
 
   Board.prototype._erase = function (x, y) {
-    var r = Math.max(8, this.width * 3) / this.scale;
+    var r = this.eraserSize / 2 / this.scale;
     var items = this.items();
     var before = items.length;
     for (var i = items.length - 1; i >= 0; i--) {
@@ -6108,6 +6166,31 @@
   /* Панель тут не перемальовуємо: розмір тягнуть повзунком, а перемальовка
      вирвала б його з-під пальця посеред руху. Підпис і кружечок поруч
      оновлює сама панель. */
+  /** Назви, які можна змінити: у точки — одна, у фігури — її вершини (у кола — центр), у решти — жодної. */
+  Board.prototype.namesOf = function (it) {
+    if (it.t === 'o') return [it.n || ''];
+    if (it.t !== 'g') return [];
+    if ((SHAPES[it.sh] || {}).round) return [vertexName(it, 0)];
+    return (shapePoints(it) || []).slice(0, VERTEX_LETTERS.length).map(function (_, i) { return vertexName(it, i); });
+  };
+
+  /** Назвати точку чи вершини фігури. Порожнє — точка без назви, вершина зі звичною літерою. true — щось змінилось. */
+  Board.prototype.setNames = function (it, names) {
+    var clean = window.Points.cleanName, was = this.namesOf(it);
+    var now = was.map(function (_, i) { return clean(names[i]) || (it.t === 'g' ? defaultVertexName(it, i) : ''); });
+    if (!was.length || now.join('\n') === was.join('\n')) return false;
+    this.snapshot();
+    if (it.t === 'o') it.n = now[0];
+    else {
+      var own = {};
+      now.forEach(function (nm, i) { if (nm !== defaultVertexName(it, i)) own[i] = nm; });
+      it.vn = Object.keys(own).length ? own : null;
+    }
+    it.lb = 1;                             // назвали — отже, назву має бути видно
+    this.changed();
+    return true;
+  };
+
   Board.prototype.setPointSize = function (r) {
     this.pointSize = Math.max(2, Math.min(40, Number(r) || 0));
   };
@@ -6202,6 +6285,7 @@
     this.band = null;
     this._eraseWait = null;              // гумка, що чекала руху пальця, — уже не гумка
     this.applyCursor();
+    this._placeEraser();
     this.render();
     if (this.opts.onToolChange) this.opts.onToolChange(tool);
   };
@@ -6217,6 +6301,7 @@
     if (this.tool === 'hand') c = 'grab';
     else if (this.tool === 'select') c = 'default';
     else if (this.tool === 'text') c = 'text';
+    else if (this.tool === 'eraser' && this._peerHost()) c = 'none';      // замість стрілки — коло (_placeEraser)
     if (this.placing) c = 'copy';
     if (this.readOnly) c = 'grab';
     this.canvas.style.cursor = c;
@@ -6614,7 +6699,7 @@
   Board.SHAPE_GROUPS = SHAPE_GROUPS;
   Board.shapeIcon = shapeIcon;
   Board.shapePoints = shapePoints;
-  Board.VERTEX_LETTERS = VERTEX_LETTERS;
+  Board.vertexName = vertexName;
   Board.imageKeysIn = imageKeysIn;
   Board.itemBounds = itemBounds;
   Board.unionBounds = unionBounds;

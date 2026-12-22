@@ -1846,5 +1846,110 @@ scenario('Рамка «тут був учень»: підпис, одна за �
   same(bare.b.spot(), null, 'сторінка без шару над полотном — рамка ховається без помилки');
 });
 
+/* 22.12: «змінювати розмір гумки й бачити, яку площу вона зітре». Розмір —
+   діаметр на екрані; досі він ішов за товщиною пера, і видно його не було. */
+scenario('Гумка: власний розмір, бере рівно те, що накриває', function () {
+  function dot(y) { return { id: 'd' + y, t: 'p', c: '#000', w: 2, d: [100, y, 300, y] }; }
+  function wipe(b, x, y) { b.setTool('eraser'); pid++; b._pointerDown(ev(x, y)); b._pointerUp(ev(x, y)); }
+  var b = engine().b;
+  b.items().push(dot(118), dot(125));
+  b.setEraserSize(40);
+  wipe(b, 200, 100);
+  same(ids(b), 'd125', 'діаметр 40: штрих за 18 px стерто, за 25 px — ні');
+  b.width = 24; wipe(b, 200, 100);
+  same(ids(b), 'd125', 'товсте перо гумку не збільшує');
+  b.setEraserSize(60); wipe(b, 200, 100);
+  same(ids(b), '', 'більша гумка дістає далі');
+
+  b = engine().b; b.scale = 2;
+  b.items().push({ id: 'near', t: 'p', c: '#000', w: 2, d: [50, 59, 150, 59] }, { id: 'far', t: 'p', c: '#000', w: 2, d: [50, 65, 150, 65] });
+  b.setEraserSize(40); wipe(b, 200, 100);
+  same(ids(b), 'far', 'наближено вдвічі — на екрані той самий розмір, на дошці вдвічі менший');
+  b.setEraserSize(1); same(b.eraserSize, 10, 'не менша за 10');
+  b.setEraserSize(999); same(b.eraserSize, 120, 'і не більша за 120');
+  b.setEraserSize('х'); same(b.eraserSize, 120, 'не число — лишається як було');
+});
+
+scenario('Гумка: коло показує, що вона зітре', function () {
+  var timers = [], e = engine({ dom: true,
+    setTimeout: function (fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; },
+    clearTimeout: function (id) { if (timers[id - 1]) timers[id - 1].fn = null; } }), b = e.b;
+  function ring() {
+    var host = e.canvas.parentElement.children[0];
+    var r = host && host.children.filter(function (c) { return c.className === 'board-eraser'; })[0];
+    return r && r.style.display !== 'none' ? r.style.transform + ' ' + r.style.width : null;
+  }
+  b.setEraserSize(40);
+  while (timers.length && timers.some(function (t) { return t.fn; })) timers.forEach(function (t) { var g = t.fn; t.fn = null; if (g) g(); });
+  b.setTool('pen'); b._pointerMove(ev(200, 100));
+  same(ring(), null, 'з пером кола немає');
+  b.setTool('eraser');
+  same(ring(), 'translate(180px,80px) 40px', 'узяли гумку — коло одразу під курсором, посередині — курсор');
+  same(e.canvas.style.cursor, 'none', 'стрілка кола не затуляє');
+  b._pointerMove(ev(300, 150));
+  same(ring(), 'translate(280px,130px) 40px', 'коло їде за курсором');
+  b._onLeave({ pointerType: 'mouse' });
+  same(ring(), null, 'курсор пішов із дошки — кола немає');
+  b.setEraserSize(80);
+  same(ring(), 'translate(460px,310px) 80px', 'міняють розмір — коло показується посередині дошки');
+  var last = timers.filter(function (t) { return t.fn; }).pop(); last.fn();
+  same(ring(), null, 'і саме ховається');
+  b._pointerMove(ev(300, 150)); b.setTool('select');
+  same(ring(), null, 'інший інструмент — кола немає');
+
+  b.setTool('eraser'); b._onLeave({ pointerType: 'mouse' });
+  b._pointerDown(finger(901, 400, 300));
+  same(ring(), null, 'палець лише торкнувся (може, то масштаб) — кола ще немає');
+  b._pointerMove(finger(901, 410, 300)); b._pointerMove(finger(901, 420, 300));
+  same(ring(), 'translate(380px,260px) 80px', 'палець стирає — коло під ним');
+  b._pointerUp(finger(901, 420, 300)); b._onLeave({ pointerType: 'touch' });
+  same(ring(), null, 'палець підняли — кола немає');
+  b._pointerDown(finger(902, 200, 300)); b._pointerDown(finger(903, 600, 300));
+  b._pointerMove(finger(902, 180, 300));
+  same(ring(), null, 'два пальці масштабують — кола немає');
+  b._pointerUp(finger(902, 180, 300)); b._pointerUp(finger(903, 600, 300));
+
+  var bare = engine().b;
+  bare.setTool('eraser'); bare._pointerMove(ev(10, 10));
+  same(bare.canvas.style.cursor, 'crosshair', 'немає де малювати коло — лишається хрестик');
+});
+
+/* 22.12: «змінити назву точки». */
+scenario('Назва точки: своя замість A, B, C; крок назад повертає', function () {
+  var b = engine().b, pt = { id: 'o1', t: 'o', c: '#000', r: 6, p: [100, 100], n: 'A' };
+  function shown() { paint = []; frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(); paint = null; return t; }
+  b.items().push(pt); b.render();
+  same(b.namesOf(pt).join(), 'A', 'назва є');
+  ok(b.setNames(pt, [' M1 ']), 'змінено');
+  same(pt.n, 'M₁', 'M1 — як у підручнику, з індексом');
+  same(shown(), 'M₁', 'і на дошці нова');
+  var steps = b.history.length;
+  ok(!b.setNames(pt, ['M₁']) && b.history.length === steps, 'та сама назва — нічого не змінилось і кроку немає');
+  b.setNames(pt, ["K'"]); same(b.items()[0].n, 'K′', 'штрих — справжній');
+  b.undo(); same(b.items()[0].n, 'M₁', 'крок назад — попередня назва');
+  b.setNames(b.items()[0], ['']); same(shown(), '', 'порожньо — точка без назви');
+  var hid = { id: 'o2', t: 'o', c: '#000', r: 6, p: [10, 10], n: 'B', lb: 0 };
+  b.items().push(hid); b.setNames(hid, ['C']);
+  ok(hid.lb !== 0, 'назвали приховану — підпис видно');
+});
+
+scenario('Назви вершин фігури: свої, решта — як були', function () {
+  var e = engine(), b = e.b;
+  var g = { id: 'g1', t: 'g', sh: 'rect', c: '#000', w: 2, a: [100, 100, 300, 200] };
+  function shown() { paint = []; frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(); paint = null; return t; }
+  b.items().push(g); b.render();
+  same(b.namesOf(g).join(), 'A,B,C,D', 'типові літери');
+  ok(b.setNames(g, ['K', 'B', 'M', '']), 'змінено');
+  same(b.namesOf(g).join(), 'K,B,M,D', 'порожнє поле — знову типова літера');
+  same(shown(), 'K,B,M,D', 'на фігурі — нові (і підписи ввімкнено)');
+  same(JSON.stringify(g.vn), '{"0":"K","2":"M"}', 'зберігається лише змінене');
+  b.setNames(g, ['A', 'B', 'C', 'D']);
+  same(g.vn, null, 'повернули типові — нічого зайвого не лишилось');
+  var c = { id: 'g2', t: 'g', sh: 'circle', c: '#000', w: 2, a: [0, 0, 50, 50], lb: 1 };
+  b.items().length = 0; b.items().push(c); b.setNames(c, ['Q']);
+  same(shown(), 'Q', 'у кола — назва центра');
+  same(b.namesOf({ t: 'p' }).length, 0, 'у штриха назв немає');
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

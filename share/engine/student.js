@@ -35,6 +35,7 @@
 
   var COLORS = ['#0D2149', '#4B3FDB', '#E24A4A', '#16A34A', '#F2A93B', '#8B5CF6', '#DB2777', '#64748B'];
   var WIDTHS = [2, 4, 7];
+  var ERASERS = [14, 28, 56];          // розмір гумки, px на екрані
   var TOOLS = [
     ['hand', '✋', 'Рух по полотну (або пробіл)'],
     ['select', '↖', 'Вибрати й пересунути своє'],
@@ -298,6 +299,7 @@
     var pres = null;                 // хто ще на дошці — див. startPresence
     engine.color = COLORS[0];
     engine.width = WIDTHS[0];
+    engine.setEraserSize(ERASERS[1]);
     SB.engine = engine;              // для перевірки на стенді
     /* Де учень на дошці: слайд і видима частина. Їх несе позначка «ще тут»
        (share.html, share/engine/visits.js) — кабінет показує, де він був. */
@@ -395,6 +397,14 @@
       });
       var opts = el('sb-opts');
       if (!opts) return;
+      // гумка кольору не має — лише розмір; його ж показує коло на дошці
+      if (engine.tool === 'eraser') {
+        opts.innerHTML = ERASERS.map(function (d, i) {
+          return '<button class="sb-wd' + (engine.eraserSize === d ? ' on' : '') + '" data-eraser="' + d + '" title="Розмір гумки">' +
+            '<i style="width:' + (8 + i * 5) + 'px;height:' + (8 + i * 5) + 'px;background:none;border:1.5px solid #3D3B63"></i></button>';
+        }).join('');
+        return;
+      }
       opts.innerHTML =
         COLORS.map(function (c) {
           return '<button class="sb-sw' + (engine.color === c ? ' on' : '') + '" data-color="' + c +
@@ -417,6 +427,8 @@
       el('sb-opts').addEventListener('click', function (e) {
         var c = e.target.closest('[data-color]');
         var w = e.target.closest('[data-width]');
+        var er = e.target.closest('[data-eraser]');
+        if (er) engine.setEraserSize(er.getAttribute('data-eraser'));
         if (c) engine.color = c.getAttribute('data-color');
         if (w) engine.width = +w.getAttribute('data-width');
         paintTools();

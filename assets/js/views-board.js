@@ -20,7 +20,7 @@
   var TOOLS = [
     { id: 'select',  icon: 'cursor',     label: 'Вибір і переміщення (V)' },
     { id: 'pen',     icon: 'pen',        label: 'Олівець (P)',    opts: 'stroke' },
-    { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем (E)' },
+    { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем (E)', opts: 'eraser' },
     { id: 'text',    icon: 'textT',      label: 'Текст (T)',      opts: 'text' },
 
     { id: 'shape',   icon: 'shapes',     label: 'Фігури (S)',       opts: 'shape',  group: 'geo' },
@@ -477,6 +477,7 @@
     };
 
     try { engine.solidKind = localStorage.getItem(SOLID_KIND) || 'cube'; } catch (e) {}
+    try { engine.setEraserSize(localStorage.getItem(ERASER_SIZE)); } catch (e) {}
     try { engine.laserColor = localStorage.getItem(LASER_COLOR) || LASER_COLORS[0]; } catch (e) {}
     engine.setSlide(board.slides[cur.index]);
     cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
@@ -744,6 +745,17 @@
       if (val) val.textContent = w;
 
       applyToSelection({ w: w });
+    });
+
+    /* Розмір гумки: справжній розмір показує коло на дошці, тож тут лише число. */
+    root.addEventListener('input', function (e) {
+      var el = e.target.closest ? e.target.closest('[data-eraser-range]') : null;
+      if (!el) return;
+      engine.setEraserSize(el.value);
+      el.title = 'Розмір гумки ' + engine.eraserSize + ' px';
+      var val = root.querySelector('[data-eraser-val]');
+      if (val) val.textContent = engine.eraserSize;
+      try { localStorage.setItem(ERASER_SIZE, engine.eraserSize); } catch (err) {}
     });
 
     /* Шкала розміру точки. Як і з товщиною, панель на кожен рух не
@@ -3043,6 +3055,16 @@
       '</div></div>';
   }
 
+  function eraserSizeHtml() {
+    var d = cur.engine.eraserSize;
+    return '<div><div class="board-opts__label">Розмір гумки</div>' +
+      '<div class="w-row">' +
+        '<input class="w-range" type="range" data-eraser-range min="' + Board.ERASER_MIN + '" max="' + Board.ERASER_MAX +
+          '" step="2" value="' + d + '" title="Розмір гумки ' + d + ' px">' +
+        '<span class="w-val" data-eraser-val>' + d + '</span>' +
+      '</div></div>';
+  }
+
   var R_MIN = 2, R_MAX = 40;
 
   /* Розмір точки — окрема шкала, не товщина лінії.
@@ -3118,6 +3140,7 @@
   }
 
   var SOLID_KIND = 'mathhub.solidKind';
+  var ERASER_SIZE = 'mathhub.eraserSize';
   function solidKindsHtml() {
     var K = window.Solids ? Solids.KINDS : {};
     var on = cur.engine.solidKind || 'cube';
@@ -3246,11 +3269,12 @@
       '<div class="w-sep"></div>' + stripColorsHtml();
     else if (kind === 'text') inner = colorsHtml() + sizesHtml();
     else if (kind === 'laser') inner = laserColorsHtml();
+    else if (kind === 'eraser') inner = eraserSizeHtml();
     else if (kind === 'shape') inner = shapesHtml() + colorsHtml() + widthsHtml();
 
     panel.innerHTML = inner;
     panel.classList.toggle('board-opts--wide', kind === 'shape');
-    panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point' || kind === 'solid' || kind === 'laser');
+    panel.classList.toggle('board-opts--stroke', kind === 'stroke' || kind === 'point' || kind === 'solid' || kind === 'laser' || kind === 'eraser');
     panel.classList.toggle('board-opts--solid', kind === 'solid');
   }
 
@@ -3381,6 +3405,12 @@
     });
     var hasPoint = e.selection.some(function (i) { return i.t === 'o'; });
 
+    // точка чи фігура — своя назва замість A, B, C
+    var nameBtn = n === 1 && e.namesOf(e.selection[0]).length
+      ? '<button class="sel-bar__btn" data-act="board-names" title="' +
+          (e.selection[0].t === 'o' ? 'Назва точки' : 'Назви вершин') + '">' + icon('edit', 16) + '</button>'
+      : '';
+
     // контекстні дії: залежать від того, що саме виділено
     var extra = '';
     if (n === 1 && e.selection[0].t === 'g') {
@@ -3394,7 +3424,7 @@
           icon('info', 16) + '</button>' +
         '<button class="sel-bar__btn' + (e.selection[0].m ? ' is-on' : '') +
           '" data-act="board-toggle-measures" title="Показати або сховати розміри">' +
-          icon('checklist', 16) + '</button>' +
+          icon('checklist', 16) + '</button>' + nameBtn +
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 's') {
       // ребра тіла — товщі й тонші, як лінії; поруч — вибір тіла, кути й підписи
@@ -3440,7 +3470,7 @@
         '<button class="sel-bar__btn" data-act="board-point-down" title="Менші точки">' +
           '<b style="font-size:9px">●−</b></button>' +
         '<button class="sel-bar__btn" data-act="board-point-up" title="Більші точки">' +
-          '<b style="font-size:14px">●+</b></button>' +
+          '<b style="font-size:14px">●+</b></button>' + nameBtn +
         (hasStroke ? strokeBtns : '') +
         '<span class="sel-bar__sep"></span>';
     } else if (hasStroke) {
@@ -6105,6 +6135,10 @@
     'board-point-down': function () { stepPoint(-1); },
     'board-font-up': function () { stepFont(1); },
     'board-font-down': function () { stepFont(-1); },
+    'board-names': function () {
+      var it = cur.engine.selection.length === 1 && cur.engine.selection[0];
+      if (it && cur.engine.namesOf(it).length) namesDialog(it);
+    },
     'board-dims': function () {
       var it = cur.engine.selection[0];
       if (it && it.t === 'g') dimensionsDialog(it);
@@ -6280,19 +6314,46 @@
      «як виміряно». */
   function manualAnglesHtml(it, m) {
     if (m.round || !m.angles || !m.angles.length || m.pts.length > 8) return '';
-    var L = (window.Board.VERTEX_LETTERS || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
     var man = it.ang || {};
 
     return '<div class="dim-sep" style="margin:16px 0 12px"></div>' +
       '<div class="board-opts__label" style="margin-bottom:8px">Підписати кути вручну</div>' +
       '<div class="ang-grid">' + m.angles.map(function (A, i) {
-        var name = i < L.length ? L[i] : String(i + 1);
-        return '<label class="ang-cell"><span>' + name + '</span>' +
+        return '<label class="ang-cell"><span>' + U.esc(Board.vertexName(it, i)) + '</span>' +
           '<input class="input" data-ang="' + i + '" value="' + U.esc(man[i] == null ? '' : man[i]) +
           '" placeholder="' + Math.round(A.deg) + '"></label>';
       }).join('') + '</div>' +
       '<div class="field__hint mt-1">Порожнє поле — показувати виміряний кут. ' +
       'Можна вписати не лише число, а й позначення: α, 2x.</div>';
+  }
+
+  /** Перейменувати точку чи вершини фігури. */
+  function namesDialog(it) {
+    var one = it.t === 'o', names = cur.engine.namesOf(it);
+    C.modal({
+      title: one ? 'Назва точки' : names.length > 1 ? 'Назви вершин' : 'Назва центра',
+      body: '<div class="ang-grid">' + names.map(function (nm, i) {
+          return '<label class="ang-cell">' + (one ? '' : '<span>' + U.esc(nm) + '</span>') +
+            '<input class="input" data-name="' + i + '" value="' + U.esc(nm) + '" maxlength="12" autocomplete="off"></label>';
+        }).join('') + '</div>' +
+        '<div class="field__hint mt-1">M1 стане M₁. ' +
+          (one ? 'Порожнє поле — точка без назви.' : 'Порожнє поле — звична літера.') + '</div>',
+      buttons: [
+        { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
+        { label: 'Зберегти', kind: 'btn--primary', act: 'ok', icon: 'check',
+          onClick: function (root) {
+            cur.engine.setNames(it, U.$$('[data-name]', root).map(function (el) { return el.value; }));
+            updateSelBar();
+          } }
+      ],
+      onMount: function (root) {
+        var first = root.querySelector('[data-name]');
+        first.focus(); first.select();
+        root.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && e.target.hasAttribute('data-name')) { e.preventDefault(); root.querySelector('[data-mb="ok"]').click(); }
+        });
+      }
+    });
   }
 
   function dimensionsDialog(it) {
@@ -6315,9 +6376,8 @@
       var sides = m.sides.map(function (s, i) {
         return row('Сторона ' + (i + 1), u(s.len));
       }).join('');
-      var L = B.VERTEX_LETTERS || 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
       var angles = m.angles.map(function (A, i) {
-        return row('Кут ' + (i < L.length ? L[i] : i + 1), Math.round(A.deg) + '°');
+        return row('Кут ' + B.vertexName(it, i), Math.round(A.deg) + '°');
       }).join('');
       info = '<div class="dim-list">' + sides +
         '<div class="dim-sep"></div>' + angles +
@@ -6482,7 +6542,7 @@
           var word = isV ? 'вершини' : 'сторони';
           var btns = '';
           for (var i = 0; i < o.count; i++) {
-            var nm = isV ? Cn.vertexName(i) : Cn.sideName(i, o.count);
+            var nm = U.esc(isV ? Cn.vertexName(shape, i) : Cn.sideName(shape, i, o.count));
             btns += '<button class="constr-num" data-add="' + o.k + '" data-i="' + i + '" ' +
               'title="Від ' + word + ' ' + nm + '">' + nm + '</button>';
           }
@@ -6538,9 +6598,9 @@
         var lbl = kind.label || x.k;
         var extra = '';
         if (x.i != null && vcount) {
-          if (x.k === 'midline') extra = ' ∥ ' + Cn.sideName(x.i, vcount);
-          else if (kind.per === 'side') extra = ' до ' + Cn.sideName(x.i, vcount);
-          else extra = ' з ' + Cn.vertexName(x.i);
+          if (x.k === 'midline') extra = ' ∥ ' + Cn.sideName(shape, x.i, vcount);
+          else if (kind.per === 'side') extra = ' до ' + Cn.sideName(shape, x.i, vcount);
+          else extra = ' з ' + Cn.vertexName(shape, x.i);
         } else if (x.n != null) {
           extra = ' · ' + U.pl(x.n, 'сторона', 'сторони', 'сторін');
         } else if (x.r2 != null) {

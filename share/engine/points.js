@@ -166,6 +166,16 @@
     return P.nextName(items);
   };
 
+  function sub(digits) {
+    return String(digits).replace(/\d/g, function (d) { return '₀₁₂₃₄₅₆₇₈₉'.charAt(Number(d)); });
+  }
+
+  /** Назва, як її набрали, — як у підручнику: M1 → M₁, K' → K′. Не довша за 12 знаків. */
+  P.cleanName = function (s) {
+    return String(s == null ? '' : s).trim().replace(/['’]/g, '′')
+      .replace(/^([^\d\s]+)(\d+)(′*)$/, function (all, l, d, p) { return l + sub(d) + p; }).slice(0, 12);
+  };
+
   /** Наступне вільне імʼя: A, B, C… далі A₁, B₁… */
   P.nextName = function (items) {
     var used = {};
@@ -173,9 +183,7 @@
     var letters = 'ABCDEFGHKLMNPQRST'.split('');
     for (var round = 0; round < 10; round++) {
       for (var i = 0; i < letters.length; i++) {
-        var nm = letters[i] + (round ? String(round).replace(/\d/g, function (d) {
-          return '₀₁₂₃₄₅₆₇₈₉'.charAt(Number(d));
-        }) : '');
+        var nm = letters[i] + (round ? sub(round) : '');
         if (!used[nm]) return nm;
       }
     }

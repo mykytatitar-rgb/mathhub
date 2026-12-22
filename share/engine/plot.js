@@ -56,16 +56,27 @@
     return null;
   }
 
+  // українські літери, що виглядають як латинські: набрали «а = …», а назва — «a»
+  var LOOKS = { 'а': 'a', 'е': 'e', 'і': 'i', 'к': 'k', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'А': 'A', 'В': 'B', 'Е': 'E', 'І': 'I',
+    'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'У': 'Y' };
+
+  /** «a = x^2» → { n: 'a', ex: 'x^2' }. Назва — літера (не x), можна з номером чи «(x)»; немає її — n порожнє. */
+  P.split = function (src) {
+    var s = String(src || ''), m = /^\s*([a-zа-яіїєґα-ω])\s*(?:_?\(?([0-9₀-₉])\)?)?\s*(\(\s*[xх]\s*\))?\s*=([^=]*)$/i.exec(s);
+    if (!m || /[xх]/i.test(m[1])) return { n: '', ex: s.trim() };
+    var digit = (m[2] || '').replace(/\d/, function (d) { return '₀₁₂₃₄₅₆₇₈₉'.charAt(+d); });
+    return { n: (LOOKS[m[1]] || m[1]) + digit + (m[3] ? '(x)' : ''), ex: m[4].trim() };
+  };
+
   function tokenize(src) {
-    var s = String(src || '')
+    var s = P.split(src).ex
       .replace(/[хХ]/g, 'x').replace(/[уУ]/g, 'y')      // українська розкладка
       .replace(/²/g, '^2').replace(/³/g, '^3').replace(/√/g, 'sqrt')
       .replace(/,/g, '.')          // кома як десяткова крапка
       .replace(/−/g, '-')          // типографський мінус
       .replace(/[×·]/g, '*')
       .replace(/[÷:]/g, '/')
-      .replace(/\s+/g, '')
-      .replace(/^(y|[a-z]\(x\))=/i, '');       // «y =», «f(x) =»
+      .replace(/\s+/g, '');
 
     var out = [], i = 0, bars = 0;
     while (i < s.length) {
@@ -649,7 +660,7 @@
     return s;
   }
 
-  /** Формула LaTeX (з рукопису) → запис, який читає compile. null — це не функція від x. */
+  /** Формула LaTeX (з рукопису) → запис, який читає compile, з назвою функції, якщо вона не y. null — це не функція від x. */
   P.fromTex = function (tex) {
     var s = String(tex || '').replace(/\\(begin|end)\{[^}]*\}/g, '').replace(/[$&]/g, '')
       .replace(/\\(left|right|displaystyle|,|;|!|:|quad|qquad)(?![a-z])/g, ' ')
@@ -659,10 +670,9 @@
     s = unfold(s, /\\sqrt()/, 1, function (_, a) { return 'sqrt(' + a + ')'; });
     s = unfold(s, /\\log\s*_()/, 2, function (_, b, a) { return '(ln(' + a + ')/ln(' + b + '))'; });
     s = s.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\\/g, '').replace(/[.,;]\s*$/, '').trim();
-    var eq = /^(?:y|у|[a-z]\s*\(\s*[xх]\s*\))\s*=([^=]+)$/i.exec(s);
-    var ex = (eq ? eq[1].trim() : s).replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2');       // (1)/(x) → 1/x
+    var E = P.split(s), ex = E.ex.replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2');       // (1)/(x) → 1/x
     if (ex.charAt(0) === '(' && braces(ex, 0).end === ex.length) ex = ex.slice(1, -1);
-    return ex.indexOf('=') < 0 && /[xх]/i.test(ex) && !P.compile(ex).err ? ex : null;
+    return ex.indexOf('=') < 0 && /[xх]/i.test(ex) && !P.compile(ex).err ? (E.n && E.n !== 'y' ? E.n + ' = ' : '') + ex : null;
   };
 
   /** Усі функції в розпізнаному рукописі (блоки board-latex): і рядками, і посеред тексту. */

@@ -1084,9 +1084,24 @@
   /* Функції площини: перша — it.ex кольором it.gc, решта — it.more. Немає ex
      (старі площини) — x²; порожній — самі осі. */
   function graphFns(it) {
-    var ex = it.ex == null ? 'x^2' : String(it.ex);
-    return (ex ? [{ ex: ex, c: it.gc || GRAPH_COLORS[0] }] : [])
-      .concat((Array.isArray(it.more) ? it.more : []).filter(function (f) { return f && f.ex; }));
+    return [{ ex: it.ex == null ? 'x^2' : it.ex, c: it.gc || GRAPH_COLORS[0], n: it.n }]
+      .concat(Array.isArray(it.more) ? it.more : []).filter(function (f) { return f && f.ex; }).map(named).filter(function (f) { return f.ex; });
+  }
+
+  /* Функція з назвою n — окремо від формули; «y» не пишемо, вона й так така. */
+  function named(f) {
+    var S = window.Plot ? Plot.split(f.ex) : { ex: String(f.ex) }, n = S.n || f.n, r = { ex: S.ex, c: f.c };
+    if (n && n !== 'y') r.n = String(n).slice(0, 8);
+    return r;
+  }
+  /** Літера функції без «(x)» і номера. */
+  function fnLetter(n) { return String(n || 'y').charAt(0); }
+  /** Похідна: у «y» — f ′, у решти — своя літера. */
+  function primeOf(f) { return (f && f.n ? f.n.replace('(x)', '') : 'f') + ' ′'; }
+  /** Як зветься вертикальна вісь: усі функції — «a», то й вісь a; f(x), g(x) чи різні — y. */
+  function axisLetter(it) {
+    var fns = graphFns(it), names = fns.length ? fns.map(function (f) { return f.n || 'y'; }) : [it.n || 'y'];
+    return names.every(function (n) { return n.indexOf('(') < 0 && fnLetter(n) === fnLetter(names[0]); }) ? fnLetter(names[0]) : 'y';
   }
   Board.graphFns = graphFns;
   Board.GRAPH_COLORS = GRAPH_COLORS;
@@ -1242,8 +1257,7 @@
 
   /** Формула для підпису: x^2 → x², sqrt(x) → √(x). */
   function prettyEx(ex) {
-    return String(ex).replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³').replace(/sqrt/g, '√').replace(/\*/g, '·').replace(/-/g, '−')
-      .replace(/^\s*(y|у|[a-z]\([xх]\))\s*=\s*/i, '');
+    return String(ex).replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³').replace(/sqrt/g, '√').replace(/\*/g, '·').replace(/-/g, '−');
   }
 
   function num2(v, k) { k = k || 100; return String(Math.round(v * k) / k).replace('.', ',').replace('-', '−'); }
@@ -1273,24 +1287,24 @@
     return root ? { s: root } : { s: num2(v), near: true };
   }
 
-  /** Рівняння прямої y = kx + b, як його пишуть. */
-  function lineEq(k, b) {
+  /** Рівняння прямої y = kx + b, як його пишуть; y — літера вертикальної осі. */
+  function lineEq(k, b, y) {
     var K = tidyNum(Math.abs(k)), B = tidyNum(Math.abs(b));
-    if (!k) return 'y ' + (B.near ? '≈ ' : '= ') + (b < 0 ? '−' : '') + B.s;
-    return 'y ' + (K.near || B.near ? '≈ ' : '= ') + (k < 0 ? '−' : '') + (K.s === '1' ? '' : /\//.test(K.s) ? '(' + K.s + ')' : K.s) + 'x' +
+    if (!k) return y + ' ' + (B.near ? '≈ ' : '= ') + (b < 0 ? '−' : '') + B.s;
+    return y + ' ' + (K.near || B.near ? '≈ ' : '= ') + (k < 0 ? '−' : '') + (K.s === '1' ? '' : /\//.test(K.s) ? '(' + K.s + ')' : K.s) + 'x' +
       (B.s === '0' ? '' : (b < 0 ? ' − ' : ' + ') + B.s);
   }
 
   /** Асимптоти кожної функції площини, з підписами. */
   function asymptotesOf(it) {
-    var W = planeWin(it);
+    var W = planeWin(it), y = axisLetter(it);
     return graphFns(it).map(function (g) {
       var f = fnOf(g.ex);
       var A = f ? once(['asy', g.ex, W.xa, W.xb].join('\n'), function () { return Plot.asymptotes(f, W.xa, W.xb); }) : { x: [], lines: [] };
       return {
         ex: g.ex, c: g.c,
         x: A.x.map(function (v) { var t = tidyNum(v); return { x: v, s: 'x ' + (t.near ? '≈ ' : '= ') + t.s }; }),
-        lines: A.lines.map(function (l) { return { k: l.k, b: l.b, at: l.at, s: lineEq(l.k, l.b) }; })
+        lines: A.lines.map(function (l) { return { k: l.k, b: l.b, at: l.at, s: lineEq(l.k, l.b, y) }; })
       };
     });
   }
@@ -1406,8 +1420,8 @@
     ctx.save();
     ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
     var x = m.x1;
-    fns.map(function (f) { return { s: 'y = ' + prettyEx(f.ex), c: f.c }; })
-      .concat(it.der && fns.length ? [{ s: 'y = f ′(x)', c: '#F79009' }] : [])
+    fns.map(function (f) { return { s: (f.n || 'y') + ' = ' + prettyEx(f.ex), c: f.c }; })
+      .concat(it.der && fns.length ? [{ s: (fns[0].n ? '' : 'y = ') + primeOf(fns[0]) + '(x)', c: '#F79009' }] : [])
       .forEach(function (L) { ctx.fillStyle = L.c; ctx.fillText(L.s, x, m.y1 - fsz * 0.4); x += ctx.measureText(L.s).width + fsz * 1.4; });
     ctx.restore();
   }
@@ -1558,7 +1572,7 @@
         if (it.one) {
           ctx.save();
           ctx.fillStyle = '#B45309'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-          ctx.fillText('f ′(' + num2(x1) + ') = ' + num2(kTan), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
+          ctx.fillText(primeOf(graphFns(it)[0]) + '(' + num2(x1) + ') = ' + num2(kTan), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
           ctx.restore();
         }
       }
@@ -2570,6 +2584,8 @@
 
       /* Підписи осей ставимо через стільки поділок, скільки треба, щоб
          числа не наповзали, — тим самим правилом, що й на числовій осі. */
+      // leg — площину зроблено панеллю «Графік»: осі з літерами, а число на самому краю рамки не ставимо
+      var letters = it.leg != null, tail = Math.max(head * 1.6, letters ? fsz * 1.5 : 0), edge = letters ? fsz * 0.7 : 0;
       if (it.nums !== 0) {
         var everyX = everyNth(m.kx * stepX, fsz * 2.6);
         var everyY = everyNth(m.ky * stepY, fsz * 1.9);
@@ -2587,7 +2603,7 @@
         gridTicks(W.xa, W.xb, stepX).forEach(function (t) {
           if (t.k % everyX || t.k === 0) return;
           var g = m.sx(t.v);
-          if (g > m.x2 - head * 1.6) return;
+          if (g > m.x2 - tail || g < m.x1 + edge) return;
           put(axisNum(t.v, stepX), g, labY + fsz * 0.34);
         });
         ctx.textAlign = 'right';
@@ -2596,7 +2612,7 @@
         gridTicks(W.ya, W.yb, stepY).forEach(function (t) {
           if (t.k % everyY || t.k === 0) return;
           var g = m.sy(t.v);
-          if (g < m.y1 + head * 1.6) return;
+          if (g < m.y1 + tail || g > m.y2 - edge) return;
           put(axisNum(t.v, stepY), labX - fsz * 0.34, g);
         });
         if (onX && onY) {
@@ -2605,6 +2621,17 @@
         }
         ctx.restore();
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      }
+
+      if (letters) {
+        ctx.save();
+        ctx.font = 'italic 600 ' + fsz * 1.1 + 'px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = '#17163A'; ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        [onX && ['x', m.x2 - fsz * 0.5, oy + fsz * 0.85], onY && [axisLetter(it), ox - fsz * 0.75, m.y1 + fsz * 0.55]].forEach(function (L) {
+          if (L) { ctx.strokeText(L[0], L[1], L[2]); ctx.fillText(L[0], L[1], L[2]); }
+        });
+        ctx.restore();
       }
 
       // ---- прямокутники — під кривою
@@ -7073,9 +7100,11 @@
 
   /* Записати функції в площину; поки масштаб не обрали руками (auto), вікно — під них. */
   function fitGraph(it, fns) {
+    fns = fns.map(named);
     it.ex = fns.length ? fns[0].ex : '';
     it.gc = fns.length ? fns[0].c : null;
-    it.more = fns.slice(1).map(function (f) { return { ex: f.ex, c: f.c }; });
+    if (fns.length) it.n = fns[0].n || null;
+    it.more = fns.slice(1);
     if (!it.auto) return;
     var w = Plot.autoWindow(fns.map(function (f) { return fnOf(f.ex); }), fns.map(function (f) { return f.ex; }).join(' '));
     if (it.a && w.square) {

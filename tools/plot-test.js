@@ -25,6 +25,15 @@ val('log2(x)', 8, 3); val('log10(x)', 100, 2); val('sin x / x', 2, Math.sin(2) /
 val('2^3^2', 0, 512); val('1,5x', 2, 3);
 err('x2', 'x^2'); err('', 'порожня'); err('x^', 'обірвалася'); err('qx', 'q'); err('|x', '|'); err('constructor', 'Невідоме');
 
+/* 22.12 (скрин): «в мене функція це буква а, а не у» — задачі з параметром малюють у площині xOa. */
+console.log('• Як функція зветься: ліва частина рівності');
+function split(src, want) { var r = Plot.split(src); ok(r.n + ' | ' + r.ex === want, src + ' → ' + r.n + ' | ' + r.ex + (r.n + ' | ' + r.ex === want ? '' : '   (має бути ' + want + ')')); }
+split('a = x^2 - x - 1', 'a | x^2 - x - 1'); split('а=х^2', 'a | х^2'); split('y=2x', 'y | 2x'); split('у = 2х', 'y | 2х');
+split('f(x) = x^2', 'f(x) | x^2'); split('g ( х ) = 1/x', 'g(x) | 1/x'); split('S = 2x', 'S | 2x'); split('y1 = x', 'y₁ | x'); split('f_2(x)=x', 'f₂(x) | x');
+split('α = x', 'α | x'); split('a=', 'a | '); split('x^2-1', ' | x^2-1'); split('x = 3', ' | x = 3'); split('sin x', ' | sin x'); split('', ' | ');
+val('a = x^2 - x - 1', 3, 5); val('S(x) = 2x', 3, 6);
+err('x = 3', '=');
+
 console.log('• Формула з рукопису (LaTeX розпізнавача)');
 function tex(src, x, want) { var ex = Plot.fromTex(src), r = ex && Plot.compile(ex); ok(r && r.f && near(r.f(x), want), src + ' → ' + ex + (r && r.err ? '   («' + r.err + '»)' : '')); }
 tex('y = x^{2} - 3x + 1', 2, -1); tex('f(x)=\\frac{x+1}{x-1}', 3, 2); tex('y=\\sqrt{x+1}', 8, 3); tex('y=\\sqrt[3]{x}', 27, 3);
@@ -33,6 +42,9 @@ tex('y = \\log_{2} x', 8, 3); tex('y=\\frac{1}{2}x\\cdot x', 4, 8); tex('$y = e^
 tex('\\begin{aligned} y &= x^2 \\end{aligned}', 3, 9); tex('y=\\log_{5}{x}', 25, 2); tex('y=\\log_2(x+1)', 7, 3);
 ok(Plot.fromTex('y=\\frac{1}{x}') === '1/x' && Plot.fromTex('y=2\\frac{3}{x}') === '2(3/x)' && Plot.fromTex('y=\\frac{x+1}{2}') === '(x+1)/2', 'дріб — без зайвих дужок');
 ok(Plot.fromTex('AB = 5') === null, 'не функція від x — нічого');
+function named(src, want) { var got = Plot.functionsIn([{ kind: 'math', tex: src }]).join('; '); ok(got === want, src + ' → ' + got + (got === want ? '' : '   (має бути ' + want + ')')); }
+named('a = x^{2} - x - 1', 'a = x^2 - x - 1'); named('a=\\frac{1}{x}', 'a = 1/x'); named('f_{1}(x) = 2x', 'f₁(x) = 2x'); named('y = 2x', '2x');
+named('x = 2', ''); named('AB = x', '');
 var many = Plot.functionsIn([{ kind: 'text', tex: 'Побудуйте $y=x^2$ і $y=2x+3$' }, { kind: 'math', tex: '\\begin{aligned} y&=x \\\\ y&=\\sin x\\end{aligned}' }, { kind: 'figure', tex: 'y=x' }]);
 ok(many.length === 4 && near(Plot.compile(many[1]).f(1), 5), 'кілька формул у тексті й рядками — усі (' + many.join('; ') + ')');
 

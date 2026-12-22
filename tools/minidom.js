@@ -132,8 +132,13 @@ var D = {
   /** Набрати в полі: літера за літерою, як людина. */
   type: function (field, text) {
     field.focus();
-    for (var i = 1; i <= text.length; i++) { field.value = text.slice(0, i); field.fire('input'); }
-    if (!text) { field.value = ''; field.fire('input'); }
+    field.value = '';
+    for (var i = 0; i < text.length; i++) {
+      field.value += text.charAt(i);
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.fire('input');
+    }
+    if (!text) field.fire('input');
   },
   key: function (el, key, extra) { return el.fire('keydown', Object.assign({ key: key }, extra)); },
   click: function (el) { if (!el) throw new Error('такої кнопки немає'); return el.fire('click'); },

@@ -11,7 +11,7 @@
   var U = window.U, icon = window.icon;
   var G = {};
   var item = null;              // площина, яку правимо; null — графіка ще немає
-  var rows = [];                // [{ src — як набрано, ex — остання справна формула, c — колір }]
+  var rows = [];                // [{ n — як зветься (y, a, f(x)), src — як набрано, ex — остання справна формула, c — колір }]
   var writing = false;          // зміна йде від панелі: перечитувати її не треба
 
   function box() { return document.querySelector('[data-graph]'); }
@@ -25,7 +25,16 @@
     return Board.GRAPH_COLORS.filter(function (c) { return !rows.some(function (r) { return r.c === c; }); })[0] || Board.GRAPH_COLORS[0];
   }
 
-  function fnsOf() { return rows.filter(function (r) { return r.ex; }).map(function (r) { return { ex: r.ex, c: r.c }; }); }
+  /** Наступна функція: після f(x) — g(x), після y₁ — y₂, а просто «a» — знову a: параметр у задачі один. */
+  function nextName(n) {
+    var at = ['f(x)', 'g(x)', 'h(x)'].indexOf(n);
+    return at >= 0 ? ['g(x)', 'h(x)', 'p(x)'][at] : n.replace(/[₀-₈]/, function (d) { return String.fromCharCode(d.charCodeAt(0) + 1); });
+  }
+
+  function fnsOf() { return rows.filter(function (r) { return r.ex; }).map(function (r) { return { ex: r.ex, c: r.c, n: r.n }; }); }
+
+  /** Функції рядком — порівняти, чи на дошці те саме, що в панелі. */
+  function sig(fns) { return fns.map(function (f) { return [f.ex, f.c, f.n || 'y'].join('\n'); }).join('\n'); }
 
   /* ---------- Вигляд ---------- */
 
@@ -38,7 +47,8 @@
   function rowHtml(r, i) {
     return '<div class="graph-row" data-row="' + i + '">' +
       '<button class="graph-row__c" data-gcolor style="background:' + U.esc(r.c) + '" title="Інший колір"></button>' +
-      '<span class="graph-row__y">y =</span>' +
+      '<input class="graph-row__n" data-gname value="' + U.esc(r.n) + '" size="3" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false"' +
+        ' aria-label="Назва функції" title="Як зветься функція: y, a, f(x)…"><span class="graph-row__y">=</span>' +
       '<input class="input" data-gex value="' + U.esc(r.src) + '" placeholder="' + (i ? 'ще одна функція' : 'x^2, sin x, 1/x') +
         '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Формула">' +
       '<button class="icon-btn" data-gdel title="Прибрати"' + (r.src ? '' : ' hidden') + '>' + icon('x', 15) + '</button>' +
@@ -92,7 +102,7 @@
   function render() {
     var b = box();
     if (!b) return;
-    if (!rows.length || rows[rows.length - 1].src) rows.push({ src: '', ex: '', c: freeColor() });
+    if (!rows.length || rows[rows.length - 1].src) rows.push({ n: rows.length ? nextName(rows[rows.length - 1].n) : (item && item.n) || 'y', src: '', ex: '', c: freeColor() });
     b.innerHTML = '<div class="board-log__head"><b>Графік</b><button class="icon-btn" data-act="board-graph" aria-label="Закрити" title="Закрити">' +
         icon('x', 16) + '</button></div>' +
       '<div class="graph-body"><div data-grows>' + rows.map(rowHtml).join('') + '</div>' +
@@ -110,16 +120,19 @@
     try { engine().setGraph(item, patch); } finally { writing = false; }
   }
 
+  /** Формули з рядків — на графік; без жодної формули лишається літера осі. */
+  function redraw() { change({ n: rows[0].n, fns: fnsOf() }); }
+
   function load(it) {
     item = it;
-    rows = it ? Board.graphFns(it).map(function (f) { return { src: f.ex, ex: f.ex, c: f.c }; }) : [];
+    rows = it ? Board.graphFns(it).map(function (f) { return { n: f.n || 'y', src: f.ex, ex: f.ex, c: f.c }; }) : [];
     render();
   }
 
   function create(exs) {
     writing = true;
     try { item = engine().addGraph(exs, { right: inset() }); } finally { writing = false; }
-    if (item) change({ fns: exs.length ? fnsOf() : [] });
+    if (item) redraw();
   }
 
   function focusRow(i) {
@@ -127,9 +140,30 @@
     if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   }
 
+  /** Набрали «a = …» у полі формули: назва йде ліворуч, у полі лишається формула, курсор — де був. */
+  function takeName(el, input, r) {
+    var S = Plot.split(input.value), ex = S.n ? S.ex : input.value.replace(/^\s+/, '');
+    var at = Math.max(0, ex.length - (input.value.length - input.selectionEnd));
+    if (ex === input.value) return;
+    if (S.n) r.n = el.querySelector('[data-gname]').value = S.n;
+    input.value = ex;
+    input.setSelectionRange(at, at);
+  }
+
+  /** Змінили назву біля формули. Недописану чи дивну («f(») не беремо: лишається попередня. */
+  function renamed(input) {
+    var i = Number(input.closest('[data-row]').getAttribute('data-row')), n = Plot.split(input.value + '=').n;
+    if (!n || n === rows[i].n) return;
+    rows[i].n = n;
+    var next = box().querySelectorAll('[data-gname]')[i + 1];
+    if (next && !rows[i + 1].src) next.value = rows[i + 1].n = nextName(n);
+    redraw();
+  }
+
   /** Рядок змінили. enter — людина закінчила: тоді й помилку показуємо, і графік створюємо. */
   function typed(input, enter) {
     var el = input.closest('[data-row]'), i = Number(el.getAttribute('data-row')), r = rows[i];
+    takeName(el, input, r);
     r.src = input.value.trim();
     var res = r.src ? Plot.compile(r.src) : { err: '' };
     if (!r.src || !res.err) r.ex = r.src;                        // з недописаною формулою лишається попередня крива
@@ -137,7 +171,7 @@
     err.hidden = !(enter && res.err);
     err.textContent = res.err || '';
     el.querySelector('[data-gdel]').hidden = !r.src;
-    if (item) change({ fns: fnsOf() });
+    redraw();
     if (item && item.asy) renderTools();
     if (!enter || !r.src || res.err) return;
     if (!item) create([r.ex]);
@@ -162,10 +196,10 @@
       var cs = Board.GRAPH_COLORS;
       r.c = cs[(cs.indexOf(r.c) + 1) % cs.length];
       t.style.background = r.c;
-      change({ fns: fnsOf() });
+      redraw();
     } else if (t.hasAttribute('data-gdel')) {
       rows.splice(rows.indexOf(r), 1);
-      change({ fns: fnsOf() });
+      redraw();
       render();
     } else if (t.hasAttribute('data-gkey')) insert(t.getAttribute('data-gkey'));
     else if (t.hasAttribute('data-gchip')) {
@@ -197,6 +231,7 @@
   function onInput(e) {
     var t = e.target;
     if (t.hasAttribute('data-gex')) typed(t, false);
+    else if (t.hasAttribute('data-gname')) renamed(t);
     else if (t.hasAttribute('data-grn')) {
       change({ rn: Number(t.value) });
       box().querySelector('[data-grnval]').textContent = t.value;
@@ -210,7 +245,16 @@
 
   function onKey(e) {
     if (e.key === 'Escape') { e.stopPropagation(); G.toggle(); return; }
-    if (e.key === 'Enter' && e.target.hasAttribute('data-gex')) { e.preventDefault(); typed(e.target, true); }
+    if (e.key !== 'Enter') return;
+    if (e.target.hasAttribute('data-gex')) { e.preventDefault(); typed(e.target, true); }
+    if (e.target.hasAttribute('data-gname')) focusRow(Number(e.target.closest('[data-row]').getAttribute('data-row')));
+  }
+
+  /** Пішли з поля назви: порожнє — це y, недописане — те, що було. */
+  function onLeave(e) {
+    if (!e.target.hasAttribute('data-gname')) return;
+    if (!e.target.value.trim()) { e.target.value = 'y'; renamed(e.target); }
+    e.target.value = rows[Number(e.target.closest('[data-row]').getAttribute('data-row'))].n;
   }
 
   /* ---------- Назовні ---------- */
@@ -226,6 +270,7 @@
       b.addEventListener('click', onClick);
       b.addEventListener('input', onInput);
       b.addEventListener('keydown', onKey);
+      b.addEventListener('focusout', onLeave);
       b.addEventListener('focusin', function (e) { if (e.target.hasAttribute('data-gex')) lastInput = e.target; });
     }
     load(selected());
@@ -242,8 +287,7 @@
     if (writing || !isOpen()) return;
     var s = selected();
     var it = s || (item && engine().items().filter(function (x) { return x.id === item.id; })[0]) || null;
-    var same = it && item && it.id === item.id &&
-      JSON.stringify(Board.graphFns(it)) === JSON.stringify(fnsOf());
+    var same = it && item && it.id === item.id && sig(Board.graphFns(it)) === sig(fnsOf());
     if (same) { item = it; if (!box().contains(document.activeElement)) renderTools(); return; }
     if (it || item) load(it);
   };

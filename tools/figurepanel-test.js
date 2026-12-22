@@ -9,17 +9,11 @@
 
 'use strict';
 var T = require('./cabinet'), D = require('./minidom');
-var world = T.world, ok = T.ok, same = T.same, scenario = T.scenario;
+var ok = T.ok, same = T.same, scenario = T.scenario;
 
-/* Відкрита дошка: b — рушій, panel і card — частини сторінки, open() — кнопка «Креслення». */
+/* Відкрита дошка (cabinet.js) і що на ній роблять: open() — кнопка «Креслення». */
 function desk() {
-  var w = world(), st = w.student('Мусаед'), les = w.lesson(st, '2026-12-13T19:00:00');
-  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), log: w.live('[data-stlog]'), bar: w.live('[data-sel-bar]') };
-  ['panel', 'card', 'graph', 'log'].forEach(function (k) { d[k].hidden = true; });
-  w.open(les);
-  w.V.boardActions['board-slide-add']();
-  d.b = w.V.boardEngine();
-  d.b.scale = 1; d.b.cam = { x: 0, y: 0 };
+  var d = T.desk(), w = d.w;
   d.open = function () { w.V.boardActions['board-figure'](); };
   d.field = function () { return d.panel.querySelector('[data-fcond]'); };
   d.says = function () { var e = d.panel.querySelector('[data-ferr]'); return e.hidden ? '' : e.textContent; };

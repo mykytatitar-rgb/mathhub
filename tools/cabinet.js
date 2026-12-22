@@ -1,4 +1,4 @@
-/* Кабінет із дошкою — для перевірок (share-test.js, boardview-test.js).
+/* Кабінет із дошкою — для перевірок (share-test.js, boardview-test.js, figurepanel-test.js, graphpanel-test.js).
 
    Справжні store.js, cloud.js, forms.js, views-board.js і рушій дошки.
    Підставне лише те, чого поза браузером немає: сторінка (fakedom.js),
@@ -262,4 +262,17 @@ function world() {
   return w;
 }
 
-module.exports = { world: world, ok: ok, same: same, settle: settle, scenario: scenario, run: run, OLD: OLD, MINUTE: MINUTE };
+/* Відкрита дошка з порожнім слайдом: b — рушій; panel («Креслення»), card (картка частини фігури), graph, log — панелі,
+   усі закриті; bar — панель виділеного. */
+function desk() {
+  var w = world(), les = w.lesson(w.student('Мусаед'), '2026-12-13T19:00:00');
+  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), log: w.live('[data-stlog]'), bar: w.live('[data-sel-bar]') };
+  ['panel', 'card', 'graph', 'log'].forEach(function (k) { d[k].hidden = true; });
+  w.open(les);
+  w.V.boardActions['board-slide-add']();
+  d.b = w.V.boardEngine();
+  d.b.scale = 1; d.b.cam = { x: 0, y: 0 };
+  return d;
+}
+
+module.exports = { world: world, desk: desk, ok: ok, same: same, settle: settle, scenario: scenario, run: run, OLD: OLD, MINUTE: MINUTE };

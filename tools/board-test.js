@@ -2141,6 +2141,34 @@ scenario('Віддалили осі — синус лишається синус
   ok(e.Board.bakePrimitives(g).length < 300, 'а в стару копію уроку їде небагато ліній: ' + e.Board.bakePrimitives(g).length);
 });
 
+/* 22.12 (скрин): «в мене функція це буква "а", а не "у"» — параметр у площині xOa. */
+scenario('Функцію названо «a» — так і в підписі, і біля осі', function () {
+  var e = engine({ plot: true }), b = e.b, g = b.addGraph(['a = x^2 - x - 1']);
+  function texts() { return words(b).filter(function (x) { return !/^[−\d,]+$/.test(x); }); }
+  same(JSON.stringify(e.Board.graphFns(g)), '[{"ex":"x^2 - x - 1","c":"#1358F5","n":"a"}]', 'назва — окремо від формули');
+  same(texts().slice().sort().join(' | '), 'a | a = x² − x − 1 | x', 'підпис, осі x та a — і жодного «y»');
+  same([g.xa, g.ya, words(b).filter(function (x) { return x === '−5'; }).length, words(b).filter(function (x) { return x === '−3'; }).length].join(), '-5,-3,0,1', 'числа на самому краю не вилазять за рамку: −5 немає, −3 — лише на осі x');
+  b.setGraph(g, { fns: [{ ex: '1/x+2', c: '#000000', n: 'a' }], asy: 1 });
+  ok(texts().indexOf('a = 2') >= 0 && texts().indexOf('y = 2') < 0, 'асимптота теж «a = 2»: ' + texts().join(' '));
+  same(e.Board.asymptotes(g)[0].h.join(), 'a = 2', 'і в переліку панелі');
+  b.setGraph(g, { asy: 0, der: 1, tan: 1, pts: 1, one: 1, p1: 1, fns: [{ ex: 'x^2', c: '#000000', n: 'a' }] });
+  ok(texts().indexOf('a ′(x)') >= 0 && texts().indexOf('a ′(1) = 2') >= 0, 'похідна — a ′: ' + texts().join(' '));
+  b.setGraph(g, { der: 0, tan: 0, pts: 0, fns: [{ ex: 'x^2', c: '#000000', n: 'f(x)' }, { ex: '2x', c: '#111111', n: 'g(x)' }] });
+  same(texts().filter(function (x) { return !/;/.test(x); }).sort().join(' | '), 'f(x) = x² | g(x) = 2x | x | y', 'f(x) і g(x) — вісь y');
+  b.setGraph(g, { fns: [{ ex: 'x^2', c: '#000000', n: 'a' }, { ex: '2x', c: '#111111' }] });
+  ok(texts().indexOf('y') >= 0 && texts().indexOf('a') < 0, 'одна «a», друга «y» — вісь лишається y');
+  b.setGraph(g, { fns: [{ ex: 'x^2', c: '#000000', n: 'a₁' }, { ex: '2x', c: '#111111', n: 'a₂' }] });
+  ok(texts().indexOf('a') >= 0 && texts().indexOf('y') < 0, 'a₁ і a₂ — вісь a');
+  b.setGraph(g, { fns: [], n: 'a' });
+  same(texts().join(' '), 'x a', 'самі осі — теж з обраною буквою');
+
+  // старе лишається, як було
+  b.items().length = 0;
+  b.items().push({ id: 'o', t: 'f', c: '#000', w: 3, ex: 'f(x) = x^2', a: [0, 0, 500, 500], pts: 0 });
+  same(texts().join(' '), '', 'на старій площині букв біля осей не додалось');
+  same(JSON.stringify(e.Board.graphFns(b.items()[0])), '[{"ex":"x^2","c":"#1358F5","n":"f(x)"}]', 'а назва зі старої формули читається');
+});
+
 scenario('Інтеграл прямокутниками, похідна, нулі', function () {
   var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2']);
   function texts() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); paint = null; return t.join(' # '); }
@@ -2241,7 +2269,8 @@ scenario('Асимптоти на графіку: усі три види, з т�
     b.setGraph(g, Object.assign({ asy: 1, grid: 0, nums: 0, leg: 0 }, w));
     paint = []; b.render(); frameNow(b);
     var p = paint; paint = null;
-    return { g: g, p: p, t: p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(' # ') };
+    // самі літери осей (x, y) тут не рахуємо
+    return { g: g, p: p, t: p.filter(function (x) { return x.op === 'fillText' && x.a[0].length > 1; }).map(function (x) { return x.a[0]; }).join(' # ') };
   }
   var r = look('(x^2+1)/(x-1)');
   ok(/x = 1( |$)/.test(r.t) && r.t.indexOf('y = x + 1') >= 0, 'вертикальна x = 1 і похила y = x + 1 (' + r.t + ')');

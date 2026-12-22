@@ -1258,7 +1258,10 @@
 .graph-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 7px; }
 .graph-row .input { flex: 1; min-width: 0; padding: 8px 10px; font-size: 16px; }
 .graph-row__c { width: 18px; height: 18px; flex: none; border: 0; border-radius: 50%; cursor: pointer; padding: 0; }
-.graph-row__y { font-weight: 650; font-size: 14px; color: var(--muted); }
+.graph-row__y, .graph-row__n { font: 650 15px/1.2 "Source Serif 4", Georgia, serif; color: var(--ink-2); }
+.graph-row__n { field-sizing: content; min-width: 24px; max-width: 58px; padding: 5px 4px; text-align: center;
+  border: 0; border-bottom: 1px dashed var(--line); border-radius: 6px 6px 0 0; background: none; }
+.graph-row__n:hover, .graph-row__n:focus { background: var(--blue-50); outline: none; }
 .graph-row__err { flex-basis: 100%; padding-left: 25px; font-size: 12px; color: var(--red-ink); }
 .graph-row [hidden], .graph-row__err[hidden] { display: none; }
 .graph-keys, .graph-chips { display: flex; flex-wrap: wrap; gap: 5px; }

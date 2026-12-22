@@ -435,22 +435,10 @@
         syncToolButtons(t); renderOpts(); FigureCard.close();
         if (t === 'arc') hint('Дуга: натисніть у центрі й ведіть до початку дуги, далі — ведіть по колу');
       },
-      /* Указка — учневі, тим самим живим каналом уроку. На прихованому
-         слайді нікуди не їде: учень його не бачить. */
-      onLaser: function (m) {
-        if (!cur || !cur.live) return;
-        var s = cur.board.slides[cur.index];
-        if (!s || s.hidden || s.id !== m.sl) return;
-        cur.live.send('lz', m, true);
-      },
-      // відео чи GIF: учень бачить те саме (не з прихованого слайда)
-      onMedia: function (m) {
-        if (!cur || !cur.live) return;
-        var s = cur.board.slides[cur.index];
-        if (!s || s.hidden || s.id !== m.sl) return;
-        cur.live.send('md', m, true);
-        if (m.op !== 'scene') updateSelBar();
-      },
+      // указка; точка, що котиться по графіку; відео чи GIF — учень бачить те саме
+      onLaser: function (m) { showStudent('lz', m); },
+      onRoll: function (m) { showStudent('pt', m); },
+      onMedia: function (m) { if (showStudent('md', m) && m.op !== 'scene') updateSelBar(); },
       // сцена намалювала перший кадр — на обкладинку; не побудувалась — запамʼятати чому
       onScenePoster: function (id, url) { scenePoster(id, url); },
       onSceneError: function (id, msg) { sceneErr[id] = msg; updateSelBar(); },
@@ -1398,6 +1386,14 @@
     if (cur.live) { cur.live.leave(); cur.live = null; }
     cur.liveToken = null;
     paintPeer();
+  }
+
+  /** Показати учневі одразу, живим каналом уроку. З прихованого слайда нікуди не їде: учень його не бачить. */
+  function showStudent(event, m) {
+    var s = cur && cur.live && cur.board.slides[cur.index];
+    if (!s || s.hidden || s.id !== m.sl) return false;
+    cur.live.send(event, m, true);
+    return true;
   }
 
   function joinLive() {

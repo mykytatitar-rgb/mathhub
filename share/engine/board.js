@@ -4356,6 +4356,26 @@
     return null;
   };
 
+  /* Точку котять — учень бачить це одразу: де вона, їде живим каналом (opts.onRoll → showRoll). Сама правка
+     записується, коли точку відпустили. */
+  Board.prototype._rolled = function (it) {
+    var self = this;
+    if (!this.opts.onRoll || this._rollSend) return;
+    this._rollSend = setTimeout(function () {
+      self._rollSend = null;
+      if (self.slide) self.opts.onRoll({ sl: self.slide.id, id: it.id, x: it.p1, f: it.pf || 0 });
+    }, 70);
+  };
+
+  /** Репетитор котить точку: показати її там. Це не правка — в історію й на сервер не йде. */
+  Board.prototype.showRoll = function (m) {
+    if (!m || !this.slide || m.sl !== this.slide.id || !isFinite(parseFloat(m.x))) return;
+    var it = this.items().filter(function (x) { return x.t === 'f' && x.id === m.id; })[0];
+    if (!it) return;
+    it.p1 = Number(m.x); it.pf = Number(m.f) || 0;
+    if (!this.draft) this.render();            // саме пише — перемалюється разом зі штрихом
+  };
+
   /** Площина hit, якщо її точку можна котити, взявши криву тут (w), — інакше null. */
   Board.prototype._rollAt = function (w, hit) {
     if (!hit || hit.t !== 'f' || !hit.one || hit.pts === 0) return null;
@@ -6052,7 +6072,7 @@
 
     if (this._resize) {
       var rz = this._resize, rot0 = rz.item.rot || 0;
-      if (rz.id === 'fx1' && rz.item.one) rollPoint(rz.item, w.x, w.y, 1 / this.scale, e.shiftKey);
+      if (rz.id === 'fx1' && rz.item.one) { rollPoint(rz.item, w.x, w.y, 1 / this.scale, e.shiftKey); this._rolled(rz.item); }
       else resizeByHandle(rz.item, rz.id, w.x + rz.dx, w.y + rz.dy, e.shiftKey);
       if (rz.id === 'rot') turnOnCircle(this.items(), rz.item, { deg: (rz.item.rot || 0) - rot0 });
       this.render();

@@ -2217,6 +2217,35 @@ scenario('Функцію названо «a» — так і в підписі, �
   same(JSON.stringify(e.Board.graphFns(b.items()[0])), '[{"ex":"x^2","c":"#1358F5","n":"f(x)"}]', 'а назва зі старої формули читається');
 });
 
+scenario('Точку котять — учень бачить це одразу, а не коли її відпустили', function () {
+  var sent = [], due = [], e = engine({ plot: true, setTimeout: function (fn) { due.push(fn); return due.length; } }), b = e.b, g = b.addGraph(['x^2', '4 - x']);
+  function wait() { due.splice(0).forEach(function (fn) { fn(); }); }
+  b.setGraph(g, { xa: -5, xb: 5, ya: -3, yb: 5, a: [100, 100, 900, 740], pts: 1, one: 1, p1: 1, cross: 0, leg: 0 });
+  b.opts.onRoll = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
+  function to(x, y) { b._pointerMove(penEv(pid, 500 + 80 * x, 500 - 80 * y)); }
+  pid++; wait();
+  b._pointerDown(penEv(pid, 580, 420)); to(1.2, 1.44); to(1.3, 1.69); to(1.4, 1.96);
+  same(sent.length, 0, 'не на кожен рух миші');
+  wait(); same(JSON.stringify(sent), JSON.stringify([{ sl: 'sl1', id: g.id, x: 1.4, f: 0 }]), 'а раз на мить — де точка тепер');
+  to(-0.9, 4.9); b._pointerUp(penEv(pid, 428, 108)); wait();
+  same([sent.length, sent[1].x, sent[1].f].join(), '2,-0.9,1', 'останнє місце — завжди, і на якій кривій');
+
+  var s = engine({ plot: true }), n = 0, copy = JSON.parse(JSON.stringify(g));
+  copy.p1 = 1; copy.pf = 0;
+  s.b.setSlide({ id: 'sl1', items: [copy], bg: 'blank' }); s.b.opts.onChange = function () { n++; };
+  function at() { return words(s.b).filter(function (x) { return /;/.test(x); }).join(); }
+  same(at(), '(1; 1)', 'в учня — де була');
+  s.b.showRoll(sent[0]); same(at(), '(1,4; 1,96)', 'поїхала');
+  s.b.showRoll(sent[1]); same(at(), '(−0,9; 4,9)', 'і на другу криву');
+  [null, {}, { sl: 'інший', id: g.id, x: 2 }, { sl: 'sl1', id: 'нема', x: 2 }, { sl: 'sl1', id: g.id, x: 'два' }, { sl: 'sl1', id: g.id, x: 1 / 0 }].forEach(function (m) { s.b.showRoll(m); });
+  same([at(), n].join(' '), '(−0,9; 4,9) 0', 'чуже й зіпсоване — повз; і це не правка учня');
+  s.b.showRoll({ sl: 'sl1', id: g.id, x: 1, f: '__proto__' }); same(at(), '(1; 1)', 'дивний номер кривої — перша');
+  var full = 0, render = s.b.render; s.b.render = function () { full++; render.call(s.b); };
+  s.b.draft = { t: 'p', c: '#000', w: 2, d: [10, 10] }; s.b.showRoll(sent[0]);
+  same(full, 0, 'учень саме пише — слайд під його пером не перемальовуємо');
+  s.b.draft = null; same(at(), '(1,4; 1,96)', 'дописав — точка вже там');
+});
+
 /* 22.12 (скрини): «функція перетини нічого не змінює» — графік був один, перетинати не було чого, а кнопка світилась. */
 scenario('Перетини з осями: нулі й точка на осі y', function () {
   var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2 - x - 1']);

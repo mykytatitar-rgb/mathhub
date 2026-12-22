@@ -142,4 +142,21 @@ scenario('«Точка» — без дотичної й з координата�
   ok(/^\(2,\d+; −?\d/.test(d.said()), 'за x = 1 кривої немає — точка там, де вона є: ' + d.said());
 });
 
+scenario('Точку котять — учневі живим каналом; з прихованого слайда — ні', async function () {
+  var w = T.world(), sent = [];
+  w.screen.Live = { connected: function () { return true; }, available: function () { return true; },
+    join: function (name) { return { send: function (ev, m) { if (ev === 'pt') sent.push([name, m.x].join()); return true; }, leave: function () {} }; } };
+  w.open(w.lesson(w.student('Мусаед'), '2026-12-13T19:00:00', { link: 'посилання' }));
+  var b = w.V.boardEngine(), g = b.addGraph(['x^2']), s = b.slide;
+  b.scale = 1; b.cam = { x: 0, y: 0 };
+  b.setGraph(g, { a: [100, 100, 900, 740], xa: -5, xb: 5, ya: -3, yb: 5, pts: 1, one: 1, p1: 1, leg: 0 });
+  function ev(x, y) { return { pointerId: 7, button: 0, clientX: x, clientY: y, preventDefault: function () {} }; }
+  async function roll(x) { b._pointerDown(ev(580, 420)); b._pointerMove(ev(500 + 80 * x, 500 - 80 * x * x)); b._pointerUp(ev(500 + 80 * x, 500 - 80 * x * x)); await w.wait(500); }
+  await roll(1.4);
+  same(sent.join(' '), 'посилання,1.4', 'поїхала — і учень знає');
+  b.setGraph(g, { p1: 1 }); s.hidden = 1; sent.length = 0;
+  await roll(1.4);
+  same(sent.join(' '), '', 'слайд прихований — учневі про нього ні слова');
+});
+
 T.run();

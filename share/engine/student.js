@@ -864,6 +864,8 @@
       if (pres && pres.message(event, data)) return;   // «я тут» репетитора
       // указка репетитора: показує місце на слайді й сама згасає
       if (event === 'lz') { if (engine.showLaser) engine.showLaser(data); return; }
+      // точка котиться по графіку
+      if (event === 'pt') { if (engine.showRoll) engine.showRoll(data); return; }
       // відео чи GIF на дошці: відкрили, пустили, зупинили, закрили — так само в учня
       if (event === 'md') { if (engine.showMedia) engine.showMedia(data); return; }
       if (event === 'ops' && data.ops) {

@@ -935,7 +935,9 @@ scenario('Дошка, на яку в учня вже є посилання, — 
 
 /* Огляд v274: портал і «Перенести на іншу дошку» питають про дошку кожного
    уроку, і кожне питання перечитувало всю історію учня (ще й розбирало
-   записи з localStorage) — вкладка завмирала на секунди посеред уроку. */
+   записи з localStorage) — вкладка завмирала на секунди посеред уроку.
+   Рахуємо прочитане, а не мілісекунди: коли процесор зайнятий, той самий код
+   іде в кілька разів довше, і поріг 500 мс падав без жодної правки (17.12.26). */
 scenario('Дошки всіх уроків великої бази рахуються за мить', function () {
   var f = freshStore(), S = f.S, at = {};
   var n = 0;
@@ -950,10 +952,25 @@ scenario('Дошки всіх уроків великої бази рахуют�
     }
   }
   f.ctx.localStorage.setItem('mathhub_board_at', JSON.stringify(at));
-  var lessons = S.db().lessons, t0 = Date.now();
-  lessons.forEach(function (l) { S.boardLesson(S.boardOf(l.id)); });
-  var ms = Date.now() - t0;
-  ok(ms < 500, lessons.length + ' уроків: дошка й урок на ній за ' + ms + ' мс (до огляду — секунди)');
+
+  // один прохід — прочитано стільки записів, скільки їх у списку
+  function passes(name) {
+    var list = S.db()[name], reads = 0;
+    S.db()[name] = new Proxy(list, { get: function (t, k) { var v = t[k]; if (v && v.id) reads++; return v; } });
+    return function () { return reads / list.length; };
+  }
+  var lessons = S.db().lessons, inLessons = passes('lessons'), inBoards = passes('boards');
+  var local = f.ctx.localStorage, getItem = local.getItem, asked = 0;
+  local.getItem = function (k) { asked++; return getItem(k); };
+  var found = lessons.filter(function (l) { return S.boardLesson(S.boardOf(l.id)); });
+  same(found.length, lessons.length, lessons.length + ' уроків: кожен знає свою дошку й урок на ній');
+  function few(total, what) {
+    var each = total / lessons.length;
+    ok(each < 10, 'на один урок ' + what + ' — ' + each.toFixed(1) + ' (має бути менше 10, хоч уроків в учня 60)');
+  }
+  few(inLessons(), 'проходів списком уроків');
+  few(inBoards(), 'проходів списком дошок');
+  few(asked, 'читань localStorage');
 });
 
 /* 04.12: час із Telegram (ISO з «Z») показувався на дві години раніше — читався як місцевий. */

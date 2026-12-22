@@ -339,6 +339,27 @@ scenario('Картка не закриває того, що підписують
   });
 });
 
+/* 22.12, на стенді: вершина праворуч, далі — панель, і картка лягала ліворуч, просто на кут, який підписують;
+   картка висоти закривала пів трикутника, хоч поруч було порожньо. */
+scenario('Поруч із фігурою є місце — картка стає там, а не на самій фігурі', function () {
+  [false, true].forEach(function (panel) {
+    var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [300, 270, 640, 470], lb: 1 }, out = [];
+    if (panel) d.open();
+    d.b.items().push(t); d.b.addConstruction(t, { k: 'height', i: 1 }); d.b.setTool('select');
+    var P = d.w.screen.Board.shapePoints(t), s = d.w.screen.Constructions.resolve(d.b.constructionsOf(t)[0], t).segs[0];
+    function inside(x, y) { return [0, 1, 2].every(function (i) { var p = P[i], q = P[(i + 1) % 3], o = P[(i + 2) % 3]; function side(x, y) { return (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]); } return side(x, y) * side(o[0], o[1]) > 0; }); }
+    [P[0], P[1], P[2]].concat([0, 1, 2].map(function (i) { var q = P[(i + 1) % 3]; return [P[i][0] * 0.6 + q[0] * 0.4, P[i][1] * 0.6 + q[1] * 0.4]; }), [[s[0] * 0.4 + s[2] * 0.6, s[1] * 0.4 + s[3] * 0.6]]).forEach(function (p) {
+      var c = d.card, l, u, n = 0;
+      d.b.setSelection([t]); tap(d.b, p[0], p[1]);
+      l = parseFloat(c.style.left); u = parseFloat(c.style.top);
+      for (var i = 0; i <= 24; i++) for (var j = 0; j <= 12; j++) if (inside(l + i * 10, u + j * 10)) n++;
+      out.push(Math.round(n / 3.25) + (c.hidden ? '!' : ''));
+      D.key(c.querySelector('[data-cval]'), 'Enter');
+    });
+    ok(out.every(function (x) { return Number(x) <= 6; }), (panel ? 'панель відкрита' : 'сама дошка') + ': на фігурі — ' + out.join(', ') + ' % картки');
+  });
+});
+
 scenario('Торкнувся висоти — підпис, літера, прибрати; кола — радіус у цю точку', function () {
   var d = desk();
   d.open();

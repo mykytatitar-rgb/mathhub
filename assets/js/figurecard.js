@@ -110,20 +110,33 @@
     return { x: p[0], y: p[1], d: [(p[0] - c[0]) / r, (p[1] - c[1]) / r] };
   }
 
-  /** Картка w×h у бік d від точки s, але в межах екрана: { x, y, gap — скільки px лишилось до точки }. */
+  /** Картка w×h у бік d від точки s, але в межах екрана. */
   function spot(s, d, w, h) {
     var e = engine(), far = 40 + Math.abs(d[0]) * w / 2 + Math.abs(d[1]) * h / 2;
-    var x = Math.max(8, Math.min(e.cssW - window.FigurePanel.inset() - w - 8, s.x + d[0] * far - w / 2));
-    var y = Math.max(8, Math.min(e.cssH - h - 8, s.y + d[1] * far - h / 2));
-    return { x: Math.round(x), y: Math.round(y), gap: Math.hypot(Math.max(x - s.x, 0, s.x - x - w), Math.max(y - s.y, 0, s.y - y - h)) };
+    return { x: Math.round(Math.max(8, Math.min(e.cssW - window.FigurePanel.inset() - w - 8, s.x + d[0] * far - w / 2))),
+      y: Math.round(Math.max(8, Math.min(e.cssH - h - 8, s.y + d[1] * far - h / 2))) };
   }
 
-  /** Поруч із частиною, назовні від фігури; край екрана не пускає — збоку чи знизу: те, що підписують, лишається на видноті. */
+  /** Чим погане місце p: далеко від частини s (px) чи закриває фігуру (точка сітки 9×5 — як 12 px); саму частину закривати не можна. */
+  function harm(p, w, h, s, fig) {
+    var gap = Math.hypot(Math.max(p.x - s.x, 0, s.x - p.x - w), Math.max(p.y - s.y, 0, s.y - p.y - h)), n = 0;
+    if (gap < 24) return 1e6 - gap;
+    for (var i = 0; i < 45; i++) {
+      var q = engine().toWorld(p.x + w * (i % 9) / 8, p.y + h * Math.floor(i / 9) / 4);
+      if (Board.insideShape(fig, q.x, q.y)) n++;
+    }
+    return gap + n * 12;
+  }
+
+  /** Поруч із частиною або скраю самої фігури — там, де картка найменше закриває: те, що підписують, лишається на видноті. */
   C.place = function () {
-    var el = card(), a = anchor(), s = engine().toScreen(a.x, a.y), dx = a.d[0] < 0 ? -1 : 1, dy = a.d[1] < 0 ? -1 : 1, best = null;
-    [a.d, [dx, 0], [0, dy], [-dx, 0], [0, -dy]].forEach(function (d) {
-      var p = spot(s, d, el.offsetWidth, el.offsetHeight);
-      if (!best || (best.gap < 24 && p.gap > best.gap)) best = p;
+    var el = card(), w = el.offsetWidth, h = el.offsetHeight, e = engine(), a = anchor(), s = e.toScreen(a.x, a.y), best = null;
+    var fig = e.selectedFigure(), b = Board.itemBounds(fig), p1 = e.toScreen(b.x1, b.y1), p2 = e.toScreen(b.x2, b.y2);
+    [[s, a.d], [s, [1, 0]], [s, [0, 1]], [s, [-1, 0]], [s, [0, -1]],
+      [{ x: p2.x, y: s.y }, [1, 0]], [{ x: s.x, y: p2.y }, [0, 1]], [{ x: p1.x, y: s.y }, [-1, 0]], [{ x: s.x, y: p1.y }, [0, -1]]].forEach(function (c) {
+      var p = spot(c[0], c[1], w, h);
+      p.harm = harm(p, w, h, s, fig);
+      if (!best || p.harm < best.harm) best = p;
     });
     el.style.left = best.x + 'px';
     el.style.top = best.y + 'px';

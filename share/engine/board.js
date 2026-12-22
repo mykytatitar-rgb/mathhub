@@ -4684,6 +4684,12 @@
     return r;
   }
 
+  /** Чи точка всередині фігури — багатокутника чи кола. */
+  function insideShape(it, x, y) {
+    var pts = shapePoints(it), b = itemBounds(it);
+    return pts ? insidePoly([x, y], pts) : Math.hypot((2 * x - b.x1 - b.x2) / (b.x2 - b.x1 || 1), (2 * y - b.y1 - b.y2) / (b.y2 - b.y1 || 1)) <= 1;
+  }
+
   /** Підписати частину фігури: what — 'side', 'angle' чи 'line' (сама побудова); порожнє — прибрати. */
   Board.prototype.setPart = function (it, what, i, text) {
     this._setIn(it, what === 'angle' ? 'ang' : 'sl', i, cleanLabel(text));
@@ -7882,6 +7888,7 @@
   Board.shapePoints = shapePoints;
   Board.vertexName = vertexName;
   Board.partLabels = partLabels;
+  Board.insideShape = insideShape;
   /** Точки, через які проводять переріз тіла, — з його власними назвами. */
   Board.solidPoints = function (it, kind) {
     kind = kind || it.k || 'cube';

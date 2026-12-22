@@ -473,12 +473,15 @@
      скільки}. Видно завжди; виміряне (it.m) — окремо й лише там, де свого
      підпису немає. На екрані вони сталого розміру, як літери вершин. */
 
-  var PART_FONT = 'px Manrope, "Segoe UI", system-ui, sans-serif';
+  // грецькі — шрифтом із засічками: у Manrope «α» не відрізнити від «a»
+  function partFont(text, px) {
+    return /[α-ω]/.test(text) ? 'italic 600 ' + px * 1.12 + 'px "Source Serif 4", Georgia, serif' : '650 ' + px + 'px Manrope, "Segoe UI", system-ui, sans-serif';
+  }
   var measureCtx = null;
 
   function textWidth(text, px) {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
-    measureCtx.font = '650 100' + PART_FONT;
+    measureCtx.font = partFont(text, 100);
     return measureCtx.measureText(text).width * px / 100;
   }
 
@@ -585,7 +588,7 @@
 
   /** Напис посередині точки, зі світлою обводкою: читається й поверх лінії. */
   function haloText(ctx, text, x, y, px, color) {
-    ctx.font = '650 ' + px + PART_FONT;
+    ctx.font = partFont(text, px);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = px * 0.28; ctx.strokeStyle = '#fff'; ctx.fillStyle = color;
     ctx.strokeText(text, x, y);
@@ -2921,6 +2924,7 @@
     this.width = 3;
     this.fontSize = 26;
     this.eraserSize = 20;       // діаметр гумки на екрані, px (setEraserSize)
+    this._erGrow = 1;           // у скільки разів коло зараз більше за обране (росте зі швидкістю)
     this.eraserWhole = false;   // стирає весь штрих, якого торкнулась, а не лише те, що під колом (setEraserWhole)
     /* Розмір точки живе окремо від товщини пера. На кресленні вершини мають
        бути помітними, а відрізки між ними — тонкими, і одна спільна товщина
@@ -3004,6 +3008,7 @@
     this.canvas.removeEventListener('pointerleave', this._onLeave);
     this.hideSpot();
     clearTimeout(this._erPeek);
+    if (this._erRaf) cancelAnimationFrame(this._erRaf);
     this._eraserEl = null;               // іде разом із шаром
     if (this._peersEl) { this._peersEl.remove(); this._peersEl = null; }
     if (this._lzCv && this._lzCv.remove) { this._lzCv.remove(); this._lzCv = null; }
@@ -4696,6 +4701,7 @@
     this._erasing = true;
     this._erasedIds = [];                 // чого торкнулась саме ця гумка, разом із новими частинами (для _rebaseTop)
     this._eraseFrom = null;
+    this._erPace = null;
     this._erase(w.x, w.y);
   };
 
@@ -5712,6 +5718,7 @@
     this.lastPointer = p;
     // палець без гумки в роботі нічого не показує: дотик може бути початком масштабу
     this._hover = e.pointerType === 'touch' && !this._erasing ? null : p;
+    if (this._erasing && e.timeStamp != null) this._eraserPace(p, e.timeStamp);
     this._placeEraser();
     if (this._pointers[e.pointerId]) this._pointers[e.pointerId] = p;
 
@@ -6111,6 +6118,46 @@
     return this._hover || (this._erPeek ? { x: this.cssW / 2, y: this.cssH / 2 } : null);
   };
 
+  /* Гумка «під колом» росте, коли нею ведуть швидко, — як у Microsoft
+     Whiteboard: повільно стираєш точно, розмахнувся — змітаєш широко.
+     Швидкість — у пікселях екрана за мілісекунду, згладжена: рука й планшет
+     дають її ривками. «Весь штрих» не росте: зачепив би зайве. */
+  var GROW = { max: 4, from: 0.5, full: 3.5, ease: 90, limit: 240 };
+
+  Board.prototype._growEraser = function (speed, dt) {
+    var k = Math.max(0, Math.min(1, (speed - GROW.from) / (GROW.full - GROW.from)));
+    var want = this.eraserWhole ? 1 : 1 + (GROW.max - 1) * k;
+    this._erGrow += (want - this._erGrow) * (1 - Math.exp(-dt / GROW.ease));
+    if (Math.abs(this._erGrow - 1) < 0.01) this._erGrow = 1;
+  };
+
+  /** Нове місце курсора під час стирання: яка швидкість — таке й коло. */
+  Board.prototype._eraserPace = function (p, t) {
+    var was = this._erPace, dt = was ? t - was.t : 0;
+    if (dt > 0) this._growEraser(Math.hypot(p.x - was.x, p.y - was.y) / dt, dt);
+    if (dt > 0 || !was) this._erPace = { x: p.x, y: p.y, t: t };
+    this._eraserCalm();
+  };
+
+  /** Один кадр спокою: рука стоїть або гумку підняли — коло меншає до обраного. true — ще не все. */
+  Board.prototype._eraserRelax = function (t) {
+    if (!this._erasing || !this._erPace || t - this._erPace.t > 40) { this._growEraser(0, 16); this._placeEraser(); }
+    return this._erGrow > 1;
+  };
+
+  Board.prototype._eraserCalm = function () {
+    if (this._erRaf || this._erGrow === 1) return;
+    var self = this;
+    this._erRaf = requestAnimationFrame(function frame(t) {
+      self._erRaf = self._eraserRelax(t) ? requestAnimationFrame(frame) : null;
+    });
+  };
+
+  /** Діаметр гумки просто зараз. */
+  Board.prototype._eraserNow = function () {
+    return Math.min(this.eraserSize * this._erGrow, Math.max(this.eraserSize, GROW.limit));
+  };
+
   /** Яка гумка: true — весь штрих, якого торкнулась; false — лише те, що під колом. */
   Board.prototype.setEraserWhole = function (on) {
     this.eraserWhole = !!on;
@@ -6133,7 +6180,7 @@
       host.appendChild(el);
     }
     this._sizePeerHost(host);
-    var d = this.eraserSize;
+    var d = Math.round(this._eraserNow() * 10) / 10;
     el.style.width = el.style.height = d + 'px';
     // залите — зітре саме цю площу; порожнє пунктирне — штрихи, яких торкнеться
     el.style.background = this.eraserWhole ? 'none' : 'rgba(75,63,219,.10)';
@@ -6181,17 +6228,18 @@
      тим самим обʼєктом. А гумка «весь штрих» прибирає його цілком. Між двома положеннями курсора коло йде кроками —
      інакше після швидкого руху лишались би острівці. */
   Board.prototype._erase = function (x, y) {
-    var r = this.eraserSize / 2 / this.scale;
-    var to = { x: x, y: y }, from = this._eraseFrom || to;
+    var r = this._eraserNow() / 2 / this.scale;
+    var to = { x: x, y: y, r: r }, from = this._eraseFrom || to;
     this._eraseFrom = to;
-    var steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / (r / 2)));
+    var steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / (Math.min(r, from.r) / 2)));
     var items = this.items(), ids = this._erasedIds, changed = false;
     for (var i = items.length - 1; i >= 0; i--) {
-      var it = items[i], reach = r + (it.w || 0) / 2;      // межу видно за краєм штриха, а не за його серединою
-      if (!ERASABLE[it.t] || !this.editable(it) || !nearStroke(it.d, from, to, reach)) continue;
+      var it = items[i], half = (it.w || 0) / 2;      // межу видно за краєм штриха, а не за його серединою
+      if (!ERASABLE[it.t] || !this.editable(it) || !nearStroke(it.d, from, to, Math.max(r, from.r) + half)) continue;
       var parts = [it.d], hit = false;
       for (var k = 0; k <= steps; k++) {
-        var cx = from.x + (x - from.x) * k / steps, cy = from.y + (y - from.y) * k / steps;
+        // коло дорогою росте чи меншає — від попереднього розміру до теперішнього
+        var cx = from.x + (x - from.x) * k / steps, cy = from.y + (y - from.y) * k / steps, reach = from.r + (r - from.r) * k / steps + half;
         parts = parts.reduce(function (all, d) {
           var left = cutStroke(d, cx, cy, reach);
           if (left) hit = true;

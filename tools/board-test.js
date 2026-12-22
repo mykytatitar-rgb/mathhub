@@ -1993,6 +1993,48 @@ scenario('Гумка двох видів: лише під колом або ве
   same(b.eraserSize, 20, 'розмір — спільний');
 });
 
+/* 22.12: «чим швидше я стираю гумкою під колом, тим більше стає саме коло (така функція
+   є на Microsoft Whiteboard)». */
+scenario('Гумка «під колом»: чим швидше ведеш, тим більше коло', function () {
+  function sweep(o) {
+    var e = engine({ dom: true }), b = e.b, t = 1000, x;
+    b.setEraserSize(o.size || 30); b.setEraserWhole(!!o.whole); b.setTool('eraser');
+    for (var i = 0; i < 9; i++) b.items().push({ id: 'h' + i, t: 'p', c: '#000', w: 2, d: [500, 100 + i * 20, 510, 100 + i * 20] });
+    b._pointerMove(ev(50, 200, { timeStamp: t }));
+    pid++; b._pointerDown(ev(50, 200, { timeStamp: t }));
+    for (x = 50; x <= 900; x += o.speed * 8) { t += 8; b._pointerMove(ev(x, 200, { timeStamp: t })); }
+    function ring() { return parseFloat(e.canvas.parentElement.children[0].children.filter(function (c) { return c.className === 'board-eraser'; })[0].style.width); }
+    return { e: e, b: b, t: t, ring: ring, x: x, gone: 9 - b.items().length };
+  }
+  var slow = sweep({ speed: 0.2 });
+  same(slow.ring(), 30, 'повільно — коло таке, як обрали');
+  same(slow.gone, 1, 'і стирає лише під собою');
+  var mid = sweep({ speed: 1.8 }), fast = sweep({ speed: 4 });
+  ok(mid.ring() > 45 && fast.ring() > mid.ring() + 20, 'швидше — більше: ' + [30, Math.round(mid.ring()), Math.round(fast.ring())].join(' → ') + ' px');
+  ok(fast.ring() <= 120, 'але не більше ніж учетверо');
+  ok(fast.gone >= 5, 'і зітре рівно стільки ширше: ' + fast.gone + ' рядків замість ' + slow.gone);
+  ok(sweep({ size: 100, speed: 6 }).ring() <= 240, 'велика гумка не затуляє пів дошки');
+  same(sweep({ speed: 4, whole: true }).ring(), 30, 'гумка «весь штрих» не росте: зачепила б зайве');
+
+  // зупинився, не відпускаючи, — коло вертається; відпустив — теж
+  var b = fast.b, t = fast.t, n;
+  for (n = 0; n < 40; n++) { t += 16; b._eraserRelax(t); }
+  same(Math.round(fast.ring()), 30, 'зупинився — коло знову звичайне');
+  var up = sweep({ speed: 4 }); up.b._pointerUp(ev(900, 200, { timeStamp: up.t }));
+  for (n = 0, t = up.t; n < 40; n++) { t += 16; up.b._eraserRelax(t); }
+  same(Math.round(up.ring()), 30, 'відпустив — теж');
+  same(up.b.eraserSize, 30, 'обраний розмір не змінився');
+  // зітерте — рівно те, що показувало коло
+  var one = engine({ dom: true }), q = one.b;
+  q.setEraserSize(30); q.setTool('eraser');
+  q.items().push({ id: 'L', t: 'p', c: '#000', w: 2, d: [500, 0, 500, 400] });
+  pid++; q._pointerDown(ev(100, 200, { timeStamp: 0 }));
+  for (var x = 100, tt = 0; x <= 500; x += 25) { tt += 8; q._pointerMove(ev(x, 200, { timeStamp: tt })); }
+  var ringAt = parseFloat(one.canvas.parentElement.children[0].children[0].style.width), parts = q.items().map(function (i) { return i.d; });
+  var gap = Math.min.apply(null, [parts[1][1], parts[1][3]]) - Math.max(parts[0][1], parts[0][3]);
+  ok(parts.length === 2 && Math.abs(gap - (ringAt + 2)) < 2, 'розрив у штриху (' + Math.round(gap) + ') — завширшки з коло (' + Math.round(ringAt) + ')');
+});
+
 scenario('Назви вершин тіла: свої на підписах і в перерізі', function () {
   var e = engine({ solids: true }), b = e.b, s = { id: 's1', t: 's', k: 'cube', yaw: 28, pitch: 22, a: [100, 100, 300, 300], c: '#000', w: 3 };
   function shown() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(); paint = null; return t; }
@@ -2331,6 +2373,8 @@ scenario('Підпис сторони й кута — як в умові, а н�
   b.setPart(t, 'angle', 2, '30');
   b.setPart(t, 'angle', 0, 'alpha');
   same(words(b).slice().sort().join(), '30°,5,x,α', 'видно рівно те, що підписали; число кута — з градусом, alpha — буквою');
+  var fonts = drawn(b).filter(function (x) { return x.op === 'fillText'; });
+  ok(/serif/.test(fonts.filter(function (x) { return x.a[0] === 'α'; })[0].font.replace('sans-serif', '')) && !/Georgia/.test(fonts.filter(function (x) { return x.a[0] === '5'; })[0].font), 'α — шрифтом, де вона не схожа на «a»');
   same(JSON.stringify([t.sl, t.ang]), '[{"1":"5","2":"x"},{"0":"α","2":"30"}]', 'зберігається лише підписане');
   b.setPart(t, 'side', 2, '');
   same(JSON.stringify(t.sl), '{"1":"5"}', 'стерли підпис — його немає');

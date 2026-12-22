@@ -202,11 +202,14 @@
     card().hidden = true;
   };
 
+  /** Чи зникла частина, про яку картка: фігура стала трикутником, а картка — про четверту сторону. */
+  function lost(it) { return it.t === 'g' && part.k !== 'r' && part.i >= engine().namesOf(it).length; }
+
   /** Дошка змінилась, її посунули чи виділили інше: картка — біля своєї частини, або вже й не потрібна. */
   C.sync = function () {
     if (!C.isOpen()) return;
     var s = engine().selection, it = s.length === 1 && s[0].id === item.id ? s[0] : null;
-    if (!it || (it.t === 'g' && part.k !== 'r' && part.i >= engine().namesOf(it).length)) { C.close(); return; }
+    if (!it || lost(it)) { C.close(); return; }
     item = it;                                             // після кроку назад — той самий номер, але вже інший обʼєкт
     if (writing || card().contains(document.activeElement)) C.place(); else render();
   };

@@ -190,13 +190,17 @@
       show(s);
       return;
     }
-    if (!s) return;
-    item = s;                                              // після кроку назад — той самий номер, але вже інший обʼєкт
-    var now = P.textOf(s), typing = document.activeElement === field() && field().value !== shown;
+    if (s) refresh(s);
+  };
+
+  /** Та сама фігура, але її змінили на дошці. Недописане в полі не чіпаємо. */
+  function refresh(it) {
+    item = it;                                             // після кроку назад — той самий номер, але вже інший обʼєкт
+    var now = P.textOf(it), typing = document.activeElement === field() && field().value !== shown;
     if (now !== known && !typing) put(now);
     known = now;
     renderTools();
-  };
+  }
 
   window.FigurePanel = P;
 })();

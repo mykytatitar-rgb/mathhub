@@ -123,11 +123,13 @@
 
   /* ---------- Дії ---------- */
 
-  function change(patch) {
-    if (!item) return;
+  /** Зміна від самої панелі: дошка покличе sync, а перемальовувати поля під руками не треба. */
+  function quietly(fn) {
     writing = true;
-    try { engine().setGraph(item, patch); } finally { writing = false; }
+    try { return fn(); } finally { writing = false; }
   }
+
+  function change(patch) { if (item) quietly(function () { engine().setGraph(item, patch); }); }
 
   /** Формули з рядків — на графік; без жодної формули лишається літера осі. */
   function redraw() { change({ n: rows[0].n, fns: fnsOf() }); }
@@ -139,8 +141,7 @@
   }
 
   function create(exs) {
-    writing = true;
-    try { item = engine().addGraph(exs, { right: inset() }); } finally { writing = false; }
+    item = quietly(function () { return engine().addGraph(exs, { right: inset() }); });
     if (item) redraw();
   }
 
@@ -174,16 +175,19 @@
     var el = input.closest('[data-row]'), i = Number(el.getAttribute('data-row')), r = rows[i];
     takeName(el, input, r);
     r.src = input.value.trim();
-    var res = r.src ? Plot.compile(r.src) : { err: '' };
-    if (!r.src || !res.err) r.ex = r.src;                        // з недописаною формулою лишається попередня крива
-    var err = el.querySelector('[data-gerr]');
-    err.hidden = !(enter && res.err);
-    err.textContent = res.err || '';
+    var bad = r.src ? Plot.compile(r.src).err || '' : '', err = el.querySelector('[data-gerr]');
+    if (!bad) r.ex = r.src;                                      // з недописаною формулою лишається попередня крива
+    err.hidden = !enter || !bad;
+    err.textContent = bad;
     el.querySelector('[data-gdel]').hidden = !r.src;
     redraw();
     if (item) renderTools();
-    if (!enter || !r.src || res.err) return;
-    if (!item) create([r.ex]);
+    if (enter && r.src && !bad) entered(i);
+  }
+
+  /** Enter у дописаній формулі: графік — на дошці, курсор — у наступному рядку. */
+  function entered(i) {
+    if (!item) create([rows[i].ex]);
     render();
     focusRow(i + 1);
   }
@@ -200,30 +204,32 @@
     return typeof item.ia === 'number' && typeof item.ib === 'number' ? {} : { ia: 0, ib: 2 };
   }
 
-  function onClick(e) {
-    var t = e.target.closest('button');
-    if (!t || !box().contains(t)) return;
-    var row = t.closest('[data-row]'), r = row && rows[Number(row.getAttribute('data-row'))];
-    if (t.hasAttribute('data-gcolor')) {
+  // кнопка → що зробити; v — значення її атрибута, t — вона сама, r — її рядок
+  var ACTS = {
+    'data-gcolor': function (v, t, r) {
       var cs = Board.GRAPH_COLORS;
       r.c = cs[(cs.indexOf(r.c) + 1) % cs.length];
       t.style.background = r.c;
       redraw();
-    } else if (t.hasAttribute('data-gdel')) {
-      rows.splice(rows.indexOf(r), 1);
-      redraw();
-      render();
-    } else if (t.hasAttribute('data-gkey')) insert(t.getAttribute('data-gkey'));
-    else if (t.hasAttribute('data-gchip')) {
-      var k = t.getAttribute('data-gchip'), on = !isOn(k), patch = {};
+    },
+    'data-gdel': function (v, t, r) { rows.splice(rows.indexOf(r), 1); redraw(); render(); },
+    'data-gkey': function (v) { insert(v); },
+    'data-gchip': function (k) {
+      var on = !isOn(k), patch = {};
       patch[k] = on ? 1 : 0;
       change(CHIP_ACT[k] ? CHIP_ACT[k](on) : patch);
       renderTools();
-    } else if (t.hasAttribute('data-grk')) { change({ rk: t.getAttribute('data-grk') }); renderTools(); }
-    else if (t.hasAttribute('data-gzoom')) { writing = true; engine().zoomGraph(item, Number(t.getAttribute('data-gzoom'))); writing = false; renderTools(); }
-    else if (t.hasAttribute('data-gfit')) { change({ auto: 1, fns: fnsOf() }); renderTools(); }
-    else if (t.hasAttribute('data-gaxes')) { create([]); render(); focusRow(0); }
-    else if (t.hasAttribute('data-gnew')) { engine().clearSelection(); engine().render(); load(null); focusRow(0); }
+    },
+    'data-grk': function (v) { change({ rk: v }); renderTools(); },
+    'data-gzoom': function (v) { quietly(function () { engine().zoomGraph(item, Number(v)); }); renderTools(); },
+    'data-gfit': function () { change({ auto: 1, fns: fnsOf() }); renderTools(); },
+    'data-gaxes': function () { create([]); render(); focusRow(0); },
+    'data-gnew': function () { engine().clearSelection(); engine().render(); load(null); focusRow(0); }
+  };
+
+  function onClick(e) {
+    var t = e.target.closest('button'), row = t && t.closest('[data-row]');
+    if (t) Object.keys(ACTS).forEach(function (k) { if (t.hasAttribute(k)) ACTS[k](t.getAttribute(k), t, row && rows[Number(row.getAttribute('data-row'))]); });
   }
 
   /** Кнопка символа: у рядок, де курсор (або останній). */
@@ -294,14 +300,18 @@
     return s.length === 1 && s[0].t === 'f' ? s[0] : null;
   }
 
+  /** Площина, про яку панель: виділена, а зняли виділення — та сама, поки вона є на слайді. */
+  function current() {
+    return selected() || engine().items().filter(function (x) { return item && x.id === item.id; })[0] || null;
+  }
+  function loaded(it) { return it && item && it.id === item.id && sig(Board.graphFns(it)) === sig(fnsOf()); }
+
   /** Дошка змінилась чи виділили інше: панель показує те, що є (крок назад, інший графік). */
   G.sync = function () {
     if (writing || !isOpen()) return;
-    var s = selected();
-    var it = s || (item && engine().items().filter(function (x) { return x.id === item.id; })[0]) || null;
-    var same = it && item && it.id === item.id && sig(Board.graphFns(it)) === sig(fnsOf());
-    if (same) { item = it; if (!box().contains(document.activeElement)) renderTools(); return; }
-    if (it || item) load(it);
+    var it = current();
+    if (loaded(it)) { item = it; if (!box().contains(document.activeElement)) renderTools(); }
+    else if (it || item) load(it);
   };
 
   /** Кілька формул одразу — з рукопису: near — де він лежить. */

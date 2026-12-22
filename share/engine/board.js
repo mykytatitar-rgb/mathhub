@@ -16,6 +16,9 @@
 
   var MIN_SCALE = 0.02, MAX_SCALE = 32;   // від 2% до 3200%
   var HANDLE_PX = 10;
+  /* Кути рамки фігури — на стільки px назовні: інакше вершина прямокутника
+     стоїть точно в куті, і замість неї тягнулась уся фігура. */
+  var CORNER_GAP = 14;
   /* Скільки пікселів палець може «проїхати», лишаючись дотиком, а не рухом.
      Так рахують і самі телефони: менше — і тремтіння руки зривало б дотик. */
   var TAP_SLOP = 8;
@@ -343,6 +346,11 @@
 
   var UNIT = 10;   // скільки пікселів полотна в одній умовній одиниці
 
+  /* Скільки пікселів у одній одиниці. Фігура за умовою памʼятає ширину своєї
+     рамки в одиницях умови (it.u): більшай її чи меншай — сторона «5»
+     лишається 5. */
+  function unitOf(it) { return it.u ? Math.abs(it.a[2] - it.a[0]) / it.u : UNIT; }
+
   function fmtLen(worldLen, unit) {
     var v = worldLen / (unit || UNIT);
     var s = (Math.round(v * 10) / 10).toFixed(1);
@@ -439,8 +447,8 @@
 
     if (m.round) {
       var text = Math.abs(m.rx - m.ry) < 0.5
-        ? 'R = ' + fmtLen(m.rx, it.u)
-        : 'a = ' + fmtLen(m.rx, it.u) + ' · b = ' + fmtLen(m.ry, it.u);
+        ? 'R = ' + fmtLen(m.rx, unitOf(it))
+        : 'a = ' + fmtLen(m.rx, unitOf(it)) + ' · b = ' + fmtLen(m.ry, unitOf(it));
       out.push({ w: m.centroid, text: text, kind: 's' });
       return;
     }
@@ -452,7 +460,7 @@
       if (it.sl && it.sl[s.i]) return;                  // підписано руками — див. partLabels
       var dx = s.mid[0] - c[0], dy = s.mid[1] - c[1];
       var d = Math.hypot(dx, dy) || 1;
-      out.push({ w: s.mid, off: [dx / d, dy / d], offPx: 16, text: fmtLen(s.len, it.u), kind: 's' });
+      out.push({ w: s.mid, off: [dx / d, dy / d], offPx: 16, text: fmtLen(s.len, unitOf(it)), kind: 's' });
     });
     m.angles.forEach(function (A) {
       var dx = c[0] - A.at[0], dy = c[1] - A.at[1];
@@ -494,6 +502,16 @@
       .replace(/\*/g, '·').replace(/(\d)\.(\d)/g, '$1,$2');
   }
 
+  /** Підписи {номер: текст} — охайні, без порожніх; нічого не лишилось — null. */
+  function cleanLabels(m) {
+    var out = {};
+    Object.keys(m || {}).forEach(function (i) { var s = cleanLabel(m[i]); if (s) out[i] = s; });
+    return Object.keys(out).length ? out : null;
+  }
+
+  /** Рисочки рівних сторін {номер: скільки}; жодної — null. */
+  function cleanTicks(tk) { return Object.keys(tk || {}).length ? tk : null; }
+
   function unit2(from, to) {
     var d = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1;
     return [(to[0] - from[0]) / d, (to[1] - from[1]) / d];
@@ -505,44 +523,50 @@
    * малюють, і впізнають дотик до них. text '' — прямий кут: лише квадратик.
    */
   function partLabels(it, scale) {
-    var pts = it.t === 'g' && (it.sl || it.ang) ? shapePoints(it) : null, out = [];
-    if (!pts) return out;
-    var n = pts.length, s = 1 / (scale || 1), m = polyMeasure(pts), area = 0, i;
-    for (i = 0; i < n; i++) area += pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1];
+    var pts = it.t === 'g' && (it.sl || it.ang) ? shapePoints(it) : null;
+    if (!pts) return [];
+    var s = 1 / (scale || 1), m = polyMeasure(pts), n = pts.length, sl = it.sl || {}, ang = it.ang || {};
+    var area = pts.reduce(function (sum, p, i) { var q = pts[(i + 1) % n]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
     var turn = area >= 0 ? 1 : -1;
+    return pts.map(function (_, i) { return sl[i] && sideLabel(pts, i, sl[i], turn, s); })
+      .concat(pts.map(function (_, i) { return ang[i] && cornerLabel(pts, i, ang[i], m.angles[i].deg, turn, s); }))
+      .filter(Boolean);
+  }
 
-    /** Наскільки напис w×h сягає вбік у напрямку d — щоб не заліз на лінію. */
-    function reach(d, w, h) { return Math.abs(d[0]) * w / 2 + Math.abs(d[1]) * h / 2; }
+  /** Наскільки напис w×h сягає вбік у напрямку d — щоб не заліз на лінію. */
+  function reach(d, w, h) { return Math.abs(d[0]) * w / 2 + Math.abs(d[1]) * h / 2; }
 
-    for (i = 0; i < n; i++) {
-      var a = pts[i], b = pts[(i + 1) % n], text = it.sl && it.sl[i];
-      if (!text) continue;
-      var d = unit2(a, b), out1 = [d[1] * turn, -d[0] * turn], h = 16 * s, w = textWidth(text, h);
-      var far = 6 * s + reach(out1, w, h);
-      out.push({ k: 's', i: i, text: text, px: h, w: w, h: h, x: (a[0] + b[0]) / 2 + out1[0] * far, y: (a[1] + b[1]) / 2 + out1[1] * far });
+  /** Підпис сторони i — посередині, назовні від фігури. */
+  function sideLabel(pts, i, text, turn, s) {
+    var a = pts[i], b = pts[(i + 1) % pts.length], d = unit2(a, b), out = [d[1] * turn, -d[0] * turn];
+    var h = 16 * s, w = textWidth(text, h), far = 6 * s + reach(out, w, h);
+    return { k: 's', i: i, text: text, px: h, w: w, h: h, x: (a[0] + b[0]) / 2 + out[0] * far, y: (a[1] + b[1]) / 2 + out[1] * far };
+  }
+
+  /** Підпис кута при вершині i — на його бісектрисі, всередині. */
+  function cornerLabel(pts, i, raw, deg, turn, s) {
+    var n = pts.length, v = pts[i], p = pts[(i - 1 + n) % n], q = pts[(i + 1) % n], u1 = unit2(v, p), u2 = unit2(v, q);
+    var near = Math.min(Math.hypot(p[0] - v[0], p[1] - v[1]), Math.hypot(q[0] - v[0], q[1] - v[1])), r = Math.min(22 * s, near * 0.3);
+    var label = /^-?\d+([.,]\d+)?$/.test(raw) ? raw + '°' : raw, dir = inward(u1, u2, deg, turn), px = 14 * s;
+    var L = { k: 'v', i: i, text: '', px: px, w: 14 * s, h: px, at: v, u1: u1, u2: u2, r: r, deg: deg }, dist = r * 0.6;
+    if (label !== '90°') {
+      // у вузькому куті напис відсуваємо туди, де він уже вміщається між сторонами
+      var tw = textWidth(label, px), half = Math.min(deg, 180) / 2 * D2R, side = reach([dir[1], dir[0]], tw, px) + 2 * s;
+      dist = Math.max(r + 5 * s + reach(dir, tw, px), Math.min(side / Math.tan(half), near * 0.6));
+      L.text = label;
+      L.w = Math.max(tw, L.w);
     }
-    for (i = 0; i < n; i++) {
-      var raw = it.ang && it.ang[i];
-      if (!raw) continue;
-      var v = pts[i], p = pts[(i - 1 + n) % n], q = pts[(i + 1) % n], u1 = unit2(v, p), u2 = unit2(v, q);
-      var deg = m.angles[i].deg, near = Math.min(Math.hypot(p[0] - v[0], p[1] - v[1]), Math.hypot(q[0] - v[0], q[1] - v[1]));
-      var label = /^-?\d+([.,]\d+)?$/.test(raw) ? raw + '°' : raw;
-      var isRight = /^90°$/.test(label), px = 14 * s, tw = isRight ? 0 : textWidth(label, px);
-      var dir = [u1[0] + u2[0], u1[1] + u2[1]], len = Math.hypot(dir[0], dir[1]);
-      // розгорнутий кут бісектриси з двох променів не має — беремо перпендикуляр усередину
-      dir = len > 1e-3 ? [dir[0] / len, dir[1] / len] : [-u2[1] * turn, u2[0] * turn];
-      if (deg > 180) dir = [-dir[0], -dir[1]];
-      var r = Math.min(22 * s, near * 0.3), dist;
-      if (isRight) dist = r * 0.6;
-      else {
-        // у вузькому куті напис відсуваємо туди, де він уже вміщається між сторонами
-        var half = Math.min(deg, 180) / 2 * D2R, side = reach([dir[1], dir[0]], tw, px) + 2 * s;
-        dist = Math.max(r + 5 * s + reach(dir, tw, px), Math.min(side / Math.tan(half), near * 0.6));
-      }
-      out.push({ k: 'v', i: i, text: isRight ? '' : label, px: px, w: Math.max(tw, 14 * s), h: px, x: v[0] + dir[0] * dist, y: v[1] + dir[1] * dist,
-        at: v, u1: u1, u2: u2, r: r, deg: deg });
-    }
-    return out;
+    L.x = v[0] + dir[0] * dist;
+    L.y = v[1] + dir[1] * dist;
+    return L;
+  }
+
+  /** Куди від вершини всередину кута: бісектриса між сторонами u1 й u2. */
+  function inward(u1, u2, deg, turn) {
+    var d = [u1[0] + u2[0], u1[1] + u2[1]], len = Math.hypot(d[0], d[1]);
+    // розгорнутий кут бісектриси з двох променів не має — беремо перпендикуляр усередину
+    d = len > 1e-3 ? [d[0] / len, d[1] / len] : [-u2[1] * turn, u2[0] * turn];
+    return deg > 180 ? [-d[0], -d[1]] : d;
   }
 
   function drawParts(ctx, it, scale) {
@@ -601,7 +625,7 @@
     ctx.save();
     ctx.setLineDash([]);
     [].concat(it.nm || []).forEach(function (nm, i) {
-      var at = g.dots[i], from = g.mid || (seg && [seg[0], seg[1]]);
+      var at = (g.ends || g.dots)[i], from = g.mid || (seg && [seg[0], seg[1]]);
       if (!nm || !at || !from) return;
       var d = unit2(from, at);
       haloText(ctx, nm, at[0] + d[0] * 14 * s, at[1] + d[1] * 14 * s, 15 * s, col);
@@ -4011,6 +4035,10 @@
   /** Повернути виділене на deg градусів за годинником. */
   Board.prototype.turnSelection = function (deg) { return this._turn({ deg: deg }); };
 
+  /** Вершини, які можна тягнути поодинці. */
+  function dragVertices(it) { var P = it.t === 'g' && shapePoints(it); return P && P.length <= 12 ? P : []; }
+  function cornerGap(it) { return dragVertices(it).length ? CORNER_GAP : 0; }
+
   Board.prototype._handles = function () {
     if (this._framed()) {
       var f = this._groupFrame();
@@ -4046,19 +4074,18 @@
       if (it.t !== 'g') return box;
 
       /* У фігури маркерів більше: кут повороту й кожна вершина окремо.
-         Кути рамки лишаються — ними міняють розмір. */
-      var cx1 = (a[0] + a[2]) / 2, cy1 = (a[1] + a[3]) / 2;
-      box = rotatePts(box.map(function (p) { return [p.x, p.y]; }), it.rot, cx1, cy1)
-        .map(function (p, i) { return { id: ['nw', 'ne', 'se', 'sw'][i], x: p[0], y: p[1] }; });
+         Кути рамки лишаються — ними міняють розмір; at — де справжній кут. */
+      var cx1 = (a[0] + a[2]) / 2, cy1 = (a[1] + a[3]) / 2, gap = cornerGap(it) / this.scale;
+      box = box.map(function (p) {
+        var out = [p.x + gap * Math.sign(p.x - cx1), p.y + gap * Math.sign(p.y - cy1)], r = rotatePts([out, [p.x, p.y]], it.rot, cx1, cy1);
+        return { id: p.id, x: r[0][0], y: r[0][1], at: r[1] };
+      });
 
       var top = Math.min(a[1], a[3]);
       var rh = rotatePts([[cx1, top - 34]], it.rot, cx1, cy1)[0];
       box.push({ id: 'rot', x: rh[0], y: rh[1] });
 
-      var vp = shapePoints(it);
-      if (vp && vp.length <= 12) {
-        vp.forEach(function (p, i) { box.push({ id: 'v' + i, x: p[0], y: p[1] }); });
-      }
+      dragVertices(it).forEach(function (p, i) { box.push({ id: 'v' + i, x: p[0], y: p[1] }); });
       return box;
     }
     /* У тіла один додатковий маркер — обертання. Він робить одразу обидва
@@ -4285,6 +4312,7 @@
 
       raw = raw.slice();
       raw[vi] = [wx, wy];
+      var px = unitOf(it);
 
       /* Поворот вбудовуємо у самі вершини й обнуляємо кут. Інакше після
          зміни вершин зсувається центр рамки, навколо якого крутиться
@@ -4300,6 +4328,7 @@
 
       it.pts = normalizePoints(raw).pts;
       it.a = [bx1, by1, bx2, by2];
+      if (it.u) it.u = (bx2 - bx1) / px;
       it.fx = 0; it.fy = 0;      // дзеркала вже враховані у збережених вершинах
       return;
     }
@@ -4329,6 +4358,7 @@
 
     var aspect = 0;
     if (it.t === 'i' && it.r) aspect = it.q % 2 ? 1 / it.r : it.r;   // r — пропорції самого файлу
+    else if (it.t === 'g' && it.u) aspect = Math.abs((it.a[2] - it.a[0]) / (it.a[3] - it.a[1])) || 1;      // за умовою — точна: лише більша чи менша
     else if (it.t === 'g' && SHAPES[it.sh] && SHAPES[it.sh].lock) aspect = SHAPES[it.sh].ar || 1;
     if (aspect && !free) {
       if (nw / aspect > nh) nh = nw / aspect; else nw = nh * aspect;
@@ -4596,7 +4626,7 @@
       }
       if (handle) {
         this.snapshot();
-        this._resize = { id: handle.id, item: this.selection[0] };
+        this._resize = { id: handle.id, item: this.selection[0], dx: handle.at ? handle.at[0] - handle.x : 0, dy: handle.at ? handle.at[1] - handle.y : 0 };
         return;
       }
       var hit = this._hitTest(w.x, w.y);
@@ -5797,7 +5827,7 @@
     if (this._erasing) { this._erase(w.x, w.y); return; }
 
     if (this._resize) {
-      resizeByHandle(this._resize.item, this._resize.id, w.x, w.y, e.shiftKey);
+      resizeByHandle(this._resize.item, this._resize.id, w.x + this._resize.dx, w.y + this._resize.dy, e.shiftKey);
       this.render();
       if (this.opts.onSelect) this.opts.onSelect(this.selection);
       return;
@@ -6051,6 +6081,9 @@
         this.history.pop();                  // крок цього жесту: посеред жесту його не закривають
       }
       this.draft = null;
+      /* Намальовану фігуру — одразу в рамку: далі її підписують і тягнуть, а
+         не малюють другу таку саму. Лише там, де дотик до сторони щось дає. */
+      if (keep && d.t === 'g' && this.opts.onPart) { this.setTool('select'); this.setSelection([d]); }
       this.changed();
     }
   };
@@ -6563,15 +6596,16 @@
     if (!it || it.t !== 'g') return false;
     var b = itemBounds(it);
     if (!b) return false;
-    var cx = (b.x1 + b.x2) / 2, cy = (b.y1 + b.y2) / 2;
+    var cx = (b.x1 + b.x2) / 2, cy = (b.y1 + b.y2) / 2, unit = unitOf(it);
     var shDef = SHAPES[it.sh] || {};
 
     function setBox(w, h) {
+      if (it.u) it.u = w / unit;
       it.a = [round(cx - w / 2), round(cy - h / 2), round(cx + w / 2), round(cy + h / 2)];
     }
 
     if (spec.sides) {
-      var s1 = spec.sides[0] * UNIT, s2 = spec.sides[1] * UNIT, s3 = spec.sides[2] * UNIT;
+      var s1 = spec.sides[0] * unit, s2 = spec.sides[1] * unit, s3 = spec.sides[2] * unit;
       if (!(s1 > 0 && s2 > 0 && s3 > 0)) return false;
       // нерівність трикутника: інакше такого трикутника не існує
       if (s1 + s2 <= s3 || s1 + s3 <= s2 || s2 + s3 <= s1) return false;
@@ -6587,7 +6621,7 @@
     }
 
     if (spec.sas) {
-      var a1 = spec.sas.s1 * UNIT, a2 = spec.sas.s2 * UNIT;
+      var a1 = spec.sas.s1 * unit, a2 = spec.sas.s2 * unit;
       var rad = (spec.sas.deg || 0) * Math.PI / 180;
       if (!(a1 > 0 && a2 > 0) || spec.sas.deg <= 0 || spec.sas.deg >= 180) return false;
       var P = [0, 0], Q = [a1, 0];
@@ -6604,26 +6638,26 @@
       var m = shapeMeasure(it);
       if (!m || m.round || !m.sides[spec.scaleToSide.i]) return false;
       var cLen = m.sides[spec.scaleToSide.i].len;
-      var want = spec.scaleToSide.len * UNIT;
+      var want = spec.scaleToSide.len * unit;
       if (!(cLen > 0) || !(want > 0)) return false;
       var f = want / cLen;
       setBox((b.x2 - b.x1) * f, (b.y2 - b.y1) * f);
       return true;
     }
 
-    if (spec.r != null) { var d = spec.r * UNIT * 2; if (!(d > 0)) return false; setBox(d, d); return true; }
+    if (spec.r != null) { var d = spec.r * unit * 2; if (!(d > 0)) return false; setBox(d, d); return true; }
 
     if (spec.rx != null || spec.ry != null) {
-      var rx = (spec.rx != null ? spec.rx : (b.x2 - b.x1) / 2 / UNIT) * UNIT;
-      var ry = (spec.ry != null ? spec.ry : (b.y2 - b.y1) / 2 / UNIT) * UNIT;
+      var rx = (spec.rx != null ? spec.rx : (b.x2 - b.x1) / 2 / unit) * unit;
+      var ry = (spec.ry != null ? spec.ry : (b.y2 - b.y1) / 2 / unit) * unit;
       if (!(rx > 0 && ry > 0)) return false;
       setBox(rx * 2, ry * 2);
       return true;
     }
 
     if (spec.w != null || spec.h != null) {
-      var nw = (spec.w != null ? spec.w : (b.x2 - b.x1) / UNIT) * UNIT;
-      var nh = (spec.h != null ? spec.h : (b.y2 - b.y1) / UNIT) * UNIT;
+      var nw = (spec.w != null ? spec.w : (b.x2 - b.x1) / unit) * unit;
+      var nh = (spec.h != null ? spec.h : (b.y2 - b.y1) / unit) * unit;
       // у правильних фігур висота підбирається сама, інакше вони перестануть бути правильними
       if (shDef.lock) nh = nw / (shDef.ar || 1);
       if (!(nw > 0 && nh > 0)) return false;
@@ -6870,6 +6904,93 @@
     return it;
   };
 
+  /** Де поставити нове w×h, щоб не поверх написаного: посеред видимого місця, а як зайнято — найближче до середини. */
+  Board.prototype._freeSpot = function (w, h, o) {
+    var s = this.scale, left = o.left || 0, wide = this.cssW - left - (o.right || 0), pad = 24 / s;
+    var mid = this.toWorld(left + wide / 2, this.cssH / 2), best = mid, least = Infinity;
+    var dx = Math.max(0, (wide / s - w) / 2 - pad), dy = Math.max(0, (this.cssH / s - h) / 2 - pad);
+    var busy = this.items().map(itemBounds).filter(Boolean);
+    for (var i = -3; i <= 3; i++) {
+      for (var j = -3; j <= 3; j++) {
+        var x = mid.x + dx * i / 3, y = mid.y + dy * j / 3, d = Math.hypot(x - mid.x, y - mid.y);
+        if (d < least && !busy.some(function (b) {
+          return x - w / 2 - pad < b.x2 && x + w / 2 + pad > b.x1 && y - h / 2 - pad < b.y2 && y + h / 2 + pad > b.y1;
+        })) { least = d; best = { x: x, y: y }; }
+      }
+    }
+    return best;
+  };
+
+  /**
+   * Фігура за умовою (R — від Figures.parse): нова або, як задано o.it, та
+   * сама, перероблена — на своєму місці, свого кольору. Один крок назад.
+   * o.left, o.right — скільки px з боків зайнято панелями; o.says(побудова)
+   * — чи вміє умова таку назвати: чого вона вже не називає, те прибираємо,
+   * а про що сказати не вміє — лишаємо. R.undone — побудови, яких у такій
+   * фігурі не провести.
+   */
+  Board.prototype.putFigure = function (R, o) {
+    o = o || {};
+    if (!this.slide || this.readOnly) return null;
+    var it = o.it || this._penShape(), N = R.round ? { pts: null, w: 2 * R.r, h: 2 * R.r } : normalizePoints(R.pts);
+    var box = o.it ? sameSpot(it, N, R.numbers) : this._newSpot(N, o);
+    this.snapshot();
+    Object.assign(it, { sh: R.sh, pts: N.pts, a: box, fx: 0, fy: 0, rot: 0, u: R.numbers ? N.w : null,
+      sl: cleanLabels(R.sl), ang: cleanLabels(R.ang), tk: cleanTicks(R.tk), lb: 1 });
+    it.vn = ownNames(it, R.names);
+    if (!o.it) { this.slide.items.push(ided(it)); this.setTool('select'); this.setSelection([it]); }
+    this._putLines(it, R, o.says);
+    this.rememberInitialView();
+    this.changed();
+    return it;
+  };
+
+  /** Нова фігура кольору й товщини пера; геометрії ще немає. */
+  Board.prototype._penShape = function () {
+    return { t: 'g', id: uid('sh'), c: this.color, w: Math.max(2, Math.min(4, this.width)), f: this.fillOn ? fillFrom(this.color) : null };
+  };
+
+  /** Рамка w×h навколо точки. */
+  function boxAt(x, y, w, h) { return [round(x - w / 2), round(y - h / 2), round(x + w / 2), round(y + h / 2)]; }
+
+  /** Рамка нової фігури N.w × N.h (в одиницях умови) — на пів видимого місця, між панелями o.left і o.right. */
+  Board.prototype._newSpot = function (N, o) {
+    var wide = this.cssW - (o.left || 0) - (o.right || 0), k = Math.min(wide * 0.42 / N.w, this.cssH * 0.5 / N.h) / this.scale;
+    var c = this._freeSpot(N.w * k, N.h * k, o);
+    return boxAt(c.x, c.y, N.w * k, N.h * k);
+  };
+
+  /** Рамка переробленої — на тому самому місці й у своєму масштабі: сторону 5 змінили на 6 — інші завдовжки як були. */
+  function sameSpot(it, N, numbers) {
+    var b = itemBounds(it), fit = Math.max(b.x2 - b.x1, b.y2 - b.y1) / Math.max(N.w, N.h), k = it.u && numbers ? unitOf(it) : fit;
+    if (k / fit > 2.5 || fit / k > 2.5) k = fit;                 // 4 см змінили на 400 — у сто разів більшою не ставимо
+    return boxAt((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2, N.w * k, N.h * k);
+  }
+
+  /** Побудови фігури — ті, що в умові: наявні лишаються собою, нових додаємо, зайві прибираємо. */
+  Board.prototype._putLines = function (it, R, says) {
+    var self = this, had = this.constructionsOf(it), used = [];
+    R.undone = [];
+    R.cons.forEach(function (c) {
+      var same = had.filter(function (y) { return y.k === c.k && (R.round ? used.indexOf(y) < 0 : (y.i || 0) === (c.i || 0)); })[0];
+      var x = same || Object.assign({ t: 'd', pid: it.id, c: it.c, w: Math.max(2, it.w - 1) }, c);
+      if (same && c.k === 'chord') chordLike(x, c);
+      if (!window.Constructions.resolve(x, it)) { R.undone.push(c.k); return; }
+      x.nm = c.nm || x.nm || self._footName(it, c.k) || null;
+      x.sl = cleanLabels(c.sl);
+      used.push(x);
+      if (!same) self.slide.items.push(ided(x));
+    });
+    var gone = had.filter(function (x) { return used.indexOf(x) < 0 && says && says(x); });
+    this.slide.items = this.items().filter(function (x) { return gone.indexOf(x) < 0; });
+  };
+
+  /** Хорда завдовжки як c — але там, куди її повернули. */
+  function chordLike(x, c) {
+    var mid = (x.a1 + x.a2) / 2, half = (c.a2 - c.a1) / 2;
+    x.a1 = mid - half; x.a2 = mid + half;
+  }
+
   /* Записати функції в площину; поки масштаб не обрали руками (auto), вікно — під них. */
   function fitGraph(it, fns) {
     it.ex = fns.length ? fns[0].ex : '';
@@ -6922,6 +7043,13 @@
     return (shapePoints(it) || []).slice(0, VERTEX_LETTERS.length).map(function (_, i) { return vertexName(it, i); });
   };
 
+  /** Лише ті назви вершин, що відрізняються від звичних A, B, C. */
+  function ownNames(it, names) {
+    var own = {};
+    names.forEach(function (nm, i) { if (nm !== defaultVertexName(it, i)) own[i] = nm; });
+    return Object.keys(own).length ? own : null;
+  }
+
   /** Назвати точку чи вершини фігури. Порожнє — точка без назви, вершина зі звичною літерою. true — щось змінилось. */
   Board.prototype.setNames = function (it, names) {
     var clean = window.Points.cleanName, was = this.namesOf(it);
@@ -6930,11 +7058,7 @@
     this.snapshot();
     if (it.t === 'o') it.n = now[0];
     else if (it.t === 'd') it.nm = now.length > 1 ? now : now[0];
-    else {
-      var own = {};
-      now.forEach(function (nm, i) { if (nm !== defaultVertexName(it, i)) own[i] = nm; });
-      it.vn = Object.keys(own).length ? own : null;
-    }
+    else it.vn = ownNames(it, now);
     it.lb = 1;                             // назвали — отже, назву має бути видно
     this.changed();
     return true;
@@ -7294,7 +7418,7 @@
       this.selection.forEach(function (it) {
         var b = itemBounds(it);
         if (!b) return;
-        var pad = 5 * k;
+        var pad = Math.max(5, self.selection.length === 1 ? cornerGap(it) : 0) * k;
         ctx.strokeRect(b.x1 - pad, b.y1 - pad, (b.x2 - b.x1) + pad * 2, (b.y2 - b.y1) + pad * 2);
       });
       ctx.setLineDash([]);
@@ -7457,6 +7581,7 @@
   };
   Board.imageKeysIn = imageKeysIn;
   Board.itemBounds = itemBounds;
+  Board.unitOf = unitOf;
   Board.unionBounds = unionBounds;
   Board.drawItem = drawItem;
   Board.drawBackground = drawBackground;

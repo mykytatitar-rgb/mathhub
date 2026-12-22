@@ -328,8 +328,8 @@
     var B = window.Board;
     if (!parent || parent.t !== 'g') return null;
     var sh = B.SHAPES[parent.sh] || {};
-    // mid — середина фігури: літеру біля основи висоти ставимо від неї назовні
-    var out = { segs: [], dashed: [], circles: [], right: [], ticks: [], dots: [], mid: null };
+    // mid — середина фігури: літеру біля основи висоти ставимо від неї назовні; ends — що підписувати, як не самі dots
+    var out = { segs: [], dashed: [], circles: [], right: [], ticks: [], dots: [], mid: null, ends: null };
 
     if (sh.round) {
       var b = B.itemBounds(parent);
@@ -338,17 +338,21 @@
       var a1 = item.a1 == null ? 35 : item.a1;
       var a2 = item.a2 == null ? 160 : item.a2;
       var P = onEllipse(cx, cy, rx, ry, a1);
+      out.mid = [cx, cy];
 
       if (item.k === 'radius') {
         out.segs.push([cx, cy, P[0], P[1]]);
         out.dots.push([cx, cy]);
+        out.ends = [P];
       } else if (item.k === 'diameter') {
         var Q = onEllipse(cx, cy, rx, ry, a1 + 180);
         out.segs.push([Q[0], Q[1], P[0], P[1]]);
         out.dots.push([cx, cy]);
+        out.ends = [Q, P];
       } else if (item.k === 'chord') {
         var R = onEllipse(cx, cy, rx, ry, a2);
         out.segs.push([P[0], P[1], R[0], R[1]]);
+        out.ends = [P, R];
       } else if (item.k === 'secant') {
         var R2 = onEllipse(cx, cy, rx, ry, a2);
         var d = norm(sub(R2, P));
@@ -458,9 +462,9 @@
       if (n === 3) {
         S1 = pts[(i + 1) % n]; S2 = pts[(i + 2) % n];
       } else {
-        // шукаємо сторону, паралельну тій, на якій лежить вершина
-        var side = -1;
-        for (var s = 0; s < n; s++) {
+        // сказано, на яку сторону (item.to), — на неї; ні — шукаємо паралельну тій, на якій лежить вершина
+        var side = item.to == null ? -1 : item.to;
+        for (var s = 0; s < n && side < 0; s++) {
           if (s === i || (s + 1) % n === i) {
             var par = parallelSide(pts, s);
             if (par >= 0) { side = par; break; }

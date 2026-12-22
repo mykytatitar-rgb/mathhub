@@ -2287,6 +2287,159 @@ scenario('Асимптоти на графіку: усі три види, з т�
 });
 
 /* 22.12: «змінити назву точки». */
+/* 22.12: «довго налаштовувати параметри фігури, або зробити її саме такою, як треба».
+   R — те, що дає Figures.parse з рядка умови (tools/figures-test.js). */
+function cond(o) {
+  return Object.assign({ sh: 'tri-sca', names: ['A', 'B', 'C'], pts: [[0, 0], [0, -4], [3, 0]], sl: { 0: '4', 2: '3' }, ang: { 0: '90' }, tk: {}, numbers: true,
+    cons: [{ k: 'height', i: 0, nm: 'H' }] }, o || {});
+}
+function sideLen(e, it, i) { var p = e.Board.shapePoints(it), q = p[(i + 1) % p.length]; return Math.hypot(p[i][0] - q[0], p[i][1] - q[1]); }
+
+scenario('Фігура за умовою: ставиться готовою — з назвами, підписами й висотою', function () {
+  var e = engine(), b = e.b;
+  b.color = '#123456';
+  var it = b.putFigure(cond(), { right: 300 });
+  same([b.items().length, it.t, b.items()[1].k, b.items()[1].pid === it.id].join(), '2,g,height,true', 'фігура й висота');
+  ok(Math.abs(sideLen(e, it, 0) / sideLen(e, it, 2) - 4 / 3) < 0.01, 'сторони — у відношенні 4 : 3');
+  var box = e.Board.itemBounds(it);
+  ok(box.x1 > 0 && box.x2 < 700 && box.y1 > 0 && box.y2 < 700, 'на видноті, не під панеллю праворуч: ' + Object.values(box).map(Math.round));
+  ok(box.y2 - box.y1 > 200, 'і не дрібна: ' + Math.round(box.y2 - box.y1) + ' px заввишки');
+  var said = words(b).join(' ');
+  ok(['A', 'B', 'C', 'H', '4', '3'].every(function (w) { return said.split(' ').indexOf(w) >= 0; }), 'підписано вершини, сторони й основу висоти: ' + said);
+  same([it.c, b.tool, b.selection[0] === it].join(), '#123456,select,true', 'колір — пера, фігуру виділено');
+  it.m = 1; it.sl = null;
+  ok(['4', '3', '5'].every(function (w) { return words(b).indexOf(w) >= 0; }), 'виміряне — в одиницях умови: 3, 4, 5');
+  b.setSelection([it]);
+  var before = sideLen(e, it, 0);
+  drag(b, box.x2 + 14, box.y1 - 14, 120, -60);
+  ok(sideLen(e, it, 0) > before + 40, 'тягнемо за кут рамки — більша');
+  ok(Math.abs(sideLen(e, it, 0) / sideLen(e, it, 2) - 4 / 3) < 0.01, 'але та сама: кути й відношення не міняються');
+  ok(['4', '3', '5'].every(function (w) { return words(b).indexOf(w) >= 0; }), 'і сторони далі 3, 4, 5');
+  b.undo(); b.undo();
+  same(b.items().length, 0, 'поставлено одним кроком');
+
+  var tight = b.putFigure(cond({ pts: [[0, 0], [0, -4], [9, 0]] }), { right: 600 }), t = e.Board.itemBounds(tight);
+  ok(t.x1 > 0 && t.x2 < 400, 'панель зайняла більше — фігура менша, поруч із нею: ' + [t.x1, t.x2].map(Math.round));
+  tight.m = 1; tight.sl = null;
+  var P = e.Board.shapePoints(tight);
+  b.setSelection([tight]);
+  drag(b, P[2][0], P[2][1], (P[2][0] - P[0][0]), 0);                                    // C — удвічі далі від A
+  ok(['4', '18'].every(function (w) { return words(b).indexOf(w) >= 0; }), 'потягли вершину — AB далі 4, AC стала 18: ' + words(b).join(' '));
+  ok(b.setShapeGeometry(tight, { sides: [8, 6, 10] }) && ['6', '8', '10'].every(function (w) { return words(b).indexOf(w) >= 0; }), 'розміри точно, з вікна, — у тих самих одиницях: ' + words(b).join(' '));
+});
+
+scenario('Фігура за умовою не лягає на написане', function () {
+  var e = engine(), b = e.b;
+  b.items().push({ id: 't', t: 'x', c: '#000', s: 40, p: [300, 330], v: 'Умова задачі' }, { id: 'far', t: 'r', c: '#000', w: 2, a: [5000, 5000, 5100, 5100] });
+  var it = b.putFigure(cond()), a = e.Board.itemBounds(it), t = e.Board.itemBounds(b.items()[0]);
+  ok(a.x1 >= t.x2 || a.x2 <= t.x1 || a.y1 >= t.y2 || a.y2 <= t.y1, 'поруч із текстом, а не поверх: ' + Object.values(a).map(Math.round));
+  ok(a.x1 >= 0 && a.x2 <= 1000 && a.y1 >= 0 && a.y2 <= 700, 'і в межах екрана');
+});
+
+scenario('Переробити фігуру за новою умовою: на своєму місці, зі своїми побудовами', function () {
+  var e = engine(), b = e.b, it = b.putFigure(cond());
+  it.c = '#E5484D';
+  b.toggleConstruction(it, { k: 'perpbis', i: 1 });
+  var c0 = e.Board.itemBounds(it), h = b.items()[1], n = b.items().length, u = sideLen(e, it, 0) / 4;
+  function says(c) { return c.k !== 'perpbis'; }                      // про серединний перпендикуляр умова не скаже
+  var same1 = b.putFigure(cond({ names: ['A', 'K', 'C'], pts: [[0, 0], [0, -4], [6, 0]], sl: { 0: '4', 2: '6' }, cons: [{ k: 'median', i: 0, nm: 'M' }] }), { it: it, says: says });
+  var c1 = e.Board.itemBounds(it);
+  ok(same1 === it && it.c === '#E5484D' && b.items().length === n, 'та сама фігура, той самий колір');
+  same([(c0.x1 + c0.x2) / 2 - (c1.x1 + c1.x2) / 2, (c0.y1 + c0.y2) / 2 - (c1.y1 + c1.y2) / 2].map(Math.round).map(Math.abs).join(), '0,0', 'середина на місці');
+  ok(Math.abs(sideLen(e, it, 0) / 4 - u) < 0.2, 'масштаб той самий: 4 лишились завдовжки як були');
+  same(b.namesOf(it).join(''), 'AKC', 'нова назва вершини');
+  same(b.constructionsOf(it).map(function (x) { return x.k; }).sort().join(), 'median,perpbis', 'висоту з умови прибрали — і тут прибрано, медіану додано, перпендикуляр лишився');
+  b.undo();
+  same([b.namesOf(b.items()[0]).join(''), b.items().some(function (x) { return x.id === h.id; })].join(), 'ABC,true', 'крок назад — усе, як було');
+
+  // повернута й перевернута: вершини вже враховують і поворот, і дзеркало
+  var t = b.items()[0]; b.setSelection([t]); b.mirrorSelection('x'); b.turnSelection(90);
+  var P = e.Board.shapePoints(t);
+  b.putFigure(cond({ pts: P, numbers: false, cons: [] }), { it: t, says: says });
+  ok(e.Board.shapePoints(t).every(function (p, i) { return Math.hypot(p[0] - P[i][0], p[1] - P[i][1]) < 1; }), 'повернута лишається повернутою');
+  b.putFigure(cond({ cons: [] }), { it: t, says: says });
+  b.putFigure(cond({ pts: [[0, 0], [0, -400], [300, 0]], cons: [] }), { it: t, says: says });
+  var big = e.Board.itemBounds(t);
+  ok(big.x2 - big.x1 < 1000, 'було 4 см, стало 400 — фігура не виростає у сто разів: ' + Math.round(big.x2 - big.x1) + ' px');
+
+  b.putFigure(cond({ cons: [{ k: 'height', i: 0 }], tk: { 0: 1, 1: 1 } }), { it: t, says: says });
+  same(b.constructionsOf(t).filter(function (x) { return x.k === 'height'; })[0].nm, 'H', 'висота без літери в умові — H');
+  b.putFigure(cond({ cons: [{ k: 'height', i: 0, nm: 'K', sl: { 0: 'h' } }], tk: { 0: 1, 1: 1 } }), { it: t, says: says });
+  var k = b.constructionsOf(t).filter(function (x) { return x.k === 'height'; });
+  same([k.length, k[0].nm, k[0].sl[0], JSON.stringify(t.tk)].join(' '), '1 K h {"0":1,"1":1}', 'дописали літеру, підпис і рисочки — на тій самій висоті');
+});
+
+scenario('Побудова, якої у фігурі не провести, — про неї кажемо, решта стає', function () {
+  var e = engine(), b = e.b, R = { sh: 'rect', names: ['A', 'B', 'C', 'D'], pts: [[0, 0], [0, -4], [9, -4], [9, 0]], sl: {}, ang: {}, tk: {}, numbers: true, cons: [{ k: 'incircle' }, { k: 'diagonal', i: 0 }] };
+  b.putFigure(R);
+  same([R.undone.join(), b.items().map(function (x) { return x.k || x.t; }).join()].join(' | '), 'incircle | g,diagonal', 'у прямокутник кола не вписати');
+});
+
+scenario('Розгорнутий кут теж можна підписати', function () {
+  var b = engine().b;
+  b.items().push({ id: 'q', t: 'g', sh: 'quad-free', c: '#000', w: 2, a: [100, 100, 300, 300], pts: [[0, 0], [0.5, 0], [1, 0], [0.5, 1]], ang: { 1: '180' } });
+  var a = drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === '180°'; })[0].a;
+  ok(Math.abs(a[1] - 200) < 1 && a[2] > 100 && a[2] < 160, 'напис — усередині, під стороною: ' + a.slice(1, 3).map(Math.round));
+});
+
+scenario('Коло за умовою: радіус, хорда з кінцями, дотична', function () {
+  var e = engine(), b = e.b;
+  var it = b.putFigure({ sh: 'circle', round: true, r: 5, names: ['Q'], numbers: true, cons: [{ k: 'radius', a1: 35, sl: { 0: '5' } }, { k: 'chord', a1: 233, a2: 307, nm: ['A', 'B'], sl: { 0: '6' } }] });
+  var w = words(b);
+  ok(['Q', '5', 'A', 'B', '6'].every(function (x) { return w.indexOf(x) >= 0; }), 'центр, радіус, хорда й її кінці підписані: ' + w.join(' '));
+  function outside(nm) {
+    var at = drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === nm; })[0].a, bx = e.Board.itemBounds(it);
+    return Math.hypot(at[1] - (bx.x1 + bx.x2) / 2, at[2] - (bx.y1 + bx.y2) / 2) > (bx.x2 - bx.x1) / 2;
+  }
+  ok(outside('A') && outside('B'), 'літери кінців хорди — поза колом');
+  b.addConstruction(it, { k: 'radius', a1: 120, nm: 'M' }); b.addConstruction(it, { k: 'diameter', a1: 0, nm: ['K', 'L'] });
+  ok(outside('M') && outside('K') && outside('L'), 'і кінці радіуса та діаметра — теж, а не в центрі');
+  b.undo(); b.undo(); it = b.items()[0];
+  it.m = 1;
+  ok(words(b).indexOf('R = 5') >= 0, 'виміряний радіус — в одиницях умови');
+  b.constructionsOf(it)[1].a1 = 90; b.constructionsOf(it)[1].a2 = 164;                     // хорду повернули руками
+  b.putFigure({ sh: 'circle', round: true, r: 5, names: ['Q'], numbers: true, cons: [{ k: 'chord', a1: 217, a2: 323, nm: ['A', 'B'], sl: { 0: '8' } }] }, { it: it, says: function () { return true; } });
+  var ch = b.constructionsOf(it);
+  same([ch.length, ch[0].k, ch[0].a1, ch[0].a2, ch[0].sl[0]].join(), '1,chord,74,180,8', 'довша, але з того самого боку; радіус прибрано');
+});
+
+scenario('Висота чотирикутника — на ту сторону, яку назвали', function () {
+  var e = engine(), b = e.b;
+  var it = b.putFigure({ sh: 'parallel', names: ['A', 'B', 'C', 'D'], pts: [[0, 0], [2, -4], [10, -4], [8, 0]], sl: {}, ang: {}, tk: {}, numbers: true, cons: [{ k: 'height', i: 1, nm: 'H', to: 3 }] });
+  var P = e.Board.shapePoints(it), s = e.Board.constructionPrims(b.constructionsOf(it)[0]).segs[0];
+  ok(Math.abs(s[3] - P[0][1]) < 0.5 && Math.abs(s[2] - s[0]) < 0.5, 'BH падає на AD, а не на CD');
+});
+
+scenario('Намалював фігуру — вона виділена: далі торкайся сторони', function () {
+  var hits = [], e = engine({ onPart: function (p) { hits.push(p.k + p.i); } }), b = e.b;
+  b.setShape('tri-right');
+  pid++; b._pointerDown(ev(100, 100)); b._pointerMove(ev(300, 300)); b._pointerUp(ev(300, 300));
+  same([b.tool, b.selection.length, hits.length].join(), 'select,1,0', 'інструмент — «Виділення», фігура в рамці');
+  pid++; b._pointerDown(ev(200, 300)); b._pointerUp(ev(200, 300));
+  same(hits.join(), 's1', 'перший же дотик до сторони — про неї');
+
+  var st = engine().b;                                                                   // сторінка учня: дотик до сторони там нічого не дає
+  st.setShape('tri-right');
+  pid++; st._pointerDown(ev(100, 100)); st._pointerMove(ev(300, 300)); st._pointerUp(ev(300, 300));
+  same([st.tool, st.selection.length].join(), 'shape,0', 'в учня інструмент лишається — можна малювати далі');
+});
+
+/* 22.12: «вершини не там, де треба». У прямокутника й прямокутного трикутника вершина
+   стоїть точно в куті рамки — і замість неї тягнулась уся фігура. */
+scenario('Вершина в куті рамки: потягли за вершину — рухається вершина, за кут рамки — уся фігура', function () {
+  var e = engine(), b = e.b, q = { id: 'q', t: 'g', sh: 'rect', c: '#000', w: 3, a: [500, 100, 700, 200] }, t = right('T', [100, 60, 360, 200]);
+  b.items().push(q, t); b.setSelection([q]);
+  drag(b, 700, 200, 40, 30);
+  same(corners(e, q).split(' ').sort().join(' '), '500,100 500,200 700,100 740,230', 'у прямокутника — лише ця вершина, решта три на місці');
+  b.setSelection([t]);
+  drag(b, 374, 214, 260, 140);
+  same(corners(e, t), '100,60 100,340 620,340', 'за кут рамки, трохи назовні, — уся, без ривка на відступ рамки');
+  b.turnSelection(90);
+  var P = e.Board.shapePoints(t), was = JSON.stringify(P.slice(1));
+  drag(b, P[0][0], P[0][1], 30, 30);
+  same(JSON.stringify(e.Board.shapePoints(t).slice(1).map(function (p) { return p.map(Math.round); })), JSON.stringify(P.slice(1).map(function (p) { return p.map(Math.round); })), 'повернута — так само: решта вершин на місці');
+});
+
 scenario('Назва точки: своя замість A, B, C; крок назад повертає', function () {
   var b = engine().b, pt = { id: 'o1', t: 'o', c: '#000', r: 6, p: [100, 100], n: 'A' };
   function shown() { paint = []; frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(); paint = null; return t; }

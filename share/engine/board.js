@@ -3657,6 +3657,11 @@
     if (!b) return null;
     var P = [{ x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 }].concat(this._handles() || []).map(function (p) { return self.toScreen(p.x, p.y); });
     var xs = P.map(function (p) { return p.x; }), ys = P.map(function (p) { return p.y; });
+    // над рамкою графіка — ще й сама формула
+    ys = ys.concat(this.selection.filter(function (it) { return it.t === 'f' && it.leg; }).map(function (it) {
+      var m = planeMap(it);
+      return self.toScreen(m.x1, m.y1 - planeFont(it, m, self.scale) * 1.5).y;
+    }));
     return { x1: Math.min.apply(null, xs), y1: Math.min.apply(null, ys), x2: Math.max.apply(null, xs), y2: Math.max.apply(null, ys) };
   };
 

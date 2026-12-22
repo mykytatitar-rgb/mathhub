@@ -2169,6 +2169,15 @@ scenario('Функцію названо «a» — так і в підписі, �
   same(JSON.stringify(e.Board.graphFns(b.items()[0])), '[{"ex":"x^2","c":"#1358F5","n":"f(x)"}]', 'а назва зі старої формули читається');
 });
 
+scenario('Панель виділеного — над підписом формули, а не поверх нього', function () {
+  var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2']);
+  function title() { return drawn(b).filter(function (x) { return x.op === 'fillText' && x.a[0] === 'y = x²'; })[0].a[2]; }
+  b.scale = 1; b.cam = { x: 0, y: 0 };
+  ok(b.selectionFrame().y1 <= title() - 14, 'місце для напису враховано');
+  b.setGraph(g, { leg: 0 });
+  ok(b.selectionFrame().y1 > g.a[1] - 14, 'формули сховали — панель ближче до рамки');
+});
+
 scenario('Інтеграл прямокутниками, похідна, нулі', function () {
   var e = engine({ plot: true }), b = e.b, g = b.addGraph(['x^2']);
   function texts() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); paint = null; return t.join(' # '); }

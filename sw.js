@@ -30,89 +30,137 @@ var PAGES = [
   './assets/apple-touch-icon.png'
 ];
 
-var CODE = [
-  './assets/js/bootguard.js',
-  './assets/js/sharejump.js',
-  './assets/css/app.css',
-  './assets/css/board.css',
-  './assets/js/icons.js',
-  './assets/js/utils.js',
-  './assets/js/disk.js',
-  './assets/js/store.js',
-  './assets/js/vault.js',
-  './assets/js/cloudconfig.js',
-  './assets/js/serverswitch.js',
-  './assets/js/cloud.js',
-  './assets/js/journal.js',
-  './assets/js/components.js',
-  './assets/js/forms.js',
-  './assets/js/rates.js',
-  './assets/js/ics.js',
-  './assets/js/gcal.js',
-  './assets/js/tginbox.js',
-  './assets/js/mathfmt.js',
-  './assets/js/sheets-data.js',
-  './assets/js/imagestore.js',
-  './assets/js/imgrestore.js',
-  './assets/js/oldserver.js',
-  './assets/js/matfolder.js',
-  './assets/js/diskcopy.js',
-  './assets/js/boardhistory.js',
-  './assets/js/boardsync.js',
-  './share/engine/ops.js',
-  './share/engine/visits.js',
-  './assets/js/boardops.js',
-  './assets/js/live.js',
-  './assets/js/recsync.js',
-  './assets/js/cloudimages.js',
-  './assets/js/views-main.js',
-  './assets/js/views-schedule.js',
-  './assets/js/views-student.js',
-  './assets/js/graphpanel.js',
-  './assets/js/figures.js',
-  './assets/js/figurepanel.js',
-  './assets/js/figurecard.js',
-  './assets/js/views-board.js',
-  './assets/js/views-tg.js',
-  './assets/js/bankseal.js',
-  './assets/js/olymp.js',
-  './assets/js/views-olymp.js',
-  './assets/js/views-bank.js',
-  './assets/js/views-formulas.js',
-  './assets/js/mathmap-data.js',
-  './assets/js/mathmap-extras.js',
-  './assets/js/views-mathmap.js',
-  './assets/js/app.js',
+/* Файл → його відбиток у цій версії (tools/sum.js). Новий файл дописують із
+   порожнім '': відбитки щоразу ставить tools/bump.js. */
+var CODE = {
+  './assets/js/bootguard.js': '',
+  './assets/js/sharejump.js': '',
+  './assets/css/app.css': '',
+  './assets/css/board.css': '',
+  './assets/js/icons.js': '',
+  './assets/js/utils.js': '',
+  './assets/js/disk.js': '',
+  './assets/js/store.js': '',
+  './assets/js/vault.js': '',
+  './assets/js/cloudconfig.js': '',
+  './assets/js/serverswitch.js': '',
+  './assets/js/cloud.js': '',
+  './assets/js/journal.js': '',
+  './assets/js/components.js': '',
+  './assets/js/forms.js': '',
+  './assets/js/rates.js': '',
+  './assets/js/ics.js': '',
+  './assets/js/gcal.js': '',
+  './assets/js/tginbox.js': '',
+  './assets/js/mathfmt.js': '',
+  './assets/js/sheets-data.js': '',
+  './assets/js/imagestore.js': '',
+  './assets/js/imgrestore.js': '',
+  './assets/js/oldserver.js': '',
+  './assets/js/matfolder.js': '',
+  './assets/js/diskcopy.js': '',
+  './assets/js/boardhistory.js': '',
+  './assets/js/boardsync.js': '',
+  './share/engine/ops.js': '',
+  './share/engine/visits.js': '',
+  './assets/js/boardops.js': '',
+  './assets/js/live.js': '',
+  './assets/js/recsync.js': '',
+  './assets/js/cloudimages.js': '',
+  './assets/js/views-main.js': '',
+  './assets/js/views-schedule.js': '',
+  './assets/js/views-student.js': '',
+  './assets/js/graphpanel.js': '',
+  './assets/js/figures.js': '',
+  './assets/js/figurepanel.js': '',
+  './assets/js/figurecard.js': '',
+  './assets/js/views-board.js': '',
+  './assets/js/views-tg.js': '',
+  './assets/js/bankseal.js': '',
+  './assets/js/olymp.js': '',
+  './assets/js/views-olymp.js': '',
+  './assets/js/views-bank.js': '',
+  './assets/js/views-formulas.js': '',
+  './assets/js/mathmap-data.js': '',
+  './assets/js/mathmap-extras.js': '',
+  './assets/js/views-mathmap.js': '',
+  './assets/js/app.js': '',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
-  './assets/js/mathmap-content.js',
-  './assets/js/formulas-algebra.js',
-  './assets/js/formulas-trig.js',
-  './assets/js/formulas-analysis.js',
-  './assets/js/formulas-prob.js',
-  './assets/js/formulas-plane.js',
-  './assets/js/formulas-space.js',
-  './assets/js/formulas-en-algebra.js',
-  './assets/js/formulas-en-trig.js',
-  './assets/js/formulas-en-analysis.js',
-  './assets/js/formulas-en-prob.js',
-  './assets/js/formulas-en-plane.js',
-  './assets/js/formulas-en-space.js',
-  './assets/js/shapefacts.js',
-  './share/engine/constructions.js',
-  './share/engine/plot.js',
-  './share/engine/solids.js',
-  './share/engine/points.js',
-  './share/engine/board.js',
-  './assets/js/fracviz.js'
-];
+  './assets/js/mathmap-content.js': '',
+  './assets/js/formulas-algebra.js': '',
+  './assets/js/formulas-trig.js': '',
+  './assets/js/formulas-analysis.js': '',
+  './assets/js/formulas-prob.js': '',
+  './assets/js/formulas-plane.js': '',
+  './assets/js/formulas-space.js': '',
+  './assets/js/formulas-en-algebra.js': '',
+  './assets/js/formulas-en-trig.js': '',
+  './assets/js/formulas-en-analysis.js': '',
+  './assets/js/formulas-en-prob.js': '',
+  './assets/js/formulas-en-plane.js': '',
+  './assets/js/formulas-en-space.js': '',
+  './assets/js/shapefacts.js': '',
+  './share/engine/constructions.js': '',
+  './share/engine/plot.js': '',
+  './share/engine/solids.js': '',
+  './share/engine/points.js': '',
+  './share/engine/board.js': '',
+  './assets/js/fracviz.js': ''
+};
 
-var SHELL = PAGES.concat(CODE.map(function (u) { return u + '?v=' + V; }));
+/* Ці зберігаються, коли вперше знадобляться: великі або зрідка потрібні. */
+var LATER = {
+  './assets/js/beamer.js': '',
+  './assets/js/pdfpages.js': '',
+  './assets/vendor/mathjax/tex-svg-full.js': '',
+  './assets/vendor/pdfjs/pdf.min.js': '',
+  './assets/vendor/pdfjs/pdf.worker.min.js': ''
+};
+
+/** Відбиток файлу — той самий, що в tools/sum.js. */
+function sumOf(bytes) {
+  return crypto.subtle.digest('SHA-256', bytes).then(function (h) {
+    return Array.from(new Uint8Array(h, 0, 8), function (b) { return (b + 256).toString(16).slice(1); }).join('');
+  });
+}
+
+/* Номер в адресі — прохання, а не доказ: кілька секунд після викладки сервер
+   ще віддає під новим номером попередній файл (так 22.12 прийшов стиль v287
+   під ?v=288), а замість щойно доданого — сторінку кабінету. Збережене тут
+   віддається без мережі до наступної версії, тож зберігаємо лише файл зі
+   своїм відбитком. → чи збережено */
+function keep(address, res) {
+  var url = new URL(address, self.location.href), file = '.' + url.pathname;
+  if (url.searchParams.get('v') !== V) return Promise.resolve(false);
+  var copy = res.clone();
+  return res.clone().arrayBuffer().then(sumOf).then(function (sum) {
+    return sum === (CODE[file] || LATER[file]) && caches.open(VERSION)
+      .then(function (c) { return c.put(address, copy); })
+      .then(function () { return true; });
+  });
+}
+
+/* Під час установки сервер віддавав чужі файли — отже, міг віддати їх і
+   сторінці, яка саме відкривалась. */
+var late = false;
+
+/** Зберегти файл цієї версії; сервер ще не оновився — перепитати, до хвилини. */
+function bring(address, times) {
+  return fetch(address).then(function (res) { return keep(address, res); }).then(function (kept) {
+    if (kept || !times) return;
+    late = true;
+    return new Promise(function (r) { setTimeout(r, 3000); }).then(function () { return bring(address, times - 1); });
+  });
+}
 
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(VERSION)
       // один недоступний файл не має валити всю установку
-      .then(function (c) { return Promise.allSettled(SHELL.map(function (u) { return c.add(u); })); })
+      .then(function (c) {
+        return Promise.allSettled(PAGES.map(function (u) { return c.add(u); })
+          .concat(Object.keys(CODE).map(function (f) { return bring(f + '?v=' + V, 20); })));
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
@@ -125,6 +173,7 @@ self.addEventListener('activate', function (e) {
           .map(function (k) { return caches.delete(k); }));
       })
       .then(function () { return self.clients.claim(); })
+      .then(function () { if (late) tellClients(); })
   );
 });
 
@@ -186,17 +235,15 @@ self.addEventListener('fetch', function (e) {
   /* Код із номером версії в адресі: кеш одразу, без жодного запиту.
 
      Такий файл не може застаріти — нова версія має нову адресу, бо
-     index.html завжди береться свіжим (див. вище). Раніше кожне відкриття
+     index.html завжди береться свіжим (див. вище), а чужого під цим номером
+     тут не буває (див. keep). Раніше кожне відкриття
      кабінету перепитувало сервер про всі сорок файлів і чекало відповіді
      до півтори секунди — на мобільному інтернеті це й була пауза на старті. */
   if (isCode(url) && url.searchParams.has('v')) {
     e.respondWith(
       caches.match(req).then(function (hit) {
         return hit || fetch(req).then(function (res) {
-          if (res && res.status === 200) {
-            var copy = res.clone();
-            caches.open(VERSION).then(function (c) { c.put(req, copy); });
-          }
+          keep(req.url, res).catch(function () {});   // немає місця — сторінка однаково має свій файл
           return res;
         });
       })

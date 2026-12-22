@@ -4,7 +4,7 @@
 
    Номер живе в трьох місцях, і вони мусять збігатися:
      assets/js/app.js  — App.BUILD = 'v112'
-     sw.js             — VERSION = 'vektor-v112'
+     sw.js             — VERSION = 'vektor-v112' і відбиток кожного файлу
      index.html        — ?v=112 в адресі кожного скрипту й стилю
 
    Браузер бере файл з адресою ?v=112 зі свого кешу, не питаючи сервер.
@@ -16,6 +16,7 @@
 
 var fs = require('fs');
 var path = require('path');
+var sum = require('./sum.js');
 
 var root = path.join(__dirname, '..');
 function file(p) { return path.join(root, p); }
@@ -55,6 +56,13 @@ var share = read('share.html');
 var ev = /var ENGINE_V = (\d+);/.exec(share);
 if (!ev) { console.error('У share.html не знайшовся рядок ENGINE_V'); process.exit(1); }
 share = share.replace(ev[0], 'var ENGINE_V = ' + to + ';');
+
+/* Відбитки: за ними браузер відрізняє файл цієї версії від попереднього
+   під тим самим номером (keep у sw.js). На сайт файли йдуть із LF. */
+sw = sw.replace(/'\.\/([^']+)': '[0-9a-f]*'/g, function (_, f) {
+  var text = f === 'assets/js/app.js' ? app : read(f);
+  return "'./" + f + "': '" + sum(text.replace(/\r\n/g, '\n')) + "'";
+});
 
 write('assets/js/app.js', app);
 write('sw.js', sw);

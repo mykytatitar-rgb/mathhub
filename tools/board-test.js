@@ -2334,6 +2334,28 @@ scenario('Фігура за умовою не лягає на написане',
   var it = b.putFigure(cond()), a = e.Board.itemBounds(it), t = e.Board.itemBounds(b.items()[0]);
   ok(a.x1 >= t.x2 || a.x2 <= t.x1 || a.y1 >= t.y2 || a.y2 <= t.y1, 'поруч із текстом, а не поверх: ' + Object.values(a).map(Math.round));
   ok(a.x1 >= 0 && a.x2 <= 1000 && a.y1 >= 0 && a.y2 <= 700, 'і в межах екрана');
+
+  // на екрані вже немає де: поруч, у тому самому рядку, — і дошка сама туди підʼїжджає
+  var second = b.putFigure(cond(), { right: 300 }), s2 = e.Board.itemBounds(second), all = b.items().filter(function (x) { return x !== second && x.t !== 'd'; }).map(e.Board.itemBounds);
+  ok(all.every(function (o) { return s2.x1 >= o.x2 || s2.x2 <= o.x1 || s2.y1 >= o.y2 || s2.y2 <= o.y1; }), 'друга — не поверх першої: ' + Object.values(s2).map(Math.round));
+  var l = b.toScreen(s2.x1, s2.y1), r = b.toScreen(s2.x2, s2.y2);
+  ok(l.x >= 0 && r.x <= 700 && l.y >= 0 && r.y <= 700, 'її видно цілою, не під панеллю: ' + [l.x, r.x, l.y, r.y].map(Math.round));
+  ok(s2.x1 < 2000, 'і недалеко: за написаним поруч, а не за тим, що десь на іншому краю дошки');
+  same(b.scale, 1, 'масштаб — той самий');
+});
+
+/* Відмінив дзеркало — фігура виділена далі, можна одразу повернути інакше. */
+scenario('Крок назад не знімає виділення з того, що лишилось', function () {
+  var e = engine(), b = e.b, it = b.putFigure(cond()), id = it.id;
+  b.mirrorSelection('x');
+  b.undo();
+  same([b.selection.length, b.selection[0] && b.selection[0].id === id, b.selection[0] === b.items()[0]].join(), '1,true,true', 'фігура виділена — та, що на дошці зараз');
+  b.turnSelection(90);
+  same(b.items()[0].rot, 90, 'і наступна дія — з нею');
+  b.undo(); b.redo();
+  same(b.selection.length + ' ' + b.items()[0].rot, '1 90', 'повторити — так само');
+  b.undo(); b.undo();
+  same([b.items().length, b.selection.length].join(), '0,0', 'чого вже немає — те й не виділено');
 });
 
 scenario('Переробити фігуру за новою умовою: на своєму місці, зі своїми побудовами', function () {

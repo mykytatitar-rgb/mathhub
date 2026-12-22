@@ -3162,17 +3162,9 @@
     /* Той самий слайд, перечитаний після чужої зміни, — виділення лишається.
        Досі кожен штрих учня мовчки знімав його, а панель виділення висіла:
        «Видалити» чи «Задати сторони» натискались по порожньому. */
-    var keepIds = null;
-    if (this.slide && slide && this.slide.id === slide.id && this.selection.length) {
-      keepIds = {};
-      this.selection.forEach(function (it) { if (it && it.id) keepIds[it.id] = 1; });
-    }
+    var same = this.slide && slide && this.slide.id === slide.id;
     this.slide = slide;
-    if (keepIds) {
-      this.selection = (slide.items || []).filter(function (it) { return it && keepIds[it.id]; });
-    } else {
-      this.clearSelection(true);
-    }
+    if (same) this._keepSelection(); else this.clearSelection(true);
     this.draft = null;
     this.band = null;
 
@@ -3499,7 +3491,7 @@
       this.slide.items = carry(this.slide.items, JSON.parse(e.after), JSON.parse(e.before));
       this.future.push({ before: e.before, after: e.after });
     }
-    this.clearSelection(true);
+    this._keepSelection();
     this.changed();
     this._replay = false;
     return true;
@@ -3518,7 +3510,7 @@
       this.slide.items = carry(this.slide.items, JSON.parse(e.before), JSON.parse(e.after));
       this.history.push({ before: e.before, after: e.after, ext: this._ext || 0 });
     }
-    this.clearSelection(true);
+    this._keepSelection();
     this.changed();
     this._replay = false;
     return true;
@@ -3605,6 +3597,13 @@
   Board.prototype.clearSelection = function (silent) {
     this.selection = [];
     if (!silent && this.opts.onSelect) this.opts.onSelect([]);
+  };
+
+  /** Предмети слайда замінили (крок назад, свіжа версія): виділені — ті самі за номером, чого немає — те й не виділено. */
+  Board.prototype._keepSelection = function () {
+    var was = {};
+    this.selection.forEach(function (it) { was[it.id] = 1; });
+    this.selection = (this.slide.items || []).filter(function (it) { return it && it.id && was[it.id]; });
   };
 
   Board.prototype.setSelection = function (items) {
@@ -6904,10 +6903,13 @@
     return it;
   };
 
-  /** Де поставити нове w×h, щоб не поверх написаного: посеред видимого місця, а як зайнято — найближче до середини. */
+  /**
+   * Де поставити нове w×h, щоб не поверх написаного: посеред видимого місця, а як зайнято — найближче до середини.
+   * Ніде на екрані — праворуч від усього, що в цьому рядку, і дошка туди підʼїжджає.
+   */
   Board.prototype._freeSpot = function (w, h, o) {
     var s = this.scale, left = o.left || 0, wide = this.cssW - left - (o.right || 0), pad = 24 / s;
-    var mid = this.toWorld(left + wide / 2, this.cssH / 2), best = mid, least = Infinity;
+    var mid = this.toWorld(left + wide / 2, this.cssH / 2), best = null, least = Infinity;
     var dx = Math.max(0, (wide / s - w) / 2 - pad), dy = Math.max(0, (this.cssH / s - h) / 2 - pad);
     var busy = this.items().map(itemBounds).filter(Boolean);
     for (var i = -3; i <= 3; i++) {
@@ -6918,6 +6920,10 @@
         })) { least = d; best = { x: x, y: y }; }
       }
     }
+    if (best) return best;
+    var row = busy.filter(function (b) { return mid.y - h / 2 - pad < b.y2 && mid.y + h / 2 + pad > b.y1; });
+    best = { x: Math.max.apply(null, row.map(function (b) { return b.x2; })) + pad + w / 2, y: mid.y };
+    this.showBounds({ x1: best.x - w / 2, y1: best.y - h / 2, x2: best.x + w / 2, y2: best.y + h / 2 }, s, o.right);
     return best;
   };
 

@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v289';
+var VERSION = 'vektor-v290';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -35,8 +35,8 @@ var PAGES = [
 var CODE = {
   './assets/js/bootguard.js': 'e63adaa97ec9f5fd',
   './assets/js/sharejump.js': '63ddf99ffa872f53',
-  './assets/css/app.css': '7d001ef462fa9398',
-  './assets/css/board.css': 'ab1e41e986f95919',
+  './assets/css/app.css': '474b2bce3af3536c',
+  './assets/css/board.css': 'aff966516d0da58b',
   './assets/js/icons.js': '2eeb55a1615960fd',
   './assets/js/utils.js': 'a432bc24b6db66e3',
   './assets/js/disk.js': '2fdfde91b94ed824',
@@ -74,7 +74,7 @@ var CODE = {
   './assets/js/figures.js': 'eb8e526923e1b6be',
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
-  './assets/js/views-board.js': 'fe50f773e488944c',
+  './assets/js/views-board.js': '891a7a7785bf5b63',
   './assets/js/views-tg.js': 'd03b1d07b0f8c6c7',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
   './assets/js/olymp.js': '5883e59f840108af',
@@ -84,7 +84,7 @@ var CODE = {
   './assets/js/mathmap-data.js': '0695b84fdec2079e',
   './assets/js/mathmap-extras.js': '6a0d7d43d0fe6c1b',
   './assets/js/views-mathmap.js': 'af257d9100cb370f',
-  './assets/js/app.js': '9d9a081e506a5031',
+  './assets/js/app.js': '989ccbfb7788425a',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'dffb132e2fbf342f',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -99,7 +99,7 @@ var CODE = {
   './assets/js/formulas-en-prob.js': 'a6b87491ffc66778',
   './assets/js/formulas-en-plane.js': '2b2a0c4045698224',
   './assets/js/formulas-en-space.js': '53f656fe91dbcbe1',
-  './assets/js/shapefacts.js': '88a777d8553380b6',
+  './assets/js/shapefacts.js': '93702f06fa4dd1f0',
   './share/engine/constructions.js': '4d6db35f05769086',
   './share/engine/plot.js': '2c93838b051c3d16',
   './share/engine/solids.js': '032760516abac91e',

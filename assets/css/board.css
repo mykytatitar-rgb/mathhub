@@ -1264,9 +1264,11 @@
 .graph-row__n:hover, .graph-row__n:focus { background: var(--blue-50); outline: none; }
 .graph-row__err { flex-basis: 100%; padding-left: 25px; font-size: 12px; color: var(--red-ink); }
 .graph-row [hidden], .graph-row__err[hidden] { display: none; }
-.graph-keys, .graph-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.graph-keys button { min-width: 36px; padding: 6px 7px; border: 0; border-radius: 8px; background: var(--blue-50); color: var(--ink-2);
-  font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; }
+/* усі клавіші — одним рядком: під ними на ноутбуці мають бути видні й кнопки «Точка», «Перетини»… */
+.graph-keys { display: flex; gap: 3px; }
+.graph-keys button { flex: 1 0 auto; padding: 7px 3px; border: 0; border-radius: 8px; background: var(--blue-50); color: var(--ink-2);
+  font: inherit; font-size: 13px; line-height: 1; font-weight: 600; cursor: pointer; }
+.graph-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .graph-chip { border: 1px solid var(--line); background: #fff; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600;
   padding: 6px 11px; border-radius: 999px; cursor: pointer; }
 .graph-chip.is-on { background: var(--violet-bg); border-color: transparent; color: #5B3FD6; }
@@ -1275,12 +1277,13 @@
 .graph-asy > div { display: flex; gap: 8px; margin-top: 4px; }
 .graph-asy i { width: 9px; height: 9px; flex: none; margin-top: 6px; border-radius: 50%; }
 .graph-area { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; }
-[data-gtools] > .graph-area:first-child { margin-top: 0; }
+[data-gtools] > .graph-area:first-child { margin-top: 0; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+[data-gtools] > .graph-area:first-child .btn { padding: 6px 8px; white-space: nowrap; }
 .graph-area label { display: flex; align-items: center; gap: 6px; flex: 1; }
 .graph-area .w-range { flex: 1; }
 .graph-area .btn { padding: 6px 9px; }
 .graph-area .input { width: 100%; min-width: 0; padding: 6px 8px; text-align: center; }
-@media (pointer: coarse) { .graph-keys button, .graph-chip { padding: 10px 13px; } }
+@media (pointer: coarse) { .graph-keys { flex-wrap: wrap; } .graph-keys button, .graph-chip { padding: 10px 13px; } }
 
 /* ---------- «Креслення» (figurepanel.js) і картка частини фігури (figurecard.js) ---------- */
 .fig-cond { width: 100%; min-height: 62px; resize: vertical; padding: 8px 10px; font-size: 16px; line-height: 1.4; }

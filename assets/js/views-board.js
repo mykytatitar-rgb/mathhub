@@ -20,7 +20,7 @@
   var TOOLS = [
     { id: 'select',  icon: 'cursor',     label: 'Вибір і переміщення (V)' },
     { id: 'pen',     icon: 'pen',        label: 'Олівець (P)',    opts: 'stroke' },
-    { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем (E)', opts: 'eraser' },
+    { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем під колом (E)', opts: 'eraser' },
     { id: 'text',    icon: 'textT',      label: 'Текст (T)',      opts: 'text' },
 
     { id: 'shape',   icon: 'shapes',     label: 'Фігури (S)',       opts: 'shape',  group: 'geo' },
@@ -3405,7 +3405,7 @@
     });
     var hasPoint = e.selection.some(function (i) { return i.t === 'o'; });
 
-    // точка чи фігура — своя назва замість A, B, C
+    // точка, фігура чи тіло — своя назва замість A, B, C
     var nameBtn = n === 1 && e.namesOf(e.selection[0]).length
       ? '<button class="sel-bar__btn" data-act="board-names" title="' +
           (e.selection[0].t === 'o' ? 'Назва точки' : 'Назви вершин') + '">' + icon('edit', 16) + '</button>'
@@ -3430,7 +3430,7 @@
       // ребра тіла — товщі й тонші, як лінії; поруч — вибір тіла, кути й підписи
       extra =
         '<button class="sel-bar__btn" data-act="board-solid" title="Тіло, кути, підписи">' +
-          icon('target', 16) + '</button>' +
+          icon('target', 16) + '</button>' + nameBtn +
         strokeBtns +
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'f') {
@@ -5485,7 +5485,7 @@
           var have = {};
           (it.cons || []).forEach(function (c) { have[c.k] = 1; });
 
-          var opts = Solids.pointsOf(kind).map(function (p) {
+          var opts = Board.solidPoints(it, kind).map(function (p) {
             return { value: p.id, label: p.name };
           });
           var picked = (it.sec && it.sec.length === 3) ? it.sec
@@ -5556,6 +5556,7 @@
             if (!K[picked]) { U.toast('Такого тіла немає', 'err'); return false; }
 
             cur.engine.snapshot();
+            if (picked !== (it.k || 'cube')) it.vn = null;      // в іншого тіла інші вершини
             it.k = picked;
             it.yaw = Number(vv.yaw) || 0;
             it.pitch = Math.max(-80, Math.min(80, Number(vv.pitch) || 0));

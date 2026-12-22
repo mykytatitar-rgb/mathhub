@@ -111,7 +111,7 @@ function engine(o) {
   if (o.touch) ctx.matchMedia = function (q) { return { matches: /coarse/.test(q) }; };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js'].forEach(function (f) {
+  ['share/engine/points.js', 'share/engine/constructions.js'].concat(o.solids ? ['share/engine/solids.js'] : [], 'share/engine/board.js').forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   var changes = 0;
@@ -338,15 +338,16 @@ scenario('Учень написав посеред гумки — стерте �
   var b = engine().b;
   stroke(b, 100, 100);
   stroke(b, 100, 300);
-  var gone = b.items()[1].id;
+  var gone = b.items()[1].id, was = JSON.stringify([b.items()[1]]);
   b.setTool('eraser'); pid++;
   b._pointerDown(ev(130, 310));
   remote(b, REMOTE());
   b._pointerMove(ev(140, 305));
   b._pointerUp(ev(140, 305));
-  ok(!b.items().some(function (i) { return i.id === gone; }), 'гумка стерла другий штрих');
+  ok(JSON.stringify(b.items().filter(function (i) { return i.id === gone; })) !== was, 'гумка стерла частину другого штриха');
   b.undo();
-  ok(b.items().some(function (i) { return i.id === gone; }), 'крок назад повернув стерте');
+  same(JSON.stringify(b.items().filter(function (i) { return i.id === gone; })), was, 'крок назад повернув стерте');
+  same(b.items().length, 3, 'і не лишив шматків');
   ok(b.items().some(function (i) { return i.id === 'remote-T'; }), 'учнівське на місці');
 });
 
@@ -643,7 +644,7 @@ scenario('Фігура першим пальцем, потім масштаб �
 scenario('Гумка пальцем: дотик першого пальця масштабу нічого не стирає, рух — стирає', function () {
   var b = engine().b;
   stroke(b, 100, 100);
-  var steps = b.history.length;
+  var steps = b.history.length, whole = JSON.stringify(b.items());
   b.setTool('eraser');
   b._pointerDown(finger(360, 130, 105));                   // на штриху
   same(b.items().length, 1, 'дотик сам по собі не стер');
@@ -657,9 +658,9 @@ scenario('Гумка пальцем: дотик першого пальця ма
   b._pointerDown(finger(362, 100, 100));
   b._pointerMove(finger(362, 130, 105));
   b._pointerUp(finger(362, 130, 105));
-  same(b.items().length, 0, 'повели гумкою — стерла');
+  ok(JSON.stringify(b.items()) !== whole, 'повели гумкою — стерла');
   b.undo();
-  same(b.items().length, 1, 'крок назад повернув');
+  same(JSON.stringify(b.items()), whole, 'крок назад повернув');
 });
 
 scenario('Перетягування першим пальцем, потім масштаб — обʼєкт на своєму місці', function () {
@@ -1854,17 +1855,18 @@ scenario('Гумка: власний розмір, бере рівно те, щ�
   var b = engine().b;
   b.items().push(dot(118), dot(125));
   b.setEraserSize(40);
+  function cut(b, y) { return b.items().some(function (i) { return i.d[1] === y && i.d[i.d.length - 2] < 300; }); }
   wipe(b, 200, 100);
-  same(ids(b), 'd125', 'діаметр 40: штрих за 18 px стерто, за 25 px — ні');
+  ok(cut(b, 118) && !cut(b, 125), 'діаметр 40: штрих за 18 px надрізано, за 25 px — ні');
   b.width = 24; wipe(b, 200, 100);
-  same(ids(b), 'd125', 'товсте перо гумку не збільшує');
+  ok(!cut(b, 125), 'товсте перо гумку не збільшує');
   b.setEraserSize(60); wipe(b, 200, 100);
-  same(ids(b), '', 'більша гумка дістає далі');
+  ok(cut(b, 125), 'більша гумка дістає далі');
 
   b = engine().b; b.scale = 2;
   b.items().push({ id: 'near', t: 'p', c: '#000', w: 2, d: [50, 59, 150, 59] }, { id: 'far', t: 'p', c: '#000', w: 2, d: [50, 65, 150, 65] });
   b.setEraserSize(40); wipe(b, 200, 100);
-  same(ids(b), 'far', 'наближено вдвічі — на екрані той самий розмір, на дошці вдвічі менший');
+  same(b.items().filter(function (i) { return i.d[1] === 65; }).length + ',' + b.items().filter(function (i) { return i.d[1] === 59; }).length, '1,2', 'наближено вдвічі — на екрані той самий розмір, на дошці вдвічі менший');
   b.setEraserSize(1); same(b.eraserSize, 10, 'не менша за 10');
   b.setEraserSize(999); same(b.eraserSize, 120, 'і не більша за 120');
   b.setEraserSize('х'); same(b.eraserSize, 120, 'не число — лишається як було');
@@ -1912,6 +1914,61 @@ scenario('Гумка: коло показує, що вона зітре', functi
   var bare = engine().b;
   bare.setTool('eraser'); bare._pointerMove(ev(10, 10));
   same(bare.canvas.style.cursor, 'crosshair', 'немає де малювати коло — лишається хрестик');
+});
+
+/* 22.12: «щоб гумка стирала лише частину штриха». */
+scenario('Гумка стирає лише те, що накрила: решта штриха лишається', function () {
+  function line(id, extra) { return Object.assign({ id: id, t: 'p', c: '#123456', w: 4, d: [100, 100, 200, 100, 300, 100] }, extra); }
+  function wipe(b, pts) { b.setTool('eraser'); pid++; b._pointerDown(ev(pts[0][0], pts[0][1])); pts.slice(1).forEach(function (p) { b._pointerMove(ev(p[0], p[1])); }); var l = pts[pts.length - 1]; b._pointerUp(ev(l[0], l[1])); }
+  function parts(b) { return b.items().map(function (i) { return i.d[0] + '…' + i.d[i.d.length - 2]; }).join(' '); }
+  var b = engine().b; b.setEraserSize(40);
+  b.items().push({ id: 'under', t: 'p', c: '#000', w: 2, d: [0, 0, 5, 5] }, line('L', { by: 'student' }), { id: 'over', t: 'p', c: '#000', w: 2, d: [0, 9, 5, 9] });
+  wipe(b, [[200, 100]]);
+  var a = b.items()[1], c = b.items()[2];
+  same(parts(b), '0…5 100…178 222…300 0…5', 'посередині — дві частини, край кожної на межі кола (з товщиною пера), на місці старого штриха');
+  ok(a.id === 'L' && c.id && c.id !== 'L', 'перша частина — той самий штрих, друга — новий');
+  ok([a, c].every(function (i) { return i.c === '#123456' && i.w === 4 && i.by === 'student'; }), 'колір, товщина й чий — ті самі');
+  var before = JSON.stringify(b.items());
+  wipe(b, [[200, 100]]);
+  same(JSON.stringify(b.items()), before, 'ще раз на тому самому місці — нічого не меншає');
+  b.undo();
+  same(b.items().length, 3, 'крок назад — штрих знову цілий');
+  same(b.items()[1].d.join(), '100,100,200,100,300,100', 'з тими самими точками');
+
+  b = engine().b; b.setEraserSize(40); b.items().push(line('L'));
+  wipe(b, [[90, 100]]); same(parts(b), '112…300', 'з краю — просто коротший');
+  wipe(b, [[112, 100], [300, 100]]); same(b.items().length, 0, 'швидким рухом уздовж — увесь, без острівців між точками руху');
+
+  b = engine().b; b.setEraserSize(20);
+  for (var x = 0; x < 10; x++) b.items().push({ id: 'v' + x, t: 'p', c: '#000', w: 2, d: [100 + x * 50, 0, 100 + x * 50, 200] });
+  wipe(b, [[80, 100], [600, 100]]);
+  same(b.items().length, 20, 'один швидкий рух упоперек десяти штрихів надрізає кожен');
+
+  b = engine().b; b.setEraserSize(20);
+  var fine = [];
+  for (var q = 0; q <= 400; q++) fine.push(100 + Math.round(q * 2) / 10, 100, 100 + Math.round(q * 2) / 10, 100);
+  b.items().push({ id: 'fine', t: 'p', c: '#000', w: 2, d: fine });
+  wipe(b, [[140, 100]]);
+  same(b.items().length, 2, 'написане зблизька (точки за 0,2 px, є повтори) теж ділиться');
+  ok(!b.items().some(function (i) { for (var n = 0; n < i.d.length; n += 2) if (Math.abs(i.d[n] - 140) < 10) return true; }), 'і під колом нічого не лишилось');
+
+  b = engine().b; b.setEraserSize(20);
+  b.items().push({ id: 'dot', t: 'p', c: '#000', w: 6, d: [100, 100] }, { id: 't', t: 'x', p: [95, 95], v: 'х', s: 20 });
+  wipe(b, [[106, 100]]);
+  same(ids(b), 't', 'крапка зникає ціла, текст гумка не чіпає');
+});
+
+scenario('Назви вершин тіла: свої на підписах і в перерізі', function () {
+  var e = engine({ solids: true }), b = e.b, s = { id: 's1', t: 's', k: 'cube', yaw: 28, pitch: 22, a: [100, 100, 300, 300], c: '#000', w: 3 };
+  function shown() { paint = []; b.render(); frameNow(b); var t = paint.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(); paint = null; return t; }
+  b.items().push(s);
+  same(b.namesOf(s).join(), 'A,B,C,D,A₁,B₁,C₁,D₁', 'куб — вісім назв');
+  b.setNames(s, ['K', 'B', 'C', 'D', 'K1', 'B1', 'C1', 'D1']);
+  same(shown(), 'K,B,C,D,K₁,B₁,C₁,D₁', 'на кресленні — нові');
+  same(JSON.stringify(s.vn), '{"0":"K","4":"K₁"}', 'зберігається лише змінене');
+  var opts = e.Board.solidPoints(s).map(function (p) { return p.name; });
+  ok(opts.indexOf('K') === 0 && opts.indexOf('сер. KB') > 0, 'у виборі точок перерізу — теж (' + opts.slice(0, 3).join() + ')');
+  same(b.namesOf({ t: 's', k: 'sphere' }).length, 0, 'у кулі вершин немає');
 });
 
 /* 22.12: «змінити назву точки». */

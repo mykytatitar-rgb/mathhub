@@ -178,17 +178,30 @@
     return s / 2;
   }
 
+  /* Заготовка тіла з перейменованими вершинами: own — {номер: назва}. */
+  function named(def, own) {
+    var m = def.make();
+    if (own) m.names = m.names.map(function (n, i) { return own[i] || n; });
+    return m;
+  }
+
   /**
    * Каркас тіла: видимі ребра, невидимі ребра й місця для підписів.
    *
    * Усе в умовних координатах приблизно від −1.5 до 1.5; переносити на
    * дошку — справа того, хто малює.
    */
-  S.build = function (kind, yaw, pitch, moved) {
+  /** Звичні назви вершин тіла; у круглих вершин немає. */
+  S.names = function (kind) {
+    var def = S.KINDS[kind];
+    return !def || def.round ? [] : def.make().names;
+  };
+
+  S.build = function (kind, yaw, pitch, moved, own) {
     var def = S.KINDS[kind];
     if (!def || def.round) return null;
 
-    var m = def.make();
+    var m = named(def, own);
     /* Зрушені вершини. Тіло лишається тим самим набором граней — міняються
        лише координати. Тому воно перестає бути правильним, але не
        перестає бути тілом: грані, ребра й видимість рахуються так само. */
@@ -383,11 +396,11 @@
    * теоретично можлива, але задати її мишею на плоскому екрані неможливо
    * без здогадок, а здогадки в геометрії гірші за відсутність можливості.
    */
-  S.pointsOf = function (kind, moved) {
+  S.pointsOf = function (kind, moved, own) {
     var def = S.KINDS[kind];
     if (!def || def.round) return [];
 
-    var m = def.make();
+    var m = named(def, own);
     if (moved) Object.keys(moved).forEach(function (i) {
       if (m.v[Number(i)]) m.v[Number(i)] = moved[i].slice();
     });

@@ -834,7 +834,7 @@
     var pitch = (typeof it.pitch === 'number' ? it.pitch : 22) * Math.PI / 180;
 
     var raw = def.round ? Solids.buildRound(kind, pitch, it.rsec)
-                        : Solids.build(kind, yaw, pitch, it.mv);
+                        : Solids.build(kind, yaw, pitch, it.mv, it.vn);
     if (!raw) return null;
 
     /* Побудови й переріз рахуються в просторі й проєктуються тими самими
@@ -1776,8 +1776,9 @@
      і в підручниках теж — A, B, C, а не А, Б, В. */
   var VERTEX_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-  /** Назва вершини без перейменувань: A, B, C… (за абеткою — номер); у кола — центр O. */
+  /** Назва вершини без перейменувань: A, B, C… (за абеткою — номер); у кола — центр O, у тіла — A₁, S… */
   function defaultVertexName(it, i) {
+    if (it.t === 's') return Solids.names(it.k || 'cube')[i] || '';
     if ((SHAPES[it.sh] || {}).round) return 'O';
     return VERTEX_LETTERS[i] || String(i + 1);
   }
@@ -4153,7 +4154,8 @@
   Board.prototype._startErase = function (w) {
     this.snapshot();
     this._erasing = true;
-    this._erasedIds = [];                 // що стерла саме ця гумка (для _rebaseTop)
+    this._erasedIds = [];                 // чого торкнулась саме ця гумка, разом із новими частинами (для _rebaseTop)
+    this._eraseFrom = null;
     this._erase(w.x, w.y);
   };
 
@@ -5572,18 +5574,75 @@
     el.style.display = '';
   };
 
+  /**
+   * Прибрати з ламаної d те, що всередині кола. null — коло її не чіпає,
+   * інакше частини, що лишились (може бути й жодної).
+   */
+  function cutStroke(d, x, y, r) {
+    if (d.length < 4) return Math.hypot(d[0] - x, d[1] - y) <= r ? [] : null;
+    var out = [], cur = [d[0], d[1]], hit = false;
+    for (var i = 0; i + 3 < d.length; i += 2) {
+      var ax = d[i], ay = d[i + 1], dx = d[i + 2] - ax, dy = d[i + 3] - ay;
+      // де відрізок (t від 0 до 1) входить у коло й де виходить
+      var A = dx * dx + dy * dy, B = (ax - x) * dx + (ay - y) * dy;
+      var D = B * B - A * ((ax - x) * (ax - x) + (ay - y) * (ay - y) - r * r);
+      if (!A) continue;                                  // та сама точка двічі
+      var root = Math.sqrt(Math.max(0, D)), t0 = (-B - root) / A, t1 = (-B + root) / A;
+      // край, що вже на межі кола, вдруге не підрізаємо: координати округлено
+      var inside = (Math.min(1, t1) - Math.max(0, t0)) * Math.sqrt(A);
+      if (inside < 0.3 && !(t0 <= 0 && t1 >= 1)) { cur.push(d[i + 2], d[i + 3]); continue; }
+      hit = true;
+      if (t0 > 0) cur.push(round(ax + dx * t0), round(ay + dy * t0));
+      if (cur.length >= 4) out.push(cur);
+      cur = t1 < 1 ? [round(ax + dx * t1), round(ay + dy * t1), d[i + 2], d[i + 3]] : [];
+    }
+    if (cur.length >= 4) out.push(cur);
+    return hit ? out : null;
+  }
+
+  /** Чи може коло радіуса r на шляху від a до b зачепити ламану (за рамкою). */
+  function nearStroke(d, a, b, r) {
+    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (var i = 0; i < d.length; i += 2) {
+      x1 = Math.min(x1, d[i]); x2 = Math.max(x2, d[i]);
+      y1 = Math.min(y1, d[i + 1]); y2 = Math.max(y2, d[i + 1]);
+    }
+    return Math.max(a.x, b.x) + r >= x1 && Math.min(a.x, b.x) - r <= x2 &&
+      Math.max(a.y, b.y) + r >= y1 && Math.min(a.y, b.y) - r <= y2;
+  }
+
+  /* Стирає саме те, що накрила: штрих ділиться на частини, перша лишається
+     тим самим обʼєктом. Між двома положеннями курсора коло йде кроками —
+     інакше після швидкого руху лишались би острівці. */
   Board.prototype._erase = function (x, y) {
     var r = this.eraserSize / 2 / this.scale;
-    var items = this.items();
-    var before = items.length;
+    var to = { x: x, y: y }, from = this._eraseFrom || to;
+    this._eraseFrom = to;
+    var steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / (r / 2)));
+    var items = this.items(), ids = this._erasedIds, changed = false;
     for (var i = items.length - 1; i >= 0; i--) {
-      var it = items[i];
-      if (ERASABLE[it.t] && this.editable(it) && hitItem(it, x, y, r)) {
-        if (this._erasedIds && it.id) this._erasedIds.push(it.id);
-        items.splice(i, 1);
+      var it = items[i], reach = r + (it.w || 0) / 2;      // межу видно за краєм штриха, а не за його серединою
+      if (!ERASABLE[it.t] || !this.editable(it) || !nearStroke(it.d, from, to, reach)) continue;
+      var parts = [it.d], hit = false;
+      for (var k = 0; k <= steps; k++) {
+        var cx = from.x + (x - from.x) * k / steps, cy = from.y + (y - from.y) * k / steps;
+        parts = parts.reduce(function (all, d) {
+          var left = cutStroke(d, cx, cy, reach);
+          if (left) hit = true;
+          return all.concat(left || [d]);
+        }, []);
       }
+      if (!hit) continue;
+      changed = true;
+      if (ids && it.id) ids.push(it.id);
+      var fresh = parts.map(function (d, n) {
+        var part = Object.assign({}, it, { d: d });
+        if (n) { part.id = uid('it'); if (ids) ids.push(part.id); }
+        return part;
+      });
+      items.splice.apply(items, [i, 1].concat(fresh));
     }
-    if (items.length !== before) this.render();
+    if (changed) this.render();
   };
 
   /* ---------- Дії ---------- */
@@ -6166,9 +6225,10 @@
   /* Панель тут не перемальовуємо: розмір тягнуть повзунком, а перемальовка
      вирвала б його з-під пальця посеред руху. Підпис і кружечок поруч
      оновлює сама панель. */
-  /** Назви, які можна змінити: у точки — одна, у фігури — її вершини (у кола — центр), у решти — жодної. */
+  /** Назви, які можна змінити: у точки — одна, у фігури й тіла — вершини (у кола — центр), у решти — жодної. */
   Board.prototype.namesOf = function (it) {
     if (it.t === 'o') return [it.n || ''];
+    if (it.t === 's' && window.Solids) return Solids.names(it.k || 'cube').map(function (_, i) { return vertexName(it, i); });
     if (it.t !== 'g') return [];
     if ((SHAPES[it.sh] || {}).round) return [vertexName(it, 0)];
     return (shapePoints(it) || []).slice(0, VERTEX_LETTERS.length).map(function (_, i) { return vertexName(it, i); });
@@ -6177,7 +6237,7 @@
   /** Назвати точку чи вершини фігури. Порожнє — точка без назви, вершина зі звичною літерою. true — щось змінилось. */
   Board.prototype.setNames = function (it, names) {
     var clean = window.Points.cleanName, was = this.namesOf(it);
-    var now = was.map(function (_, i) { return clean(names[i]) || (it.t === 'g' ? defaultVertexName(it, i) : ''); });
+    var now = was.map(function (_, i) { return clean(names[i]) || (it.t === 'o' ? '' : defaultVertexName(it, i)); });
     if (!was.length || now.join('\n') === was.join('\n')) return false;
     this.snapshot();
     if (it.t === 'o') it.n = now[0];
@@ -6700,6 +6760,11 @@
   Board.shapeIcon = shapeIcon;
   Board.shapePoints = shapePoints;
   Board.vertexName = vertexName;
+  /** Точки, через які проводять переріз тіла, — з його власними назвами. */
+  Board.solidPoints = function (it, kind) {
+    kind = kind || it.k || 'cube';
+    return Solids.pointsOf(kind, it.mv, kind === (it.k || 'cube') ? it.vn : null);
+  };
   Board.imageKeysIn = imageKeysIn;
   Board.itemBounds = itemBounds;
   Board.unionBounds = unionBounds;

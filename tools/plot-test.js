@@ -53,6 +53,8 @@ function win(list) { return Plot.autoWindow(list.map(function (s) { return Plot.
 function shown(list) { var w = win(list), f = Plot.compile(list[0]).f, n = 0; for (var i = 0; i <= 100; i++) { var y = f(w.xa + (w.xb - w.xa) * i / 100); if (y >= w.ya && y <= w.yb) n++; } return n; }
 var p = win(['x^2']); ok(p.ya === -1 && p.xb - p.xa === 10 && p.yb - p.ya === 8, 'парабола: вершина внизу кадру, 10 × 8 одиниць (є ' + JSON.stringify(p) + ')');
 ok(win(['-x^2']).yb === 1, 'вітками вниз — вершина вгорі');
+ok(win(['x^2-4']).ya === -5 && win(['4-x^2']).yb === 5, 'вершина x² − 4 — у кадрі, а не на самому краю (y від ' + win(['x^2-4']).ya + ')');
+ok(win(['0,8x']).ya === -4 && win(['4sin x']).ya === -4 && win(['-4']).ya === -5, 'пряма й синус лишаються посередині, а стала −4 — не на краю');
 ok(win(['sin x']).xb === 7, 'синус — ширше: видно цілий період');
 var s0 = win(['x']); ok(s0.ya === -4 && s0.yb === 4, 'пряма — початок координат посередині');
 ['x^2+20', '100x', '(x-30)^2', '2^x', '1/x', 'x^3-3x', 'ln x'].forEach(function (s) { var w = win([s]); ok(shown([s]) >= 15 && w.ya < 0 && w.yb > 0, s + ' — у кадрі (' + shown([s]) + '% кривої, y від ' + w.ya + ' до ' + w.yb + ')'); });

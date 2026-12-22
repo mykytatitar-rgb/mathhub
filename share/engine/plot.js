@@ -625,12 +625,26 @@
       }
       return { top: top, w: { xa: -X * k, xb: X * k, ya: best, yb: best + H, square: true } };
     }
+    /** Вершина на самому краю кадру — майже не видна вершина: зсуваємо кадр на клітинку (k), якщо інший край вільний. */
+    function clear(w, k) {
+      var low = 0, high = 0;
+      fs.forEach(function (f) {
+        function at(i) { return f(w.xa + (w.xb - w.xa) * i / N); }
+        for (var i = 1; f && i < N; i++) {
+          var y = at(i), p = at(i - 1), q = at(i + 1);
+          if (y <= p && y <= q && y >= w.ya && y < w.ya + k / 2) low = k;
+          if (y >= p && y >= q && y <= w.yb && y > w.yb - k / 2) high = k;
+        }
+      });
+      w.ya += high - low; w.yb += high - low;
+      return w;
+    }
     var one = frame(1);
     for (var k = 1.5; one.top < 0.6 && k <= 3; k += 0.5) {
       var wide = frame(k);
-      if (wide.top > one.top + 0.12 && wide.top >= 0.5) return wide.w;
+      if (wide.top > one.top + 0.12 && wide.top >= 0.5) return clear(wide.w, k);
     }
-    if (one.top >= 0.15) return one.w;
+    if (one.top >= 0.15) return clear(one.w, 1);
     var ys = values(X);
     ys.sort(function (a, b) { return a - b; });
     var lo = Math.min(0, ys[Math.floor(ys.length * 0.1)]), hi = Math.max(0, ys[Math.floor(ys.length * 0.9)]);

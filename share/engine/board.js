@@ -17,8 +17,9 @@
   var MIN_SCALE = 0.02, MAX_SCALE = 32;   // від 2% до 3200%
   var HANDLE_PX = 10;
   /* Кути рамки фігури — на стільки px назовні: інакше вершина прямокутника
-     стоїть точно в куті, і замість неї тягнулась уся фігура. */
-  var CORNER_GAP = 14;
+     стоїть точно в куті, і замість неї тягнулась уся фігура. Літери вершин —
+     усередині рамки, між вершиною й маркером. */
+  var CORNER_GAP = 22;
   /* Скільки пікселів палець може «проїхати», лишаючись дотиком, а не рухом.
      Так рахують і самі телефони: менше — і тремтіння руки зривало б дотик. */
   var TAP_SLOP = 8;
@@ -3599,6 +3600,18 @@
     if (!silent && this.opts.onSelect) this.opts.onSelect([]);
   };
 
+  /**
+   * Виділене разом із маркерами навколо — у px екрана; null — нічого не виділено.
+   * Панель кнопок стає поза цим: лежачи впритул до фігури, вона закривала маркер повороту.
+   */
+  Board.prototype.selectionFrame = function () {
+    var b = this.selectionBounds(), self = this;
+    if (!b) return null;
+    var P = [{ x: b.x1, y: b.y1 }, { x: b.x2, y: b.y2 }].concat(this._handles() || []).map(function (p) { return self.toScreen(p.x, p.y); });
+    var xs = P.map(function (p) { return p.x; }), ys = P.map(function (p) { return p.y; });
+    return { x1: Math.min.apply(null, xs), y1: Math.min.apply(null, ys), x2: Math.max.apply(null, xs), y2: Math.max.apply(null, ys) };
+  };
+
   /** Виділена фігура — чи та, на якій проведено виділену висоту чи радіус; інакше null. */
   Board.prototype.selectedFigure = function () {
     var s = this.selection.length === 1 ? this.selection[0] : null, id = s && (s.t === 'd' ? s.pid : s.id);
@@ -4087,7 +4100,7 @@
       });
 
       var top = Math.min(a[1], a[3]);
-      var rh = rotatePts([[cx1, top - 34]], it.rot, cx1, cy1)[0];
+      var rh = rotatePts([[cx1, top - gap - 26 / this.scale]], it.rot, cx1, cy1)[0];
       box.push({ id: 'rot', x: rh[0], y: rh[1] });
 
       dragVertices(it).forEach(function (p, i) { box.push({ id: 'v' + i, x: p[0], y: p[1] }); });

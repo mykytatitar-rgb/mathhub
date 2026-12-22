@@ -126,6 +126,7 @@ scenario('Висота, медіана, бісектриса — за літер
   var d = desk();
   d.open();
   d.build('ABC, AB=5, BC=8, B=60');
+  same(d.panel.querySelectorAll('.fig-line').map(function (r) { return r.querySelector('span').textContent; }).join(), 'Висота,Медіана,Бісектриса,Середня лінія', 'чотири рядки — найчастіше; решта — «Ще побудови…»');
   D.click(d.line('Висота', 'A'));
   same([d.lines(), d.field().value].join(' | '), 'height0H | ABC, AB=5, BC=8, B=60, висота AH', 'висота з літерою, і в умові вона є');
   ok(d.line('Висота', 'A').classList.contains('is-on') && !d.line('Висота', 'B').classList.contains('is-on'), 'видно, з якої вершини вже проведено');
@@ -184,6 +185,20 @@ scenario('Панель виділеної фігури: перевернути, 
   ok(o.p[1] < 130 && d.w.screen.Board.shapePoints(t)[0][1] > 250, 'трикутник із точкою перевертаються разом, як одне креслення: ' + o.p[1]);
   d.b.setSelection([o]);
   ok(!has('Повернути на 90°'), 'саму точку крутити нема чого');
+});
+
+/* Маркер повороту стоїть над фігурою; панель лежала просто на ньому, і повернути рукою не виходило. */
+scenario('Панель виділеного не закриває маркерів фігури', function () {
+  var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: [100, 100, 300, 200] };
+  d.b.items().push(t);
+  d.b.cam = { x: 0, y: -200 };
+  d.b.setSelection([t]);
+  var rot = d.b._handles().filter(function (h) { return h.id === 'rot'; })[0], y = d.b.toScreen(rot.x, rot.y).y, top = parseFloat(d.bar.style.top);
+  ok(top >= 8 && top + d.bar.offsetHeight <= y - 6, 'маркера повороту не закриває: низ панелі ' + (top + d.bar.offsetHeight) + ', маркер ' + Math.round(y));
+  d.b.cam = { x: 0, y: 0 };
+  d.b.setSelection([]); d.b.setSelection([t]);
+  var low = d.b.toScreen(0, d.w.screen.Board.itemBounds(t).y2).y;
+  ok(parseFloat(d.bar.style.top) >= low + 14, 'вгорі немає місця — під фігурою, нижче за кутові маркери');
 });
 
 scenario('Вікно «Розміри»: підписи кутів зберігаються, одиниці — з умови', function () {
@@ -300,6 +315,23 @@ scenario('Торкнувся кута — його величина, назва 
   touch(d, q, 'v', 1);
   D.click(D.button(d.card, 'Діагональ'));
   same(d.lines(), 'diagonal1 median1M', 'у чотирикутнику — діагональ');
+});
+
+/* Вершина вгорі екрана: картка, притиснута до краю, лягала просто на неї. */
+scenario('Картка не закриває того, що підписують, — хоч де на екрані фігура', function () {
+  [[300, 300], [20, 10], [740, 10], [20, 560], [740, 560], [380, 10]].forEach(function (p) {
+    var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [p[0], p[1], p[0] + 240, p[1] + 130], lb: 1 }, near = [];
+    d.b.items().push(t); d.b.setTool('select'); d.b.setSelection([t]);
+    [['v', 0], ['v', 1], ['v', 2], ['s', 0], ['s', 1], ['s', 2]].forEach(function (x) {
+      var q = at(d, t, x[0], x[1]), c = d.card, l, u;
+      touch(d, t, x[0], x[1]);
+      l = parseFloat(c.style.left); u = parseFloat(c.style.top);
+      if (c.hidden || l < 8 || u < 8 || l + c.offsetWidth > 992 || u + c.offsetHeight > 692) near.push('за краєм');
+      near.push(Math.round(Math.hypot(Math.max(l - q.x, 0, q.x - l - c.offsetWidth), Math.max(u - q.y, 0, q.y - u - c.offsetHeight))));
+      D.key(c.querySelector('[data-cval]'), 'Enter');
+    });
+    ok(near.every(function (n) { return n >= 20; }), 'фігура в (' + p + '): від картки до частини ' + near.join(', ') + ' px');
+  });
 });
 
 scenario('Торкнувся висоти — підпис, літера, прибрати; кола — радіус у цю точку', function () {

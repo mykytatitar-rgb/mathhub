@@ -1280,12 +1280,14 @@
 @media (pointer: coarse) { .graph-keys button, .graph-chip { padding: 10px 13px; } }
 
 /* ---------- «Креслення» (figurepanel.js) і картка частини фігури (figurecard.js) ---------- */
-.fig-cond { width: 100%; min-height: 78px; resize: vertical; padding: 8px 10px; font-size: 16px; line-height: 1.4; }
+.fig-cond { width: 100%; min-height: 62px; resize: vertical; padding: 8px 10px; font-size: 16px; line-height: 1.4; }
 .fig-err { font-size: 12.5px; color: var(--muted); }
 .fig-err.is-bad { color: var(--red-ink); }
 .fig-err[hidden] { display: none; }
-.fig-tools { display: flex; flex-direction: column; gap: 10px; }
+.fig-tools { display: flex; flex-direction: column; gap: 7px; }
+.fig-tools .graph-row { margin-bottom: 0; }
 .fig-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; }
+.fig-line .graph-chip { min-width: 34px; }
 .fig-line > span { flex: 1; min-width: 92px; }
 .fig-example { border: 0; background: none; padding: 3px 0; font: inherit; font-size: 13px; text-align: left; color: var(--ink-2); cursor: pointer; }
 .fig-card { position: absolute; z-index: 8; width: 276px; padding: 8px; display: flex; flex-direction: column; gap: 8px;

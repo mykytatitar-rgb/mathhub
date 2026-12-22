@@ -69,7 +69,7 @@
   function linesHtml() {
     var had = engine().constructionsOf(item), all = Constructions.availableFor(item, Board.shapePoints(item));
     function of(per) { return all.filter(function (o) { return per.test(o.per); }); }
-    return of(/vertex|side$/).map(function (o) { return lineRow(o, had); }).join('') +
+    return of(/vertex|side$/).filter(function (o) { return o.k !== 'perpbis'; }).map(function (o) { return lineRow(o, had); }).join('') +
       '<div class="graph-chips">' + of(/none/).map(function (o) { return chip(o.label, 'data-fline="' + o.k + '" data-i="0"', isDrawn(had, o.k, 0)); }).join('') +
         all.filter(function (o) { return ROUND[o.k]; }).map(function (o) { return chip('+ ' + o.label, 'data-fround="' + o.k + '"'); }).join('') +
         '<button class="graph-chip" data-act="board-constr">Ще побудови…</button><button class="graph-chip" data-act="board-dims">Розміри…</button></div>';
@@ -90,7 +90,7 @@
   function render() {
     box().innerHTML = '<div class="board-log__head"><b>Креслення</b><button class="icon-btn" data-act="board-figure" aria-label="Закрити" title="Закрити">' +
         icon('x', 16) + '</button></div>' +
-      '<div class="graph-body"><textarea class="input fig-cond" data-fcond rows="3" placeholder="ABC, AB=5, BC=8, B=60, висота AH" autocomplete="off" autocapitalize="off" ' +
+      '<div class="graph-body"><textarea class="input fig-cond" data-fcond rows="2" placeholder="ABC, AB=5, BC=8, B=60, висота AH" autocomplete="off" autocapitalize="off" ' +
         'spellcheck="false" aria-label="Умова"></textarea><div class="fig-err" data-ferr hidden></div><div class="fig-tools" data-ftools></div></div>';
   }
 

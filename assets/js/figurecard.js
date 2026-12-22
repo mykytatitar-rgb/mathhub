@@ -110,12 +110,23 @@
     return { x: p[0], y: p[1], d: [(p[0] - c[0]) / r, (p[1] - c[1]) / r] };
   }
 
-  /** Поруч із частиною, назовні від фігури: підпис, який пишуть, лишається на видноті. */
+  /** Картка w×h у бік d від точки s, але в межах екрана: { x, y, gap — скільки px лишилось до точки }. */
+  function spot(s, d, w, h) {
+    var e = engine(), far = 40 + Math.abs(d[0]) * w / 2 + Math.abs(d[1]) * h / 2;
+    var x = Math.max(8, Math.min(e.cssW - window.FigurePanel.inset() - w - 8, s.x + d[0] * far - w / 2));
+    var y = Math.max(8, Math.min(e.cssH - h - 8, s.y + d[1] * far - h / 2));
+    return { x: Math.round(x), y: Math.round(y), gap: Math.hypot(Math.max(x - s.x, 0, s.x - x - w), Math.max(y - s.y, 0, s.y - y - h)) };
+  }
+
+  /** Поруч із частиною, назовні від фігури; край екрана не пускає — збоку чи знизу: те, що підписують, лишається на видноті. */
   C.place = function () {
-    var el = card(), e = engine(), a = anchor(), s = e.toScreen(a.x, a.y), w = el.offsetWidth, h = el.offsetHeight;
-    var far = 40 + Math.abs(a.d[0]) * w / 2 + Math.abs(a.d[1]) * h / 2, right = window.FigurePanel.inset();
-    el.style.left = Math.round(Math.max(8, Math.min(e.cssW - right - w - 8, s.x + a.d[0] * far - w / 2))) + 'px';
-    el.style.top = Math.round(Math.max(8, Math.min(e.cssH - h - 8, s.y + a.d[1] * far - h / 2))) + 'px';
+    var el = card(), a = anchor(), s = engine().toScreen(a.x, a.y), dx = a.d[0] < 0 ? -1 : 1, dy = a.d[1] < 0 ? -1 : 1, best = null;
+    [a.d, [dx, 0], [0, dy], [-dx, 0], [0, -dy]].forEach(function (d) {
+      var p = spot(s, d, el.offsetWidth, el.offsetHeight);
+      if (!best || (best.gap < 24 && p.gap > best.gap)) best = p;
+    });
+    el.style.left = best.x + 'px';
+    el.style.top = best.y + 'px';
   };
 
   /* ---------- Дії ---------- */

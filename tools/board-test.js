@@ -2311,7 +2311,7 @@ scenario('Фігура за умовою: ставиться готовою — 
   ok(['4', '3', '5'].every(function (w) { return words(b).indexOf(w) >= 0; }), 'виміряне — в одиницях умови: 3, 4, 5');
   b.setSelection([it]);
   var before = sideLen(e, it, 0);
-  drag(b, box.x2 + 14, box.y1 - 14, 120, -60);
+  drag(b, handle(b, 'ne').x, handle(b, 'ne').y, 120, -60);
   ok(sideLen(e, it, 0) > before + 40, 'тягнемо за кут рамки — більша');
   ok(Math.abs(sideLen(e, it, 0) / sideLen(e, it, 2) - 4 / 3) < 0.01, 'але та сама: кути й відношення не міняються');
   ok(['4', '3', '5'].every(function (w) { return words(b).indexOf(w) >= 0; }), 'і сторони далі 3, 4, 5');
@@ -2454,12 +2454,28 @@ scenario('Вершина в куті рамки: потягли за верши�
   drag(b, 700, 200, 40, 30);
   same(corners(e, q).split(' ').sort().join(' '), '500,100 500,200 700,100 740,230', 'у прямокутника — лише ця вершина, решта три на місці');
   b.setSelection([t]);
-  drag(b, 374, 214, 260, 140);
+  drag(b, handle(b, 'se').x, handle(b, 'se').y, 260, 140);
   same(corners(e, t), '100,60 100,340 620,340', 'за кут рамки, трохи назовні, — уся, без ривка на відступ рамки');
   b.turnSelection(90);
   var P = e.Board.shapePoints(t), was = JSON.stringify(P.slice(1));
   drag(b, P[0][0], P[0][1], 30, 30);
   same(JSON.stringify(e.Board.shapePoints(t).slice(1).map(function (p) { return p.map(Math.round); })), JSON.stringify(P.slice(1).map(function (p) { return p.map(Math.round); })), 'повернута — так само: решта вершин на місці');
+});
+
+/* Кут рамки лягав просто на літеру: виділив трикутник — і не видно, де A, а де C. */
+scenario('Маркери виділеної фігури не закривають її літер', function () {
+  ['tri-right', 'rect', 'tri-sca', 'trap'].forEach(function (sh) {
+    var b = engine().b, it = { id: 'T', t: 'g', sh: sh, c: '#000', w: 3, a: [200, 200, 500, 400], lb: 1 };
+    b.items().push(it); b.setSelection([it]);
+    var L = drawn(b).filter(function (x) { return x.op === 'fillText'; }), near = L.map(function (x) {
+      return Math.min.apply(null, b._handles().map(function (h) { return Math.hypot(h.x - x.a[1], h.y - x.a[2]); }));
+    });
+    ok(L.length > 2 && near.every(function (d) { return d >= 12.5; }), sh + ': до найближчого маркера ' + near.map(Math.round).join(', ') + ' px');
+  });
+  var b = engine().b, it = right('T', [200, 200, 500, 400]);
+  b.items().push(it); b.setSelection([it]);
+  var gaps = [0.25, 1, 4].map(function (s) { b.scale = s; return Math.round((handle(b, 'nw').y - handle(b, 'rot').y) * s); });
+  ok(gaps[0] >= 18 && gaps[0] === gaps[1] && gaps[1] === gaps[2], 'маркер повороту — над рамкою, на будь-якому масштабі однаково: ' + gaps);
 });
 
 scenario('Назва точки: своя замість A, B, C; крок назад повертає', function () {
@@ -2507,6 +2523,7 @@ scenario('Назви вершин фігури: свої, решта — як б
 function corners(e, it) { return e.Board.shapePoints(it).map(function (p) { return Math.round(p[0]) + ',' + Math.round(p[1]); }).join(' '); }
 function drawn(b) { b.slide.bg = 'blank'; paint = []; b.render(); frameNow(b); var p = paint; paint = null; return p; }
 function words(b) { return drawn(b).filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); }
+function handle(b, id) { return b._handles().filter(function (h) { return h.id === id; })[0]; }
 function right(id, a) { return { id: id || 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: a || [100, 100, 300, 200] }; }
 
 scenario('Перевернути фігуру: зліва направо й згори донизу; повернути на чверть', function () {

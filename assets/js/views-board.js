@@ -3426,7 +3426,7 @@
 
     if (!n || e.band) { bar.hidden = true; selColors = false; return; }
 
-    var b = e.selectionBounds();
+    var b = e.selectionBounds(), frame = e.selectionFrame();
     if (!b) { bar.hidden = true; return; }
 
     /* Товщина — для всього, що має обведення. Розмір точки живе поруч,
@@ -3692,8 +3692,8 @@
     var h = bar.offsetHeight || 40;
     var cx = (tl.x + tr.x) / 2;
     var left = Math.max(8, Math.min(e.cssW - w - 8, cx - w / 2));
-    var top = tl.y - h - 12;
-    if (top < 8) top = Math.min(e.cssH - 50, e.toScreen(b.x1, b.y2).y + 14);
+    var top = frame.y1 - h - 12;
+    if (top < 8) top = Math.min(e.cssH - 50, frame.y2 + 14);
     /* Телефон: інструменти лежать смугою внизу, і панель над виділеним, що
        стоїть низько, ховалась під ними — кнопки було не натиснути. Тримаємо
        її над смугою. Інструменти збоку (компʼютер) не заважають. */

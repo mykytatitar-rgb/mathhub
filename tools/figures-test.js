@@ -151,6 +151,7 @@ console.log('• Чого немає — довільне, але пристой
 });
 same(F.parse('ABC, AB=5').numbers, true, 'довжина є — її масштаб відомий');
 same(F.parse('ABC, B=60').numbers, false, 'самі кути — масштабу немає');
+same([F.parse('коло O, R=5').numbers, F.parse('коло R=r').numbers].join(), 'true,false', 'у колі — так само: число чи буква');
 
 console.log('• Коло');
 R = F.parse('коло O, R=5');
@@ -171,6 +172,8 @@ ok(places('коло O, хорда AB, хорда CD').join() === '270,90', 'дв
 function lines(t) { var R = F.parse(t); return R.err || R.cons.map(function (x) { return x.k + (x.i == null ? '' : x.i) + [].concat(x.nm || []).join('') + (x.sl ? '=' + x.sl[0] : ''); }).join(' ') + (R.skip.length ? ' ?' + R.skip.join() : ''); }
 same(lines('коло O, радіуси OA і OB'), 'radiusA radiusB', '«радіуси OA і OB»');
 same([lines('коло O, R=5, радіус OA'), lines('коло O, радіус OA, R=5'), lines('коло O, діаметр AB, d=10')].join(' | '), 'radiusA=5 | radiusA=5 | diameterAB=10', 'число — біля названого радіуса, а не на ще одному, безіменному');
+same([lines('коло O, R=5, радіус OA=5'), lines('коло O, R=5, радіус 5'), lines('коло O, R=5, радіус 7'), lines('коло O, хорда 6, хорда AB')].join(' | '), 'radiusA=5 | radius=5 | radius=7 | chord=6 chordAB', 'та сама довжина двічі — один радіус; а хорди бувають різні');
+same([lines('коло O, радіус OA, радіус'), lines('коло O, R=5, радіус')].join(' | '), 'radiusA radius | radius=5 radius', 'ще один радіус, без назви й числа, — окремий');
 same([lines('коло O, R=5, радіуси OA і OB'), lines('коло O, R=5, діаметр AB'), lines('коло O, радіус OA=5, радіус')].join(' | '), 'radiusA=5 radiusB | radius=5 diameterAB | radiusA=5 radius', 'решта ліній — окремі');
 same(lines('коло O, хорди AB=6 і CD=8'), 'chordAB=6 chordCD=8', '«хорди AB = 6 і CD = 8»');
 same(lines('коло O, дотичні в точках A та B'), 'tangentA tangentB', '«дотичні в точках A та B»');

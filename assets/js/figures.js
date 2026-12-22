@@ -576,10 +576,11 @@
      Спільні літери зводить рушій (meetAtLetters). */
   var PLACES = { radius: [35, 155, 275, 95], diameter: [0, 60, 120, 30], chord: [270, 90, 0, 180], tangent: [60, 300, 180, 120] };
 
-  /** Лінія кола: радіус чи діаметр із числом задають і саме коло. «R=5» і «радіус OA» — про ту саму лінію. */
+  /** Лінія кола: радіус чи діаметр із числом задають і саме коло. «R=5» і «радіус OA» — про ту саму лінію:
+      назва йде до безіменної, число — до першої; сказали двічі — чинне останнє. */
   function circleLine(R, k, name, value) {
     var like = R.cons.filter(function (x) { return x.k === k; }), v = numberOf(value), per = { radius: 1, diameter: 2 }[k];
-    var c = per && like.filter(function (x) { return name ? !value && !x.nm && x.sl : value && x.nm && !x.sl; })[0];
+    var c = per && like.filter(function (x) { return name ? !x.nm : value; })[0];
     if (!c) R.cons.push(c = { k: k, a1: PLACES[k][like.length % 4] });
     if (name) c.nm = name.length > 1 ? name.split('') : name;
     if (value) c.sl = { 0: value };

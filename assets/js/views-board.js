@@ -174,6 +174,7 @@
       base.slice(0, 4).map(toolBtn).join('') +
       '<div class="tool-sep"></div>' +
       '<button class="tool-btn" data-act="board-graph" title="Графік за формулою (G)">' + icon('graph', 20) + '</button>' +
+      '<button class="tool-btn" data-act="board-figure" title="Креслення за умовою (F)">' + icon('figure', 20) + '</button>' +
       GROUPS.map(function (g) {
         return '<button class="tool-btn tool-grp" data-group="' + g.id + '" ' +
           'title="' + U.esc(g.label) + '">' +
@@ -292,11 +293,14 @@
            поруч із панеллю зайвою крапкою. */
         '<div class="board-opts" data-opts hidden></div>' +
 
+        // картка — одразу перед панеллю виділеного: відкрита ховає її (board.css)
+        '<div class="fig-card" data-figcard hidden></div>' +
         '<div class="sel-bar" data-sel-bar hidden></div>' +
 
         // журнал учня: що робив, коли й де (stLog)
         '<aside class="board-log" data-stlog hidden></aside>' +
         '<aside class="board-log graph-panel" data-graph hidden aria-label="Графік"></aside>' +
+        '<aside class="board-log graph-panel" data-figure hidden aria-label="Креслення"></aside>' +
 
         // multiple — інакше кілька картинок за раз просто не позначити
         // PDF — теж сюди: розрізається на сторінки-картинки (insertPdfFiles)
@@ -422,11 +426,13 @@
     var lessonId = S.boardOf(visitId);
     var board = S.ensureBoard(lessonId);
     var engine = new window.Board(canvas, {
-      onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); GraphPanel.sync(); },
-      onViewChange: function () { updateZoom(); updateSelBar(); },
-      onSelect: function (sel) { if (swapPicked(sel)) return; refreshUndo(); updateSelBar(); GraphPanel.sync(); },
+      onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); syncPanels(); },
+      onViewChange: function () { updateZoom(); updateSelBar(); FigureCard.sync(); },
+      onSelect: function (sel) { if (swapPicked(sel)) return; refreshUndo(); updateSelBar(); syncPanels(); },
+      // торкнулись сторони, кута чи висоти вже виділеної фігури — картка поруч
+      onPart: function (part, at, it) { FigureCard.open(part, it); },
       onToolChange: function (t) {
-        syncToolButtons(t); renderOpts();
+        syncToolButtons(t); renderOpts(); FigureCard.close();
         if (t === 'arc') hint('Дуга: натисніть у центрі й ведіть до початку дуги, далі — ведіть по колу');
       },
       /* Указка — учневі, тим самим живим каналом уроку. На прихованому
@@ -3454,7 +3460,7 @@
         '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'f') {
       extra =
-        (graphHidden()
+        (columnHidden('graph')
           ? '<button class="sel-bar__btn" data-act="board-graph" title="Формули: додати чи змінити">' + icon('graph', 16) + '</button>'
           : '') +
         '<button class="sel-bar__btn" data-act="board-plane" title="Точні межі, січна, учень рухає точку">' +
@@ -5255,7 +5261,8 @@
                 l: 'line', a: 'arrow', n: 'numline', k: 'plane', j: 'solid', o: 'point', c: 'link', h: 'hand',
                 u: 'arc', z: 'laser' };
     var kk = e.key.toLowerCase();
-    if (kk === 'g') { e.preventDefault(); graphToggle(); return; }
+    if (kk === 'g') { e.preventDefault(); columnToggle('graph'); return; }
+    if (kk === 'f') { e.preventDefault(); columnToggle('figure'); return; }
     if (map[kk]) { e.preventDefault(); setTool(map[kk]); return; }
     if (kk === 'r') { e.preventDefault(); eng.setShape('rect'); renderOpts(); return; }
     // «O» зайнята точкою (див. map вище) — коло обирається в панелі фігур
@@ -6234,8 +6241,9 @@
     'board-hw': function () { homeworkDialog(); },
     'board-mats': function () { materialsDialog(); },
     'board-tg': function () { tgDialog(); },
-    'board-stlog': function () { if (!graphHidden()) GraphPanel.toggle(); stLogToggle(); },
-    'board-graph': function () { graphToggle(); },
+    'board-stlog': function () { columnToggle('stlog'); },
+    'board-graph': function () { columnToggle('graph'); },
+    'board-figure': function () { columnToggle('figure'); },
     'board-ink-graph': function () { inkGraph(); },
     'board-stlog-go': function (arg) { stLogGo(Number(arg)); },
     'board-stvisit-go': function (arg) { stVisitGo(arg); },
@@ -7088,14 +7096,14 @@
         : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');
   }
 
-  function graphHidden() { var g = document.querySelector('[data-graph]'); return !g || g.hidden; }
-
-  /* «Графік» і «Що робив учень» — та сама колонка: відкрита лише одна. */
-  function graphToggle() {
-    var st = stLogEl();
-    if (st && !st.hidden) stLogToggle();
-    GraphPanel.toggle();
+  /* «Графік», «Креслення» і «Що робив учень» — та сама колонка: відкрита лише одна. */
+  var COLUMN = { stlog: function () { stLogToggle(); }, graph: function () { GraphPanel.toggle(); }, figure: function () { FigurePanel.toggle(); } };
+  function columnHidden(name) { var el = document.querySelector('[data-' + name + ']'); return !el || el.hidden; }
+  function columnToggle(name) {
+    Object.keys(COLUMN).forEach(function (k) { if (k !== name && !columnHidden(k)) COLUMN[k](); });
+    COLUMN[name]();
   }
+  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); }
 
   function stLogToggle() {
     var box = stLogEl();

@@ -10,7 +10,7 @@
 var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
-var fakedom = require('./fakedom');
+var fakedom = require('./fakedom'), minidom = require('./minidom');
 
 var ROOT = path.join(__dirname, '..');
 function src(p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); }
@@ -126,7 +126,8 @@ function world() {
   var ls = {}, timers = [], now = Date.parse('2026-12-13T15:00:00');
   var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {}, visits: [], asked: [] };
   var srv = server(w), page = fakedom.page(function (win) { w.win = win; });
-  var screen = part(), board = canvas(), byId = page.getElementById;
+  var screen = part(), board = canvas(), byId = page.getElementById, real = minidom.page();
+  Object.defineProperty(page, 'activeElement', { get: function () { return real.activeElement; } });
   page.getElementById = function (id) { return id === 'board-canvas' ? board : byId(id); };
   page.querySelector = function (sel) { return w.parts[sel] || screen; };
   page.createElement = function (tag) { return tag === 'canvas' ? canvas() : element(); };
@@ -179,8 +180,8 @@ function world() {
   ctx.window = ctx;
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js',
-    'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
-    'assets/js/graphpanel.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
+    'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
+    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   ls[ctx.Cloud.authKey] = JSON.stringify({
@@ -233,6 +234,9 @@ function world() {
   w.leave = function () { V.unmountBoard(); };
   /* Кнопка чи напис екрана — за тим, як його шукає кабінет. */
   w.part = function (sel) { return (w.parts[sel] = element()); };
+  /* Частина екрана зі справжнім деревом: у ній можна друкувати й натискати (minidom.js). */
+  w.live = function (sel) { return (w.parts[sel] = real.el()); };
+  w.focused = function () { return real.activeElement; };
   /* Намалювати на відкритому слайді. */
   w.draw = function (it) { var e = V.boardEngine(); e.items().push(it); e.changed(); return it; };
   w.press = function (label) { V.boardActions['board-share'](); w.win.press(label); return settle(); };

@@ -1,0 +1,259 @@
+/* «Креслення»: умова рядком ↔ фігура на дошці — і картка біля сторони, кута чи
+   висоти, якої торкнулись.
+
+   Запуск:  node tools/figurepanel-test.js
+
+   Кабінет — tools/cabinet.js, сторінка — tools/minidom.js: перевірки роблять те
+   саме, що людина, — друкують, тиснуть Enter, торкаються фігури, — і дивляться,
+   що лягло на дошку. Сам розбір умови — tools/figures-test.js. */
+
+'use strict';
+var T = require('./cabinet'), D = require('./minidom');
+var world = T.world, ok = T.ok, same = T.same, scenario = T.scenario;
+
+/* Відкрита дошка: b — рушій, panel і card — частини сторінки, open() — кнопка «Креслення». */
+function desk() {
+  var w = world(), st = w.student('Мусаед'), les = w.lesson(st, '2026-12-13T19:00:00');
+  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), log: w.live('[data-stlog]') };
+  ['panel', 'card', 'graph', 'log'].forEach(function (k) { d[k].hidden = true; });
+  w.open(les);
+  w.V.boardActions['board-slide-add']();
+  d.b = w.V.boardEngine();
+  d.b.scale = 1; d.b.cam = { x: 0, y: 0 };
+  d.open = function () { w.V.boardActions['board-figure'](); };
+  d.field = function () { return d.panel.querySelector('[data-fcond]'); };
+  d.says = function () { var e = d.panel.querySelector('[data-ferr]'); return e.hidden ? '' : e.textContent; };
+  d.build = function (text) { D.type(d.field(), text); return D.key(d.field(), 'Enter'); };
+  d.press = function (label) { D.click(D.button(d.panel, label)); };
+  /* Кнопка в рядку: «Висота» → «A» */
+  d.line = function (row, name) {
+    return D.button(d.panel.querySelectorAll('.fig-line').filter(function (r) { return r.querySelector('span').textContent === row; })[0], name);
+  };
+  d.figs = function () { return d.b.items().filter(function (x) { return x.t === 'g'; }); };
+  d.lines = function () { return d.b.items().filter(function (x) { return x.t === 'd'; }).map(function (x) { return x.k + (x.i || 0) + (x.nm || ''); }).sort().join(' '); };
+  return d;
+}
+var pid = 1;
+function tap(b, x, y) {
+  function ev() { return { pointerId: pid, button: 0, clientX: x, clientY: y, preventDefault: function () {} }; }
+  pid++;
+  b._pointerDown(ev()); b._pointerUp(ev());
+}
+/** Середина сторони i чи сама вершина — куди торкнутись. */
+function at(d, it, k, i) {
+  var P = d.w.screen.Board.shapePoints(it), p = P[i], q = k === 's' ? P[(i + 1) % P.length] : p;
+  return d.b.toScreen((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+}
+function touch(d, it, k, i) { var p = at(d, it, k, i); tap(d.b, p.x, p.y); }
+function side(d, it, i) { var P = d.w.screen.Board.shapePoints(it), q = P[(i + 1) % P.length]; return Math.hypot(P[i][0] - q[0], P[i][1] - q[1]); }
+
+scenario('Умова рядком і Enter — точна фігура з підписами', function () {
+  var d = desk();
+  d.open();
+  ok(!d.panel.hidden, 'панель відкрито');
+  d.build('ABC, AB=5, BC=8, B=60, висота AH');
+  var it = d.figs()[0];
+  same([d.figs().length, d.b.namesOf(it).join(''), it.sl[0], it.sl[1], it.ang[1], d.lines()].join(' '), '1 ABC 5 8 60 height0H', 'назви, підписи, кут і висота — як в умові');
+  ok(Math.abs(side(d, it, 0) / side(d, it, 1) - 5 / 8) < 0.01, 'і сторони справді 5 до 8');
+  same(d.field().value, 'ABC, AB=5, BC=8, B=60, висота AH', 'умова лишилась у полі — її можна дописати');
+  d.build('ABC, AB=5, BC=8, B=90');
+  same([d.figs().length, d.figs()[0].ang[1], d.lines()].join(' '), '1 90 ', 'змінили умову — та сама фігура, а не друга поверх; висоти в умові вже немає');
+  d.b.undo();
+  same([d.figs()[0].ang[1], d.lines()].join(' '), '60 height0H', 'крок назад — як було');
+  same(d.field().value, 'ABC, AB=5, BC=8, B=60, висота AH', 'і в полі теж');
+});
+
+scenario('Помилка чи незрозуміле слово — під полем, тихо', function () {
+  var d = desk();
+  d.open();
+  d.build('ABC, AB=2, BC=3, AC=7');
+  same([d.figs().length, /2 \+ 3/.test(d.says())].join(), '0,true', 'неможливе — кажемо чому, на дошці нічого: ' + d.says());
+  d.build('ABC, AB=5, щось дивне, BC=6');
+  same(d.figs().length + ' ' + d.says(), '1 Не зрозумів: «щось дивне»', 'решту накреслено');
+  d.build('прямокутник ABCD, AB=4, BC=6, вписане коло');
+  ok(/не провести.*вписане коло/i.test(d.says()), 'побудова, якої тут не буває: ' + d.says());
+  d.build('ABC, AB=5, BC=6');
+  same(d.says(), '', 'усе гаразд — напису немає');
+  D.type(d.field(), 'ABC, AB=5');
+  var before = d.figs()[0].sl[1];
+  D.key(d.field(), 'Enter', { shiftKey: true });
+  same(d.figs()[0].sl[1], before, 'Shift+Enter — новий рядок, а не креслення');
+});
+
+scenario('Виділив фігуру — її умова в полі; нічого не виділено — поле для нової', function () {
+  var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: [100, 100, 300, 200], vn: { 0: 'K' }, sl: { 1: 'x' } };
+  d.b.items().push(t);
+  d.open();
+  D.type(d.field(), 'ромб ABCD, AB=');
+  d.b.setSelection([t]);
+  same(d.field().value, 'прямокутний KBC, BC=x', 'намальована рукою — теж з умовою');
+  d.b.clearSelection();
+  same(d.field().value, 'ромб ABCD, AB=', 'недописане повернулось');
+  var h = d.b.addConstruction(t, { k: 'height', i: 1, nm: 'H' });
+  d.b.setSelection([h]);
+  same(d.field().value, 'прямокутний KBC, BC=x, висота BH', 'виділено висоту — умова її трикутника');
+  d.build('прямокутний KBC, KB=3, BC=4');
+  same([d.figs().length, d.figs()[0].id, d.b.constructionsOf(t).length].join(), '1,T,0', 'і переробляється він, а не ставиться новий');
+  ok(Math.abs(side(d, t, 0) / side(d, t, 1) - 0.75) < 0.01, 'катети 3 і 4');
+
+  var el = { id: 'E', t: 'g', sh: 'ellipse', c: '#000', w: 3, a: [500, 100, 700, 200] };
+  d.b.items().push(el); d.b.setSelection([el]);
+  same(d.field().value, '', 'еліпса умовою не назвеш — поле порожнє');
+  d.build('ABC, AB=5');
+  same(d.figs().length, 3, 'і написане — нова фігура, а не замість еліпса');
+});
+
+scenario('З порожнього — один дотик: «прямокутний», «коло», приклад', function () {
+  var d = desk();
+  d.open();
+  d.press('прямокутний');
+  same([d.figs()[0].sh, d.b.namesOf(d.figs()[0]).join(''), d.field().value].join(' '), 'tri-right ABC прямокутний ABC', 'фігура вже на дошці, далі можна дописати');
+  ok(D.button(d.panel, 'коло') === null, 'поки вона виділена — кнопки для неї, а не для нової');
+  d.press('Нове');
+  same([d.b.selection.length, d.field().value].join(), '0,', 'нове — порожнє поле');
+  d.press('коло O, R=5, хорда AB=6, дотична');
+  same([d.figs().length, d.figs()[1].sh, d.lines()].join(' '), '2 circle chord0A,B radius0 tangent0', 'приклад — теж готове креслення');
+  ok(d.figs()[1].a[0] >= d.figs()[0].a[2] || d.figs()[1].a[2] <= d.figs()[0].a[0] || d.figs()[1].a[1] >= d.figs()[0].a[3] || d.figs()[1].a[3] <= d.figs()[0].a[1], 'і не поверх першого');
+});
+
+scenario('Висота, медіана, бісектриса — за літерою вершини, одним дотиком', function () {
+  var d = desk();
+  d.open();
+  d.build('ABC, AB=5, BC=8, B=60');
+  D.click(d.line('Висота', 'A'));
+  same([d.lines(), d.field().value].join(' | '), 'height0H | ABC, AB=5, BC=8, B=60, висота AH', 'висота з літерою, і в умові вона є');
+  ok(d.line('Висота', 'A').classList.contains('is-on') && !d.line('Висота', 'B').classList.contains('is-on'), 'видно, з якої вершини вже проведено');
+  D.click(d.line('Медіана', 'C'));
+  D.click(d.line('Висота', 'A'));
+  same(d.lines(), 'median2M', 'ще раз — прибрати');
+  d.press('Вписане коло');
+  same(d.lines(), 'incircle0 median2M', 'коло');
+  d.build('паралелограм ABCD, AB=5, AD=8, A=60');
+  D.click(d.line('Діагональ', 'BD'));
+  same(d.lines(), 'diagonal1', 'діагональ — за назвою');
+  d.b.undo();
+  same(d.lines(), '', 'крок назад прибирає її одну');
+  d.press('Нове');
+  d.press('коло');
+  d.press('+ Радіус'); d.press('+ Дотична'); d.press('+ Хорда');
+  same(d.lines(), 'chord0 radius0 tangent0', 'у колі — радіус, дотична, хорда');
+});
+
+scenario('Перевернути, повернути, накреслити точно', function () {
+  var d = desk();
+  d.open();
+  d.build('прямокутний ABC, AC=4, BC=3');
+  var it = d.figs()[0], P0 = d.w.screen.Board.shapePoints(it);
+  d.press('Зліва направо');
+  var P1 = d.w.screen.Board.shapePoints(it);
+  ok(P0[1][0] > P0[2][0] && P1[1][0] < P1[2][0], 'B була праворуч від C — стала ліворуч');
+  d.press('Згори донизу');
+  ok(d.w.screen.Board.shapePoints(it)[0][1] > P1[0][1] + 10, 'A опинилась унизу');
+  d.press('На 90°');
+  same(it.rot, 90, 'чверть оберту');
+  // підписали сторони рукою, а намальовано абияк
+  var t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [100, 100, 300, 200], sl: { 0: '6', 1: '8', 2: '10' } };
+  d.b.items().push(t); d.b.setSelection([t]);
+  d.press('Точно за умовою');
+  ok(Math.abs(side(d, t, 0) / side(d, t, 2) - 0.6) < 0.01, 'сторони стали 6 : 10, як підписані');
+});
+
+scenario('«Креслення», «Графік» і «Що робив учень» — та сама колонка, відкрита лише одна', function () {
+  var d = desk(), act = d.w.V.boardActions;
+  act['board-stlog']();
+  d.open();
+  same([d.panel.hidden, d.graph.hidden, d.log.hidden].join(), 'false,true,true', 'креслення замість журналу');
+  act['board-graph']();
+  same([d.panel.hidden, d.graph.hidden, d.log.hidden].join(), 'true,false,true', 'графік замість креслення');
+  d.open();
+  D.key(d.field(), 'Escape');
+  ok(d.panel.hidden, 'Esc закриває');
+  act['board-stlog'](); act['board-stlog']();
+  ok(d.log.hidden && d.panel.hidden && d.graph.hidden, 'і жодної, якщо закрили');
+});
+
+scenario('Торкнувся сторони виділеної фігури — картка поруч: написав — підписано', function () {
+  var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [300, 300, 500, 400], lb: 1 };
+  d.b.items().push(t);
+  d.b.setTool('select');
+  touch(d, t, 's', 0);
+  ok(d.card.hidden, 'перший дотик лише виділяє');
+  touch(d, t, 's', 0);
+  ok(!d.card.hidden && /AB/.test(d.card.textContent), 'другий — картка сторони AB: ' + d.card.textContent.trim().slice(0, 30));
+  var f = d.card.querySelector('[data-cval]');
+  ok(d.w.focused() === f, 'поле вже чекає — можна друкувати');
+  D.type(f, '2√3');
+  same(t.sl && t.sl[0], '2√3', 'підписано ще під час набору');
+  D.key(f, 'Tab');
+  ok(/BC/.test(d.card.textContent) && d.card.querySelector('[data-cval]').value === '', 'Tab — наступна сторона, BC');
+  D.type(d.card.querySelector('[data-cval]'), '5.5');
+  D.key(d.card.querySelector('[data-cval]'), 'Enter');
+  same([t.sl[0], t.sl[1], d.card.hidden].join(' '), '2√3 5,5 true', 'Enter — готово, картка зникла');
+  d.b.undo();
+  same(JSON.stringify(d.figs()[0].sl), '{"0":"2√3"}', 'крок назад — уся назва BC, а не остання літера');
+
+  t = d.figs()[0]; d.b.setSelection([t]);
+  touch(d, t, 's', 2);
+  D.click(D.button(d.card, 'x'));
+  same([t.sl[2], d.card.hidden].join(), 'x,true', '«x» — одним дотиком');
+  touch(d, t, 's', 2);
+  D.click(D.button(d.card, 'Дві рисочки'));
+  same(t.tk[2], 2, 'рисочки рівності');
+  D.click(D.button(d.card, 'Дві рисочки'));
+  same(t.tk, null, 'і назад');
+  tap(d.b, 900, 650);
+  ok(d.card.hidden, 'торкнувся порожнього місця — картки немає');
+});
+
+scenario('Торкнувся кута — його величина, назва вершини, висота звідси', function () {
+  var d = desk(), t = { id: 'T', t: 'g', sh: 'tri-sca', c: '#000', w: 3, a: [300, 300, 500, 500], lb: 1 };
+  d.b.items().push(t); d.b.setTool('select'); d.b.setSelection([t]);
+  touch(d, t, 'v', 1);
+  same([d.card.querySelector('b').textContent, d.card.querySelector('[data-cname]').value].join(' '), 'Кут B', 'картка кута B');
+  D.click(D.button(d.card, 'β'));
+  same(t.ang[1], 'β', '«β» — одним дотиком');
+  touch(d, t, 'v', 1);
+  D.type(d.card.querySelector('[data-cname]'), 'K');
+  same(d.b.namesOf(t).join(''), 'AKC', 'нова назва вершини');
+  D.click(D.button(d.card, 'Висота'));
+  same(d.lines(), 'height1H', 'висота з цієї вершини');
+  ok(D.button(d.card, 'Висота').classList.contains('is-on') && !d.card.hidden, 'позначено; картка лишилась — можна ще медіану');
+  D.click(D.button(d.card, 'Медіана')); D.click(D.button(d.card, 'Висота'));
+  same(d.lines(), 'median1M', 'медіану додано, висоту знято');
+  D.key(d.card.querySelector('[data-cval]'), 'Escape');
+  ok(d.card.hidden && d.b.selection.length === 1, 'Esc закриває картку, а фігура лишається виділеною');
+
+  var q = { id: 'Q', t: 'g', sh: 'rect', c: '#000', w: 3, a: [600, 300, 800, 400], lb: 1 };
+  d.b.items().push(q); d.b.setSelection([q]);
+  touch(d, q, 'v', 1);
+  D.click(D.button(d.card, 'Діагональ'));
+  same(d.lines(), 'diagonal1 median1M', 'у чотирикутнику — діагональ');
+});
+
+scenario('Торкнувся висоти — підпис, літера, прибрати; кола — радіус у цю точку', function () {
+  var d = desk();
+  d.open();
+  d.build('ABC, AB=5, BC=8, B=60, висота AH');
+  var h = d.b.items().filter(function (x) { return x.t === 'd'; })[0], s = d.w.screen.Constructions.resolve(h, d.figs()[0]).segs[0];
+  var p = d.b.toScreen((s[0] + s[2]) / 2, (s[1] + s[3]) / 2);
+  tap(d.b, p.x, p.y); tap(d.b, p.x, p.y);
+  ok(!d.card.hidden && /Висота/.test(d.card.textContent), 'картка висоти');
+  D.type(d.card.querySelector('[data-cval]'), 'h');
+  D.type(d.card.querySelector('[data-cname]'), 'P');
+  same([h.sl[0], h.nm, d.field().value].join(' | '), 'h | P | ABC, AB=5, BC=8, B=60, висота AP=h', 'підпис і літера — і в умові теж');
+  D.click(D.button(d.card, 'Прибрати'));
+  same([d.lines(), d.card.hidden, d.b.selection[0] === d.figs()[0]].join(), ',true,true', 'прибрано, а трикутник виділено — можна провести щось інше');
+
+  d.press('Нове');
+  d.press('коло');
+  var c = d.figs()[1], r = (c.a[2] - c.a[0]) / 2, x = (c.a[0] + c.a[2]) / 2, y = (c.a[1] + c.a[3]) / 2, top = d.b.toScreen(x, y - r);
+  tap(d.b, top.x, top.y);
+  D.click(D.button(d.card, 'Радіус'));
+  same(d.b.constructionsOf(c).map(function (q) { return q.k + q.a1; }).join(), 'radius90', 'радіус — туди, де торкнулись: угору');
+  D.click(D.button(d.card, 'Радіус'));
+  same(d.b.constructionsOf(c).length, 0, 'ще раз — прибрати');
+  D.type(d.card.querySelector('[data-cname]'), 'S');
+  same(d.b.namesOf(c)[0], 'S', 'назва центра');
+});
+
+T.run();

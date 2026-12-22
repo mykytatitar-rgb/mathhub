@@ -2291,6 +2291,10 @@ scenario('Перетини з осями: нулі й точка на осі y',
   same(one('sin x'), '(0; 0) (2π; 0) (π; 0) (−2π; 0) (−π; 0)', 'синус — у π');
   same(one('ln x'), '(1; 0)', 'на осі y значення немає — лише нуль');
   same(one('1/x'), '', 'осей не торкається — нічого');
+  b.setGraph(g, { auto: 0, xa: -5, xb: 5, ya: -10, yb: 10, fns: [{ ex: '-x^2+4x+5', c: '#000000' }] });
+  same(marks(), '(0; 5) (5; 0) (−1; 0)', 'нуль рівно на краю рамки — теж нуль');
+  b.setGraph(g, { xa: -0.95, xb: 4.95 });
+  same(marks(), '(0; 5)', 'а трохи за краєм — уже ні');
   b.setGraph(g, { auto: 0, xa: 1, xb: 9, ya: -1, yb: 40, fns: [{ ex: 'x^2-4', c: '#000000' }] });
   same(marks(), '(2; 0)', 'осі y в кадрі немає — і точки на ній');
   b.setGraph(g, { auto: 1, fns: [{ ex: 'x^2', c: '#000000' }, { ex: 'x', c: '#111111' }] });
@@ -2313,6 +2317,18 @@ scenario('Підписи точок не лягають на криву, оди�
       return on || l.x1 < g.a[0] || l.x2 > g.a[2] || l.y1 < g.a[1] || l.y2 > g.a[3] || L.some(function (q, j) { return j > i && meet(l, q); });
     });
     ok(L.length > 0 && !bad.length, ex + ': ' + L.map(function (l) { return l.s; }).join(' ') + (bad.length ? '   погано стоїть ' + bad.map(function (l) { return l.s; }).join(' ') : ''));
+  });
+  // кілька кривих, а рамка мала (учень дивиться здаля): напис на пів рамки, та жоден не лежить на іншому
+  [['-x^2+4x+5', 'x+2'], ['x^2-x-1', 'x/2+1'], ['x^2-4', 'x', '2-x']].forEach(function (exs) {
+    var hid = [], n = 0;
+    [220, 240, 260, 280].forEach(function (w) {
+      b.items().length = 0;
+      var g = b.addGraph(exs); b.setGraph(g, { zero: 1, cross: 1, a: [300, 100, 300 + w, 100 + Math.round(w * (g.yb - g.ya) / (g.xb - g.xa))] });
+      var all = drawn(b).filter(function (x) { return x.op === 'fillText' && /;/.test(x.a[0]); }).map(function (x) { return { s: x.a[0], x1: x.a[1], x2: x.a[1] + 8 * x.a[0].length, y1: x.a[2] - 8, y2: x.a[2] + 8 }; });
+      n = all.length;
+      all.forEach(function (p, i) { if (all.some(function (q, j) { return j > i && meet(p, q); })) hid.push(w + ' px: ' + p.s); });
+    });
+    ok(n >= 6 && !hid.length, exs.join(', ') + ' — ' + n + ' підписів у малій рамці' + (hid.length ? '   закрито ' + hid.join(', ') : ''));
   });
   ['x^2 - x - 1', '2x+1', '2-x'].forEach(function (ex) {
     b.items().length = 0;

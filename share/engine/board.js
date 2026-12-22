@@ -1391,11 +1391,12 @@
 
   function crossings(a, b, W) {
     return once(['cross', a, b, W.xa, W.xb, W.ya, W.yb].join('\n'), function () {
-      var f = fnOf(a), g = b === '' ? function () { return 0; } : fnOf(b);
-      return !f || !g ? [] : Plot.roots(function (x) { return f(x) - g(x); }, W.xa, W.xb)
+      var f = fnOf(a), g = b === '' ? function () { return 0; } : fnOf(b), by = (W.xb - W.xa) / 100;
+      // шукаємо трохи ширше за рамку: точку на самому краю пошуку Plot.roots не дає, а на краю рамки вона є
+      return !f || !g ? [] : Plot.roots(function (x) { return f(x) - g(x); }, W.xa - by, W.xb + by)
         .filter(function (r) { return r.kind === 'root'; })
         .map(function (r) { return { x: r.x, y: b === '' ? 0 : f(r.x) }; })
-        .filter(function (p) { return p.y >= W.ya && p.y <= W.yb; }).slice(0, 12);
+        .filter(function (p) { return p.x >= W.xa - 1e-9 && p.x <= W.xb + 1e-9 && p.y >= W.ya && p.y <= W.yb; }).slice(0, 12);
     });
   }
 
@@ -1420,8 +1421,11 @@
     return false;
   }
 
-  /* Підпис біля точки — у тому з чотирьох кутів, де він нічого не закриє: ні іншого підпису, ні кривої, ні чисел
-     осей, і не вилізе за рамку. Той самий напис удруге (дві криві перетнулись на осі) не ставимо. */
+  // де може стати підпис точки (праворуч чи ліворуч, вище чи нижче): спершу впритул, тоді — через рядок
+  var SPOTS = [[1, -1], [1, 1], [-1, -1], [-1, 1], [0, -1.3], [0, 1.3], [1, -2.6], [1, 2.6], [-1, -2.6], [-1, 2.6]];
+
+  /* Підпис біля точки — там, де він нічого не закриє: ні іншого підпису, ні кривої, ні чисел осей,
+     і не вилізе за рамку. Той самий напис удруге (дві криві перетнулись на осі) не ставимо. */
   function labelPoint(ctx, it, m, fsz, x, y, s) {
     var px = m.sx(x), py = m.sy(y), gap = fsz * 0.8, h = fsz * 0.6, taken = m.labels = m.labels || [];
     if (taken.some(function (t) { return t.s === s; })) return;
@@ -1432,13 +1436,13 @@
     var w = ctx.measureText(s).width, curves = graphFns(it).map(function (g) { return fnOf(g.ex); }).filter(Boolean);
     var numbers = it.nums === 0 ? [] : [{ x1: m.x1, x2: m.x2, y1: m.sy(0), y2: m.sy(0) + fsz * 1.4 }, { x1: m.sx(0) - fsz * 2, x2: m.sx(0), y1: m.y1, y2: m.y2 }];
     function spot(cx, cy) {
-      var x1 = cx > 0 ? px + gap : px - gap - w, b = { s: s, x1: x1, x2: x1 + w, y1: py + cy * gap - h, y2: py + cy * gap + h };
+      var x1 = px - w / 2 + cx * (gap + w / 2), b = { s: s, x1: x1, x2: x1 + w, y1: py + cy * gap - h, y2: py + cy * gap + h };
       function on(list) { return list.filter(function (t) { return overlaps(t, b); }).length; }
       b.cost = 8 * (b.x1 < m.x1 || b.x2 > m.x2 || b.y1 < m.y1 || b.y2 > m.y2) + 4 * on(taken) +
         2 * curves.filter(function (f) { return curveMeets(f, m, b); }).length + on(numbers);
       return b;
     }
-    var best = [spot(1, -1), spot(1, 1), spot(-1, -1), spot(-1, 1)].sort(function (a, b) { return a.cost - b.cost; })[0];
+    var best = SPOTS.map(function (at) { return spot(at[0], at[1]); }).sort(function (a, b) { return a.cost - b.cost; })[0];
     taken.push(best);
     ctx.strokeText(s, best.x1, best.y1 + h);
     ctx.fillText(s, best.x1, best.y1 + h);

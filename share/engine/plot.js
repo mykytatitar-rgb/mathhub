@@ -603,8 +603,8 @@
   /**
    * Яке вікно показати, щоб графіки було видно, а клітинки були квадратні:
    * 10 одиниць на 8 (для синуса — 14 на 8). По висоті кадр стає там, де
-   * кривих найбільше, осі — завжди в кадрі. Далеко рознесені гілки — кадр
-   * ширший; крива високо чи крута — одиниці по y стають дрібнішими.
+   * кривих найбільше, осі — завжди в кадрі, вершини — теж. Далеко рознесені
+   * гілки — кадр ширший; крива високо чи крута — одиниці по y стають дрібнішими.
    */
   P.autoWindow = function (fs, src) {
     var X = /sin|cos|tg|tan/i.test(src || '') ? 7 : 5, N = 200;
@@ -625,35 +625,39 @@
       }
       return { top: top, w: { xa: -X * k, xb: X * k, ya: best, yb: best + H, square: true } };
     }
-    /** Чи є вершина кривої під самим краєм кадру: side 1 — верхнім, −1 — нижнім. */
-    function peakAtEdge(w, k, side) {
-      var edge = side * (side > 0 ? w.yb : w.ya);
-      return fs.some(function (f) {
-        function at(i) { return side * f(w.xa + (w.xb - w.xa) * i / N); }
-        for (var i = 1; f && i < N; i++) {
-          var y = at(i);
-          if (y <= edge && y > edge - k / 2 && y >= at(i - 1) && y >= at(i + 1)) return true;
+    /** Вершини кривих між xa і xb — їхні y. Місце коло розриву (tg x, 1/x²) — не вершина. */
+    function peaks(xa, xb) {
+      var ys = [], h = (xb - xa) / N;
+      fs.filter(Boolean).forEach(function (f) {
+        var cuts = verticals(f.raw || f, xa, xb);
+        for (var i = 1; i < N; i++) {
+          var x = xa + h * i, y = f(x), p = f(x - h), q = f(x + h);
+          if (((y >= p && y >= q) || (y <= p && y <= q)) && !cuts.some(function (c) { return Math.abs(c - x) <= h; })) ys.push(y);
         }
-        return false;
       });
+      return ys;
     }
-    /** Вершина на самому краю кадру — майже не видна вершина: зсуваємо кадр на клітинку (k), якщо інший край вільний. */
-    function clear(w, k) {
-      var by = k * (peakAtEdge(w, k, 1) - peakAtEdge(w, k, -1));
-      w.ya += by; w.yb += by;
+    /** Кадр росте вгору чи вниз, поки вершини не стануть у ньому, та ще й не на краю. null — котрась надто далеко. */
+    function withPeaks(w, k) {
+      var P = peaks(w.xa, w.xb), lo = Math.min.apply(null, P) - k / 2, hi = Math.max.apply(null, P) + k / 2;
+      if (lo < w.ya - 5 * k || hi > w.yb + 5 * k) return null;
+      while (w.ya > lo) w.ya -= k;
+      while (w.yb < hi) w.yb += k;
       return w;
     }
-    var one = frame(1);
-    for (var k = 1.5; one.top < 0.6 && k <= 3; k += 0.5) {
+    var one = frame(1), fit = null;
+    for (var k = 1.5; !fit && one.top < 0.6 && k <= 3; k += 0.5) {
       var wide = frame(k);
-      if (wide.top > one.top + 0.12 && wide.top >= 0.5) return clear(wide.w, k);
+      if (wide.top > one.top + 0.12 && wide.top >= 0.5) fit = withPeaks(wide.w, k);
     }
-    if (one.top >= 0.15) return clear(one.w, 1);
-    var ys = values(X);
-    ys.sort(function (a, b) { return a - b; });
-    var lo = Math.min(0, ys[Math.floor(ys.length * 0.1)]), hi = Math.max(0, ys[Math.floor(ys.length * 0.9)]);
+    if (!fit && one.top >= 0.15) fit = withPeaks(one.w, 1);
+    if (fit) return fit;
+    // одиниці по y — дрібніші: усі вершини, а як їх немає — майже вся крива
+    var tops = peaks(-X, X), cut = tops.length ? 0.4 : 0.1, ys = values(X).sort(function (a, b) { return a - b; });
+    var seen = tops.concat(0, ys[Math.floor(ys.length * cut)], ys[Math.floor(ys.length * (1 - cut))]);
+    var lo = Math.min.apply(null, seen), hi = Math.max.apply(null, seen);
     var step = Math.pow(10, Math.floor(Math.log(hi - lo) / Math.LN10)) / 2;
-    return { xa: -X, xb: X, ya: Math.floor(lo / step - 1) * step, yb: Math.ceil(hi / step + 1) * step };
+    return { xa: -X, xb: X, ya: Math.floor(lo / step - 0.3) * step, yb: Math.ceil(hi / step + 0.3) * step };
   };
 
   /** Вміст {…} чи (…), що починається з i (після пробілів), — або один знак — і де він скінчився. */

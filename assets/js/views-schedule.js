@@ -36,6 +36,13 @@
     return U.ymd(day) + 'T' + U.pad(h) + ':' + U.pad(m);
   }
 
+  /* Скасовані заняття розклад не показує: бліда картка читалась як чимось
+     затулена, а на той самий час ще й відбирала пів ширини в справжнього
+     уроку. Сам урок лишається на сторінці учня. */
+  function shown(lessons) {
+    return lessons.filter(function (l) { return l.status !== 'cancelled'; });
+  }
+
   /** Проміжок годин, який треба показати: типовий, розширений під уроки. */
   function hourRange(lessons) {
     var from = DEFAULT_FROM, to = DEFAULT_TO;
@@ -230,7 +237,7 @@
   function agendaHtml() {
     var today = U.today();
     var now = Date.now();
-    var lessons = S.lessonsBetween(U.addDays(today, -AG_BACK), U.addDays(today, AG_AHEAD));
+    var lessons = shown(S.lessonsBetween(U.addDays(today, -AG_BACK), U.addDays(today, AG_AHEAD)));
 
     var groups = [], byDay = {};
     lessons.forEach(function (l) {
@@ -310,14 +317,14 @@
       days.push(U.addDays(today, off));
     }
 
-    var lessons = S.lessonsBetween(days[0], days[days.length - 1]);
+    var lessons = shown(S.lessonsBetween(days[0], days[days.length - 1]));
     var range = hourRange(lessons);
     var gridH = (range.to - range.from) * HOUR_PX;
 
     /* --- шапка з днями --- */
     var head = days.map(function (d) {
       var isToday = U.isSameDay(d, today);
-      var dayL = S.lessonsOnDay(d);
+      var dayL = shown(S.lessonsOnDay(d));
       var n = dayL.filter(function (l) { return S.INACTIVE_STATUS.indexOf(l.status) < 0; }).length;
       var money = dayEarnings(dayL);
       return '<div class="cal-dayhead' + (isToday ? ' is-today' : '') + '">' +
@@ -337,7 +344,7 @@
 
     /* --- стовпчики днів із подіями --- */
     var cols = days.map(function (d) {
-      var dayLessons = S.lessonsOnDay(d);
+      var dayLessons = shown(S.lessonsOnDay(d));
       var evs = layout(dayLessons);
       var blocks = evs.map(function (ev) {
         var st = S.get('students', ev.l.studentId);

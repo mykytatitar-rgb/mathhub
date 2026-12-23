@@ -173,7 +173,7 @@
     ]
   });
 
-  f('der-mono', 'Increasing/decreasing test', {
+  f('der-mono', 'Monotonicity test', {
     f: 'f′(x) > 0 \\text{ on an interval} \\Rightarrow f \\text{ is increasing on it}',
     w: 'Likewise: $f′ < 0$ — the function decreases. If $f′$ changes sign from $+$ to $-$, the point is a maximum; from $-$ to $+$ — a minimum.',
     p: [

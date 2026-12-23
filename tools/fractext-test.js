@@ -175,4 +175,69 @@ scenario('Слайд, що зник із дошки, повертається з
   same(back && [back.v, 'bk' in back], ['Напис x/2', false], 'напис на ньому — знову просто текст, його можна правити');
 });
 
+/** Що на сторінці лишилось рядком: дріб із косою, «x^2», «log_a». Одиниці й назви — не дроби. */
+function raw(html) {
+  return seen(html).replace(/(?:км|рад|km|rad)\/(?:год|с|h|s)|[мm]\/[сs]|A\/B|Z\/nZ/g, '').match(/[^¦]*(?:[\/½⅓¼]|[A-Za-zА-Яа-яіїє0-9)]\^|[A-Za-z∫]_)[^¦]*/g) || [];
+}
+function load(w, files) { files.forEach(function (f) { vm.runInContext(T.src('assets/js/' + f + '.js'), w.screen, { filename: f }); }); }
+
+scenario('База формул: кожна формула з прикладом, доведенням і малюнком, обома мовами', async function () {
+  var w = T.world(), ctx = w.screen, n = 0;
+  var parts = ['algebra', 'trig', 'analysis', 'prob', 'plane', 'space'];
+  load(w, ['mathmap-data'].concat(parts.map(function (p) { return 'formulas-' + p; }), parts.map(function (p) { return 'formulas-en-' + p; }), 'views-formulas'));
+  ctx.App = { need: function () { return Promise.resolve(); }, render: function () {} };
+  ctx.location.hash = '#/reference';
+  for (var i = 0; i < 2; i++) {
+    var bad = [], first = '';
+    w.V.formulaActions['fx-lang'](i ? 'en' : 'uk');
+    w.V.formulas({}); w.V.mountFormulas({});
+    await T.settle(); await T.settle();
+    ctx.FORMULAS.sections.forEach(function (s) {
+      var html = w.V.formulas({ s: s.id });
+      n += html.split('class="fx"').length - 1;
+      first = first || seen(html).slice(0, 60);
+      raw(html).concat((html.match(/<text[^>]*>[^<]*[\/½^_][^<]*</g) || [])).forEach(function (x) { bad.push(s.id + ': ' + x.trim()); });
+    });
+    ok(!bad.length, (i ? 'англійською' : 'українською') + ' (' + first + ')' + (bad.length ? ' — рядком: ' + bad.length + '\n      ' + bad.slice(0, 40).join('\n      ') : ''));
+  }
+  ok(n > 400, 'карток прочитано: ' + n);
+});
+
+scenario('Готовий довідник: кожен аркуш теорії', function () {
+  var w = T.world(), S = w.S, bad = [], n = 0;
+  load(w, ['sheets-data']);
+  w.screen.SHEETS_DATA.forEach(function (sh) {
+    var id = S.add('materials', Object.assign({ type: 'theory', students: [], files: [] }, sh)).id;
+    n += (sh.rules || []).length;
+    raw(w.V.sheet(id, {})).forEach(function (x) { bad.push(sh.title + ': ' + x.trim()); });
+  });
+  ok(n > 100 && !bad.length, 'аркушів ' + w.screen.SHEETS_DATA.length + ', правил ' + n + (bad.length ? ' — рядком: ' + bad.length + '\n      ' + bad.slice(0, 40).join('\n      ') : ''));
+});
+
+/* Конспекти карти — 221 тема, писана руками: тут ні дробу з косою, ні сирих «log_a b» чи «x^2». */
+scenario('Карта математики: конспект кожної теми', function () {
+  var w = T.world(), ctx = w.screen, drawer = w.live('#mm-drawer'), byId = ctx.document.getElementById, bad = [], n = 0;
+  ctx.document.getElementById = function (id) { return id === 'mm-drawer' ? drawer : byId(id); };
+  load(w, ['mathmap-data', 'mathmap-content', 'mathmap-extras', 'views-mathmap']);
+  ctx.MATH_MAP.topics.forEach(function (t) {
+    ctx.location.hash = '#/mathmap?t=' + t.id;
+    w.V.mountMathmap({ query: { t: t.id } });
+    n++;
+    raw(drawer.innerHTML).forEach(function (x) { bad.push(t.id + ': ' + x.trim()); });
+  });
+  ok(n > 200 && !bad.length, 'тем ' + n + (bad.length ? ' — рядком: ' + bad.length + '\n      ' + bad.slice(0, 40).join('\n      ') : ''));
+
+  // дріб може зʼявитись і там, де нині його немає: в описі теми, у поясненні розділу, у побажанні й відповіді на нього
+  var t = ctx.MATH_MAP.topics[0];
+  t.inside = 'Усередині 1/2'; ctx.MATH_CONTENT.sections[t.section] = 'Навіщо 1/3';
+  ctx.MATH_WISHES_DONE = {}; ctx.MATH_WISHES_DONE[t.id] = { match: 'доведення', at: 'сьогодні', reply: 'Додано 1/4' };
+  w.S.setMapTopic(t.id, { wish: 'доведення' }, null);
+  ctx.location.hash = '#/mathmap?t=' + t.id;
+  w.V.mountMathmap({ query: { t: t.id } });
+  same((drawer.innerHTML.match(/(Усередині|Навіщо|Додано) <span class="mf-frac">/g) || []).length, 3, 'опис теми, пояснення розділу й відповідь');
+  w.S.setMapTopic(t.id, { wish: 'ще 1/5' }, null);
+  ctx.location.hash = '#/mathmap';
+  ok(/<small>ще <span class="mf-frac">/.test(w.V.mathmap()), 'побажання в переліку');
+});
+
 T.run();

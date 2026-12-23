@@ -39,7 +39,7 @@
   SHEETS.push({ title: 'Exponents', topic: 'Числа і вирази', rules: [
     t('What Is an Exponent?', 'An exponent shows how many times a number is multiplied by itself.'),
     r('What Is an Exponent?', '', 'a^n = a \\cdot a \\cdot a \\cdot \\ldots \\cdot a', '', 'n times'),
-    t('What Is an Exponent?', 'In a^n: a is the base, n is the exponent.'),
+    t('What Is an Exponent?', 'In aⁿ: a is the base, n is the exponent.'),
 
     r('Special Exponents', 'Exponent 1', 'a^1 = a'),
     r('Special Exponents', 'Exponent 0', 'a^0 = 1'),
@@ -56,7 +56,7 @@
     r('Powers of Products', 'Power of a product', '(a \\cdot b)^n = a^n \\cdot b^n', '(3 \\cdot 4)^2 = 9 \\cdot 16 = 144'),
     r('Powers of Products', 'Power of a quotient', '(\\frac{a}{b})^n = \\frac{a^n}{b^n}', '(\\frac{1}{2})^3 = \\frac{1}{8}'),
 
-    t('Scientific Notation', 'Write a number as a_1 · 10^n where 1 ≤ a_1 < 10 and n is an integer.'),
+    t('Scientific Notation', 'Write a number as a₁ · 10ⁿ where 1 ≤ a₁ < 10 and n is an integer.'),
     r('Scientific Notation', '', 'a_1 \\cdot 10^n', '120\\,000 = 1.2 \\cdot 10^5')
   ]});
 
@@ -133,7 +133,7 @@
     i('Direct Proportionality', 'Passes through origin (0; 0)'),
     i('Direct Proportionality', 'Bisects quadrants I and III'),
 
-    t('Parallel Graphs', 'Two linear functions y = k_1 x + b_1 and y = k_2 x + b_2 are parallel if k_1 = k_2.'),
+    t('Parallel Graphs', 'Two linear functions y = k₁x + b₁ and y = k₂x + b₂ are parallel if k₁ = k₂.'),
 
     r('Special Cases', 'Parallel to x-axis', 'k = 0 \\to y = b'),
     r('Special Cases', 'Parallel to y-axis', 'x = b'),
@@ -170,10 +170,10 @@
     g('Quadratic Function', 'parabola-down', 'a < 0'),
     t('Quadratic Function', 'The value of c is the y-intercept — where the graph meets the y-axis.'),
 
-    r('Elements of a Parabola', 'Vertex', 'x_v = -\\frac{b}{2a}', '', 'To find the y-coordinate, substitute x_v into the function.'),
-    r('Elements of a Parabola', 'Zeros', 'ax^2 + bx + c = 0', '', 'Set y = 0 and solve; x_1 and x_2 are the zeros.'),
+    r('Elements of a Parabola', 'Vertex', 'x_v = -\\frac{b}{2a}', '', 'To find the y-coordinate, substitute xᵥ into the function.'),
+    r('Elements of a Parabola', 'Zeros', 'ax^2 + bx + c = 0', '', 'Set y = 0 and solve; x₁ and x₂ are the zeros.'),
 
-    t('Biquadratic Equations', 'Solve by substituting x^2 = t, where t ≥ 0:'),
+    t('Biquadratic Equations', 'Solve by substituting x² = t, where t ≥ 0:'),
     r('Biquadratic Equations', '', 'ax^4 + bx^2 + c = 0'),
     r('Biquadratic Equations', '', 'at^2 + bt + c = 0')
   ]});
@@ -198,7 +198,7 @@
     t('Double Inequality', 'Inequalities with two inequality signs.'),
     t('Double Inequality', 'Transform so that only x remains in the middle.'),
 
-    t('Quadratic Inequality', 'A quadratic inequality is of the form ax^2 + bx + c ≥ 0.'),
+    t('Quadratic Inequality', 'A quadratic inequality is of the form ax² + bx + c ≥ 0.'),
     r('Quadratic Inequality', 'Method 1 — via parabola', '', '', '1. Determine direction of the branches. 2. Find zeros. 3. Sketch the graph. 4. Find intervals on the x-axis satisfying the inequality.'),
     r('Quadratic Inequality', 'Method 2 — interval method', '', '', '1. Find zeros. 2. Place them on the number line and divide into intervals. 3. Take any number from each interval, substitute, check the sign. 4. Minus → function < 0; plus → function > 0.')
   ]});
@@ -329,7 +329,7 @@
     r('How to Solve?', 'If a > 1', 'a^x > a^y \\to x > y'),
     r('How to Solve?', 'If 0 < a < 1', 'a^x > a^y \\to x < y'),
     w('How to Solve?', 'If the base is less than 1, you MUST flip the inequality sign!'),
-    t('How to Solve?', 'Sometimes you need to factor out the common factor a^x to solve the inequality.'),
+    t('How to Solve?', 'Sometimes you need to factor out the common factor aˣ to solve the inequality.'),
 
     t('Substitution Method', 'Replace the exponential expression with a new variable, solve the resulting inequality, then substitute back.'),
     r('Substitution Method', 'Example', '4^x - 6 \\cdot 2^x + 8 < 0'),
@@ -379,7 +379,7 @@
     r('By Definition', '', '\\log_a x = b \\to x = a^b'),
     r('By Definition', 'Example', '\\log_2 x = 5 \\to x = 2^5 = 32'),
 
-    t('Potentiation', 'Potentiation — transition from log_a f(x) = log_a g(x) to f(x) = g(x).'),
+    t('Potentiation', 'Potentiation — transition from logₐ f(x) = logₐ g(x) to f(x) = g(x).'),
     r('Potentiation', 'Example', '\\log_5(x+1) = \\log_5(2x-3)'),
     r('Potentiation', '', 'x + 1 = 2x - 3'),
     r('Potentiation', '', 'x = 4'),
@@ -460,7 +460,7 @@
 
     t('Arithmetic Sequence', 'An arithmetic sequence is one where a constant d is added to each term.'),
     i('Arithmetic Sequence', 'd — common difference'),
-    i('Arithmetic Sequence', 'a_1 — first term, n — number of terms, a_n — nth term'),
+    i('Arithmetic Sequence', 'a₁ — first term, n — number of terms, aₙ — nth term'),
     r('Arithmetic Sequence', 'nth term', 'a_n = a_1 + d(n - 1), \\quad n \\in ℕ'),
     r('Arithmetic Sequence', 'Sum', 'S_n = \\frac{a_1 + a_n}{2} \\cdot n'),
     r('Arithmetic Sequence', 'Sum — expanded', 'S_n = \\frac{2a_1 + d(n-1)}{2} \\cdot n'),
@@ -468,7 +468,7 @@
 
     t('Geometric Sequence', 'A geometric sequence is one where each term is multiplied by a constant q.'),
     i('Geometric Sequence', 'q — common ratio'),
-    i('Geometric Sequence', 'b_1 — first term, n — number of terms, b_n — nth term'),
+    i('Geometric Sequence', 'b₁ — first term, n — number of terms, bₙ — nth term'),
     r('Geometric Sequence', 'nth term', 'b_n = b_1 \\cdot q^{n-1}'),
     r('Geometric Sequence', 'Sum', 'S_n = \\frac{b_1(q^n - 1)}{q - 1}, \\quad q \\ne 1'),
     r('Geometric Sequence', 'Infinitely decreasing, |q| < 1', 'S = \\frac{b_1}{1 - q}'),

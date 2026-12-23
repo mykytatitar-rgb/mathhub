@@ -276,4 +276,4 @@ function desk() {
   return d;
 }
 
-module.exports = { world: world, desk: desk, ok: ok, same: same, settle: settle, scenario: scenario, run: run, OLD: OLD, MINUTE: MINUTE };
+module.exports = { world: world, desk: desk, ok: ok, same: same, settle: settle, scenario: scenario, run: run, OLD: OLD, MINUTE: MINUTE, src: src };

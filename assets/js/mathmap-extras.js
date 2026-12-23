@@ -311,7 +311,7 @@
         '<div class="mx-verdict" data-mx-verdict></div>' +
       '</section>' +
       '<section class="mx">' +
-        '<div class="mx-h">Приклад: 1 + 2 + … + n = n(n + 1)/2</div>' +
+        '<div class="mx-h">' + MathFmt.text('Приклад: 1 + 2 + … + n = n(n + 1)/2') + '</div>' +
         '<div class="mx-sub">Сходинки — це сума 1 + 2 + … + n. Дві однакові сходинки складаються ' +
           'в прямокутник n × (n + 1), тому сходинок рівно половина. Крок додає один новий стовпчик.</div>' +
         '<div class="mx-stairs" data-mx-stairs></div>' +

@@ -29,6 +29,9 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   var esc = U.esc;
   var pl = U.pl;
+  /* Конспект пишуть людською мовою, а формули в ньому малюються як формули:
+     дріб — із горизонтальною рискою, log — з основою внизу (23.12.26). */
+  var say = function (s) { return MathFmt.text(s); };
 
   /* ============================================================
      Покажчики й перевірка даних
@@ -644,7 +647,7 @@
         var d = domOf(w.t);
         return '<button class="mm-row" data-mm="open" data-arg="' + w.t.id + '">' +
           glyph(st(w.t.id), d.color, 17) +
-          '<span class="mm-row__name">' + esc(w.t.name) + '<small>' + esc(w.text) + '</small></span></button>';
+          '<span class="mm-row__name">' + esc(w.t.name) + '<small>' + say(w.text) + '</small></span></button>';
       }).join('') + '</div></div>';
   }
 
@@ -874,7 +877,7 @@
       '<button class="mm-caption__x" data-mm="caption-close" title="Сховати">' + icon('x', 14) + '</button>' +
       '<div class="mm-caption__q">' + esc(q) + '</div>' +
       '<div class="mm-caption__t">' + esc(title) + '</div>' +
-      (why ? '<div class="mm-caption__w">' + esc(why) + '</div>'
+      (why ? '<div class="mm-caption__w">' + say(why) + '</div>'
            : (contentState === 'loading' ? '<div class="mm-caption__w muted">Завантажую пояснення…</div>' : '')) +
       '<div class="mm-caption__n">' + pl(list.length, 'тема', 'теми', 'тем') +
         (inScope2.length ? ' · ' + T().know + ' ' + ss.known + ' з ' + inScope2.length : '') + '</div>';
@@ -1765,7 +1768,7 @@
       return '<section class="mm-study' + (cls ? ' ' + cls : '') + '">' +
         '<div class="mm-study__h">' + icon(ic, 16) + title + '</div>' +
         (extra || '') +
-        '<ul>' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></section>';
+        '<ul>' + items.map(function (x) { return '<li>' + say(x) + '</li>'; }).join('') + '</ul></section>';
     }
     var study;
     if (c) {
@@ -1773,7 +1776,7 @@
       study = card('Теорія', 'book', c.th) +
         card('Практика', 'edit', c.pr) +
         card('У реальному світі', 'globe', c.ap, 'is-applied',
-          secWhy ? '<div class="mm-study__why">' + esc(secWhy) + '</div>' : '');
+          secWhy ? '<div class="mm-study__why">' + say(secWhy) + '</div>' : '');
     } else if (contentState === 'failed') {
       study = '<div class="mm-empty">Не вдалося завантажити теорію й практику. Перевірте інтернет і відкрийте тему ще раз.</div>';
     } else {
@@ -1828,7 +1831,7 @@
       return '<div class="mm-dr__h">Побажання для Claude</div>' +
         (done
           ? '<div class="mm-wishdone">' + icon('check', 15) + '<span><b>Зроблено ' + esc(done.at) + '.</b> ' +
-            esc(done.reply) + '</span></div>'
+            say(done.reply) + '</span></div>'
           : '') +
         '<textarea class="textarea mm-note mm-wish" id="mm-wish" placeholder="' +
           'Що доробити в цій темі: доведення, малюнок, інтерактив, більше задач… ' +
@@ -1859,7 +1862,7 @@
         '<div class="mm-dr__stage">Рівень ' + t.stage + ' · ' + esc(Sg.name) + ' · ' + esc(Sg.hint) + '</div>' +
       '</div>' +
       '<div class="mm-dr__body">' +
-        '<p class="mm-dr__inside">' + esc(t.inside) + '</p>' +
+        '<p class="mm-dr__inside">' + say(t.inside) + '</p>' +
         '<div class="mm-seg">' + [0, 1, 2, 3].map(function (v) {
           return '<button class="' + (v === s ? 'is-on' : '') + '" data-mm="status" data-arg="' + v + '">' +
             glyph(v, v === s ? '#fff' : d.color, 18) + esc(tx.status[v]) + '</button>';

@@ -2703,8 +2703,8 @@
   S.trainerMark = function (id, n, how, o) {
     o = o || {};
     var cur = S.trainerRec(id) || {}, t = cur.t || {}, now = t[n];
-    if (how && now && now[0] === how && now[1] === trainerDay()) return false;      // того ж дня — та сама відповідь, а не ще одна
-    var patch = { t: answered(t, n, how, o) };
+    var again = how && now && now[0] === how && now[1] === trainerDay();            // того ж дня — та сама відповідь, а не ще одна
+    var patch = again ? {} : { t: answered(t, n, how, o) };
     if (o.round) patch.x = cur.x.map(function (r) { return r[0] === n ? [n, how] : r; });
     return setTrainer(id, patch, !o.again);
   };

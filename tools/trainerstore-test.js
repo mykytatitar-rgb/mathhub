@@ -154,6 +154,9 @@ scenario('Побажання, «Перевір себе», котрий PDF — 
   same(S.trainerRec('a8.1').x, [['1.4', ''], ['1.7', 'hint']], 'у «Перевір себе» видно, що вже пройдено й як');
   S.trainerMark('a8.1', '1.4', 'no');
   same(S.trainerRec('a8.1').x, [['1.4', ''], ['1.7', 'hint']], 'розвʼязане деінде в перевірку не пишеться');
+  S.trainerRound('a8.1', ['1.4']);
+  S.trainerMark('a8.1', '1.4', 'no', { round: true });
+  same([S.trainerRec('a8.1').x, t.marks('a8.1')['1.4']], [[['1.4', 'no']], ['no', 356, 0, 357]], 'та сама позначка того ж дня: задачу в перевірці однаково пройдено');
   S.trainerBook('a8', 'file_1');
   same([S.trainerBook('a8'), S.trainerBook('g8'), S.trainerRec('book:a8')], ['file_1', '', { id: 'book:a8', f: 'file_1' }], 'файл книжки памʼятається');
   same(t.T.due(S.trainerRecs(), '2027-01-30').map(function (x) { return x.n; }), ['1.4', '1.7'], 'і повторенням не заважає');

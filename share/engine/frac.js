@@ -123,19 +123,22 @@
       end = p.end;
     }
     // \mathrm{AB} — позначення, \mathrm{km} — одиниця
-    if (word) return { k: /^\\mathrm/.test(m[0]) && /^\s*(?:[A-Z]{1,3}|[a-z])\s*$/.test(inner) ? 'a' : 'w', out: out, end: end };
+    if (word) return { k: /^\\mathrm\s*\{\s*(?:[A-Z]{1,3}|[a-z])\s*\}$/.test(out.join('')) ? 'a' : 'w', out: out, end: end };
     return { k: 'b', num: /sqrt/.test(m[0]) && /^[\d\s.,]*$/.test(inner), out: out, end: end };
   }
 
   /* ---------- Показник, індекс, штрих, факторіал — упритул за шматком ---------- */
   var TAIL = /[\^_](?=[{(])|[\^_](?:\\[a-zA-Z]+|[-−+]?\d+|[-−]?[A-Za-zα-ω*]|[А-Яа-яіїєґ]+)|[⁰¹²³⁴-⁹⁺⁻ⁿˣᵃᵇᵏᵐᵖˢᵗⁱ]+|[₀-₉₊₋ₙₐₑᵢⱼₖₘₚₓ]+|[′″']+|\\prime(?![a-z])|[°%]/y;
 
-  /* «!» у реченні — факторіал лише біля дробу: «5!/3!», а не «це 1/2!» */
+  /** «!» у реченні — факторіал лише біля дробу: «5!/3!», а не «це 1/2!». */
+  function factorial(s, i, o) {
+    return at(o.tex || /!\s*[\/⁄∕][^=;,]*$/.test(s.slice(0, i)) ? /!(?!=)/y : /!(?=\s*[\/⁄∕])/y, s, i);
+  }
+
   function tails(t, s, o) {
-    var bang = o.tex || /!\s*[\/⁄∕][^=;,]*$/.test(s.slice(0, t.end)) ? /!(?!=)/y : /!(?=\s*[\/⁄∕])/y, m;
-    while ((m = at(TAIL, s, t.end) || at(bang, s, t.end))) {
-      var p = m[0].length === 1 && /[\^_]/.test(m[0]) && F.pair(s, t.end + 1);
-      if (!p && /^[\^_]$/.test(m[0])) break;
+    for (var m; (m = at(TAIL, s, t.end) || factorial(s, t.end, o));) {
+      var open = /^[\^_]$/.test(m[0]), p = open && F.pair(s, t.end + 1);
+      if (open && !p) break;
       lift(t, m[0], p && { p: p, in: F.tree(s.slice(p.a, p.b), o) }, o);
       t.end = p ? p.end : t.end + m[0].length;
       t.tail = true;
@@ -145,9 +148,9 @@
 
   /** Дописати показник. Біля дужок на всю висоту дробу він стоїть угорі, а не в рядку. */
   function lift(t, mark, g, o) {
-    var last = t.out[t.out.length - 1], low = /^[_₀-₎ₐ-ₜ]/.test(mark);
-    if (last.k === 'par' && /^[\^_⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉]/.test(mark)) last[low ? 'low' : 'up'] = g ? g.in : [mark.replace(/^[\^_]/, '').normalize('NFKD')];
-    else if (g && !o.tex && !plain(g.in)) t.out.push({ k: low ? 'sub' : 'sup', in: g.in });
+    var last = t.out[t.out.length - 1], side = /^[_₀-₎ₐ-ₜ]/.test(mark) ? ['low', 'sub'] : ['up', 'sup'];
+    if (last.k === 'par' && /^[\^_⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉]/.test(mark)) last[side[0]] = g ? g.in : [mark.replace(/^[\^_]/, '').normalize('NFKD')];
+    else if (g && !o.tex && !plain(g.in)) t.out.push({ k: side[1], in: g.in });
     else t.out = t.out.concat(g ? [mark + g.p.o].concat(g.in, g.p.c) : mark);
   }
 
@@ -167,24 +170,25 @@
   /* ---------- Де чисельник, а де знаменник ---------- */
 
   function factor(t) { return !!t && /[nagb]/.test(t.k); }
+  function isFn(t) { return !!t && t.k === 'f'; }
   function skip(T, i, d) { i += d; return T[i] && T[i].k === 's' ? i + d : i; }
 
   /** Сусід, що стоїть упритул. У TeX пропуск нічого не значить: «B G / G F». Назва функції — і через пропуск. */
   function next(T, i, d, o) {
     var j = skip(T, i, d);
-    return o.tex || j === i + d || (d < 0 && T[j] && T[j].k === 'f') ? j : -1;
+    return o.tex || j === i + d || (d < 0 && isFn(T[j])) ? j : -1;
   }
 
   function numerator(T, i, o) {
     var a = i;
     for (var j = skip(T, i, -1); T[j]; j = next(T, a, -1, o)) {
       if (/^(?:·|×|\\cdot|\\times)$/.test(T[j].src) && product(T, j)) j = skip(T, j, -1);
-      if (!(factor(T[j]) || (T[j].k === 'f' && takesAll(T, j, a, i, o)))) break;
+      if (!factor(T[j]) && !takesAll(T, j, a, i, o)) break;
       a = j;
       if (T[j].k !== 'n') continue;
       // далі ліворуч від числа — інший множник: «2 1/3»; а от «ln 3/ln 2» і «sin 2x/x» — одне ціле
       j = next(T, a, -1, o);
-      return T[j] && T[j].k === 'f' && takesAll(T, j, a, i, o) ? j : a;
+      return takesAll(T, j, a, i, o) ? j : a;
     }
     return a;
   }
@@ -197,17 +201,20 @@
 
   /** Чи вся функція в чисельнику: «sin x / x», «ln x/2» — так, а «sin α/2» — це синус половини кута. */
   function takesAll(T, j, a, i, o) {
-    if (!factor(T[a])) return false;
-    var d = T[skip(T, i, 1)], after = T[skip(T, i, 1) + 1];
-    var half = d && d.k === 'n' && !(after && after.k === 'a');
-    return o.strict || (T[a].k === 'g' && a === j + 1) || !half || !new RegExp('^\\\\?(?:operatorname\\s*\\{)?(?:' + TRIG + ')').test(T[j].src) ||
-      (!o.tex && T[i - 1].k === 's');
+    if (!isFn(T[j]) || !factor(T[a])) return false;
+    return o.strict || (T[a].k === 'g' && a === j + 1) || !byNumber(T, i) || !ANGLE.test(T[j].src) || (!o.tex && T[i - 1].k === 's');
+  }
+  var ANGLE = new RegExp('^\\\\?(?:operatorname\\s*\\{)?(?:' + TRIG + ')');
+  /** Ділять на саме число: α/2, а не x/2a. */
+  function byNumber(T, i) {
+    var j = skip(T, i, 1), after = T[j + 1];
+    return !!T[j] && T[j].k === 'n' && !(after && after.k === 'a');
   }
 
   function denominator(T, i, o, bare) {
     var j = skip(T, i, 1);
     if (T[j] && /^[-−]$/.test(T[j].src)) j++;
-    if (T[j] && T[j].k === 'f') return argument(T, j, o);
+    if (isFn(T[j])) return argument(T, j, o);
     if (!factor(T[j])) return i;
     if (o.strict || T[j].k === 'b' || (T[j].k === 'n' && bare)) return j;
     return along(T, j, o);
@@ -229,10 +236,11 @@
 
   /** Чи справді це дріб. */
   function sure(T, a, i, b, o) {
-    var was = T[skip(T, a, -1)], then = T[skip(T, b, 1)], n = source(T, a, i);
-    if (!o.strict && ((was && was.slash) || (then && then.k === '/'))) return false;          // 06/18/23, 4/0/0
+    if (o.strict) return true;
+    var was = T[skip(T, a, -1)] || {}, then = T[skip(T, b, 1)] || {}, n = source(T, a, i);
+    if (was.slash || then.k === '/') return false;                                            // 06/18/23, 4/0/0
     if (/^(?:Z|\\ZZ|\\mathbb\s*\{\s*Z\s*\})$/.test(n)) return false;                            // Z/nZ
-    return !!(o.tex || o.strict) || speech(n + '/' + source(T, i + 1, b + 1), was && was.src === '№' ? was : T[a - 1], T[b + 1]);
+    return !!o.tex || speech(n + '/' + source(T, i + 1, b + 1), was.src === '№' ? was : T[a - 1], T[b + 1]);
   }
 
   // м/с, рад/с латиницею; w/o, с/х, а/с; 1st/2nd; 05/12; 2025/26; 24/7

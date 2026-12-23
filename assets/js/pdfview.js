@@ -11,16 +11,16 @@
    екрана, а далекі прибираються — інакше 65 сторінок на ретина-екрані —
    це понад гігабайт пам'яті.
 
-   Адреса: pdfview.html#k=<ключ>&n=<назва> — після «#», тож назва файлу
-   нікуди не надсилається. */
+   Адреса: pdfview.html#k=<ключ>&n=<назва>[&p=<сторінка PDF>] — після «#»,
+   тож назва файлу нікуди не надсилається. */
 
 (function () {
   'use strict';
 
   var V = {};
 
-  V.hash = function (key, name) {
-    return '#k=' + encodeURIComponent(key || '') + '&n=' + encodeURIComponent(name || '');
+  V.hash = function (key, name, page) {
+    return '#k=' + encodeURIComponent(key || '') + '&n=' + encodeURIComponent(name || '') + (page ? '&p=' + page : '');
   };
 
   V.parseHash = function (h) {
@@ -518,6 +518,9 @@
       pages.push(pg);
     }
     current();
+    // до watch(): першими малюються ті сторінки, які просили
+    var at = V.pageOf(q.p, pages.length);
+    if (at) goTo(at);
     watch();
     buildToc();
   }).catch(function (e) {

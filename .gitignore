@@ -25,6 +25,10 @@ tools/books/ocr/
 assets/data/
 tools/books/merzliak-8-algebra.json
 
+# Тренажер «Мерзляк»: записані пункти (умови задач — чужий текст). На сайт
+# їде лише зашифроване: tools/trainer_build.js → assets/data → bank_seal.js
+tools/books/trainer/
+
 # Ключ до зашифрованого банку — лише на цьому комп'ютері й у базі репетитора
 tools/books/bank.key
 

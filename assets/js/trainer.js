@@ -1,0 +1,222 @@
+/* Тренажер за підручниками Мерзляка — розділ «Моє».
+
+   Тут лише те, що можна перевірити без сторінки: чи та сама відповідь, що
+   в книжці, коли повторити задачу, що показати за набраною формулою.
+   Сторінки — у views-trainer.js, зміст пунктів — у банку (trainer/…), його
+   складає tools/trainer_build.js. Той самий T.expect читає відповіді й
+   там: складач підставляє їх в умову, тож хибна відповідь у книжку не
+   потрапить.
+
+   Відповідь судимо за значенням, а не за записом: 3/4 і 0,75 — те саме, і
+   (1 − x)(4 − x) — те саме, що (x − 1)(x − 4). */
+(function () {
+  'use strict';
+
+  var T = {};
+
+  /* ============================================================
+     Відповідь із книжки → що порівнювати
+     ============================================================ */
+
+  var NONE = /нема|не має|∅|жодн|не існує/i, ALL = /будь-?\s?як|усі|всі|довільн/i;
+  var PAIR = /\(([^();]+(?:;[^();]+)+)\)/g;
+
+  /** Чистий рядок: без доларів і тонких проміжків, мінус звичайний. */
+  function flat(s) {
+    return String(s == null ? '' : s).replace(/\\[;, ]/g, ' ').replace(/\$/g, '').replace(/[−–]/g, '-').replace(/\\pm/g, '±').trim().replace(/\.$/, '');
+  }
+
+  function num(s) {
+    var e = window.Plot.expr(window.Plot.plainTex(s));
+    return e.f && !e.vars.length ? e.f({}) : NaN;
+  }
+
+  /** «x = 3», «x₁ = 3» → «3». */
+  function bare(s) { return s.replace(/^\s*[A-Za-zа-яіїєґ](?:_?\{?[\d₀-₉]\}?)?\s*=/i, '').trim(); }
+
+  /** Скільки різних величин названо: x₁ = 2; x₂ = 3 — одна, x = 2, y = 3 — дві. */
+  function named(s) { return new Set(s.match(/[A-Za-z](?=(?:_?\{?[\d₀-₉]\}?)?\s*=)/g) || []).size; }
+
+  /** Перелік чисел: через «;», «або», «і», через кому з пробілом; ±3 — двоє. null — є не число. */
+  function list(s) {
+    var out = [];
+    s.split(/;|,\s|\s(?:або|і|й|та|or|and)\s/i).forEach(function (part) {
+      var t = bare(part), v = num(t.replace(/^±/, ''));
+      out.push(v);
+      if (/^±/.test(t)) out.push(-v);
+    });
+    return out.some(isNaN) ? null : out;
+  }
+
+  /** Точки: (3; −2); (0; 1). */
+  function points(s) {
+    var out = [];
+    s.replace(PAIR, function (_, inner) { out.push(inner.split(';').map(function (x) { return num(bare(x)); })); return ''; });
+    return out.length && !out.some(function (p) { return p.some(isNaN); }) ? out : null;
+  }
+
+  function sign(s) { var m = /^[^<>]*([<>])[^<>]*$/.exec(s); return m && m[1]; }
+
+  /**
+   * Відповідь із книжки → { k, v }: set — числа, pts — точки, none, all, sign — «більше чи менше», expr — вираз.
+   * null — порівнювати нічого (доведення, відповідь словами): тут людина судить сама.
+   * o.factor — просили розкласти на множники: рівного мало, має бути добуток.
+   * o.look — просили саме такий запис (сума квадратів, дріб): рівне ще треба звірити очима.
+   */
+  T.expect = function (answer, o) {
+    var s = flat(answer), words = /[а-яіїєґ]{3}/i.test(s.replace(/або/g, ''));
+    if (!s || /якщо|при /i.test(s)) return null;
+    if (NONE.test(s)) return { k: 'none' };
+    if (ALL.test(s)) return { k: 'all' };
+    if (words || named(s) > 1) return null;
+    var p = points(s), n = p ? null : list(s);
+    if (p) return { k: 'pts', v: p };
+    if (n) return { k: 'set', v: n, look: o && o.look ? 1 : 0 };
+    if (sign(s)) return { k: 'sign', v: sign(s) };
+    var e = window.Plot.expr(window.Plot.plainTex(bare(s)));
+    return e.f ? { k: 'expr', v: window.Plot.plainTex(bare(s)), f: o && o.factor ? 1 : 0, look: o && o.look ? 1 : 0 } : null;
+  };
+
+  /** Чого чекати від цього пункту задачі: число, добуток чи саме такий запис. */
+  T.wants = function (task, it) {
+    var q = (task.q || '') + ' ' + (it.q || ''), f = /на множники|вигляді добутку|за дужки/i.test(q);
+    return T.expect(it.a, { factor: f, look: !f && /подайте|виділіть|запишіть у вигляді|замість зірочок|замініть/i.test(q) });
+  };
+
+  /* ============================================================
+     Набране → правильно чи ні
+     ============================================================ */
+
+  function close(a, b, eps) { return Math.abs(a - b) <= eps * Math.max(1, Math.abs(a), Math.abs(b)); }
+
+  /** Чи два вирази — той самий вираз: порівнюємо в кількох «випадкових» точках. */
+  T.same = function (a, b) {
+    var A = window.Plot.expr(a), B = window.Plot.expr(b), seen = 0;
+    if (!A.f || !B.f) return false;
+    var vars = A.vars.concat(B.vars), x = 0.37;
+    for (var i = 0; i < 40 && seen < 6; i++) {
+      var env = {};
+      vars.forEach(function (v) { x = (x * 7.13 + 0.219) % 1; env[v] = 0.6 + 1.9 * x; });
+      var p = A.f(env), q = B.f(env);
+      if (isNaN(p) !== isNaN(q)) return false;
+      if (isNaN(p)) continue;
+      if (!close(p, q, 1e-7)) return false;
+      seen++;
+    }
+    return seen > 0;
+  };
+
+  /** Скільки в добутку множників із літерами: (x−1)²(x+3) — три. Числа не рахуються. */
+  function factors(t) {
+    if (t.op === 'neg') return factors(t.a);
+    if (t.op === '*' || t.op === '/') return factors(t.a) + factors(t.b);
+    if (t.op === '^' && t.b.op === 'num' && t.b.v === Math.round(t.b.v)) return factors(t.a) * t.b.v;
+    return lettered(t) ? 1 : 0;
+  }
+  function kids(t) { return [t.a, t.b].filter(Boolean); }
+  function lettered(t) { return t.op === 'x' || t.op === 'v' || kids(t).some(lettered); }
+  function size(t) { return kids(t).reduce(function (n, k) { return n + size(k); }, 1); }
+
+  var OK = { r: 'ok', say: 'Правильно' }, NO = { r: 'no', say: 'Не збігається' };
+  function not(r, say) { return { r: r, say: say }; }
+
+  function unread() { return not('bad', 'Не можу прочитати — запишіть, наприклад: 3/4, −2; 5, (x−1)(x+4)'); }
+
+  /** Два переліки: hit(очікуване, набране) — чи це воно. */
+  function matchAll(want, got, hit) {
+    var wrong = got.some(function (g) { return !want.some(function (w) { return hit(w, g); }); });
+    var left = want.filter(function (w) { return !got.some(function (g) { return hit(w, g); }); }).length;
+    return wrong ? NO : left ? not('part', 'Правильно, але це ще не всі') : OK;
+  }
+
+  var JUDGE = {
+    none: function () { return NO; },
+    all: function () { return NO; },
+    set: function (c, s) {
+      var got = list(s);
+      if (!got) return unread();
+      var R = matchAll(c.v, got, function (w, g) { return close(w, g, 1e-9); });
+      return R === NO && matchAll(c.v, got, function (w, g) { return close(w, g, 6e-3); }) === OK
+        ? not('near', 'Близько — а потрібна точна відповідь') : R;
+    },
+    pts: function (c, s) {
+      var got = points(s) || points('(' + s + ')');
+      return got ? matchAll(c.v, got, function (w, g) { return w.length === g.length && w.every(function (x, i) { return close(x, g[i], 1e-9); }); }) : unread();
+    },
+    sign: function (c, s) {
+      var got = sign(s) || (/менш/i.test(s) ? '<' : /більш/i.test(s) ? '>' : '');
+      return !got ? unread() : got === c.v ? OK : NO;
+    },
+    expr: function (c, s) {
+      var src = window.Plot.plainTex(bare(s)), e = window.Plot.expr(src), want = window.Plot.expr(c.v).tree;
+      if (!e.f) return unread();
+      if (!T.same(c.v, src)) return NO;
+      if (!c.f) return size(e.tree) > size(want) * 1.5 + 2 ? not('form', 'Рівне, але можна записати коротше') : OK;
+      var n = factors(e.tree), sum = e.tree.op === '+' || e.tree.op === '-';
+      return sum ? not('form', 'Рівне, але це ще не добуток') : n < factors(want) ? not('form', 'Рівне, але можна розкласти далі') : OK;
+    }
+  };
+
+  /** Набране проти очікуваного: { r: ok | part | near | form | no | bad, say } */
+  T.check = function (c, typed) {
+    var s = flat(typed);
+    if (!s) return unread();
+    var none = NONE.test(s), all = !none && ALL.test(s);
+    if (none || all) return c.k === (none ? 'none' : 'all') ? OK : NO;
+    var R = JUDGE[c.k](c, s);
+    return c.look && (R === OK || R.r === 'form') ? not('look', 'Рівне. Чи саме такий запис просили — звірте з відповіддю') : R;
+  };
+
+  /* ============================================================
+     Позначки й повторення
+     ============================================================
+
+     Запис пункту: t — { номер задачі: [як, день, скільки разів поспіль сам,
+     день повторення] }. День — від 01.01.2026: у базі тисячі таких записів.
+
+     Самі — повторювати нічого. З підказкою — за три дні, не вийшло —
+     завтра; далі — за тиждень, поки двічі поспіль не вийде самим. */
+
+  var AFTER = { hint: 3, no: 1 }, AGAIN = 7, ENOUGH = 2;
+
+  function dayNo(iso) { return Math.round((Date.parse(iso + 'T00:00:00Z') - Date.UTC(2026, 0, 1)) / 864e5); }
+
+  /** Нові позначки пункту (старі не чіпаємо). how: ok — сам, hint — з підказкою, no — не вийшло, '' — зняти. */
+  T.mark = function (marks, n, how, today) {
+    var out = Object.assign({}, marks), was = out[n], d = dayNo(today);
+    if (!how) { delete out[n]; return out; }
+    var k = how === 'ok' && was && was[3] ? was[2] + 1 : 0;
+    out[n] = [how, d, k, how !== 'ok' ? d + AFTER[how] : k && k < ENOUGH ? d + AGAIN : 0];
+    return out;
+  };
+
+  /** Що пора повторити: [{ id, n }], найдавніше — перше. recs — { id пункту: запис }. */
+  T.due = function (recs, today) {
+    var d = dayNo(today), out = [];
+    Object.keys(recs).forEach(function (id) {
+      var t = recs[id].t || {};
+      Object.keys(t).forEach(function (n) { if (t[n][3] && t[n][3] <= d) out.push({ id: id, n: n, at: t[n][3] }); });
+    });
+    return out.sort(function (a, b) { return a.at - b.at; }).map(function (x) { return { id: x.id, n: x.n }; });
+  };
+
+  T.stat = function (rec) {
+    var out = { ok: 0, hint: 0, no: 0, seen: 0 }, t = (rec && rec.t) || {};
+    Object.keys(t).forEach(function (n) { out[t[n][0]]++; out.seen++; });
+    return out;
+  };
+
+  /** Перша задача пункту, якої ще не брали; null — усі. */
+  T.next = function (point, rec) {
+    var t = (rec && rec.t) || {}, q = point.ts.filter(function (x) { return !t[x.n]; })[0];
+    return q ? q.n : null;
+  };
+
+  /** У книжці задачі йдуть парами: класна (чорна) і домашня (зелена) — та сама думка, інші числа. */
+  T.twin = function (point, n) {
+    var L = point.ts, i = L.map(function (x) { return x.n; }).indexOf(n), t = L[i], o = t && L[t.home ? i - 1 : i + 1];
+    return o && !o.home !== !t.home ? o.n : null;
+  };
+
+  window.Trainer = T;
+})();

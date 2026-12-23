@@ -2522,6 +2522,8 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .mf .mf-v { font-style: italic; }
 .mf sup, .mf sub { font-size: .66em; line-height: 1; }
 .mf .mf-fn { padding-right: .18em; }
+/* основа й степінь стоять упритул до назви, а проміжок — після них: log₂ 8, sin² x */
+.mf .mf-fn + sub, .mf .mf-fn + sup { margin: 0 .1em 0 -.27em; }
 /* і перед назвою функції, якщо вона не на початку: «sin α cos α», а не «sin αcos α» */
 .mf .mf-fn:not(:first-child) { padding-left: .14em; }
 

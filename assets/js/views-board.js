@@ -8563,7 +8563,7 @@
 '.mf{font-family:"Source Serif 4","Cambria Math",Georgia,"Times New Roman",serif;font-weight:600;line-height:1.32;color:#101010;white-space:normal;overflow-wrap:normal}\n' +
 '.mf .mf-v{font-style:italic}\n' +
 '.mf sup,.mf sub{font-size:.66em;line-height:1}\n' +
-'.mf .mf-fn{padding-right:.18em}\n' +
+'.mf .mf-fn{padding-right:.18em}.mf .mf-fn+sub,.mf .mf-fn+sup{margin:0 .1em 0 -.27em}\n' +
 Frac.CSS + '\n' +
 '.addshot.busy span{opacity:.55;border-style:solid}\n' +
 '.shots a.mine{border-color:#8FB4FF}\n' +

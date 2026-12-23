@@ -116,7 +116,7 @@ scenario('Формула графіка: дріб — той, який спра�
 });
 
 scenario('Набірник: дріб і дужки на всю його висоту', function () {
-  function fmt(s) { return shortHtml(MathFmt.render(s).replace(/<i class="mf-v">|<\/i>/g, '').replace(/^<span class="mf">|<\/span>$/g, '')); }
+  function fmt(s) { return shortHtml(MathFmt.render(s).replace(/<i class="mf-v">|<\/i>/g, '').replace(/^<span class="mf(?: mf--one)?">|<\/span>$/g, '')); }
   same(fmt('(d_1/2)^2 + (d_2/2)^2 = a^2'), '⟮([d<sub>1</sub>|2])⟯^2 + ⟮([d<sub>2</sub>|2])⟯^2 = a<sup>2</sup>', 'рядок зі скрина');
   same(fmt('\\left(\\frac{a}{b}\\right)^{n}'), '⟮([a|b])⟯^n', 'дужки \\left…\\right');
   same(fmt('(a+b)^2'), '(a+b)<sup>2</sup>', 'без дробу дужки звичайні');
@@ -174,6 +174,13 @@ scenario('Полотно: чисельник над рискою, знаменн
   var size = Frac.size(canvas(), 'ab/c');
   ok(Math.abs(size.w - (L.x2 - L.x1)) < 6 && size.up + size.down > 28 && size.up + size.down < 45, 'розмір сходиться з намальованим: ' + JSON.stringify(size));
   same(JSON.stringify(Frac.size(canvas(), 'abcd').w), '40', 'без дробу — звичайна ширина');
+});
+
+scenario('Коротка формула в реченні не рветься між рядками, довга — може', function () {
+  function whole(s) { return /class="mf mf--one"/.test(MathFmt.text(s)); }
+  ok(whole('існує лише для $b > 0$.') && whole('$\\frac{a}{b} = \\frac{c}{d}$ за умовою'), '«b > 0» і рівність двох дробів — цілі');
+  ok(!whole('маємо $\\sin(\\alpha+\\beta) = \\sin\\alpha\\cos\\beta + \\cos\\alpha\\sin\\beta$'), 'синус суми переноситься');
+  ok(/\.mf--one\{white-space:nowrap/.test(Frac.CSS), 'вигляд — той самий і на сторінці учня');
 });
 
 scenario('Речення для MathJax і файлу .tex: дріб стає формулою, решта — слова', function () {

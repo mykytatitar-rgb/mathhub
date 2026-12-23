@@ -366,6 +366,8 @@
 
   /** Вигляд дробу, кореня й дужок — один для кабінету, сторінки учня, старої копії уроку і сцен. */
   F.CSS =
+    // коротка формула в реченні — одним шматком: «b > 0» не лишає нуль на наступному рядку
+    '.mf--one{white-space:nowrap}' +
     // риска — на всю ширину дробу; чисельник і знаменник стоять упритул, хай який рядок довкола
     '.mf-frac{display:inline-flex;flex-direction:column;text-align:center;vertical-align:middle;margin:0 .2em;line-height:1.08}' +
     '.mf-num{padding:0 .3em 1px}.mf-den{padding:1px .3em 0;border-top:' + LINE + ' solid currentColor}' +

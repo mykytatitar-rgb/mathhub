@@ -385,7 +385,8 @@
     var s = String(src == null ? '' : src);
     if (!s.trim()) return '';
     SHORT.forEach(function (r) { s = s.replace(r[0], r[1]); });
-    return '<span class="mf">' + parse(Frac.tex(s)) + '</span>';
+    var html = parse(Frac.tex(s)), short = html.replace(/<[^>]*>/g, '').length <= 18;
+    return '<span class="mf' + (short ? ' mf--one' : '') + '">' + html + '</span>';
   };
 
   /**

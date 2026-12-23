@@ -26,6 +26,17 @@
 
   function round(n) { return Math.round(n * 10) / 10; }
 
+  /* Написи, у яких може бути дріб, пише frac.js: риска — горизонтальна. Сторінка учня, яку браузер ще тримає
+     старою, того файлу не вантажить — там напис іде рядком, а дошка працює, як працювала. */
+  var Text = window.Frac || {
+    put: function (ctx, s, x, y, o) { if (o && o.halo) ctx.strokeText(s, x, y); ctx.fillText(s, x, y); },
+    size: function (ctx, s) { var px = parseFloat(/([\d.]+)px/.exec(ctx.font)[1]); return { w: ctx.measureText(s).width, up: px * 0.76, down: px * 0.22 }; },
+    tall: function () { return false; }
+  };
+  var HALO = { halo: 1 }, LIKE_PLOT = { strict: 1 };          // з обводкою; формулу графіка читати так, як її рахує Plot
+  // «полотно», де літера — 0,55 висоти шрифту: розмір напису в частках кегля, однаковий на кожному пристрої
+  var EM = { font: '1px', measureText: function (s) { return { width: s.length * 0.55 * parseFloat(this.font) }; } };
+
   /* Головний вказівник — палець (телефон, планшет), а не миша. Від цього
      залежать роздільність полотна й те, як воно поводиться, коли екран
      повернули. Питаємо щоразу: розмір вікна й пристрій можуть змінитися. */
@@ -488,10 +499,12 @@
   }
   var measureCtx = null;
 
-  function textWidth(text, px) {
+  /** Розмір підпису. Висота — px, а з дробом — скільки він справді займає. */
+  function labelSize(text, px) {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
     measureCtx.font = partFont(text, 100);
-    return measureCtx.measureText(text).width * px / 100;
+    var b = Text.size(measureCtx, text), k = px / 100;
+    return { w: b.w * k, h: Math.max(px, (b.up + b.down) * k) };
   }
 
   /** Підпис, як його набрали, — як у зошиті: alpha → α, sqrt(3) → √3, x^2 → x². */
@@ -540,8 +553,8 @@
   /** Підпис сторони i — посередині, назовні від фігури. */
   function sideLabel(pts, i, text, turn, s) {
     var a = pts[i], b = pts[(i + 1) % pts.length], d = unit2(a, b), out = [d[1] * turn, -d[0] * turn];
-    var h = 16 * s, w = textWidth(text, h), far = 6 * s + reach(out, w, h);
-    return { k: 's', i: i, text: text, px: h, w: w, h: h, x: (a[0] + b[0]) / 2 + out[0] * far, y: (a[1] + b[1]) / 2 + out[1] * far };
+    var px = 16 * s, box = labelSize(text, px), far = 6 * s + reach(out, box.w, box.h);
+    return { k: 's', i: i, text: text, px: px, w: box.w, h: box.h, x: (a[0] + b[0]) / 2 + out[0] * far, y: (a[1] + b[1]) / 2 + out[1] * far };
   }
 
   /** Підпис кута при вершині i — на його бісектрисі, всередині. */
@@ -552,10 +565,11 @@
     var L = { k: 'v', i: i, text: '', px: px, w: 14 * s, h: px, at: v, u1: u1, u2: u2, r: r, deg: deg }, dist = r * 0.6;
     if (label !== '90°') {
       // у вузькому куті напис відсуваємо туди, де він уже вміщається між сторонами
-      var tw = textWidth(label, px), half = Math.min(deg, 180) / 2 * D2R, side = reach([dir[1], dir[0]], tw, px) + 2 * s;
-      dist = Math.max(r + 5 * s + reach(dir, tw, px), Math.min(side / Math.tan(half), near * 0.6));
+      var b = labelSize(label, px), half = Math.min(deg, 180) / 2 * D2R, side = reach([dir[1], dir[0]], b.w, b.h) + 2 * s;
+      dist = Math.max(r + 5 * s + reach(dir, b.w, b.h), Math.min(side / Math.tan(half), near * 0.6));
       L.text = label;
-      L.w = Math.max(tw, L.w);
+      L.w = Math.max(b.w, L.w);
+      L.h = b.h;
     }
     L.x = v[0] + dir[0] * dist;
     L.y = v[1] + dir[1] * dist;
@@ -616,8 +630,7 @@
     ctx.font = partFont(text, px);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = px * 0.28; ctx.strokeStyle = '#fff'; ctx.fillStyle = color;
-    ctx.strokeText(text, x, y);
-    ctx.fillText(text, x, y);
+    Text.put(ctx, text, x, y, HALO);
   }
 
   /* Підписи побудови: літера біля основи (H, M, L) і підпис самого відрізка. */
@@ -650,12 +663,12 @@
   function lineLabel(it, scale, items) {
     var g = prims.get(it), seg = g && g.segs[0], text = it.sl && it.sl[0];
     if (!seg || !text) return null;
-    var s = 1 / (scale || 1), px = 16 * s, w = textWidth(text, px);
-    var out = sideways(unit2([seg[0], seg[1]], [seg[2], seg[3]])), far = 6 * s + reach(out, w, px);
+    var s = 1 / (scale || 1), px = 16 * s, b = labelSize(text, px);
+    var out = sideways(unit2([seg[0], seg[1]], [seg[2], seg[3]])), far = 6 * s + reach(out, b.w, b.h);
     var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items);
     function room(k) { return Math.min.apply(null, near.map(function (n) { return distTo([M[0] + out[0] * far * k, M[1] + out[1] * far * k], n); })); }
     if (room(-1) > room(1) * 1.2) far = -far;
-    return { k: 'd', it: it, text: text, px: px, w: w, h: px, x: M[0] + out[0] * far, y: M[1] + out[1] * far };
+    return { k: 'd', it: it, text: text, px: px, w: b.w, h: b.h, x: M[0] + out[0] * far, y: M[1] + out[1] * far };
   }
 
   function distTo(p, s) { return distToSegment(p[0], p[1], s[0], s[1], s[2], s[3]); }
@@ -806,6 +819,27 @@
      Геометрія об'єктів
      ============================================================ */
 
+  /* Напис рядок за рядком, у частках кегля: { rows: [{ s, y }], w, up, down } — y, up і down рахуємо від першого рядка.
+     Рядок із дробом вищий за звичайний, і сусіди від нього відступають. */
+  var rowsOf = new WeakMap();
+  function textRows(it) {
+    var R = rowsOf.get(it);
+    if (!R || R.v !== it.v) rowsOf.set(it, R = layRows(it.v));
+    return R;
+  }
+  function layRows(v) {
+    var R = { v: v, rows: [], w: 0, up: 1, down: 0 }, y = 0, was = null;
+    String(v).split('\n').forEach(function (s) {
+      var b = Text.size(EM, s);
+      if (was) y += Math.max(1.25, was.down + b.up + 0.15); else R.up = Math.max(1, b.up + 0.1);
+      R.rows.push({ s: s, y: y });
+      R.w = Math.max(R.w, b.w);
+      R.down = y + Math.max(0.3, b.down + 0.05);
+      was = b;
+    });
+    return R;
+  }
+
   function itemBounds(it) {
     var xs = [], ys = [], i;
     if (it.t === 'q') return it.o && it.r > 0 ? arcBounds(it) : null;
@@ -843,11 +877,9 @@
     if (it.t === 'p') {
       for (i = 0; i < it.d.length; i += 2) { xs.push(it.d[i]); ys.push(it.d[i + 1]); }
     } else if (it.t === 'x') {
-      var lines = String(it.v).split('\n');
-      var wMax = 0;
-      lines.forEach(function (ln) { wMax = Math.max(wMax, ln.length); });
-      xs = [it.p[0], it.p[0] + wMax * it.s * 0.55];
-      ys = [it.p[1] - it.s, it.p[1] + (lines.length - 1) * it.s * 1.25 + it.s * 0.3];
+      var R = textRows(it);
+      xs = [it.p[0], it.p[0] + R.w * it.s];
+      ys = [it.p[1] - R.up * it.s, it.p[1] + R.down * it.s];
     } else if (it.t === 'g' && it.rot) {
       /* У повернутої фігури рамка вже не збігається з тим, що видно. Беремо
          справжні вершини, інакше виділення й вписування в екран рахувалися б
@@ -1282,9 +1314,9 @@
     ctx.restore();
   }
 
-  /** Формула для підпису: x^2 → x², sqrt(x) → √(x). */
+  /** Формула для підпису: x^2 → x², sqrt(x) → √(x), pi → π. */
   function prettyEx(ex) {
-    return String(ex).replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³').replace(/sqrt/g, '√').replace(/\*/g, '·').replace(/-/g, '−');
+    return String(ex).replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³').replace(/sqrt/g, '√').replace(/(^|[^a-zA-Z])pi(?![a-zA-Z])/g, '$1π').replace(/\*/g, '·').replace(/-/g, '−');
   }
 
   function num2(v, k) { k = k || 100; return String(Math.round(v * k) / k).replace('.', ',').replace('-', '−'); }
@@ -1314,8 +1346,8 @@
     return root ? { s: root } : { s: num2(v), near: true };
   }
 
-  /** Число K перед x: одиницю не пишуть, дріб — у дужках. */
-  function factor(K) { return K.s === '1' ? '' : /\//.test(K.s) ? '(' + K.s + ')' : K.s; }
+  /** Число K перед x: одиницю не пишуть; після дробу — пропуск, щоб x не потрапив у знаменник. */
+  function factor(K) { return K.s === '1' ? '' : /\//.test(K.s) ? K.s + ' ' : K.s; }
 
   /** Рівняння прямої y = kx + b, як його пишуть; y — літера вертикальної осі. */
   function lineEq(k, b, y) {
@@ -1352,10 +1384,11 @@
     var W = m.win, look = { dash: [5, 5], w: Math.max(1.2, (it.w || 2) * 0.6, 1.4 * (m.px || 1)) };
     function label(s, x, y, align, base) {
       ctx.textAlign = align; ctx.textBaseline = base;
-      ctx.strokeText(s, x, y); ctx.fillText(s, x, y);
+      Text.put(ctx, s, x, y, HALO);
     }
+    var off = 0.35 * fsz;                                          // підписи вертикальних — рядок на кожну функцію
     ctx.save();
-    asymptotesOf(it).forEach(function (A, row) {
+    asymptotesOf(it).forEach(function (A) {
       ctx.strokeStyle = A.c; ctx.lineWidth = look.w; ctx.setLineDash(look.dash.map(function (d) { return d * Math.max(1, m.px || 1); }));
       A.x.forEach(function (v) {
         ctx.beginPath(); ctx.moveTo(m.sx(v.x), m.y1); ctx.lineTo(m.sx(v.x), m.y2); ctx.stroke();
@@ -1364,14 +1397,15 @@
 
       ctx.setLineDash([]); ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28; ctx.fillStyle = A.c;
       // підпис — там, де немає самої кривої, інакше вона його перекреслює
-      var f = fnOf(A.ex);
+      var f = fnOf(A.ex), high = fsz;
       A.x.forEach(function (v) {
-        var d = (W.xb - W.xa) / 1000, upR = f(v.x + d) > W.yb, upL = f(v.x - d) > W.yb;       // куди злітає крива обабіч
-        var fits = m.sx(v.x) + ctx.measureText(v.s).width + fsz < m.x2;
+        var b = Text.size(ctx, v.s), d = (W.xb - W.xa) / 1000, upR = f(v.x + d) > W.yb, upL = f(v.x - d) > W.yb;       // куди злітає крива обабіч
+        var fits = m.sx(v.x) + b.w + fsz < m.x2;
+        high = Math.max(high, b.up + b.down);
         var low = upR && upL, right = fits && (low || !upR);
-        label(v.s, m.sx(v.x) + (right ? 0.35 : -0.35) * fsz, low ? m.y2 - fsz * (0.35 + 1.25 * row) : m.y1 + fsz * (0.35 + 1.25 * row),
-          right ? 'left' : 'right', low ? 'bottom' : 'top');
+        label(v.s, m.sx(v.x) + (right ? 0.35 : -0.35) * fsz, low ? m.y2 - off : m.y1 + off, right ? 'left' : 'right', low ? 'bottom' : 'top');
       });
+      off += high + 0.25 * fsz;
       A.lines.forEach(function (l) {
         // видима частина прямої; підпис — біля того краю, де графік до неї наближається
         var xs = l.k ? [(W.ya - l.b) / l.k, (W.yb - l.b) / l.k].sort(function (p, q) { return p - q; }) : [W.xa, W.xb];
@@ -1381,7 +1415,7 @@
         var above = f(x) > l.k * x + l.b;                            // крива над прямою — підпис під нею
         if (!l.k) return label(l.s, m.sx(x), m.sy(l.b) + (above ? 0.3 : -0.3) * fsz, left ? 'left' : 'right', above ? 'top' : 'bottom');
         // похила: над зростаючою — це ліворуч від неї, під нею — праворуч; для спадної навпаки
-        var right = above === (l.k > 0), w = ctx.measureText(l.s).width + fsz;
+        var right = above === (l.k > 0), w = Text.size(ctx, l.s).w + fsz;
         x = right ? Math.min(x, m.mx(m.x2 - w)) : Math.max(x, m.mx(m.x1 + w));
         label(l.s, m.sx(x) + (right ? 0.6 : -0.6) * fsz, m.sy(l.k * x + l.b), right ? 'left' : 'right', 'middle');
       });
@@ -1427,16 +1461,16 @@
   /* Підпис біля точки — там, де він нічого не закриє: ні іншого підпису, ні кривої, ні чисел осей,
      і не вилізе за рамку. Той самий напис удруге (дві криві перетнулись на осі) не ставимо. */
   function labelPoint(ctx, it, m, fsz, x, y, s) {
-    var px = m.sx(x), py = m.sy(y), gap = fsz * 0.8, h = fsz * 0.6, taken = m.labels = m.labels || [];
+    var px = m.sx(x), py = m.sy(y), gap = fsz * 0.8, taken = m.labels = m.labels || [];
     if (taken.some(function (t) { return t.s === s; })) return;
     ctx.save();
     ctx.font = '700 ' + fsz + 'px Manrope, "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#17163A'; ctx.strokeStyle = '#fff'; ctx.lineWidth = fsz * 0.28;      // світла обводка: читається й поверх сітки
-    var w = ctx.measureText(s).width, curves = graphFns(it).map(function (g) { return fnOf(g.ex); }).filter(Boolean);
+    var size = Text.size(ctx, s), w = size.w, h = Math.max(fsz * 0.6, (size.up + size.down) / 2), curves = graphFns(it).map(function (g) { return fnOf(g.ex); }).filter(Boolean);
     var numbers = it.nums === 0 ? [] : [{ x1: m.x1, x2: m.x2, y1: m.sy(0), y2: m.sy(0) + fsz * 1.4 }, { x1: m.sx(0) - fsz * 2, x2: m.sx(0), y1: m.y1, y2: m.y2 }];
     function spot(cx, cy) {
-      var x1 = px - w / 2 + cx * (gap + w / 2), b = { s: s, x1: x1, x2: x1 + w, y1: py + cy * gap - h, y2: py + cy * gap + h };
+      var x1 = px - w / 2 + cx * (gap + w / 2), mid = py + cy * (gap + h - fsz * 0.6), b = { s: s, x1: x1, x2: x1 + w, y1: mid - h, y2: mid + h };
       function on(list) { return list.filter(function (t) { return overlaps(t, b); }).length; }
       b.cost = 8 * (b.x1 < m.x1 || b.x2 > m.x2 || b.y1 < m.y1 || b.y2 > m.y2) + 4 * on(taken) +
         2 * curves.filter(function (f) { return curveMeets(f, m, b); }).length + on(numbers);
@@ -1444,8 +1478,7 @@
     }
     var best = SPOTS.map(function (at) { return spot(at[0], at[1]); }).sort(function (a, b) { return a.cost - b.cost; })[0];
     taken.push(best);
-    ctx.strokeText(s, best.x1, best.y1 + h);
-    ctx.fillText(s, best.x1, best.y1 + h);
+    Text.put(ctx, s, best.x1, best.y1 + h, HALO);
     ctx.restore();
   }
 
@@ -1562,14 +1595,27 @@
   }
 
   /** Формули над рамкою, кожна своїм кольором: учень бачить, який графік чий. */
-  function drawLegend(ctx, it, m, fns, fsz) {
+  function drawLegend(ctx, it, m, fsz) {
+    var list = legendOf(it), tall = legendTall(list), x = m.x1, y = m.y1 - fsz * (0.4 + (tall ? tall.down : 0));
     ctx.save();
-    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    var x = m.x1;
-    fns.map(function (f) { return { s: (f.n || 'y') + ' = ' + prettyEx(f.ex), c: f.c }; })
-      .concat(it.der && fns.length ? [{ s: (fns[0].n ? '' : 'y = ') + primeOf(fns[0]) + '(x)', c: '#F79009' }] : [])
-      .forEach(function (L) { ctx.fillStyle = L.c; ctx.fillText(L.s, x, m.y1 - fsz * 0.4); x += ctx.measureText(L.s).width + fsz * 1.4; });
+    ctx.textAlign = 'left'; ctx.textBaseline = tall ? 'alphabetic' : 'bottom';
+    list.forEach(function (L) { ctx.fillStyle = L.c; Text.put(ctx, L.s, x, y, LIKE_PLOT); x += Text.size(ctx, L.s, LIKE_PLOT).w + fsz * 1.4; });
     ctx.restore();
+  }
+  function legendOf(it) {
+    var fns = graphFns(it);
+    return fns.map(function (f) { return { s: (f.n || 'y') + ' = ' + prettyEx(f.ex), c: f.c }; })
+      .concat(it.der && fns.length ? [{ s: (fns[0].n ? '' : 'y = ') + primeOf(fns[0]) + '(x)', c: '#F79009' }] : []);
+  }
+  /** Наскільки формули з дробами сягають угору й униз від спільного рядка (у висотах шрифту); дробів немає — null. */
+  function legendTall(list) {
+    function most(side) { return Math.max.apply(null, list.map(function (L) { return Text.size(EM, L.s, LIKE_PLOT)[side]; })); }
+    return list.some(function (L) { return Text.tall(L.s, LIKE_PLOT); }) ? { up: most('up'), down: most('down') } : null;
+  }
+  /** Скільки місця (у висотах шрифту) займають формули над рамкою. */
+  function legendRise(it) {
+    var tall = legendTall(legendOf(it));
+    return tall ? 0.6 + tall.up + tall.down : 1.5;
   }
 
   function planeP1(it) { return typeof it.p1 === 'number' ? it.p1 : 0.5; }
@@ -1769,12 +1815,12 @@
       ctx.font = '600 ' + (fsz * 1.05) + 'px "Source Serif 4", Georgia, serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      var tx = m.x1 + fsz * 0.6, ty = m.y1 + fsz * 0.5;
-      ctx.fillText('( f(x₂) − f(x₁) ) / h = ' + numLabel(q, 0.01), tx, ty);
+      var tx = m.x1 + fsz * 0.6, ty = m.y1 + fsz * 0.5, quot = '(f(x₂) − f(x₁))/h = ' + numLabel(q, 0.01), box = Text.size(ctx, quot);
+      Text.put(ctx, quot, tx, ty);
       if (it.tan && window.Plot && Plot.slopeAt) {
         var kt = Plot.slopeAt(fn, x1);
         ctx.fillStyle = '#F79009';
-        if (!isNaN(kt)) ctx.fillText('f ′(x₁) = ' + numLabel(kt, 0.01), tx, ty + fsz * 1.5);
+        if (!isNaN(kt)) ctx.fillText('f ′(x₁) = ' + numLabel(kt, 0.01), tx, ty + box.up + box.down + fsz * 0.4);
       }
       ctx.restore();
     }
@@ -1786,8 +1832,9 @@
    * Три речі, які на дошці малюють крейдою: зафарбовані й виколоті точки,
    * плюси й мінуси між ними та жирна лінія над відповіддю. Разом вони і є
    * розвʼязком нерівності — окремо кожна з них нічого не доводить.
+   * low — де закінчуються підписи поділок: відповідь стає під ними.
    */
-  function drawIneq(ctx, it, px1, px2, y, from, to, fs, tick) {
+  function drawIneq(ctx, it, px1, px2, y, from, to, fs, tick, low) {
     var marks = it.marks || [], spans = it.spans || [], signs = it.signs || [];
     if (!marks.length && !spans.length && !signs.length) return;
 
@@ -1854,7 +1901,7 @@
       ctx.font = '600 ' + (fs * 1.15) + 'px "Source Serif 4", Georgia, serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(it.ans, px1, y + tick + fs * 2.1);
+      Text.put(ctx, it.ans, px1, Math.max(y + tick + fs * 2.1, low + fs * 0.4));
     }
 
     ctx.restore();
@@ -2101,100 +2148,43 @@
     return { n: sign * h1, d: k1 };
   }
 
+  /** Точний запис числа: частка π, корінь. «Сама» пробує обидві форми — числа стоять так, як у задачі. */
+  function exactLabel(v, mode) {
+    if (!/^(?:pi|root|auto)$/.test(mode)) return null;
+    if (Math.abs(v) < 1e-12) return '0';                    // нуль лишається нулем: «0.00» серед √2 і √3 — як недогляд
+    return (mode !== 'root' && piLabel(v)) || (mode !== 'pi' && rootLabel(v)) || null;
+  }
+
   /**
-   * Намалювати підпис ділення й повернути його ширину.
+   * Підпис поділки рядками згори донизу: [{ s, k }], k — частка від висоти шрифту. Який запис — дріб чи
+   * десятковий — стоїть першим, вибирає людина: це той, що на цьому уроці головний.
+   */
+  function tickLines(v, step, mode) {
+    var exact = exactLabel(v, mode), fr = /^(?:frac|both|both-dec|auto)$/.test(mode) ? toFraction(v) : null;
+    if (exact) return [{ s: exact, k: 1 }];
+    // ціле серед дробів — просто ціле: «2/1» виглядає як помилка, а «2.00» — як недогляд
+    if (fr && fr.d === 1) return [{ s: numLabel(fr.n, 1), k: 1 }];
+    var dec = { s: numLabel(v, step), k: fr ? 0.82 : 1 }, frac = fr && { s: (fr.n + '/' + fr.d).replace('-', '−'), k: 1 };
+    if (!fr) return [dec];                                  // дробом не записується — підпис однаково має бути
+    return { both: [frac, dec], 'both-dec': [dec, frac] }[mode] || [frac];
+  }
+
+  /**
+   * Намалювати підпис поділки (рядки від tickLines) під точкою (x, y) й повернути його розмір.
    *
-   * measure === true означає «нічого не малюй, лише зміряй»: та сама
-   * функція рахує ширину для розстановки підписів і малює їх, тож вони не
+   * measure === true — лише зміряти: та сама функція рахує місце для підписів і малює їх, тож вони не
    * можуть розійтися.
    */
-  function drawNumLabel(ctx, v, step, x, y, fs, mode, measure) {
-    /* Кратні π і корені — окремим написом в один рядок: над «√2» дробової
-       риски не буває, і зображати його стосом не треба.
-
-       «Сама» пробує обидві форми й лише потім відступає до дробу чи
-       десяткового. Саме цього й хочеться на уроці: числа стоять у тому
-       вигляді, у якому вони справді записані в задачі. */
-    if (mode === 'pi' || mode === 'root' || mode === 'auto') {
-      // нуль лишається нулем: «0.00» серед √2 і √3 виглядає як недогляд
-      var special = Math.abs(v) < 1e-12 ? '0' : null;
-      if (!special && (mode === 'pi' || mode === 'auto')) special = piLabel(v);
-      if (!special && (mode === 'root' || mode === 'auto')) special = rootLabel(v);
-
-      if (special) {
-        ctx.font = '600 ' + fs + 'px "Source Serif 4", Georgia, serif';
-        if (!measure) ctx.fillText(special, x, y);
-        return ctx.measureText(special).width;
-      }
-      // не вийшло — далі як звичайно: «сама» пробує дріб, решта десятковий
-      mode = mode === 'auto' ? 'frac' : 'dec';
-    }
-
-    var bothFracTop = (mode === 'both');
-    var bothDecTop = (mode === 'both-dec');
-    var wantFrac = (mode === 'frac' || bothFracTop || bothDecTop);
-    var fr = wantFrac ? toFraction(v) : null;
-
-    var dec = numLabel(v, step);
-    var ffs = fs * 0.86;                       // дріб трохи менший: він удвічі вищий
-
-    /* Ціле число на осі дробів лишається цілим — і без десяткового хвоста.
-       «2/1» виглядає як помилка, а «2.00» серед ⅓ і ⅔ — як недогляд: там,
-       де підписи дробові, круглі точки мають бути найпростішими. */
-    if (fr && fr.d === 1) {
-      ctx.font = '600 ' + fs + 'px "Source Serif 4", Georgia, serif';
-      var whole = String(fr.n);
-      if (!measure) ctx.fillText(whole, x, y);
-      return ctx.measureText(whole).width;
-    }
-
-    /* Десятковий потрібен не лише тоді, коли його попросили: у режимі дробу
-       він рятує число, яке дробом не записується. Підпис не має зникати
-       через те, що воно не поділилося. */
-    var showDec = (mode === 'dec') || bothFracTop || bothDecTop || !fr;
-    var w = 0, top = y;
-
-    function putFrac() {
-      var num = String(fr.n), den = String(fr.d);
-      ctx.font = '600 ' + ffs + 'px "Source Serif 4", Georgia, serif';
-      var barW = Math.max(ctx.measureText(num).width, ctx.measureText(den).width) + ffs * 0.24;
-      w = Math.max(w, barW);
-
-      if (!measure) {
-        ctx.fillText(num, x, top);
-        /* Риска дробу тонша за саму вісь: товщина пера тут завелика, і
-           дріб перетворювався б на дві цифри з колодою між ними. */
-        var barY = Math.round(top + ffs * 1.06) + 0.5;
-        var wasW = ctx.lineWidth;
-        ctx.lineWidth = Math.max(1, ffs * 0.075);
-        ctx.beginPath();
-        ctx.moveTo(x - barW / 2, barY);
-        ctx.lineTo(x + barW / 2, barY);
-        ctx.stroke();
-        ctx.lineWidth = wasW;
-        ctx.fillText(den, x, top + ffs * 1.2);
-      }
-      top += ffs * 2.35;
-    }
-
-    function putDec() {
-      ctx.font = '600 ' + (fr ? fs * 0.82 : fs) + 'px "Source Serif 4", Georgia, serif';
-      w = Math.max(w, ctx.measureText(dec).width);
-      if (!measure) ctx.fillText(dec, x, top);
-      top += fs * 1.15;
-    }
-
-    /* Порядок вибирає людина. Під поділкою стоїть той запис, який на цьому
-       уроці головний, — і це не завжди дріб. */
-    if (bothDecTop) {
-      if (showDec) putDec();
-      if (fr) putFrac();
-    } else {
-      if (fr) putFrac();
-      if (showDec) putDec();
-    }
-
-    return w;
+  function drawNumLabel(ctx, lines, x, y, fs, measure) {
+    var w = 0, h = 0;
+    lines.forEach(function (L) {
+      ctx.font = '600 ' + fs * L.k + 'px "Source Serif 4", Georgia, serif';
+      var b = Text.size(ctx, L.s);
+      if (!measure) Text.put(ctx, L.s, x, y + h);
+      w = Math.max(w, b.w);
+      h += Math.max(fs * L.k * 1.15, b.up + b.down + fs * 0.12);
+    });
+    return { w: w, h: h };
   }
 
   /* Підпис ділення. Дробовий крок вимагає десяткових, цілий — ні: «0.0»
@@ -2778,7 +2768,7 @@
       var fns = graphFns(it);
       fns.forEach(function (g) { var f = fnOf(g.ex); if (f) drawCurve(ctx, it, m, f, g.c); });
       if (fn && it.der) drawCurve(ctx, it, m, function (x) { return Plot.slopeAt(fn, x); }, '#F79009', { dash: [8, 6] });
-      if (it.leg) drawLegend(ctx, it, m, fns, fsz);
+      if (it.leg) drawLegend(ctx, it, m, fsz);
 
       // ---- визначений інтеграл: площа під кривою
       if (fn && it.integ) drawIntegral(ctx, it, m, fn, fsz);
@@ -2945,10 +2935,11 @@
          за «5», і осі на кшталт 0…1000 інакше злипаються в суцільну смугу.
          Міряє та сама функція, що й малює, — інакше вони розійшлися б,
          щойно підпис стане дробом. */
-      var widest = 0;
+      var widest = 0, deepest = 0, top = y + tick + fs * 0.35;
       for (var w0 = 0; w0 <= count; w0++) {
-        var lw = drawNumLabel(ctx, from + w0 * step, step, 0, 0, fs, mode, true);
-        if (lw > widest) widest = lw;
+        var lb = drawNumLabel(ctx, tickLines(from + w0 * step, step, mode), 0, 0, fs, true);
+        widest = Math.max(widest, lb.w);
+        deepest = Math.max(deepest, lb.h);
       }
       var need = widest + fs * 0.7;                 // сам підпис плюс просвіт
 
@@ -2965,10 +2956,10 @@
         ctx.lineTo(tx, y + (big ? tick : tick * 0.55));
         ctx.stroke();
 
-        if (big) drawNumLabel(ctx, v, step, tx, y + tick + fs * 0.35, fs, mode, false);
+        if (big) drawNumLabel(ctx, tickLines(v, step, mode), tx, top, fs, false);
       }
 
-      drawIneq(ctx, it, x1, x2 - head, y, from, to, fs, tick);
+      drawIneq(ctx, it, x1, x2 - head, y, from, to, fs, tick, top + deepest);
       return;
     }
 
@@ -3016,9 +3007,7 @@
       ctx.font = '500 ' + it.s + 'px Manrope, "Segoe UI", system-ui, sans-serif';
       ctx.textBaseline = 'alphabetic';
       ctx.textAlign = 'left';
-      String(it.v).split('\n').forEach(function (line, n) {
-        ctx.fillText(line, it.p[0], it.p[1] + n * it.s * 1.25);
-      });
+      textRows(it).rows.forEach(function (r) { Text.put(ctx, r.s, it.p[0], it.p[1] + r.y * it.s); });
       return;
     }
 
@@ -3797,7 +3786,7 @@
     // над рамкою графіка — ще й сама формула
     ys = ys.concat(this.selection.filter(function (it) { return it.t === 'f' && it.leg; }).map(function (it) {
       var m = planeMap(it);
-      return self.toScreen(m.x1, m.y1 - planeFont(it, m, self.scale) * 1.5).y;
+      return self.toScreen(m.x1, m.y1 - planeFont(it, m, self.scale) * legendRise(it)).y;
     }));
     return { x1: Math.min.apply(null, xs), y1: Math.min.apply(null, ys), x2: Math.max.apply(null, xs), y2: Math.max.apply(null, ys) };
   };
@@ -4472,7 +4461,7 @@
     var x1 = (id === 'nw' || id === 'sw') ? ax - nw : ax;
     var y1 = (id === 'nw' || id === 'ne') ? ay - nh : ay;
     it.p[0] = round(x1);
-    it.p[1] = round(y1 + it.s);   // itemBounds відкладає верх як p[1] − s
+    it.p[1] = round(y1 + textRows(it).up * it.s);
   }
 
   var svFit = null;      // зафіксоване перетворення, поки тягнуть вершину тіла

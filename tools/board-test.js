@@ -29,10 +29,17 @@ function makeCtx(cvId) {
     isPointInPath: function () { return false; },
     setLineDash: noop, getLineDash: function () { return []; }
   };
+  // як у браузері: restore вертає шрифт, кольори й вирівнювання, що були до save
+  var saved = [];
+  function keep(t, k) {
+    if (k === 'save') saved.push(Object.assign({}, t));
+    var was = k === 'restore' && saved.pop();
+    if (was) { Object.keys(t).forEach(function (p) { if (!(p in was)) delete t[p]; }); Object.assign(t, was); }
+  }
   return new Proxy(target, {
     get: function (t, k) {
       if (k in t) return t[k];
-      return function () { if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font }); };
+      return function () { keep(t, k); if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font, al: t.textAlign, c: t.strokeStyle }); };
     },
     set: function (t, k, v) { t[k] = v; return true; }
   });
@@ -111,7 +118,8 @@ function engine(o) {
   if (o.touch) ctx.matchMedia = function (q) { return { matches: /coarse/.test(q) }; };
   ctx.window = ctx;
   vm.createContext(ctx);
-  ['share/engine/points.js', 'share/engine/constructions.js'].concat(o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], 'share/engine/board.js').forEach(function (f) {
+  // noFrac — стара сторінка учня, яка про share/engine/frac.js ще не знає
+  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], 'share/engine/board.js').forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   var changes = 0;
@@ -1310,6 +1318,37 @@ scenario('Присутність: учень з двох пристроїв — 
 /* ---------- Плавність пера: межа між штрихами ---------- */
 
 // кадр, як його зробив би браузер: що просили намалювати — малюється зараз
+/* Намальоване — назад у написи: [{ s, x, y, x1, x2 — краї, low — найнижчий рядок, bars — риски }]. Чисельник, рівна риска
+   й знаменник читаються як «1/3», ламані обабіч дробу — як дужки; y дробу — місце риски. */
+function read(p) {
+  var out = [];
+  for (var i = 0; i < p.length; i++) {
+    if (p[i].op === 'fillText') {
+      var a = p[i].a, wide = a[0].length * 8, x1 = a[1] - ({ center: wide / 2, right: wide }[p[i].al] || 0);
+      out.push({ s: a[0], x: a[1], y: a[2], font: p[i].font, x1: x1, x2: x1 + wide, low: a[2] });
+      continue;
+    }
+    if (p[i].op !== 'save') continue;
+    var end = i, L = null;
+    while (p[++end] && /^(?:strokeText|fillText|beginPath|moveTo|lineTo|stroke)$/.test(p[end].op)) { /* один напис Frac.put */ }
+    if (p[end] && p[end].op === 'restore') L = label(p.slice(i + 1, end));
+    if (L) { out.push(L); i = end; }
+  }
+  return out;
+}
+function label(p) {
+  var halo = p.some(function (x) { return x.op === 'strokeText'; }), n = p.filter(function (x) { return x.op === 'beginPath'; }).length / (halo ? 2 : 1), line = 0, alien = false, at = [], L = { s: '', x: null, y: null, x1: Infinity, x2: -Infinity, low: -Infinity, bars: [] }, open = 0;
+  p.forEach(function (x) {
+    if (x.op === 'fillText') { L.s += x.a[0]; L.font = L.font || x.font; if (L.x === null) L.x = x.a[1]; if (L.y === null) L.y = x.a[2];
+      L.x1 = Math.min(L.x1, x.a[1]); L.x2 = Math.max(L.x2, x.a[1] + 8 * x.a[0].length); L.low = Math.max(L.low, x.a[2]); }
+    if (x.op === 'beginPath') { at = []; line++; }
+    if (/To$/.test(x.op)) at.push(x.a);
+    if (x.op !== 'stroke' || (halo && line <= n)) return;
+    if (at.length > 2) L.s += (at.length > 5 ? '()' : '[]').charAt(open++ % 2);
+    else if (at.length === 2 && at[0][1] === at[1][1] && L.s) { L.s += '/'; L.y = at[0][1]; L.bars.push(at); } else alien = true;       // поділки осі — не напис
+  });
+  return L.bars.length && !alien ? L : null;
+}
 function frameNow(b) { if (b._raf) { b._raf = null; b._frame(); } }
 
 // штрих так, як пише людина: дотик, рух, відрив — і кадр після кожного
@@ -2438,6 +2477,90 @@ scenario('Графік з усіма можливостями лягає і в �
   ok(out.some(function (p) { return p.t === 'x' && /^\(/.test(p.v); }), 'з підписами точок перетину');
 });
 
+/* 22.12: «символ дробу усюди має бути горизонтальним! усюди!!!!» */
+scenario('Дріб на дошці — з горизонтальною рискою, хоч де він стоїть', function () {
+  function px(L) { return parseFloat(/([\d.]+)px/.exec(L.font)[1]); }
+  function slashes(p) { return p.filter(function (x) { return x.op === 'fillText' && /[\/⁄½]/.test(x.a[0]); }).map(function (x) { return x.a[0]; }).join(' # '); }
+  function fracs(p) { return read(p).filter(function (x) { return x.bars; }).map(function (x) { return x.s; }).join(' # '); }
+  function put(it, o) { var e = engine(Object.assign({ plot: true }, o)); e.b.items().push(it); return { e: e, b: e.b, p: drawn(e.b), it: it }; }
+  function axis(fmt, from, to, step, w) { return put(Object.assign({ id: 'n', t: 'n', c: '#000', w: 3, from: from, to: to, step: step, fmt: fmt, a: [50, 300, 950, 300] }, w)); }
+
+  var L, r = axis('frac', 0, 1, 1 / 3);
+  same(slashes(r.p) + '|' + fracs(r.p), '|1/3 # 2/3', 'вісь із дробами');
+  r = axis('pi', -Math.PI, Math.PI, Math.PI / 2); same(slashes(r.p) + '|' + fracs(r.p), '|−π/2 # π/2', 'вісь із π');
+  r = axis('root', 0, Math.SQRT2, Math.SQRT2 / 2); same(slashes(r.p) + '|' + words(r.b).join(' '), '|0 √2/2 √2', 'вісь із коренями; нуль — просто нуль');
+  r = axis('both', -1, 1, 0.5); same(slashes(r.p) + '|' + fracs(r.p), '|−1/2 # 1/2', 'і з десятковим під дробом');
+  function at(p, s) { return p.filter(function (x) { return x.op === 'fillText' && x.a[0] === s; })[0].a[2]; }
+  ok(at(r.p, '0.5') > at(r.p, '2'), 'десятковий — нижче знаменника');
+  r = axis('both-dec', -1, 1, 0.5); ok(at(r.p, '0.5') < at(r.p, '1'), 'а головний десятковий — вище чисельника');
+  var ANS = { ans: 'x ∈ (−∞; −1/2] ∪ [3; +∞)', spans: [{ a: -1, b: -0.5 }, { a: 3, b: 4 }] };
+  r = axis('dec', -1, 4, 1, ANS); same(slashes(r.p) + '|' + fracs(r.p), '|x ∈ (−∞; −1/2] ∪ [3; +∞)', 'відповідь нерівності, з дужками на всю висоту дробу');
+  r = axis('both', -1, 4, 0.5, { ans: 'x ≥ 3', spans: ANS.spans }); ok(at(r.p, 'x ≥ 3') > at(r.p, '0.5') + 12, 'стоїть під підписами поділок, а не поверх них');
+  r = axis('frac', 1000, 1010, 1 / 3); L = read(r.p); ok(L.length > 3 && L.every(function (x, i) { return !i || x.x1 > L[i - 1].x2; }), 'довгі підписи не злипаються: ' + L.length);
+
+  // напис, набраний на дошці
+  r = put({ id: 'x', t: 'x', c: '#000', s: 20, p: [100, 200], v: 'Обчисліть 1/2 + 3/4\nза 60 км/год\n(a + b)/2 = c' });
+  same(slashes(r.p) + '|' + fracs(r.p), 'за 60 км/год|Обчисліть 1/2 + 3/4 # a + b/2 = c', 'напис: дроби з рискою, одиниці — як були');
+  var base = function (s) { return r.p.filter(function (x) { return x.op === 'fillText' && x.a[0].indexOf(s) === 0; })[0].a[2]; };
+  same(base('Обчисліть'), 200, 'перший рядок — там, де його поставили');
+  ok(base('за 60') - 200 > 25 && base(' = c') - base('за 60') > 25, 'рядок під дробом відступив: ' + [200, base('за 60'), base(' = c')].map(Math.round));
+  var box = r.e.Board.itemBounds(r.it), ys = r.p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[2]; });
+  ok(box.y1 <= 200 - 20 * 1.13 && box.y1 > 150 && box.x2 > 270 && box.y2 >= Math.max.apply(null, ys) && box.y2 < Math.max.apply(null, ys) + 20, 'рамка — довкола всього намальованого');
+  var was = r.it.v; r.it.v = 'x = 7/8'; same(fracs(drawn(r.b)), 'x = 7/8', 'напис змінили — малюється новий'); r.it.v = was;
+  tap(r.b, 105, Math.round(box.y2 - 4)); same(r.b.selection.length, 1, 'за знаменник останнього рядка напис береться');
+  drag(r.b, handle(r.b, 'se').x, handle(r.b, 'se').y, 100, 60);
+  var after = r.e.Board.itemBounds(r.it);
+  ok(r.it.s > 20 && Math.abs(after.x1 - box.x1) < 1.5 && Math.abs(after.y1 - box.y1) < 1.5, 'тягнемо за кут — більшає, а протилежний кут на місці (' + [r.it.s, box.y1, after.y1].map(Math.round) + ')');
+  same(r.e.Board.itemBounds({ t: 'x', s: 20, p: [100, 200], v: 'перший рядок\nдва' }).x2, 100 + 12 * 11, 'ширина — за найдовшим рядком');
+  var one = put({ id: 'x', t: 'x', c: '#000', s: 20, p: [100, 200], v: 'умова\nдругий' });
+  same(JSON.stringify(one.p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a; })), '[["умова",100,200],["другий",100,225]]', 'без дробів — усе, як було');
+  same(JSON.stringify(one.e.Board.itemBounds(one.it)), '{"x1":100,"y1":180,"x2":166,"y2":231}', 'і рамка теж');
+
+  // стара копія уроку малює лише прості рядки й лінії
+  var old = r.e.Board.bakePrimitives({ id: 'x', t: 'x', c: '#0A0', s: 20, p: [100, 200], v: 'x = 1/2' });
+  same(old.map(function (x) { return x.t + (x.v || ''); }).join(), 'xx = ,x1,l,x2', 'і туди дріб їде з рискою');
+
+  // підписи фігури
+  var e = engine({ plot: true }), b = e.b, t = right(); b.items().push(t);
+  b.setPart(t, 'side', 1, 'a/2'); b.setPart(t, 'angle', 2, 'α/2');
+  var p = drawn(b); same(slashes(p) + '|' + fracs(p), '|a/2 # α/2', 'сторона й кут');
+  var side = read(p)[0]; ok(side.bars[0][0][1] > 200 + 14, 'підпис нижньої сторони — під нею, і чисельник її не торкається');
+
+  // графік
+  function graph(w, exs) { var e = engine({ plot: true }), g = e.b.addGraph(exs); e.b.setGraph(g, w); return { b: e.b, g: g, p: drawn(e.b), e: e }; }
+  r = graph({}, ['x^2/2', '1/2x+1']); same(slashes(r.p) + '|' + fracs(r.p), '|y = x²/2 # y = 1/2x + 1'.replace('x + 1', 'x+1'), 'формули над рамкою');
+  L = read(r.p).filter(function (x) { return x.bars; });
+  ok(L.every(function (x) { return x.low < r.g.a[1] - 0.3 * px(x); }) && L[1].x1 > L[0].x2 + 8, 'над нею й знаменники, а формули — поруч, не внакладку');
+  function onLine(p) { return p.filter(function (x) { return x.op === 'fillText' && x.a[0] === 'x' && x.a[2] === at(p, 'y = '); }).length; }
+  same([onLine(graph({}, ['x/2x']).p), onLine(graph({}, ['x/(2x)']).p)].join(), '1,0', 'x/2x — це (x/2)·x: так його й рахує графік');
+  r.b.setSelection([r.g]); var top = Math.min.apply(null, r.p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[2]; }));
+  ok(r.b.selectionFrame().y1 <= r.b.toScreen(0, top).y - 10, 'панель виділеного — вище за чисельник');
+  same(read(graph({}, ['sin(2pi*x)']).p).filter(function (x) { return /^y =/.test(x.s); })[0].s, 'y = sin(2π·x)', 'pi — буквою');
+  same(read(graph({}, ['2^(x/3)', 'x']).p).filter(function (x) { return x.bars; }).map(function (x) { return x.s; }).join(), 'y = 2x/3', 'показник із дробом — угорі, з рискою');
+  r = graph({ zero: 1, leg: 0 }, ['3x-1']); same(slashes(r.p) + '|' + fracs(r.p), '|(1/3; 0)', 'координати точки');
+  L = read(r.p).filter(function (x) { return x.bars; })[0]; var zeroY = r.g.a[3] + r.g.ya * (r.g.a[3] - r.g.a[1]) / (r.g.yb - r.g.ya);
+  ok(L.low < zeroY - 0.2 * px(L) || L.y - (L.low - L.y) > zeroY, 'знаменник не лежить на осі: ' + [L.low, zeroY].map(Math.round));
+  same(r.e.Board.bakePrimitives(r.g).filter(function (x) { return x.t === 'l' && x.c === '#fff'; }).length, 0, 'у старій копії — без білих ліній замість обводки');
+  r = graph({ pts: 1, sec: 1, quot: 1, tan: 1, p1: 0, p2: 1, leg: 0 }, ['x^2']); same(slashes(r.p) + '|' + fracs(r.p), '|f(x₂) − f(x₁)/h = 1.00', 'різницеве відношення');
+  ok(r.p.filter(function (x) { return x.op === 'fillText' && /^f ′/.test(x.a[0]); })[0].a[2] > r.p.filter(function (x) { return x.op === 'fillText' && x.a[0] === 'h'; })[0].a[2] + 2, 'похідна — під ним, а не поверх');
+  r = graph({ asy: 1, leg: 0, nums: 0 }, ['x/(3x-1)', '1/(3x-2)']); same(slashes(r.p), '', 'асимптоти');
+  L = read(r.p).filter(function (x) { return /^x = ./.test(x.s); });
+  same(L.map(function (x) { return x.s; }).join(), 'x = 1/3,x = 2/3', 'двох функцій');
+  ok(Math.abs(L[0].y - L[1].y) > 1.7 * px(L[0]), 'підписи одна під одною, не внакладку: ' + L.map(function (x) { return Math.round(x.y); }));
+
+  [['-1/(3x-14)', 'x = 14/3'], ['x/3+1/(x-1)', 'y = 1/3 x'], ['1/(x-4)', 'x = 4'], ['x+1/(x-3)', 'y = x'], ['-x+1/(x+3)', 'y = −x']].forEach(function (k) {
+    r = graph({ asy: 1, leg: 0, nums: 0 }, [k[0]]); L = read(r.p).filter(function (x) { return x.s === k[1]; })[0];
+    ok(L && L.x1 >= r.g.a[0] && L.x2 <= r.g.a[2], k[1] + ' — уся в рамці: ' + (L ? [r.g.a[0], L.x1, L.x2, r.g.a[2]].map(Math.round) : words(r.b)));
+  });
+
+  // учень зі старою сторінкою, яка ще не вантажить frac.js: напис у рядок, але дошка жива
+  r = put({ id: 'x', t: 'x', c: '#000', s: 20, p: [100, 200], v: 'x = 1/2' }, { noFrac: 1 });
+  same(r.p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }).join(), 'x = 1/2', 'без frac.js — рядок, а не поламаний слайд');
+  same(JSON.stringify(r.e.Board.itemBounds(r.it)), '{"x1":100,"y1":180,"x2":177,"y2":206}', 'і рамка рахується');
+  t = right(); r.b.items().push(t); r.b.setPart(t, 'side', 1, 'a/2');
+  p = drawn(r.b).filter(function (x) { return x.a[0] === 'a/2'; }); same(p.map(function (x) { return x.op; }).join(), 'strokeText,fillText', 'підпис фігури — з обводкою, як був');
+});
+
 scenario('Асимптоти на графіку: усі три види, з точними підписами', function () {
   var e = engine({ plot: true }), b = e.b;
   function look(ex, w) {
@@ -2448,7 +2571,7 @@ scenario('Асимптоти на графіку: усі три види, з т�
     paint = []; b.render(); frameNow(b);
     var p = paint; paint = null;
     // самі літери осей (x, y) тут не рахуємо
-    return { g: g, p: p, t: p.filter(function (x) { return x.op === 'fillText' && x.a[0].length > 1; }).map(function (x) { return x.a[0]; }).join(' # ') };
+    return { g: g, p: p, t: read(p).filter(function (x) { return x.s.length > 1; }).map(function (x) { return x.s; }).join(' # ') };
   }
   var r = look('(x^2+1)/(x-1)');
   ok(/x = 1( |$)/.test(r.t) && r.t.indexOf('y = x + 1') >= 0, 'вертикальна x = 1 і похила y = x + 1 (' + r.t + ')');
@@ -2464,8 +2587,8 @@ scenario('Асимптоти на графіку: усі три види, з т�
   ok(/x ≈ 0,57/.test(look('1/(x-0.5671)').t), 'неточне — зі знаком «≈»');
   same(look('-x/2+1/x').t, 'x = 0 # y = −0,5x', 'від’ємний нахил');
   same([look('0,777x+1/x').t, look('1/x+0,777').t].join(' | '), 'x = 0 # y ≈ 0,78x | x = 0 # y ≈ 0,78', 'неточний нахил чи висота — теж «≈»');
-  same(look('x/3+1/x').t, 'x = 0 # y = (1/3)x', 'дробовий нахил — у дужках');
-  same(look('x arctg x').t, 'y = −(π/2)x − 1 # y = (π/2)x − 1', 'і з мінусом перед ними');
+  same(look('x/3+1/x').t, 'x = 0 # y = 1/3 x', 'дробовий нахил — без дужок: межі дробу показує риска');
+  same(look('x arctg x').t, 'y = −π/2 x − 1 # y = π/2 x − 1', 'і з мінусом перед ним');
   same(look('x^2').t, '', 'у параболи асимптот немає');
   same(look('x^', { zero: 1, cross: 1, der: 1, pts: 1, one: 1, dot: 1 }).t, '', 'зіпсована формула зі старої дошки — порожня площина, а не поламаний слайд');
   same(look('1/(x-1)', { asy: 0 }).t, '', 'не ввімкнули — не показуємо');
@@ -2473,7 +2596,7 @@ scenario('Асимптоти на графіку: усі три види, з т�
      Повертає, де напис щодо своєї лінії: для вертикальної — ліворуч чи праворуч і
      вгорі чи внизу, для решти — над чи під. */
   function where(ex, label, w) {
-    var r = look(ex, w), g = r.g, t = r.p.filter(function (x) { return x.op === 'fillText' && x.a[0] === label; })[0].a;
+    var r = look(ex, w), g = r.g, L = read(r.p).filter(function (x) { return x.s === label; })[0], t = [L.s, L.x, L.y];
     var kx = (g.a[2] - g.a[0]) / (g.xb - g.xa), ky = (g.a[3] - g.a[1]) / (g.yb - g.ya);
     var x = g.xa + (t[1] - g.a[0]) / kx, y = g.ya + (g.a[3] - t[2]) / ky, A = e.Board.asymptotes(g)[0];
     if (A.v.indexOf(label) >= 0) return (x < Number(label.slice(4).replace(',', '.')) ? 'ліворуч' : 'праворуч') + (y > (g.ya + g.yb) / 2 ? ' угорі' : ' внизу');
@@ -2835,7 +2958,7 @@ scenario('Назви вершин фігури: свої, решта — як б
 // вершини цілими числами — порівнювати
 function corners(e, it) { return e.Board.shapePoints(it).map(function (p) { return Math.round(p[0]) + ',' + Math.round(p[1]); }).join(' '); }
 function drawn(b) { b.slide.bg = 'blank'; paint = []; b.render(); frameNow(b); var p = paint; paint = null; return p; }
-function words(b) { return drawn(b).filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[0]; }); }
+function words(b) { return read(drawn(b)).map(function (x) { return x.s; }); }
 function handle(b, id) { return b._handles().filter(function (h) { return h.id === id; })[0]; }
 function right(id, a) { return { id: id || 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: a || [100, 100, 300, 200] }; }
 

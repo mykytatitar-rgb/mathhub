@@ -1314,9 +1314,9 @@
     ctx.restore();
   }
 
-  /** Формула для підпису: x^2 → x², sqrt(x) → √(x), pi → π. */
+  /** Формула для підпису — як її пишуть від руки: x², √(x + 1), log_{2} x. */
   function prettyEx(ex) {
-    return String(ex).replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³').replace(/sqrt/g, '√').replace(/(^|[^a-zA-Z])pi(?![a-zA-Z])/g, '$1π').replace(/\*/g, '·').replace(/-/g, '−');
+    return once('show|' + ex, function () { var tree = Plot.expr(ex).tree; return tree ? Plot.show(tree) : String(ex); });
   }
 
   function num2(v, k) { k = k || 100; return String(Math.round(v * k) / k).replace('.', ',').replace('-', '−'); }

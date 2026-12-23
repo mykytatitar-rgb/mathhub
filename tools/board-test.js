@@ -2112,7 +2112,7 @@ scenario('Графік одразу з формули: без рамки, вік
   ok(e.Board.graphFns(g)[0].c !== e.Board.graphFns(g)[1].c, 'різного кольору');
   var t = texts();
   ok(t.indexOf('(−1; 1)') >= 0 && t.indexOf('(2; 4)') >= 0, 'точки перетину підписано (' + t.filter(function (x) { return /;/.test(x); }).join(' ') + ')');
-  ok(t.indexOf('y = x²') >= 0 && t.indexOf('y = x+2') >= 0, 'і самі формули');
+  ok(t.indexOf('y = x²') >= 0 && t.indexOf('y = x + 2') >= 0, 'і самі формули');
   b.setGraph(g, { cross: 0 });
   ok(!texts().some(function (x) { return /;/.test(x); }), 'перетини вимикаються');
 
@@ -2580,14 +2580,16 @@ scenario('Дріб на дошці — з горизонтальною риск�
 
   // графік
   function graph(w, exs) { var e = engine({ plot: true }), g = e.b.addGraph(exs); e.b.setGraph(g, w); return { b: e.b, g: g, p: drawn(e.b), e: e }; }
-  r = graph({}, ['x^2/2', '1/2x+1']); same(slashes(r.p) + '|' + fracs(r.p), '|y = x²/2 # y = 1/2x + 1'.replace('x + 1', 'x+1'), 'формули над рамкою');
+  r = graph({}, ['x^2/2', '1/2x+1']); same(slashes(r.p) + '|' + fracs(r.p), '|y = x²/2 # y = 1/2x + 1', 'формули над рамкою');
   L = read(r.p).filter(function (x) { return x.bars; });
   ok(L.every(function (x) { return x.low < r.g.a[1] - 0.3 * px(x); }) && L[1].x1 > L[0].x2 + 8, 'над нею й знаменники, а формули — поруч, не внакладку');
   function onLine(p) { return p.filter(function (x) { return x.op === 'fillText' && x.a[0] === 'x' && x.a[2] === at(p, 'y = '); }).length; }
   same([onLine(graph({}, ['x/2x']).p), onLine(graph({}, ['x/(2x)']).p)].join(), '1,0', 'x/2x — це (x/2)·x: так його й рахує графік');
   r.b.setSelection([r.g]); var top = Math.min.apply(null, r.p.filter(function (x) { return x.op === 'fillText'; }).map(function (x) { return x.a[2]; }));
   ok(r.b.selectionFrame().y1 <= r.b.toScreen(0, top).y - 10, 'панель виділеного — вище за чисельник');
-  same(read(graph({}, ['sin(2pi*x)']).p).filter(function (x) { return /^y =/.test(x.s); })[0].s, 'y = sin(2π·x)', 'pi — буквою');
+  same(read(graph({}, ['sin(2pi*x)']).p).filter(function (x) { return /^y =/.test(x.s); })[0].s, 'y = sin 2πx', 'pi — буквою');
+  r = graph({}, ['log_|x-1|(x^2+3)', '2^(x+1)']);
+  same(read(r.p).filter(function (x) { return /[_^{}]/.test(x.s); }).length, 0, 'основа логарифма й показник — на своїх місцях, а не «_», «^» і дужки');
   same(read(graph({}, ['2^(x/3)', 'x']).p).filter(function (x) { return x.bars; }).map(function (x) { return x.s; }).join(), 'y = 2x/3', 'показник із дробом — угорі, з рискою');
   r = graph({ zero: 1, leg: 0 }, ['3x-1']); same(slashes(r.p) + '|' + fracs(r.p), '|(1/3; 0)', 'координати точки');
   L = read(r.p).filter(function (x) { return x.bars; })[0]; var zeroY = r.g.a[3] + r.g.ya * (r.g.a[3] - r.g.a[1]) / (r.g.yb - r.g.ya);

@@ -10,8 +10,8 @@
      вираз  → доданок { (+|-) доданок }
      доданок → степінь { (*|/) степінь }
      степінь → множник [ ^ степінь ]        (справа наліво: 2^3^2 = 2^9)
-     множник → число | x | π | e | функція(вираз) | (вираз) | |вираз| | -множник
-   Дужки після функції не обовʼязкові: sin x, sin 2x, sin²x. */
+     множник → число | x | π | e | функція(вираз) | log_основа(вираз) | (вираз) | |вираз| | -множник
+   Дужки після функції не обовʼязкові: sin x, sin 2x, sin²x, log_2 x. */
 (function () {
   'use strict';
 
@@ -49,9 +49,10 @@
     for (var len = 6; len > 0; len--) {
       var w = s.substr(i, len).toLowerCase();
       if (w.length !== len) continue;
+      if (w === 'log' && s.charAt(i + 3) === '_') return { n: 4, tok: { t: 'fn', v: w, base: 1 } };
       if (FN[w]) return { n: len, tok: { t: 'fn', v: w } };
       if (w === 'x') return { n: 1, tok: { t: 'v', v: 'x' } };
-      if (CONST[w] != null) return { n: len, tok: { t: 'num', v: CONST[w] } };
+      if (CONST[w] != null) return { n: len, tok: { t: 'num', v: CONST[w], s: w === 'e' ? w : 'π' } };
     }
     return null;
   }
@@ -60,13 +61,44 @@
   var LOOKS = { 'а': 'a', 'е': 'e', 'і': 'i', 'к': 'k', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'А': 'A', 'В': 'B', 'Е': 'E', 'І': 'I',
     'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'У': 'Y' };
 
-  /** «a = x^2» → { n: 'a', ex: 'x^2' }. Назва — літера (не x), можна з номером чи «(x)»; немає її — n порожнє. */
+  // знаки відношень, хоч як їх набрано: ⩽, =< і <= — те саме
+  var SIGNS = '<=|=<|[≤⩽≦]|>=|=>|[≥⩾≧]|[<>=]', UNEQUAL = '!=|≠|';
+  var SAME = { '=<': '<=', '≤': '<=', '⩽': '<=', '≦': '<=', '=>': '>=', '≥': '>=', '⩾': '>=', '≧': '>=', '≠': '!=' };
+  var NAMED = new RegExp('^\\s*([a-zа-яіїєґα-ω])\\s*(?:_?\\(?([0-9₀-₉])\\)?)?\\s*(\\(\\s*[xх]\\s*\\))?\\s*(' + SIGNS + ')([^<>=≤⩽≦≥⩾≧≠]*)$', 'i');
+
+  function same(op) { return SAME[op] || op; }
+
+  /** Назва ліворуч від знака: key — як у P.expr (y1), n — для напису (y₁). x — не назва: null. */
+  function nameOf(m) {
+    if (!m || /[xх]/i.test(m[1])) return null;
+    var letter = LOOKS[m[1]] || m[1], digit = plainDigits(m[2] || '');
+    return { key: letter + digit, n: letter + small(digit, LOW) + (m[3] ? '(x)' : '') };
+  }
+
+  /**
+   * «a = x^2» → { n: 'a', op: '=', ex: 'x^2' }, «y > 2x» → { n: 'y', op: '>', ex: '2x' }.
+   * Назва — літера (не x), можна з номером чи «(x)». Немає її (n порожнє) — ex увесь: вираз або відношення,
+   * не розвʼязане відносно літери: «x^2 + y^2 <= 9», «y = x + y^2».
+   */
   P.split = function (src) {
-    var s = String(src || ''), m = /^\s*([a-zа-яіїєґα-ω])\s*(?:_?\(?([0-9₀-₉])\)?)?\s*(\(\s*[xх]\s*\))?\s*=([^=]*)$/i.exec(s);
-    if (!m || /[xх]/i.test(m[1])) return { n: '', ex: s.trim() };
-    var digit = (m[2] || '').replace(/\d/, function (d) { return '₀₁₂₃₄₅₆₇₈₉'.charAt(+d); });
-    return { n: (LOOKS[m[1]] || m[1]) + digit + (m[3] ? '(x)' : ''), ex: m[4].trim() };
+    var s = String(src || ''), m = NAMED.exec(s), name = nameOf(m);
+    if (!name || P.expr(m[5]).vars.indexOf(name.key) >= 0) return { n: '', op: '', ex: s.trim() };
+    return { n: name.n, op: same(m[4]), ex: m[5].trim() };
   };
+
+  /** Ланцюжок відношень: «1 < x ≤ 3» → [{ s: '1' }, { op: '<', s: 'x' }, { op: '<=', s: '3' }]. */
+  P.parts = function (src) {
+    var out = [{ s: '' }];
+    String(src || '').split(new RegExp('(' + UNEQUAL + SIGNS + ')')).forEach(function (t, i) {
+      if (i % 2) out.push({ op: same(t), s: '' }); else out[out.length - 1].s = t.trim();
+    });
+    return out;
+  };
+
+  var LOW = '₀₁₂₃₄₅₆₇₈₉', HIGH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  /** Цифри дрібним рядком: 12 → ₁₂ чи ¹². */
+  function small(s, row) { return s.replace(/\d/g, function (d) { return row.charAt(+d); }).replace('-', '⁻'); }
+  function plainDigits(s) { return s.replace(/[₀-₉]/g, function (d) { return LOW.indexOf(d); }); }
 
   /** Показник угорі: x² → x^2, x¹⁰ → x^(10). */
   function raised(run) {
@@ -77,20 +109,26 @@
   /** Літера, що стоїть тут, — з номером, як він є: a, x₁, x_2. */
   function letterAt(s, i) {
     var m = /^([A-Za-zα-ω])(?:_?([₀-₉])|_\(?([0-9a-z])\)?)?/.exec(s.slice(i));
-    return m && { n: m[0].length, tok: { t: 'v', v: m[1] + (m[2] ? '₀₁₂₃₄₅₆₇₈₉'.indexOf(m[2]) : m[3] || '') } };
+    return m && { n: m[0].length, tok: { t: 'v', v: m[1] + (m[2] ? plainDigits(m[2]) : m[3] || '') } };
   }
 
-  /** Формула однаковими знаками: крапка в числі, «*», «/», «-», показники — «^». */
+  // основа логарифма без дужок: log₂x, log_2 x, log_0,5(x), log_a b, log_|x|(…)
+  var BASE = /log\s*(?:([₀-₉]+)|_\s*(\d+(?:[.,]\d+)?|[a-zα-ω]|\|[^|]*\|))/gi;
+
+  /** Формула однаковими знаками: крапка в числі, «*», «/», «-», показники — «^», основа логарифма — в дужках. */
   function clean(src, any) {
-    var s = src
-      .replace(/[хХ]/g, 'x').replace(/[уУ]/g, 'y')      // українська розкладка
-      .replace(/[⁰¹²³⁴-⁹ⁿ⁻⁺]+/g, raised).replace(/√/g, 'sqrt')
+    var s = src.replace(/[хХ]/g, 'x').replace(/[уУ]/g, 'y');      // українська розкладка
+    if (any) s = s.replace(/[А-Яа-яІі]/g, function (c) { return LOOKS[c] || c; });
+    return s
+      .replace(/\{/g, '(').replace(/\}/g, ')')
+      // поки пропуски ще є: «log_2 x» без них — «log_2x»
+      .replace(BASE, function (_, low, b) { return 'log_(' + (low ? plainDigits(low) : b) + ')'; })
+      .replace(/[⁰¹²³⁴-⁹ⁿ⁻⁺]+/g, raised).replace(/√/g, 'sqrt').replace(/∛/g, 'cbrt')
       .replace(/,/g, '.')          // кома як десяткова крапка
       .replace(/−/g, '-')          // типографський мінус
       .replace(/[×·]/g, '*')
       .replace(/[÷:]/g, '/')
       .replace(/\s+/g, '');
-    return any ? s.replace(/[А-Яа-яІі]/g, function (c) { return LOOKS[c] || c; }) : s;
   }
 
   function readNumber(s, i) {
@@ -199,7 +237,7 @@
       var t = peek();
       if (!t) throw new Error('Формула обірвалася');
       pos++;
-      if (t.t === 'num') return { op: 'num', v: t.v };
+      if (t.t === 'num') return t.s ? { op: 'num', v: t.v, s: t.s } : { op: 'num', v: t.v };
       if (t.t === 'v') return t.v === 'x' ? { op: 'x' } : { op: 'v', v: t.v };
       if (t.t === 'fn') return call(t);
       if (t.t === '(') return closed(expr());
@@ -212,15 +250,20 @@
     }
 
     function call(t) {
-      var pow = eat('^') ? atom() : null;                    // sin²x — це (sin x)²
-      if (pow && peek() && peek().im) pos++;
-      var node = { op: 'fn', v: t.v, a: eat('(') ? closed(expr()) : bareArg(t) };
+      var base = t.base ? baseOf() : null, pow = eat('^') ? atom() : null;                    // sin²x — це (sin x)²
+      if (peek() && peek().im) pos++;                        // log_2 (x) — це не множення
+      var arg = eat('(') ? closed(expr()) : bareArg(t), node = base ? { op: 'log', a: base, b: arg } : { op: 'fn', v: t.v, a: arg };
       return pow ? { op: '^', a: node, b: pow } : node;
+    }
+
+    function baseOf() {
+      if (!eat('(')) throw new Error('Після log_ потрібна основа: log_2(x)');
+      return closed(expr());
     }
 
     /** Аргумент без дужок: sin 2x — це sin(2x), а sin x cos x — добуток двох. */
     function bareArg(t) {
-      if (!peek()) throw new Error('Після ' + t.v + ' потрібен аргумент: ' + t.v + '(x)');
+      if (!peek()) throw new Error('Після ' + (t.base ? 'основи' : t.v) + ' потрібен аргумент: ' + (t.base ? 'log_2' : t.v) + '(x)');
       var arg = power();
       while (peek() && peek().im && tok[pos + 1].t !== 'fn') { pos++; arg = { op: '*', a: arg, b: power() }; }
       return arg;
@@ -231,22 +274,106 @@
     return root;
   }
 
-  /** x — значення x; env — інших літер (P.expr). */
-  function evalNode(n, x, env) {
-    switch (n.op) {
-      case 'num': return n.v;
-      case 'x': return x;
-      case 'v': return env[n.v];
-      case 'neg': return -evalNode(n.a, x, env);
-      case '+': return evalNode(n.a, x, env) + evalNode(n.b, x, env);
-      case '-': return evalNode(n.a, x, env) - evalNode(n.b, x, env);
-      case '*': return evalNode(n.a, x, env) * evalNode(n.b, x, env);
-      case '/': return evalNode(n.a, x, env) / evalNode(n.b, x, env);
-      case '^': return Math.pow(evalNode(n.a, x, env), evalNode(n.b, x, env));
-      case 'fn': return FN[n.v](evalNode(n.a, x, env));
-    }
-    return NaN;
+  var TWO = {
+    '+': function (a, b) { return a + b; }, '-': function (a, b) { return a - b; },
+    '*': function (a, b) { return a * b; }, '/': function (a, b) { return a / b; }, '^': Math.pow,
+    log: function (base, v) { return base > 0 ? Math.log(v) / Math.log(base) : NaN; }
+  };
+  function minus(v) { return -v; }
+
+  /** Дерево → функція від значень літер: code(tree)({ x: 3, a: 1 }). how — чим рахувати дії, коли не звичайними. */
+  P.code = function code(n, how) {
+    if (!n.a) return leaf(n);
+    var a = code(n.a, how), b = n.b && code(n.b, how), T = how || P.USUAL;
+    var act = b ? T.two[n.op] : n.op === 'neg' ? minus : T.fn[n.v];
+    return b ? function (env) { return act(a(env), b(env)); } : function (env) { return act(a(env)); };
+  };
+  P.USUAL = { fn: FN, two: TWO };
+
+  /** Число чи літера. */
+  function leaf(n) {
+    var name = n.v || 'x';
+    return n.op === 'num' ? function () { return n.v; } : function (env) { return env[name]; };
   }
+
+  /* ============================================================
+     Дерево — назад у запис
+     ============================================================
+     Як пишуть від руки: x² − 2x, log_{|x|}(x² − 1), √x·√a. Його ж читає P.expr, а набирає Frac.put. */
+
+  var RANK = { '+': 0, '-': 0, neg: 1, '*': 2, '/': 2, '^': 3 };
+  function rank(n) { return n.op in RANK ? RANK[n.op] : 4; }
+  /** Ціле число, хоч і з мінусом: показник угорі. */
+  function whole(n) {
+    var v = n.op === 'neg' ? n.a.op === 'num' && -n.a.v : n.op === 'num' && n.v;
+    return typeof v === 'number' && v === Math.round(v) ? v : null;
+  }
+  function wrap(n, least) { var s = P.show(n); return rank(n) < least ? '(' + s + ')' : s; }
+
+  var SPECIAL = { sqrt: '√', cbrt: '∛', log2: 'log_{2}', log3: 'log_{3}', log10: 'lg' };
+  /** Функція, яку пишуть словом, — цим словом; модуль, корінь — порожньо. */
+  function word(n) {
+    if (n.op === 'log') return 'log_{' + P.show(n.a) + '}';
+    var w = n.op === 'fn' && n.v !== 'abs' ? SPECIAL[n.v] || n.v : '';
+    return /^[√∛]/.test(w) ? '' : w;
+  }
+
+  /** Назва з аргументом: sin 2x, а sin(x + 1) — у дужках. up — показник: sin² x. */
+  function applied(w, arg, up) {
+    var s = P.show(arg);
+    return w + (up || '') + (/^[\dA-Za-zα-ω,₀-₉⁰¹²³⁴-⁹⁻]+$/.test(s) ? ' ' + s : '(' + s + ')');
+  }
+
+  /** Чи закінчується аргументом без дужок: далі множник пишуть через крапку, інакше він теж став би аргументом. */
+  function open(n) {
+    if (n.op === '*') return open(n.b);
+    if (n.op === '^') return !!word(n.a) && open(n.a);
+    return (n.op === 'log' || (n.op === 'fn' && n.v !== 'abs')) && !/\)$/.test(P.show(n));
+  }
+
+  /** Чи на стику літер ненароком вийде назва функції: l·n, p·i. */
+  function glued(L, R) {
+    var a = /[A-Za-z]*$/.exec(L)[0], s = a + /^[A-Za-z]*/.exec(R)[0];
+    for (var i = 0; i < a.length; i++) { var nm = nameAt(s, i); if (nm && nm.n > a.length - i) return true; }
+    return false;
+  }
+
+  function product(n) {
+    var L = wrap(n.a, 1), R = wrap(n.b, n.b.op === '/' ? 3 : 2), fn = nameAt(R, 0);
+    if (open(n.a) || /^(?:\d|\(−)/.test(R) || /\|·\|/.test(L.slice(-1) + '·' + R.charAt(0))) return L + '·' + R;
+    if (fn && fn.n > 1 && fn.tok.t === 'fn') return L + ' ' + R;
+    return L + (glued(L, R) ? '·' : '') + R;
+  }
+
+  function power(n) {
+    var k = whole(n.b), up = k === null ? '^{' + P.show(n.b) + '}' : small(String(k), HIGH);
+    if (k > 0 && word(n.a)) return applied(word(n.a), n.a.op === 'log' ? n.a.b : n.a.a, up);
+    return (n.a.op === 'fn' && n.a.v !== 'abs' ? '(' + P.show(n.a) + ')' : wrap(n.a, 4)) + up;
+  }
+
+  function called(n) {
+    var s = P.show(n.a);
+    if (n.v === 'abs') return '|' + s + '|';
+    if (n.v === 'exp') return 'e^{' + s + '}';
+    return word(n) ? applied(word(n), n.a) : SPECIAL[n.v] + (/^(?:[\d,]+|[A-Za-zα-ω][₀-₉]*)$/.test(s) ? s : '(' + s + ')');
+  }
+
+  var WRITE = {
+    num: function (n) { return n.s || String(n.v).replace('-', '−').replace('.', ','); },
+    x: function () { return 'x'; },
+    v: function (n) { return small(n.v, LOW); },
+    neg: function (n) { return '−' + wrap(n.a, 2); },
+    '+': function (n) { return P.show(n.a) + ' + ' + wrap(n.b, 2); },
+    '-': function (n) { return P.show(n.a) + ' − ' + wrap(n.b, 2); },
+    '*': product,
+    '/': function (n) { return wrap(n.a, n.a.op === '/' ? 3 : 1) + '/' + wrap(n.b, 3); },
+    '^': power,
+    fn: called,
+    log: function (n) { return applied(word(n), n.b); }
+  };
+
+  /** Дерево (P.expr(…).tree) → запис. */
+  P.show = function (n) { return WRITE[n.op](n); };
 
   /* ============================================================
      Назовні
@@ -266,7 +393,7 @@
     var R = treeOf(P.split(src).ex, false), tree = R.tree;
     if (!tree) return { f: null, err: R.err };
 
-    var raw = function (x) { return evalNode(tree, x); };
+    var run = P.code(tree), raw = function (x) { return run({ x: x }); };
     var f = function (x) {
       var v = raw(x);
       return typeof v === 'number' && isFinite(v) ? v : NaN;
@@ -299,8 +426,9 @@
     var R = treeOf(String(src || ''), true), seen = {};
     if (!R.tree) return { f: null, vars: [], tree: null, err: R.err };
     R.tok.forEach(function (t) { if (t.t === 'v') seen[t.v] = 1; });
+    var run = P.code(R.tree);
     return { tree: R.tree, vars: Object.keys(seen).sort(), err: '', f: function (env) {
-      var v = evalNode(R.tree, env.x, env);
+      var v = run(env);
       return typeof v === 'number' && isFinite(v) ? v : NaN;
     } };
   };
@@ -730,7 +858,7 @@
     s = unfold(s, /\\[dt]?frac()/, 2, function (_, a, b) { return '((' + a + ')/(' + b + '))'; });
     s = unfold(s, /\\sqrt\s*\[([^\]]*)\]/, 1, function (n, a) { return n.trim() === '3' ? 'cbrt(' + a + ')' : '((' + a + ')^(1/(' + n + ')))'; });
     s = unfold(s, /\\sqrt()/, 1, function (_, a) { return 'sqrt(' + a + ')'; });
-    s = unfold(s, /\\log\s*_()/, 2, function (_, b, a) { return '(ln(' + a + ')/ln(' + b + '))'; });
+    s = unfold(s, /\\log\s*_()/, 1, function (_, b) { return 'log_(' + b + ')'; });
     return s.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\\/g, '').replace(/[.,;]\s*$/, '').trim();
   };
 

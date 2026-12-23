@@ -58,7 +58,8 @@ var EXACT = {
   '-': function (a, b) { return rat(a[0] * b[1] - b[0] * a[1], a[1] * b[1]); },
   '*': function (a, b) { return rat(a[0] * b[0], a[1] * b[1]); },
   '/': function (a, b) { return rat(a[0] * b[1], a[1] * b[0]); },
-  '^': power
+  '^': power,
+  log: function () { return null; }                            // точно — лише дробами; логарифм рахуємо наближено
 };
 var EXACT_FN = {
   abs: function (a) { return [abs(a[0]), a[1]]; },

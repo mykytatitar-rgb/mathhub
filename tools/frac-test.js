@@ -34,7 +34,7 @@ function shortHtml(h) {
   for (var was = ''; was !== h;) {
     was = h;
     h = h.replace(/<span class="mf-frac"><span class="mf-num">((?:(?!<\/?span).)*)<\/span><span class="mf-den">((?:(?!<\/?span).)*)<\/span><\/span>/, '[$1|$2]')
-      .replace(/<span class="mf-root"><span class="mf-sign">√<\/span><span class="mf-under">((?:(?!<\/?span).)*)<\/span><\/span>/, '√{$1}')
+      .replace(/<span class="mf-root">(?:<span class="mf-idx">(\d)<\/span>)?<span class="mf-sign">√<\/span><span class="mf-under">((?:(?!<\/?span).)*)<\/span><\/span>/, '$1√{$2}')
       .replace(/<span class="mf-par"><span class="mf-br mf-br--\w+">(.)<\/span><span class="mf-in">((?:(?!<\/?span).)*)<\/span><span class="mf-br mf-br--\w+">(.)<\/span><\/span>/, '⟮$1$2$3⟯')
       .replace(/<span class="mf-par"><span class="mf-br mf-br--\w+">(.)<\/span><span class="mf-in">((?:(?!<\/?span).)*)<\/span><span class="mf-br mf-br--\w+">(.)<\/span><span class="mf-scr"><span>((?:(?!<\/?span).)*)<\/span><\/span><\/span>/, '⟮$1$2$3⟯^$4');
   }
@@ -111,8 +111,12 @@ scenario('Формула графіка: дріб — той, який спра�
   ['1/2x', 'x/2x', '1/(x-1)', '(x^2+1)/(x-1)', 'x^2/2', 'sin 2x/3', 'sin(x)/x', '1/x+2', '-x/2', 'x/2/3', '1/x(x+1)', '1/sin(x)(x+1)', '3*2x/5', 'x^(1/2)', '2^(x/3)', 'e^(-x/2)', '1/sin x', '1/2cos x', '(1+1/x)^2', '2/3x^2', 'ln x/x', 'x*x/4', 'sqrt(x/2)', '4/x^2', '0,5x/3']
     .forEach(function (ex) {
       var s = shortHtml(Frac.html(ex, { strict: 1 })), a = Plot.compile(ex).f, b = Plot.compile(spelled(s)).f;
-      ok(!/\//.test(s.replace(/<.sup>/g, '')) && [0.3, 1.7, 2.9].every(function (x) { return Math.abs(a(x) - b(x)) < 1e-9; }), ex + ' → ' + s);
+      ok(!/\//.test(s.replace(/<.su[pb]>/g, '')) && [0.3, 1.7, 2.9].every(function (x) { return Math.abs(a(x) - b(x)) < 1e-9; }), ex + ' → ' + s);
     });
+  // показник, основа логарифма й корінь — на своїх місцях, а не знаками «^», «_» і дужками
+  [['log_{|x|}(x² − 2x − a)', 'log<sub>|x|</sub>(x² − 2x − a)'], ['x^{n + 1}', 'x<sup>n + 1</sup>'], ['2^x', '2<sup>x</sup>'], ['x^-2', 'x<sup>−2</sup>'], ['x^{1/3}', 'x<sup>[1|3]</sup>'], ['√(7x − 4a)', '√{7x − 4a}'], ['√x', '√{x}'], ['√√16', '√√{16}'], ['∛12', '3√{12}'], ['x_1', 'x<sub>1</sub>'],
+    ['(log_{2} x)/√(7x − 4a)', '[log<sub>2</sub> x|√{7x − 4a}]'], ['x² − 2x', 'x² − 2x'], ['(1/2)^{x}', '⟮([1|2])⟯^x']].forEach(function (p) { same(shortHtml(Frac.html(p[0], { strict: 1 })), p[1], p[0]); });
+  same(shortHtml(Frac.html('площа √(ab) і x^2')), 'площа √(ab) і x^2', 'у реченні — як написали');
 });
 
 scenario('Набірник: дріб і дужки на всю його висоту', function () {

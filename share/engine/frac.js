@@ -17,6 +17,7 @@
 
   var F = {};
   var HAS = /[\/⁄∕¼½¾⅐-⅞]|\\over(?![a-z])/;                   // чи є тут узагалі що перетворювати
+  var LAID = /[\^_√∛]/;                                          // а це — лише у формулі графіка (o.strict)
 
   /* ---------- Рядок → шматки ----------
      k — вид: n число, a літери, f функція, g дужка з усім умістом, b корінь чи готовий дріб, w слово,
@@ -108,12 +109,13 @@
 
   function unicodeRoot(m, o, s) {
     var i = m.index + m[0].length, p = /[({]/.test(s.charAt(i)) && F.pair(s, i);
+    function root(inner) { return [{ k: 'root', i: rootOf(m[0]), in: inner }]; }
     if (p) {
       var inner = F.tree(s.slice(p.a, p.b), o);
-      return { k: 'b', num: /^[\d\s.,]*$/.test(s.slice(p.a, p.b)), end: p.end, out: plain(inner) ? [m[0] + p.o].concat(inner, p.c) : [{ k: 'root', i: rootOf(m[0]), in: inner }] };
+      return { k: 'b', num: /^[\d\s.,]*$/.test(s.slice(p.a, p.b)), end: p.end, out: plain(inner) && !o.strict ? [m[0] + p.o].concat(inner, p.c) : root(inner) };
     }
-    var body = at(/\d+(?:[.,]\d+)?|[A-Za-zα-ω]/y, s, i);
-    return { k: 'b', num: !!body && /^\d/.test(body[0]), out: [m[0] + (body ? body[0] : '')], end: i + (body ? body[0].length : 0) };
+    var body = (at(/\d+(?:[.,]\d+)?|[A-Za-zα-ω]/y, s, i) || [''])[0];
+    return { k: 'b', num: /^\d/.test(body), out: body && o.strict ? root([body]) : [m[0] + body], end: i + body.length };
   }
 
   /** Команда TeX із тим, що за нею в дужках: \frac{…}{…}, \sqrt[3]{…}, \mathrm{…}. */
@@ -153,9 +155,12 @@
   function lift(t, mark, g, o) {
     var last = t.out[t.out.length - 1], side = /^[_₀-₎ₐ-ₜ]/.test(mark) ? ['low', 'sub'] : ['up', 'sup'];
     if (last.k === 'par' && /^[\^_⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉]/.test(mark)) last[side[0]] = g ? g.in : [mark.replace(/^[\^_]/, '').normalize('NFKD')];
-    else if (g && !o.tex && !plain(g.in)) t.out.push({ k: side[1], in: g.in });
+    else if (small(mark, g, o)) t.out.push({ k: side[1], in: g ? g.in : [mark.slice(1).replace('-', '−')] });
     else t.out = t.out.concat(g ? [mark + g.p.o].concat(g.in, g.p.c) : mark);
   }
+
+  /** Чи набирати показник дрібним угорі, а не знаками: у формулі графіка — завжди, у реченні — коли в ньому дріб. */
+  function small(mark, g, o) { return o.strict ? /^[\^_]/.test(mark) : !!g && !o.tex && !plain(g.in); }
 
   function pieces(s, o) {
     var T = [];
@@ -282,9 +287,9 @@
   }
   function plain(t) { return t.every(function (p) { return typeof p === 'string'; }); }
 
-  /** Рядок → перелік: рядки й вузли. o.tex — формула TeX; o.strict — формула графіка: читати, як Plot. */
+  /** Рядок → перелік: рядки й вузли. o.tex — формула TeX; o.strict — формула графіка: читати, як Plot, а показники й корені набирати. */
   F.tree = function (s, o) {
-    if (!HAS.test(s)) return s ? [s] : [];
+    if (!HAS.test(s) && !(o.strict && LAID.test(s))) return s ? [s] : [];
     var T = pieces(s, o);
     for (var i = 0; i < T.length; i++) if (T[i].k === '/') i = fold(T, i, o);
     var over = T.findIndex(function (t) { return t.src === '\\over'; });            // старий запис TeX: {a \over b}

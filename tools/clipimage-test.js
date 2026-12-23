@@ -144,6 +144,10 @@ scenario('Не фото, а намальоване — картинкою, як 
   d.w.V.boardActions['board-copy']();
   await d.sent[0][0].map['image/png'];
   same(seen, 'gd', 'трикутник разом із медіаною');
+  d.b.setSelection([d.w.draw({ id: 'it_pen', t: 'r', c: '#000', w: 2, a: [0, 0, 40, 30] })]);
+  d.w.V.boardActions['board-copy']();
+  await d.sent[1][0].map['image/png'];
+  same(seen, 'r', 'і один-єдиний прямокутник — теж');
 });
 
 scenario('Нічого не виділено — буфер не чіпаємо; браузер відмовив — кажемо, що саме не вийшло', async function () {

@@ -168,6 +168,11 @@
 
   var WATCH_MS = 2000;   // як часто питати «чи є нове»
 
+  /* Номер версії рушія — його піднімає tools/bump.js разом із кабінетом.
+     Без номера кожен файл брався окремо «мережа або кеш за 1,5 с», і на
+     повільному інтернеті рушій складався з файлів різних версій. */
+  var ENGINE_V = 290;
+
   var msg  = document.getElementById('msg');
   var spin = document.getElementById('spin');
   var h    = document.getElementById('h');
@@ -749,10 +754,6 @@
      посиланні не помічає. */
 
   var ENGINE = ['frac', 'points', 'constructions', 'plot', 'solids', 'board', 'ops', 'student'];
-  /* Номер версії рушія — його піднімає tools/bump.js разом із кабінетом.
-     Без номера кожен файл брався окремо «мережа або кеш за 1,5 с», і на
-     повільному інтернеті рушій складався з файлів різних версій. */
-  var ENGINE_V = 290;
 
   /* Файл рушія не завантажився — пробуємо ще двічі: один обрив звʼязку на
      телефоні не має відправляти учня на стару сторінку без живої дошки. */
@@ -936,6 +937,12 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    /* Дріб у темах, конспектах і матеріалах — з рискою (frac.js). Розклад на
+       цей файл не чекає: дійде — перемалюємо, не дійде — лишиться рядком. */
+    var last = null;
+    function say(s) { return window.Frac ? window.Frac.html(s) : esc(s); }
+    loadScript('share/engine/frac.js?v=' + ENGINE_V).then(function () { if (last) render(last); }, function () {});
+
     var MON = ['січ', 'лют', 'бер', 'квіт', 'трав', 'черв',
                'лип', 'серп', 'вер', 'жовт', 'лист', 'груд'];
 
@@ -953,6 +960,7 @@
     /* Порталом користуються з телефона перед заняттям, тому найближче —
        зверху, а вже проведене — нижче й згорнуте. */
     function render(data) {
+      last = data;
       var all = (data.lessons || []).map(function (l) {
         var w = when(l.date);
         return { l: l, w: w };
@@ -994,9 +1002,9 @@
         return '<div class="les">' +
           '<div class="les__d"><b>' + x.w.day + '</b><span>' + x.w.mon + '</span></div>' +
           '<div class="les__m">' +
-            '<div class="les__t">' + esc(l.topic || 'Заняття') + tag + '</div>' +
+            '<div class="les__t">' + say(l.topic || 'Заняття') + tag + '</div>' +
             '<div class="les__s">' + x.w.time + ' · ' + (l.dur || 60) + ' хв' +
-            (l.notes ? '\n' + esc(l.notes) : '') + '</div>' +
+            (l.notes ? '\n' + say(l.notes) : '') + '</div>' +
             open +
           '</div></div>';
       }
@@ -1033,8 +1041,8 @@
                  нема чого. Раніше він мовчки виглядав як звичайний рядок, і
                  здавалося, що просто нічого не працює. */
               if (!links) links = '<div class="mat__soon">Репетитор ще не додав сюди файл</div>';
-              return '<div class="mat"><div class="mat__t">' + esc(m.title) + '</div>' +
-                (m.note ? '<div class="mat__n">' + esc(m.note) + '</div>' : '') +
+              return '<div class="mat"><div class="mat__t">' + say(m.title) + '</div>' +
+                (m.note ? '<div class="mat__n">' + say(m.note) + '</div>' : '') +
                 links + '</div>';
             }).join('') +
           '</div>' : '') +

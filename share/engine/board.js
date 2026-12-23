@@ -2107,8 +2107,6 @@
     return null;
   }
 
-  Board.piLabel = piLabel;
-  Board.rootLabel = rootLabel;
 
   /**
    * Число як звичайний дріб.
@@ -2164,7 +2162,7 @@
     if (exact) return [{ s: exact, k: 1 }];
     // ціле серед дробів — просто ціле: «2/1» виглядає як помилка, а «2.00» — як недогляд
     if (fr && fr.d === 1) return [{ s: numLabel(fr.n, 1), k: 1 }];
-    var dec = { s: numLabel(v, step), k: fr ? 0.82 : 1 }, frac = fr && { s: (fr.n + '/' + fr.d).replace('-', '−'), k: 1 };
+    var dec = { s: numLabel(v, step), k: fr ? 0.82 : 1 }, frac = fr && { s: minus(fr.n + '/' + fr.d), k: 1 };
     if (!fr) return [dec];                                  // дробом не записується — підпис однаково має бути
     return { both: [frac, dec], 'both-dec': [dec, frac] }[mode] || [frac];
   }
@@ -2208,8 +2206,10 @@
     var dec = decimalsFor(step);
     var out = dec ? v.toFixed(dec) : String(Math.round(v));
     // «-0.00» — це нуль; мінус перед ним на осі виглядає як помилка
-    return /^-0(\.0*)?$/.test(out) ? out.slice(1) : out;
+    return /^-0(\.0*)?$/.test(out) ? out.slice(1) : minus(out);
   }
+  /** Мінус завдовжки з «+», а не дефіс: поруч із рискою дробу дефіс губиться. */
+  function minus(s) { return s.replace('-', '−'); }
 
   function moveItem(it, dx, dy) {
     var i;
@@ -2734,7 +2734,7 @@
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = fsz * 0.28;
         var put = function (s, x, y) { ctx.strokeText(s, x, y); ctx.fillText(s, x, y); };
-        var axisNum = function (v, step) { return numLabel(v, step).replace('-', '−').replace('.', ','); };
+        var axisNum = function (v, step) { return numLabel(v, step).replace('.', ','); };
         var labY = onX ? oy : m.y2;
         gridTicks(W.xa, W.xb, stepX).forEach(function (t) {
           if (t.k % everyX || t.k === 0) return;
@@ -7148,10 +7148,9 @@
   };
 
   Board.smoothStroke = smoothStroke;
-  /* Потрібна діалогу осі: підказка має показувати той самий дріб, що
-     й малюнок, а не власне наближення. */
+  /* Потрібні діалогу осі: підказка показує те саме, що й малюнок, а не власне наближення. */
   Board.toFraction = toFraction;
-  Board.numLabel = numLabel;
+  Board.tickLines = tickLines;
   Board.MIN_SCALE = MIN_SCALE;
   Board.MAX_SCALE = MAX_SCALE;
 

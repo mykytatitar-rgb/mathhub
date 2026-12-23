@@ -204,7 +204,7 @@
         (st ? C.avatar(st, 32) : '') +
         '<div class="board-top__head" style="min-width:0">' +
           '<div class="board-top__title truncate">' +
-          U.esc(lesson ? (lesson.topic || 'Урок без теми') : (deskItem.title || 'Моя справа')) + '</div>' +
+          Frac.html(lesson ? (lesson.topic || 'Урок без теми') : (deskItem.title || 'Моя справа')) + '</div>' +
           '<div class="board-top__sub">' + U.esc(boardSub(lesson, st, deskItem)) + '</div>' +
         '</div>' +
         (lesson ? C.lessonDone(lesson) : '') +
@@ -2055,7 +2055,7 @@
             var imgs = (s.items || []).filter(function (it) { return it && it.t === 'i'; }).length;
             return '<div class="list__item">' +
               '<div style="flex:1;min-width:0">' +
-              '<div class="truncate"><b>' + U.esc(s.title || 'Слайд без назви') + '</b> ' +
+              '<div class="truncate"><b>' + Frac.html(s.title || 'Слайд без назви') + '</b> ' +
               C.badge(s.kind === 'hw' ? 'ДЗ' : 'урок', s.kind === 'hw' ? 'badge--amber' : '') +
               '</div><div class="muted" style="font-size:12px">' +
               U.pl((s.items || []).length, 'об’єкт', 'об’єкти', 'об’єктів') +
@@ -2125,7 +2125,7 @@
       cur.board.slides.splice(pos, 0, {
         id: slide.id, title: slide.title || '', bg: slide.bg || 'grid',
         kind: kind, hidden: 0,
-        items: JSON.parse(JSON.stringify(slide.items || []))
+        items: JSON.parse(JSON.stringify(slide.items || [], function (k, v) { return k === 'bk' ? undefined : v; }))
       });
 
       if (window.BoardOps && BoardOps.keep) BoardOps.keep(slide.id);
@@ -2374,7 +2374,7 @@
           var imgs = (s.items || []).filter(function (it) { return it && it.t === 'i'; }).length;
           return '<div class="list__item">' +
             '<div style="flex:1;min-width:0">' +
-            '<div class="truncate"><b>' + U.esc(s.title || 'Слайд без назви') + '</b> ' +
+            '<div class="truncate"><b>' + Frac.html(s.title || 'Слайд без назви') + '</b> ' +
             C.badge(S.slideKind(s) === 'hw' ? 'ДЗ' : 'урок',
                     S.slideKind(s) === 'hw' ? 'badge--amber' : '') + '</div>' +
             '<div class="muted" style="font-size:12px">' +
@@ -4561,8 +4561,8 @@
         }
         html += '<button class="xfer__row" data-xfer-board="' + U.esc(r.id) + '">' +
           (r.st ? C.avatar(r.st, 32) : '<span class="xfer__ico">' + icon('folder', 17) + '</span>') +
-          '<span class="xfer__txt"><b class="truncate">' + U.esc(r.name) + '</b>' +
-            '<span class="truncate">' + U.esc(r.sub) + '</span></span>' +
+          '<span class="xfer__txt"><b class="truncate">' + Frac.html(r.name) + '</b>' +
+            '<span class="truncate">' + Frac.html(r.sub) + '</span></span>' +
           '<span class="xfer__n">' + (r.items ? U.pl(r.slides, 'слайд', 'слайди', 'слайдів') : 'порожня') + '</span>' +
           icon('chevronR', 16) +
         '</button>';
@@ -4585,7 +4585,7 @@
           '" data-xfer-slide="' + U.esc(x.s.id) + '">' +
           '<span class="xfer__thumb" data-thumb="' + U.esc(x.s.id) + '"></span>' +
           '<span class="xfer__cap truncate">' +
-            U.esc(x.s.title || ((kind === 'hw' ? 'ДЗ ' : 'Слайд ') + x.n)) + (here ? ' · тут' : '') +
+            Frac.html(x.s.title || ((kind === 'hw' ? 'ДЗ ' : 'Слайд ') + x.n)) + (here ? ' · тут' : '') +
           '</span></button>';
       }
       var html = '<div class="xfer__group">Урок</div><div class="xfer__grid">' +
@@ -4686,8 +4686,7 @@
              на слайд, де цю дошку лишили (так просили). */
           var last = src.lastSlide && S.getBoard(id) ? S.getBoard(id).slides[S.boardStart(id)] : null;
           st.slideId = slideId || (last && last.id) || (info && info.items ? 'new' : slidesOf(id)[0].id);
-          wrap.querySelector('[data-xfer-to]').textContent =
-            info ? info.name + ' · ' + info.sub : '';
+          wrap.querySelector('[data-xfer-to]').innerHTML = info ? Frac.html(info.name + ' · ' + info.sub) : '';
           stepB.hidden = true;
           stepS.hidden = false;
           showSlides();
@@ -5412,46 +5411,14 @@
             f === 'pi' || f === 'root' || f === 'auto') ? f : 'dec';
   }
 
-  /**
-   * Той самий дріб, що й на осі, — щоб підказка не обіцяла одного, а
-   * малюнок давав інше. Логіка навмисно повторює рушій дошки, бо це
-   * єдина річ, яку вона має показувати правдиво.
-   */
-  function fracText(v) {
-    var f = window.Board && Board.toFraction ? Board.toFraction(v) : null;
-    if (!f || f.d === 1) return null;
-    return f.n + '/' + f.d;
-  }
-
   /** Що вийде з цих чисел — видно ще до натискання «Застосувати». */
   function numlinePreview(from, to, step, fmt) {
     var bad = numlineProblem(from, to, step);
     if (bad) return '<span style="color:var(--red-ink)">' + U.esc(bad) + '</span>';
 
+    // підписи — ті самі, що намалює дошка; другий рядок підпису тут у дужках
     function label(v) {
-      /* Десятковий беремо в самої дошки: підказка не має обіцяти
-         «0.333333», коли на осі буде «0.33». */
-      var dec = (window.Board && Board.numLabel) ? Board.numLabel(v, step) : trimNum(v);
-      if (fmt === 'dec') return dec;
-
-      // π і корені — те саме правило, що й на осі, і в тому самому порядку
-      if (fmt === 'pi' || fmt === 'root' || fmt === 'auto') {
-        var sp = Math.abs(v) < 1e-12 ? '0' : null;
-        if ((fmt === 'pi' || fmt === 'auto') && Board.piLabel) sp = Board.piLabel(v);
-        if (!sp && (fmt === 'root' || fmt === 'auto') && Board.rootLabel) sp = Board.rootLabel(v);
-        if (sp) return sp;
-        if (fmt === 'pi' || fmt === 'root') return dec;
-      }
-
-      // те саме правило, що й на осі: ціле лишається цілим, без хвоста
-      var whole = window.Board && Board.toFraction ? Board.toFraction(v) : null;
-      if (whole && whole.d === 1) return String(whole.n);
-
-      var f = fracText(v);
-      if (!f) return dec;                       // не поділилося — лишається десятковий
-      if (fmt === 'both') return f + ' (' + dec + ')';
-      if (fmt === 'both-dec') return dec + ' (' + f + ')';
-      return f;
+      return Board.tickLines(v, step, fmt).map(function (l, i) { return i ? ' (' + Frac.html(l.s) + ')' : Frac.html(l.s); }).join('');
     }
 
     var count = Math.round((to - from) / step);
@@ -5464,7 +5431,7 @@
     var tail = sample.length <= count ? ' … ' + label(to) : '';
 
     return '<b>' + U.pl(count + 1, 'поділка', 'поділки', 'поділок') + '</b>: ' +
-      U.esc(sample.join(', ')) + U.esc(tail);
+      sample.join(', ') + tail;
   }
 
   /**
@@ -5898,16 +5865,16 @@
           C.field('Крок', C.input('step', numText(it.step), 'inputmode="text"')) +
         '</div>' +
         '<div class="field__hint">Крок — це відстань між сусідніми поділками, ' +
-        'а не їх кількість. Можна писати дробом: <b>1/3</b>, <b>3/4</b>, <b>1 1/2</b> — ' +
-        'або формулою: <b>pi/2</b>, <b>sqrt(2)</b>, <b>log2(8)</b>.</div>' +
+        'а не їх кількість. Дріб друкуйте через «/»: <b>1/3</b> — це ' + Frac.html('1/3') + ', <b>1 1/2</b> — ' + Frac.html('1 1/2') + '. ' +
+        'Можна й формулою: <b>pi/2</b> — ' + Frac.html('π/2') + ', <b>sqrt(2)</b>, <b>log2(8)</b>.</div>' +
         C.field('Підписи', C.select('fmt', numFmtOf(it), [
           { value: 'auto',     label: 'Сама — π, корінь, дріб або десятковий' },
           { value: 'dec',      label: 'Десятковим дробом — 0.5' },
-          { value: 'frac',     label: 'Звичайним дробом — ½' },
-          { value: 'pi',       label: 'Через π — π/2, 3π/2' },
+          { value: 'frac',     label: 'Звичайним дробом' },
+          { value: 'pi',       label: 'Через π — π, 2π' },
           { value: 'root',     label: 'Через корінь — √2, 2√3' },
-          { value: 'both',     label: 'Обидва: зверху звичайний — ½, під ним 0.5' },
-          { value: 'both-dec', label: 'Обидва: зверху десятковий — 0.5, під ним ½' }
+          { value: 'both',     label: 'Обидва: зверху звичайний, під ним десятковий' },
+          { value: 'both-dec', label: 'Обидва: зверху десятковий, під ним звичайний' }
         ])) +
         '<div data-nl-preview style="margin-top:10px;padding:10px 12px;' +
           'background:var(--bg);border-radius:var(--r-sm);line-height:1.55"></div>' +
@@ -7384,7 +7351,7 @@
           var overdue = h.status === 'assigned' && U.daysBetween(U.today(), h.dueDate) < 0;
           return '<button class="hw-row" data-act="board-hw-edit" data-arg="' + h.id + '">' +
             '<div style="min-width:0;text-align:left">' +
-              '<div class="hw-row__t">' + U.esc(h.title) + '</div>' +
+              '<div class="hw-row__t">' + Frac.html(h.title) + '</div>' +
               '<div class="small muted" style="margin-top:3px">до ' + U.esc(U.fmtDate(h.dueDate)) +
               (h.lessonId !== cur.visitId ? ' · з іншого уроку' : '') +
               ((h.solutions || []).length
@@ -7579,10 +7546,10 @@
 
     return '<div class="bm-item' + (fresh ? ' is-new' : '') + '" data-find="' + U.esc(find) + '">' +
       '<div class="bm-item__h">' + icon(typeIcon[m.type] || 'file', 16) +
-        '<span class="bm-item__t">' + U.esc(m.title || 'Без назви') + '</span>' +
+        '<span class="bm-item__t">' + Frac.html(m.title || 'Без назви') + '</span>' +
         '<button type="button" class="icon-btn bm-item__del" data-bm-del="' + U.esc(m.id) + '" ' +
           'title="Видалити матеріал" aria-label="Видалити матеріал">' + icon('trash', 15) + '</button></div>' +
-      (m.note ? '<div class="bm-item__note">' + U.esc(m.note) + '</div>' : '') +
+      (m.note ? '<div class="bm-item__note">' + Frac.html(m.note) + '</div>' : '') +
       (files.length || m.url
         ? '<div class="file-list">' +
           files.map(function (f) {
@@ -7606,7 +7573,7 @@
           rules.map(function (r) {
             var f = r.kind === 'plot' ? MathFmt.plot((r.formula || '').trim()) : MathFmt.render(r.formula);
             return '<div class="bm-rule">' +
-              (r.title ? '<div class="bm-rule__h">' + U.esc(r.title) + '</div>' : '') +
+              (r.title ? '<div class="bm-rule__h">' + Frac.html(r.title) + '</div>' : '') +
               (f ? '<div>' + f + '</div>' : '') +
               (r.example ? '<div class="bm-rule__e">' + MathFmt.render(r.example) + '</div>' : '') +
             '</div>';
@@ -7631,7 +7598,7 @@
           'зайдіть у розділ «Матеріали».</div>';
       }
       return groups.map(function (g) {
-        return '<div class="bm-group"><div class="bm-group__h">' + U.esc(g.title) + '</div>' +
+        return '<div class="bm-group"><div class="bm-group__h">' + Frac.html(g.title) + '</div>' +
           g.items.map(function (m) { return materialRow(m, (fresh || []).indexOf(m.id) > -1); }).join('') + '</div>';
       }).join('') +
       '<div class="field__hint" data-bm-none hidden>Нічого не знайдено.</div>';
@@ -7776,7 +7743,7 @@
       '<div class="mat-pick">' +
       '<div class="small muted" data-mat-none hidden style="padding:10px 4px">Нічого не знайшлося</div>' +
       Object.keys(byTopic).sort(function (a, b) { return a.localeCompare(b, 'uk'); }).map(function (t) {
-        return '<div class="mat-pick__h" data-mat-h>' + (t === OWN ? 'Матеріали учня' : U.esc(t)) + '</div>' +
+        return '<div class="mat-pick__h" data-mat-h>' + (t === OWN ? 'Матеріали учня' : Frac.html(t)) + '</div>' +
           byTopic[t].map(function (m) {
             var n = (m.files || []).length;
             var nr = (m.type === 'theory' && (m.rules || []).length) || 0;
@@ -7797,7 +7764,7 @@
               (empty ? ' title="Ні файлу, ні посилання — учневі нічого відкривати"' : '') + '>' +
               '<input type="checkbox" data-mat="' + m.id + '"' +
               (chosen.indexOf(m.id) > -1 ? ' checked' : '') + '>' +
-              '<span>' + U.esc(m.title) + tail + '</span></label>';
+              '<span>' + Frac.html(m.title) + tail + '</span></label>';
           }).join('');
       }).join('') +
       '</div>' +
@@ -8051,7 +8018,7 @@
     var facts =
       '<div class="card card--flat" style="padding:14px 16px">' +
         '<div class="row small" style="padding:5px 0"><span class="muted">Урок</span>' +
-        '<span class="spacer bold right">' + U.esc(l ? (l.topic || 'без теми') : '—') + '</span></div>' +
+        '<span class="spacer bold right">' + Frac.html(l ? (l.topic || 'без теми') : '—') + '</span></div>' +
         '<div class="row small" style="padding:5px 0"><span class="muted">Слайдів із записами</span>' +
         '<span class="spacer bold">' + filled + ' з ' + cur.board.slides.length + '</span></div>' +
       '</div>';
@@ -8265,6 +8232,9 @@
       var parts = window.Board.bakePrimitives ? window.Board.bakePrimitives(it) : [];
       return parts.length ? parts : null;
     }
+    /* Дріб копія складає з готового: чисельник, риска, знаменник. Сам напис лишається при них —
+       повернутий на дошку (restoreFromShare), він знову просто текст. */
+    if (it.t === 'x' && Frac.tall(it.v)) return Object.assign({}, it, { bk: window.Board.bakePrimitives(it) });
     if (it.t !== 'g') return it;
     var sh = window.Board.SHAPES[it.sh];
     if (!sh) return null;
@@ -8335,7 +8305,7 @@
           /* id обовʼязковий: учень надсилає, на якому слайді він писав, а
              приховані слайди зсувають нумерацію — по номеру не знайдемо. */
           id: s.id,
-          title: s.title || '', bg: s.bg || 'grid',
+          title: s.title || '', name: Frac.html(s.title), bg: s.bg || 'grid',
           kind: S.slideKind(s),
           items: bakeSlideItems(s.items || [])
         };
@@ -8538,13 +8508,7 @@
 '.mf .mf-v{font-style:italic}\n' +
 '.mf sup,.mf sub{font-size:.66em;line-height:1}\n' +
 '.mf .mf-fn{padding-right:.18em}\n' +
-'.mf-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .2em;line-height:1.08}\n' +
-'.mf-num{padding:0 .3em 1px}\n' +
-'.mf-den{padding:1px .3em 0;border-top:2px solid currentColor}\n' +
-'.mf-root{display:inline-flex;align-items:flex-start;line-height:1.08}\n' +
-'.mf-root .mf-idx{font-size:.6em;transform:translateY(.12em);margin-right:-.3em}\n' +
-'.mf-root .mf-sign{transform:scaleY(1.2)}\n' +
-'.mf-root .mf-under{border-top:2px solid currentColor;padding:2px .25em 0 .12em;margin-top:.14em}\n' +
+Frac.CSS + '\n' +
 '.addshot.busy span{opacity:.55;border-style:solid}\n' +
 '.shots a.mine{border-color:#8FB4FF}\n' +
 'canvas.pen{cursor:crosshair}\n' +
@@ -8554,7 +8518,7 @@
 '</style></head><body>\n' +
 '<div class="wrap">\n' +
 '  <div class="top">\n' +
-'    <div><div class="ttl">' + U.esc(payload.title) + '</div>\n' +
+'    <div><div class="ttl">' + Frac.html(payload.title) + '</div>\n' +
 '    <div class="sub">' + U.esc([payload.student, payload.date].filter(Boolean).join(' · ')) + '</div></div>\n' +
 '    <div class="sp">\n' +
 (payload.canWrite
@@ -8594,16 +8558,16 @@
 '<button id="zi">+</button><button id="zf" title="Вмістити" style="font-size:13px">⤢</button></div>\n' +
 '  </div>\n' +
 '  <div class="rail" id="rail"></div>\n' +
-(payload.notes ? '  <div class="note"><b>Конспект уроку:</b>\n' + U.esc(payload.notes) + '</div>\n' : '') +
+(payload.notes ? '  <div class="note"><b>Конспект уроку:</b>\n' + Frac.html(payload.notes) + '</div>\n' : '') +
 ((payload.materials && payload.materials.length)
   ? '  <div class="extra"><h3>Матеріали</h3>\n' + payload.materials.map(function (m) {
-      return '    <div class="hw"><b>' + U.esc(m.title) + '</b>' +
-        (m.note ? '<div class="desc">' + U.esc(m.note) + '</div>' : '') +
+      return '    <div class="hw"><b>' + Frac.html(m.title) + '</b>' +
+        (m.note ? '<div class="desc">' + Frac.html(m.note) + '</div>' : '') +
         ((m.rules || []).length
           ? '<div class="sheet">' + m.rules.map(function (r) {
               return '<div class="rule">' +
-                '<div class="rule__h">' + U.esc(r.title || 'Правило') + '</div>' +
-                (r.note ? '<div class="rule__n">' + U.esc(r.note) + '</div>' : '') +
+                '<div class="rule__h">' + Frac.html(r.title || 'Правило') + '</div>' +
+                (r.note ? '<div class="rule__n">' + Frac.html(r.note) + '</div>' : '') +
                 (r.plot ? '<div class="rule__p">' + r.plot + '</div>' : '') +
                 (r.f ? '<div class="rule__f">' + r.f + '</div>' : '') +
                 (r.ex ? '<div class="rule__e">' + r.ex + '</div>' : '') +
@@ -8623,12 +8587,12 @@
   : '') +
 (payload.homework.length
   ? '  <div class="extra"><h3>Домашнє завдання</h3>\n' + payload.homework.map(function (h) {
-      return '    <div class="hw"><b>' + U.esc(h.title) + '</b>' +
+      return '    <div class="hw"><b>' + Frac.html(h.title) + '</b>' +
         '<div class="meta">' +
         (h.due ? 'до ' + U.esc(h.due) : '') +
         (h.sent ? ' · <span class="sent">надіслано ' + h.sent + '</span>' : '') + '</div>' +
-        (h.desc ? '<div class="desc">' + U.esc(h.desc) + '</div>' : '') +
-        (h.feedback ? '<div class="meta" style="margin-top:6px">Відгук: ' + U.esc(h.feedback) + '</div>' : '') +
+        (h.desc ? '<div class="desc">' + Frac.html(h.desc) + '</div>' : '') +
+        (h.feedback ? '<div class="meta" style="margin-top:6px">Відгук: ' + Frac.html(h.feedback) + '</div>' : '') +
         '<div class="shots" data-shots="' + U.esc(h.id || '') + '">' +
           h.photos.map(function (k) {
             return '<a href="#" data-shot="' + U.esc(k) + '" target="_blank" rel="noopener">' +
@@ -8751,6 +8715,7 @@ VIEWER_SCRIPT +
 'if(it.t==="y"){ctx.beginPath();ctx.moveTo(it.p[0][0],it.p[0][1]);',
 'for(i=1;i<it.p.length;i++)ctx.lineTo(it.p[i][0],it.p[i][1]);ctx.closePath();',
 'if(it.f){ctx.fillStyle=it.f;ctx.fill();}ctx.strokeStyle=it.c;ctx.stroke();return;}',
+'if(it.bk){it.bk.forEach(function(p){drawItem(ctx,p);});return;}',
 'if(it.t==="x"){ctx.font=\'500 \'+it.s+\'px Manrope,"Segoe UI",system-ui,sans-serif\';ctx.textBaseline="alphabetic";ctx.textAlign="left";',
 'String(it.v).split("\\n").forEach(function(l,n){ctx.fillText(l,it.p[0],it.p[1]+n*it.s*1.25);});return;}',
 'if(it.t==="i"){var x=Math.min(it.a[0],it.a[2]),y=Math.min(it.a[1],it.a[3]),w=Math.abs(it.a[2]-it.a[0]),h=Math.abs(it.a[3]-it.a[1]);',
@@ -8786,12 +8751,12 @@ VIEWER_SCRIPT +
    один раз наперед, бо ці числа потрібні і стрічці, і підпису зверху. */
 'var ROW={lesson:0,hw:0};',
 'DATA.slides.forEach(function(s){var k=s.kind==="hw"?"hw":"lesson";s.__k=k;s.__n=++ROW[k];});',
-'function slideName(s){return s.title||("Слайд "+s.__n);}',
+'function slideName(s){return s.name||("Слайд "+s.__n);}',
 
 'function go(i,noFit){if(i<0||i>=DATA.slides.length)return;idx=i;',
 'var s=DATA.slides[idx];',
 'document.getElementById("pos").textContent=s.__n+" / "+ROW[s.__k];',
-'document.getElementById("nm").textContent=slideName(s);',
+'document.getElementById("nm").innerHTML=slideName(s);',
 'document.getElementById("prev").disabled=idx===0;',
 'document.getElementById("next").disabled=idx===DATA.slides.length-1;',
 '[].forEach.call(document.querySelectorAll(".sc"),function(b,n){b.className="sc"+(n===idx?" on":"")});',
@@ -8803,7 +8768,7 @@ VIEWER_SCRIPT +
 'if(s.__k!==lastKind){var t=document.createElement("span");t.className="sc-tag"+(s.__k==="hw"?" hw":"");',
 't.textContent=s.__k==="hw"?"Домашнє завдання":"Урок";rail.appendChild(t);lastKind=s.__k;}',
 'var b=document.createElement("button");b.className="sc";',
-'b.textContent=s.__n+". "+slideName(s);b.onclick=function(){go(i)};rail.appendChild(b);});',
+'b.innerHTML=s.__n+". "+slideName(s);b.onclick=function(){go(i)};rail.appendChild(b);});',
 'document.getElementById("prev").onclick=function(){go(idx-1)};',
 'document.getElementById("next").onclick=function(){go(idx+1)};',
 'document.getElementById("zi").onclick=function(){zoomAt(1.25,W/2,H/2)};',

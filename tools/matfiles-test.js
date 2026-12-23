@@ -78,6 +78,7 @@ function world(opts) {
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
   ctx.V = {};
   vm.createContext(ctx);
+  vm.runInContext(src('share/engine/frac.js'), ctx, { filename: 'frac.js' });
   (disk || opts.noFolders ? ['matfolder'] : []).concat(['utils', 'store', 'components', 'forms'],
     opts.telegram ? ['tginbox', 'views-tg'] : []).forEach(function (n) {
     vm.runInContext(src('assets/js/' + n + '.js'), ctx, { filename: n + '.js' });

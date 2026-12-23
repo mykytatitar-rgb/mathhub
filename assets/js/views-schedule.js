@@ -226,7 +226,7 @@
           'title="Дошка учня">' + U.esc(st.name) + '</span>'
           : '<span class="ag-ev__name">—</span>') +
         '<span class="ag-ev__time">' + U.fmtTime(start) + ' – ' + U.pad(end.getHours()) + ':' + U.pad(end.getMinutes()) +
-          (l.topic ? ' · ' + U.esc(l.topic) : '') + '</span>' +
+          (l.topic ? ' · ' + Frac.html(l.topic) : '') + '</span>' +
       '</span>' +
       '<span class="ag-ev__side">' +
         '<span class="ag-ev__price">' + U.money(l.price || 0, S.lessonCur(l)) + '</span>' + mark +
@@ -382,7 +382,7 @@
           (st ? '<div class="cal-ev__name"><span class="ag-ev__name--go" data-act="board-open" data-arg="' + ev.l.id + '" ' +
             'title="Дошка учня">' + U.esc(st.name.split(' ')[0]) + '</span></div>'
             : '<div class="cal-ev__name">—</div>') +
-          (hgt > 54 && ev.l.topic ? '<div class="cal-ev__topic">' + U.esc(ev.l.topic) + '</div>' : '') +
+          (hgt > 54 && ev.l.topic ? '<div class="cal-ev__topic">' + Frac.html(ev.l.topic) + '</div>' : '') +
           (faded ? '<div class="cal-ev__badge">' + (S.LESSON_STATUS[ev.l.status] || {}).label + '</div>' : '') +
           '<div class="cal-ev__grip" data-grip="' + ev.l.id + '"></div>' +
           '</div>';

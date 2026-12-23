@@ -100,7 +100,7 @@ function server(w) {
   return {
     pages: pages, files: files,
     fetch: function (url, opts) {
-      var m = (opts && opts.method) || 'GET', row, gone = /\/rest\/v1\/shares\?token=eq\.([^&]+)/.exec(url);
+      var m = (opts && opts.method) || 'GET', row, sent = /\/rest\/v1\/shares\?select=.*&token=eq\.([^&]+)/.exec(url), gone = /\/rest\/v1\/shares\?token=eq\.([^&]+)/.exec(url);
       if (m === 'POST' && url.indexOf('/rest/v1/shares?') > 0) {
         row = JSON.parse(opts.body);
         return travel('сторінка', row.token, function () { pages[row.token] = row; });
@@ -115,6 +115,7 @@ function server(w) {
           return ['lesson_id', 'who'].every(function (c) { return !q.get(c) || q.get(c) === 'eq.' + v[c]; });
         })));
       }
+      if (m === 'GET' && sent) return Promise.resolve(reply([pages[decodeURIComponent(sent[1])]].filter(Boolean)));
       if (m === 'HEAD') return Promise.resolve({ ok: !!files[url], status: files[url] ? 200 : 404 });
       if (m === 'POST' && url.indexOf('/storage/v1/object/shares/') > 0) files[url.replace('/object/', '/object/public/')] = 1;
       return Promise.resolve(reply());
@@ -180,7 +181,7 @@ function world() {
   ctx.window = ctx;
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js', 'share/engine/frac.js', 'assets/js/mathfmt.js', 'assets/js/shapefacts.js',
-    'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
+    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
     'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });

@@ -40,7 +40,7 @@
   function levelRows(list) {
     return list.map(function (p) {
       return '<div style="margin-bottom:14px">' +
-        '<div class="row small" style="margin-bottom:6px"><span style="font-weight:600">' + U.esc(p.topic) + '</span>' +
+        '<div class="row small" style="margin-bottom:6px"><span style="font-weight:600">' + Frac.html(p.topic) + '</span>' +
         '<span class="spacer bold">' + p.level + '%</span></div>' + C.bar(p.level) + '</div>';
     }).join('');
   }
@@ -207,9 +207,9 @@
               '<div class="muted" style="font-size:10.5px;text-transform:uppercase;font-weight:700">' +
               U.MONTHS_GEN[U.toDate(l.date).getMonth()].slice(0, 3) + '</div></div>' +
               '<div style="flex:1;min-width:0">' +
-              '<div style="font-weight:650;font-size:14px" class="truncate">' + U.esc(l.topic || 'Без теми') + '</div>' +
+              '<div style="font-weight:650;font-size:14px" class="truncate">' + Frac.html(l.topic || 'Без теми') + '</div>' +
               '<div class="small muted truncate" style="margin-top:2px">' +
-              U.esc(l.notes ? l.notes : 'конспект не заповнений') + '</div></div>' +
+              Frac.html(l.notes ? l.notes : 'конспект не заповнений') + '</div></div>' +
               icon('chevronR', 16, 'style="color:var(--muted-2)"') + '</button>';
           }).join('') : C.empty('book', 'Проведених уроків ще немає', '')) +
           '</div>' +
@@ -250,7 +250,7 @@
               'color:var(--violet);display:grid;place-items:center;flex:0 0 auto">' + icon('board', 17) + '</div>' +
               '<div style="flex:1;min-width:0">' +
               '<div style="font-weight:650;font-size:13.5px" class="truncate">' +
-              U.esc(l.topic || 'Без теми') + '</div>' +
+              Frac.html(l.topic || 'Без теми') + '</div>' +
               '<div class="small muted">' + U.fmtDate(l.date) + ' · ' +
               U.pl(bs.slides, 'слайд', 'слайди', 'слайдів') + '</div></div>' +
               icon('chevronR', 16, 'style="color:var(--muted-2)"') + '</button>';
@@ -285,8 +285,8 @@
                   '<div style="width:34px;height:34px;border-radius:11px;background:var(--blue-50,#f0f5ff);' +
                     'color:var(--blue-600,#1358f5);display:grid;place-items:center;flex:0 0 auto">' + icon('folder', 17) + '</div>' +
                   '<div style="flex:1;min-width:0"><div style="font-weight:650;font-size:13.5px" class="truncate">' +
-                    U.esc(m.title || 'Без назви') + '</div>' +
-                  '<div class="small muted truncate">' + U.esc(m.topic || 'Загальне') +
+                    Frac.html(m.title || 'Без назви') + '</div>' +
+                  '<div class="small muted truncate">' + Frac.html(m.topic || 'Загальне') +
                     (n ? ' · ' + U.pl(n, 'файл', 'файли', 'файлів') : m.url ? ' · посилання' : '') + '</div></div>' +
                 '</button>' +
                 '<button class="icon-btn" title="Відкріпити від учня (у бібліотеці лишиться)" ' +
@@ -475,7 +475,7 @@
           '<span class="small muted">' + U.fmtRelative(n.date) + '</span>' +
           '<button class="icon-btn spacer" data-act="note-edit" data-arg="' + n.id + '">' + icon('edit', 16) + '</button>' +
         '</div>' +
-        '<div class="pre-wrap" style="color:var(--ink-2)">' + U.esc(n.text) + '</div>' +
+        '<div class="pre-wrap" style="color:var(--ink-2)">' + Frac.html(n.text) + '</div>' +
         '</div>';
     }).join('') : C.empty('note', 'Нотаток ще немає',
         'Сюди зручно писати спостереження, домовленості з батьками й те, що не варто забути до наступного уроку.',
@@ -630,7 +630,7 @@
       var l = onDay[g.day];
       return '<div class="list__item" style="display:block">' +
         '<div style="font-weight:650;font-size:13.5px" class="truncate">' + U.fmtDate(g.day) +
-          (l ? ' · урок о ' + U.fmtTime(l.date) + (l.topic ? ' · ' + U.esc(l.topic) : '') : '') + '</div>' +
+          (l ? ' · урок о ' + U.fmtTime(l.date) + (l.topic ? ' · ' + Frac.html(l.topic) : '') : '') + '</div>' +
         g.visits.map(function (v) {
           return '<div class="small" style="margin-top:4px;display:flex;gap:8px">' +
             '<span style="min-width:52px;font-weight:600;color:' + (v.who === 'student' ? 'var(--violet)' : 'var(--muted)') + '">' +

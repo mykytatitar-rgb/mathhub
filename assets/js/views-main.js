@@ -120,7 +120,7 @@
         C.avatar(st, 40) +
         '<span class="dash-next__t"><span class="dash-next__k">Наступний урок · ' + U.esc(when) + '</span>' +
         '<b>' + U.esc(st ? st.name : '—') + '</b>' +
-        '<span class="small muted truncate">' + U.esc(U.fmtTime(at) + ' · ' + (next.topic || 'тема не вказана')) +
+        '<span class="small muted truncate">' + Frac.html(U.fmtTime(at) + ' · ' + (next.topic || 'тема не вказана')) +
         '</span></span>' +
       '</button>' +
       '<div class="dash-next__acts">' +
@@ -189,7 +189,7 @@
             '<div style="flex:1;min-width:0">' +
             '<div style="font-weight:700;font-size:14.5px">' + U.esc(st ? st.name : '—') + '</div>' +
             '<div class="small muted truncate" style="margin-top:2px">' +
-            U.esc(l.topic || 'Тема не вказана') + '</div></div>' +
+            Frac.html(l.topic || 'Тема не вказана') + '</div></div>' +
             '<div style="text-align:right"><div style="font-weight:750;font-size:15px">' + U.fmtTime(l.date) + '</div>' +
             '<div style="margin-top:5px">' + C.lessonBadge(l.status) + '</div></div>' +
             '</button>';
@@ -810,7 +810,7 @@
     }).join('');
     var lessonRows = U.sortBy(r.lessons.slice(), function (l) { return l.date; }).map(function (l) {
       return '<div class="fin-line"><span class="nowrap">' + U.fmtDate(l.date) + '</span>' +
-        '<span class="muted small fin-line__note">' + U.esc(l.topic || 'без теми') + '</span>' +
+        '<span class="muted small fin-line__note">' + Frac.html(l.topic || 'без теми') + '</span>' +
         '<span class="nowrap">' + U.esc(U.money(l.price || 0, S.lessonCur(l))) + '</span></div>';
     }).join('');
 
@@ -1337,7 +1337,7 @@
         '" data-act="sheet-open" data-arg="' + x.id + '"' +
         (dup ? ' title="Another topic has the same title"' : '') + '>' +
         '<span class="ref__n">' + (n + 1) + '.</span>' +
-        '<span class="truncate">' + U.esc(x.title || 'Untitled') + '</span>' +
+        '<span class="truncate">' + Frac.html(x.title || 'Untitled') + '</span>' +
         (dup ? '<span class="ref__dup" title="Duplicate title">2</span>' : '') +
         icon('chevronR', 14) + '</button>';
     }).join('');
@@ -1395,7 +1395,7 @@
       }
       if (k === 'warn') {
         return '<div class="blk-warn">' + icon('alert', 15) +
-               '<span>' + U.esc(r.note || '') + '</span></div>';
+               '<span>' + Frac.html(r.note || '') + '</span></div>';
       }
       /* Довідка — те саме світло-блакитне поле, але без знаку оклику.
          Різниця не косметична: попередження каже «тут помиляються», а
@@ -1403,15 +1403,15 @@
          швидко перестав би щось означати. */
       if (k === 'info') {
         return '<div class="blk-info">' +
-               (r.title ? '<b>' + U.esc(r.title) + '</b> — ' : '') +
-               U.esc(r.note || '') + '</div>';
+               (r.title ? '<b>' + Frac.html(r.title) + '</b> — ' : '') +
+               Frac.html(r.note || '') + '</div>';
       }
       if (k === 'text') {
-        return '<div class="blk-text">' + U.esc(r.note || '') + '</div>';
+        return '<div class="blk-text">' + Frac.html(r.note || '') + '</div>';
       }
       if (k === 'item') {
         return '<div class="blk-item">' + icon('chevronR', 13) +
-               '<span>' + U.esc(r.note || '') + '</span></div>';
+               '<span>' + Frac.html(r.note || '') + '</span></div>';
       }
       /* Схема графіка. Назва форми лежить у полі формули: там уже є поле,
          і заводити ще одне заради одного слова не варто. */
@@ -1419,19 +1419,19 @@
         var svg = window.MathFmt ? MathFmt.plot((r.formula || '').trim()) : '';
         if (!svg) return '';
         return '<div class="blk-plot">' + svg +
-               (r.note ? '<div class="blk-plot__c">' + U.esc(r.note) + '</div>' : '') +
+               (r.note ? '<div class="blk-plot__c">' + Frac.html(r.note) + '</div>' : '') +
                '</div>';
       }
 
-      return (r.title ? '<div class="blk-h">' + U.esc(r.title) + '</div>' : '') +
-        (r.note ? '<div class="blk-text">' + U.esc(r.note) + '</div>' : '') +
+      return (r.title ? '<div class="blk-h">' + Frac.html(r.title) + '</div>' : '') +
+        (r.note ? '<div class="blk-text">' + Frac.html(r.note) + '</div>' : '') +
         (r.formula ? '<div class="blk-f">' + fx(r.formula) + '</div>' : '') +
         (r.example ? '<div class="blk-e">' + fx(r.example) + '</div>' : '');
     }
 
     var cards = groups.map(function (g) {
       return '<div class="gcard">' +
-        (g.name ? '<div class="gcard__h">' + U.esc(g.name) + '</div>' : '') +
+        (g.name ? '<div class="gcard__h">' + Frac.html(g.name) + '</div>' : '') +
         '<div class="gcard__b">' + g.items.map(block).join('') + '</div>' +
         '</div>';
     }).join('');
@@ -1475,8 +1475,8 @@
           '<div class="ref__h">' +
             (ql.length > 1
               ? U.esc(q) + '<span class="ref__sub">' + plEn(found.length, 'result', 'results') + '</span>'
-              : U.esc(m.title || '') +
-                (topicEn ? '<span class="ref__sub">' + U.esc(topicEn) + '</span>' : '')) +
+              : Frac.html(m.title || '') +
+                (topicEn ? '<span class="ref__sub">' + Frac.html(topicEn) + '</span>' : '')) +
           '</div>' +
           (missing.length
             ? '<div class="ref__new">' +
@@ -1485,7 +1485,7 @@
                   ? 'A new topic in the built-in cheat sheets'
                   : plEn(missing.length, 'new topic', 'new topics') + ' in the built-in cheat sheets') +
                 '</b><br>' +
-                U.esc(missing.map(function (x) { return x.title; }).join(', ')) +
+                Frac.html(missing.map(function (x) { return x.title; }).join(', ')) +
               '</div>' +
               '<button class="btn btn--primary btn--sm" data-act="mat-add-theory">' +
               icon('plus', 15) + 'Add</button>' +
@@ -1497,7 +1497,7 @@
               '<div style="flex:1;min-width:0">' +
                 '<b>' + plEn(grown.length, 'topic was', 'topics were') +
                 ' extended in the built-in cheat sheets</b><br>' +
-                U.esc(grown.map(function (x) { return x.title; }).slice(0, 6).join(', ')) +
+                Frac.html(grown.map(function (x) { return x.title; }).slice(0, 6).join(', ')) +
                 (grown.length > 6 ? ' and others' : '') +
               '</div>' +
               '<button class="btn btn--primary btn--sm" data-act="sheets-refresh-all">' +
@@ -1509,15 +1509,15 @@
               '<span>There is another topic with this title. Compare them and remove the extra one — ' +
               'the “Delete topic” button at the top.</span></div>'
             : '') +
-          (m.note ? '<div class="blk-text mb-3">' + U.esc(m.note) + '</div>' : '') +
+          (m.note ? '<div class="blk-text mb-3">' + Frac.html(m.note) + '</div>' : '') +
           (ql.length > 1
             ? (found.length
                 ? '<div class="sheet">' +
                   found.slice(0, 60).map(function (x) {
                     return '<div class="gcard">' +
                       '<button class="gcard__h gcard__h--go" data-act="sheet-open" data-arg="' +
-                        x.sheet.id + '">' + U.esc(x.sheet.title) +
-                        '<span class="gcard__grp">' + U.esc(x.rule.group || '') + '</span></button>' +
+                        x.sheet.id + '">' + Frac.html(x.sheet.title) +
+                        '<span class="gcard__grp">' + Frac.html(x.rule.group || '') + '</span></button>' +
                       '<div class="gcard__b">' + block(x.rule) + '</div>' +
                       '</div>';
                   }).join('') + '</div>' +
@@ -1560,7 +1560,7 @@
       return '<div class="card desk">' +
         '<div class="row" style="gap:10px;align-items:flex-start">' +
           '<div style="flex:1;min-width:0">' +
-            '<div class="desk__t">' + U.esc(d.title || 'Без назви') + '</div>' +
+            '<div class="desk__t">' + Frac.html(d.title || 'Без назви') + '</div>' +
             '<div class="row row--wrap" style="gap:7px;margin-top:7px">' +
               C.badge(meta.label, meta.badge) +
               (d.tag ? '<span class="muted small">' + U.esc(d.tag) + '</span>' : '') +
@@ -1575,7 +1575,7 @@
             'title="Редагувати">' + icon('edit', 16) + '</button>' +
         '</div>' +
         // довга нотатка згорнута до кількох рядків; дотик — розгорнути
-        (d.note ? '<div class="desk__n" data-act="note-more">' + U.esc(d.note) + '</div>' : '') +
+        (d.note ? '<div class="desk__n" data-act="note-more">' + Frac.html(d.note) + '</div>' : '') +
 
         /* Посилання й файли просто в картці, а не за ще одним натисканням:
            до справи повертаються саме по них — відкрити розділ підручника
@@ -1585,7 +1585,7 @@
             clampRows((d.links || []).map(function (l) {
               return '<a class="file-row" href="' + U.esc(l.url) + '" target="_blank" rel="noopener">' +
                 '<span class="file-row__i">' + icon('link', 15) + '</span>' +
-                '<span class="file-row__n truncate">' + U.esc(l.title || prettyUrl(l.url)) + '</span></a>';
+                '<span class="file-row__n truncate">' + (l.title ? Frac.html(l.title) : U.esc(prettyUrl(l.url))) + '</span></a>';
             }).concat((d.files || []).map(function (fl) {
               return '<button class="file-row" data-act="desk-file" data-arg="' + U.esc(fl.key) + '">' +
                 '<span class="file-row__i">' + icon('file', 15) + '</span>' +
@@ -1682,7 +1682,7 @@
       'Усі <span style="opacity:.6">' + all.length + '</span></button>' +
       topics.map(function (t) {
         return '<button class="chip' + (topic === t ? ' is-active' : '') + '" data-act="filter-topic" data-arg="' +
-          U.esc(t) + '">' + U.esc(t) + '</button>';
+          U.esc(t) + '">' + Frac.html(t) + '</button>';
       }).join('');
 
     var typeIcon = { link: 'link', file: 'file', note: 'note', theory: 'book' };
@@ -1701,13 +1701,13 @@
         '<div class="row" style="gap:12px;align-items:flex-start">' +
           '<div class="quick__icon" style="width:38px;height:38px">' + icon(typeIcon[m.type] || 'file', 19) + '</div>' +
           '<div style="flex:1;min-width:0">' +
-            '<div style="font-weight:700;font-size:15px;line-height:1.35">' + U.esc(m.title) + '</div>' +
+            '<div style="font-weight:700;font-size:15px;line-height:1.35">' + Frac.html(m.title) + '</div>' +
             '<div class="small muted" style="margin-top:3px">' + U.esc(typeLabel[m.type] || '') +
             (files.length ? ' · ' + U.pl(files.length, 'файл', 'файли', 'файлів') : '') + '</div>' +
           '</div>' +
           '<button class="icon-btn" data-act="mat-edit" data-arg="' + m.id + '">' + icon('edit', 16) + '</button>' +
         '</div>' +
-        (m.note ? '<div class="small muted pre-wrap" style="line-height:1.55">' + U.esc(m.note) + '</div>' : '') +
+        (m.note ? '<div class="small muted pre-wrap" style="line-height:1.55">' + Frac.html(m.note) + '</div>' : '') +
         (files.length
           ? '<div class="file-list">' + clampRows(files.map(function (f) {
               return '<button class="file-row" data-act="mat-file" data-arg="' + U.esc(f.key) + '">' +
@@ -1757,7 +1757,7 @@
           var open = Object.prototype.hasOwnProperty.call(matOpen, g.topic)
             ? matOpen[g.topic] : (!phone || groups.length === 1);
           return '<details class="mat-group" data-mg="' + U.esc(g.topic) + '"' + (open ? ' open' : '') + '>' +
-            '<summary class="mat-group__h">' + icon('chevronR', 15) + '<span class="truncate">' + U.esc(g.topic) + '</span>' +
+            '<summary class="mat-group__h">' + icon('chevronR', 15) + '<span class="truncate">' + Frac.html(g.topic) + '</span>' +
             '<span class="mat-group__n">' + g.items.length + '</span>' +
             '<button type="button" class="mat-group__add" data-act="mat-add" data-arg="' + U.esc(g.topic) + '" ' +
               'title="Додати матеріал у «' + U.esc(g.topic) + '»" aria-label="Додати матеріал у «' + U.esc(g.topic) + '»">' +
@@ -2428,7 +2428,7 @@
               'дошки не дійшли до сервера', 'дошок не дійшли до сервера'),
             'Вони є тут і нікуди не зникли, але на сервері їх немає — отже, ' +
             'на іншому пристрої й в учня цих уроків не існує.<br>' +
-            absent.slice(0, 6).map(function (b) { return '· ' + U.esc(boardName(b)); }).join('<br>') +
+            absent.slice(0, 6).map(function (b) { return '· ' + Frac.html(boardName(b)); }).join('<br>') +
             (absent.length > 6 ? '<br>· і ще ' + (absent.length - 6) : '') +
             '<div class="mt-2"><button class="btn btn--primary btn--sm" data-act="push-boards">' +
             'Відправити дошки на сервер</button></div>');
@@ -2484,7 +2484,7 @@
           stale.map(function (x) {
             var l = S.get('lessons', x.lessonId);
             var st = l ? S.get('students', l.studentId) : null;
-            return '· ' + U.esc((st ? st.name + ' — ' : '') + (l ? (l.topic || 'урок') + ', ' + U.fmtDate(l.date) : 'урок')) +
+            return '· ' + Frac.html((st ? st.name + ' — ' : '') + (l ? (l.topic || 'урок') + ', ' + U.fmtDate(l.date) : 'урок')) +
               ' <span class="muted">(' + U.esc(x.why) + ')</span>';
           }).join('<br>') +
           '<br>Кабінет дошле їх сам: по одному за хвилину, поки жодної дошки не відкрито.' +

@@ -87,7 +87,7 @@
       ? '<div class="tg-g__h">Фото — на дошку</div><div class="tg-g__photos">' + g.photos.map(function (it) {
           return '<label class="tg-ph"><input type="checkbox" checked data-tg-pick="' + U.esc(it.id) + '">' +
             '<span class="tg-ph__img" data-tg-th="' + U.esc(it.id) + '"></span>' +
-            (it.note ? '<span class="tg-ph__note truncate">' + U.esc(it.note) + '</span>' : '') + '</label>';
+            (it.note ? '<span class="tg-ph__note truncate">' + Frac.html(it.note) + '</span>' : '') + '</label>';
         }).join('') + '</div>' : '';
     var files = g.files.length
       ? '<div class="tg-g__h">Файли — у матеріали учня</div>' + g.files.map(function (it) {

@@ -70,6 +70,7 @@ function world(opts) {
   if (opts.folders !== false) ctx.showDirectoryPicker = function () { return Promise.resolve(disk); };
   ctx.RecSync = { mark: function () {}, markDeleted: function () {}, KINDS: [] };
   vm.createContext(ctx);
+  vm.runInContext(src('share/engine/frac.js'), ctx, { filename: 'frac.js' });
   ['matfolder', 'diskcopy', 'utils', 'store', 'components', 'forms', 'views-main'].forEach(function (n) {
     vm.runInContext(src('assets/js/' + n + '.js'), ctx, { filename: n + '.js' });
   });
@@ -428,13 +429,13 @@ scenario('Звичайний матеріал — теж «повернутьс�
 /* 12.12: панель казала «Cannot read properties of null», а про 11 посилань,
    що не відкривались після переїзду, не казала нічого. */
 scenario('Учень бачить старе: названо урок і причину, і сказано, що кабінет дошле сам', function () {
-  var w = world(), l = w.S.add('lessons', { studentId: w.st.id, date: '2026-08-01T18:00:00', topic: 'Вектори', status: 'done' });
+  var w = world(), l = w.S.add('lessons', { studentId: w.st.id, date: '2026-08-01T18:00:00', topic: 'Вектори й 1/2', status: 'done' });
   w.S.ensureBoard(l.id).share = { token: 'код' };
   var stale = [{ lessonId: l.id, why: 'сторінка лишилась на старому сервері, посилання не відкривається' }];
   w.ctx.V.staleForStudents = function () { return Promise.resolve(stale); };
   return w.card().then(function (rs) {
     var row = titled(rs, 'Учень бачить старе: 1 урок');
-    ok(row && /Родрік — Вектори, 01\.08\.26 \(сторінка лишилась на старому сервері/.test(row.text), 'хто, який урок і чому: ' + (row && row.text));
+    ok(row && /Родрік — Вектори й 1 ?2 ?, 01\.08\.26 \(сторінка лишилась на старому сервері/.test(row.text), 'хто, який урок (дріб — не рядком) і чому: ' + (row && row.text));
     ok(row && /дошле .*сам/.test(row.text), 'чекати нічого не треба робити');
     same(acts(row), 'fix-publish «Надіслати зараз»', 'а хто не хоче чекати — кнопка');
     stale = [];

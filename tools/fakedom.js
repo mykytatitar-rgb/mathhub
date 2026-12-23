@@ -45,6 +45,7 @@ function page(shown) {
     return {
       title: plain((/<h2[^>]*>([\s\S]*?)<\/h2>/.exec(wrap.innerHTML) || [])[1] || ''),
       text: plain(wrap.innerHTML),
+      html: function () { return wrap.innerHTML; },
       buttons: Object.keys(acts),
       isOpen: function () { return root.children.indexOf(wrap) >= 0; },
       find: function (sel) { return wrap.querySelector(sel); },

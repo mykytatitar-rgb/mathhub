@@ -41,6 +41,7 @@ function make(doc) {
     get hidden() { return 'hidden' in this.attrs; },
     set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; },
     get disabled() { return 'disabled' in this.attrs; },
+    set disabled(v) { if (v) this.attrs.disabled = ''; else delete this.attrs.disabled; },
     get name() { return this.attrs.name; },
     get type() { return this.attrs.type || (this.tag === 'input' ? 'text' : undefined); },
     get dataset() {
@@ -74,6 +75,7 @@ function make(doc) {
     querySelectorAll: function (sel) { return this.all(anyOf(sel)); },
     querySelector: function (sel) { return this.querySelectorAll(sel)[0] || null; },
     closest: function (sel) { var t = anyOf(sel); for (var e = this; e; e = e.parentNode) if (t(e)) return e; return null; },
+    appendChild: function (x) { x.parentNode = this; this.kids.push(x); return x; },
     contains: function (x) { for (; x; x = x.parentNode) if (x === this) return true; return false; },
     addEventListener: function (type, fn) { (this.on[type] = this.on[type] || []).push(fn); },
     removeEventListener: function () {},

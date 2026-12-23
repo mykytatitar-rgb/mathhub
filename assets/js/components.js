@@ -321,7 +321,7 @@
         (C.touchy() ? ' data-act="lesson-open" data-arg="' + lesson.id + '"' : '') + '>' +
       '<div class="lesson-row__date">' + icon('clock', 14) + U.fmtDateTime(lesson.date) +
       ' <span class="muted">· ' + U.fmtRelative(lesson.date) + '</span></div>' +
-      '<div class="lesson-row__title">' + U.esc(lesson.topic || 'Урок без теми') + '</div>' +
+      '<div class="lesson-row__title">' + Frac.html(lesson.topic || 'Урок без теми') + '</div>' +
       '<div class="lesson-row__meta">' + rowMeta(lesson, hw, opts, bst) + '</div>' +
       '</div>' +
       '<button class="btn ' + (bst ? 'btn--primary' : 'btn--ghost') +
@@ -339,7 +339,7 @@
       var overdue = h.status === 'assigned' && U.daysBetween(U.today(), h.dueDate) < 0;
       var sol = (h.solutions || []).length;
       return '<button class="les-hw__r" data-act="hw-edit" data-arg="' + h.id + '">' +
-        '<span class="les-hw__t">' + U.esc(h.title) + '</span>' +
+        '<span class="les-hw__t">' + Frac.html(h.title) + '</span>' +
         '<span class="small muted">до ' + U.esc(U.fmtDate(h.dueDate)) + '</span>' +
         // головне тут — чи надіслав учень розвʼязання, а не скільки фото в завданні
         (sol ? '<span class="sol-chip">' + icon('image', 12) + sol + '</span>' : '') +
@@ -715,8 +715,8 @@
       '<div class="modal' + (opts.wide ? ' modal--wide' : '') + '" role="dialog" aria-modal="true" ' +
         'aria-labelledby="mt-' + (++modalSeq) + '">' +
       '<div class="modal__head"><div style="flex:1;min-width:0">' +
-      '<h2 class="modal__title" id="mt-' + modalSeq + '">' + U.esc(opts.title) + '</h2>' +
-      (opts.sub ? '<div class="modal__sub">' + U.esc(opts.sub) + '</div>' : '') +
+      '<h2 class="modal__title" id="mt-' + modalSeq + '">' + Frac.html(opts.title) + '</h2>' +
+      (opts.sub ? '<div class="modal__sub">' + Frac.html(opts.sub) + '</div>' : '') +
       '</div>' + heads +
       (menuItems
         ? '<div class="modal__more"><button class="icon-btn" data-mmore aria-label="Ще дії" aria-expanded="false">' +
@@ -845,7 +845,7 @@
   C.confirm = function (title, text, onYes, yesLabel, noLabel, yesKind) {
     C.modal({
       title: title,
-      body: '<p style="line-height:1.6;color:var(--ink-2);margin:6px 0 18px">' + U.esc(text) + '</p>',
+      body: '<p style="line-height:1.6;color:var(--ink-2);margin:6px 0 18px">' + Frac.html(text) + '</p>',
       buttons: [
         { label: noLabel || 'Скасувати', kind: 'btn--ghost', act: 'no' },
         { label: yesLabel || 'Так, видалити', kind: yesKind || 'btn--danger', act: 'yes', onClick: onYes }

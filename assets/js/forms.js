@@ -489,7 +489,7 @@
       '<div class="row row--wrap" style="gap:6px 10px;color:var(--muted);font-size:13px;font-weight:600">' +
       icon('clock', 15) + U.fmtDateTime(ls.date) + ' · ' + U.fmtRelative(ls.date) +
       '<span class="spacer">' + U.money(ls.price || 0, S.lessonCur(ls)) + '</span></div>' +
-      '<div style="font-size:17px;font-weight:750;margin-top:8px">' + U.esc(ls.topic || 'Тема не вказана') + '</div>' +
+      '<div style="font-size:17px;font-weight:750;margin-top:8px">' + Frac.html(ls.topic || 'Тема не вказана') + '</div>' +
       (ls.status === 'cancelled' || ls.status === 'missed'
         ? '<div class="small" style="margin-top:8px;color:var(--muted)">Причина: <b>' + U.esc(S.lossReasonLabel(ls)) + '</b>' +
             (ls.cancelNote ? ' · ' + U.esc(ls.cancelNote) : '') + '</div>'
@@ -516,12 +516,12 @@
 
       (ls.notes ? '<div class="field"><label class="field__label">Конспект</label>' +
         '<div class="pre-wrap small" style="background:var(--blue-50);padding:14px 16px;border-radius:12px">' +
-        U.esc(ls.notes) + '</div></div>' : '') +
+        Frac.html(ls.notes) + '</div></div>' : '') +
 
       (hw.length ? '<div class="field"><label class="field__label">Домашнє завдання</label>' +
         hw.map(function (h) {
           return '<div class="row" style="background:#FBFCFE;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px">' +
-            '<div style="min-width:0"><div style="font-weight:650;font-size:14px">' + U.esc(h.title) + '</div>' +
+            '<div style="min-width:0"><div style="font-weight:650;font-size:14px">' + Frac.html(h.title) + '</div>' +
             '<div class="small muted" style="margin-top:3px">до ' + U.fmtDate(h.dueDate) + '</div></div>' +
             '<span class="spacer">' + C.hwBadge(h.status) + '</span></div>';
         }).join('') + '</div>' : '');
@@ -1564,7 +1564,7 @@
         var el = document.createElement('div');
         el.className = 'file-row';
         el.innerHTML = '<span class="file-row__i">' + icon('link', 16) + '</span>' +
-          '<span class="file-row__n truncate">' + U.esc(l.title || l.url) + '</span>' +
+          '<span class="file-row__n truncate">' + (l.title ? Frac.html(l.title) : U.esc(l.url)) + '</span>' +
           '<button type="button" class="icon-btn spacer" data-ldel="' + i +
           '" title="Прибрати">' + icon('x', 15) + '</button>';
         strip.insertBefore(el, row);
@@ -1631,7 +1631,7 @@
       }
       if (k === 'text' || k === 'warn' || k === 'item' || k === 'info') {
         p.innerHTML = r.note
-          ? U.esc(r.note)
+          ? Frac.html(r.note)
           : '<span class="muted small">' + t('текст', 'text') + '</span>';
         return;
       }

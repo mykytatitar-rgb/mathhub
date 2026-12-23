@@ -2525,14 +2525,8 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 /* і перед назвою функції, якщо вона не на початку: «sin α cos α», а не «sin αcos α» */
 .mf .mf-fn:not(:first-child) { padding-left: .14em; }
 
-/* Сам дріб лишається щільним: 1.32 потрібне тільки між перенесеними
-   рядками, а чисельник із знаменником мають стояти впритул.
-   Риска — на всю ширину дробу: доти вона була завширшки зі знаменник,
-   і в «(a + b)/2» підкреслювала лише плюс. */
-.mf-frac { display: inline-flex; flex-direction: column; text-align: center;
-           vertical-align: middle; margin: 0 .2em; line-height: 1.08; }
-.mf-num { padding: 0 .3em 1px; }
-.mf-den { padding: 1px .3em 0; border-top: 2px solid currentColor; }
+/* Дріб, корінь і дужки на всю його висоту — share/engine/frac.js (Frac.CSS): вигляд один і для
+   кабінету, і для сторінки учня. */
 
 /* ---- великі оператори: інтеграл, сума, границя -------------------------
 
@@ -2553,17 +2547,6 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 
 /* Диференціал прямий: у «dx» буква d означає дію, а не величину. */
 .mf-d { font-style: normal; }
-
-/* Рядок рівняється по виразу ПІД коренем, а знак тягнеться на всю його
-   висоту. Доти рівнявся по знаку: вираз провисав нижче за решту формули,
-   а біля дробу знак лишався малим угорі. Сам «√» є в тексті, але
-   намальований фоном — літера шрифту такою високою не буває. */
-.mf-root { display: inline-flex; line-height: 1.08; }
-.mf-root .mf-idx { font-size: .6em; transform: translateY(.12em); margin-right: -.3em; }
-.mf-root .mf-sign { width: .6em; overflow: hidden; text-indent: 1em;
-                    background: currentColor; print-color-adjust: exact;
-                    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M.6 12.4 3 11l2.6 7.8L9.6.9' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100%; }
-.mf-root .mf-under { align-self: baseline; border-top: 2px solid currentColor; padding: 2px .25em 0 .12em; }
 
 .mf-block { text-align: center; font-size: 20px; padding: 13px 14px; margin: 2px 0 10px;
             background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm);

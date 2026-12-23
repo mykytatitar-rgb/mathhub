@@ -52,6 +52,7 @@ var CODE = {
   './assets/js/ics.js': 'c575b2ef635e6b67',
   './assets/js/gcal.js': '0e15fe69f79641ae',
   './assets/js/tginbox.js': '6264272d5fe4fd8e',
+  './share/engine/frac.js': '',
   './assets/js/mathfmt.js': '5e335404e480c3cc',
   './assets/js/sheets-data.js': '379b2e8bd6872a29',
   './assets/js/imagestore.js': 'bab35e8ed4553f8b',

@@ -11,7 +11,10 @@
    Свій маленький набір, а не готова бібліотека. KaTeX важить більше, ніж уся
    ця програма разом, і тягне за собою шрифти з чужого сервера. Тут потрібна
    шкільна математика, а не журнальна стаття: степені, індекси, дроби,
-   корені й десяток знаків. Це вміщається у сто рядків і працює без мережі. */
+   корені й десяток знаків. Це вміщається у сто рядків і працює без мережі.
+
+   Дріб — завжди з горизонтальною рискою, хоч би як його записали: a/b, ½ чи
+   \frac{a}{b}. Де в рядку дріб — вирішує share/engine/frac.js. */
 
 (function () {
   'use strict';
@@ -41,7 +44,7 @@
     leq: '≤', geq: '≥', neq: '≠', leqslant: '≤', geqslant: '≥',
     nleq: '≰', ngeq: '≱', dots: '…', dotsc: '…', dotsb: '⋯',
     vdots: '⋮', ddots: '⋱', prime: '′', square: '□', blacksquare: '■',
-    leftarrow: '←', rightarrow: '→', longrightarrow: '⟶', longleftarrow: '⟵',
+    leftarrow: '←', rightarrow: '→', longrightarrow: '⟶', longleftarrow: '⟵', slash: '/',
     implies: '⇒', impliedby: '⇐', iff: '⇔',
     zeta: 'ζ', eta: 'η', iota: 'ι', kappa: 'κ', nu: 'ν', xi: 'ξ',
     rho: 'ρ', tau: 'τ', upsilon: 'υ', chi: 'χ', psi: 'ψ',
@@ -104,12 +107,35 @@
     return { body: s[i], end: i + 1 };
   }
 
+  /** Чисельник чи знаменник: {група} або один знак — «\frac12» це ½. */
+  function readPart(s, i) {
+    while (s.charAt(i) === ' ') i++;
+    return /\d/.test(s.charAt(i)) ? { body: s.charAt(i), end: i + 1 } : readArg(s, i);
+  }
+
+  /** Дужка, що відкривається в s[i], якщо всередині є дріб: вона стає заввишки з нього, а показник — угорі. */
+  function readTall(s, i) {
+    var p = /[([\\⌊⌈]/.test(s.charAt(i)) && Frac.pair(s, i);
+    if (!p || !/\\[dtc]?frac/.test(s.slice(p.a, p.b))) return null;
+    var at = { '^': '', '_': '' };
+    for (var k; (k = s.charAt(p.end)) && k in at && !at[k];) { var arg = readArg(s, p.end + 1); at[k] = parse(arg.body); p.end = arg.end; }
+    return { html: Frac.view.par(bracket(p.o), bracket(p.c), parse(s.slice(p.a, p.b)), at['^'], at._), end: p.end };
+  }
+
+  /** «\left\lfloor» → «⌊», «\right.» → нічого: сам знак дужки. */
+  function bracket(tex) {
+    var b = tex.replace(/^\\(?:left|right)(?![a-z])\s*/, '').replace(/^\\([a-zA-Z]+)$/, function (_, n) { return SYM[n] || ''; });
+    return b === '.' ? '' : b.replace(/^\\/, '');
+  }
+
   function parse(s) {
     var out = '';
     var i = 0;
 
     while (i < s.length) {
       var c = s.charAt(i);
+      var br = readTall(s, i);
+      if (br) { out += br.html; i = br.end; continue; }
 
       if (c === '\\') {
         /* Проміжки й екрановані знаки. Без цього \\, перетворювалося на
@@ -132,14 +158,11 @@
         var name = m[1];
         i += m[0].length;
 
-        if (name === 'frac') {
-          var a = readGroup(s, i);
-          var b = readGroup(s, a.end);
+        if (/^[dtc]?frac$/.test(name)) {
+          var a = readPart(s, i);
+          var b = readPart(s, a.end);
           i = b.end;
-          out += '<span class="mf-frac">' +
-                   '<span class="mf-num">' + parse(a.body) + '</span>' +
-                   '<span class="mf-den">' + parse(b.body) + '</span>' +
-                 '</span>';
+          out += Frac.view.frac(parse(a.body), parse(b.body));
           continue;
         }
 
@@ -255,11 +278,7 @@
           }
           var g = readGroup(s, i);
           i = g.end;
-          out += '<span class="mf-root">' +
-                   (idx ? '<span class="mf-idx">' + parse(idx) + '</span>' : '') +
-                   '<span class="mf-sign">√</span>' +
-                   '<span class="mf-under">' + parse(g.body) + '</span>' +
-                 '</span>';
+          out += Frac.view.root(parse(g.body), idx && parse(idx));
           continue;
         }
 
@@ -366,7 +385,7 @@
     var s = String(src == null ? '' : src);
     if (!s.trim()) return '';
     SHORT.forEach(function (r) { s = s.replace(r[0], r[1]); });
-    return '<span class="mf">' + parse(s) + '</span>';
+    return '<span class="mf">' + parse(Frac.tex(s)) + '</span>';
   };
 
   /**
@@ -382,6 +401,7 @@
   M.text = function (src) {
     var str = String(src == null ? '' : src);
     if (!str.trim()) return '';
+    if (isFormula(str)) return M.render(str);
 
     var out = '';
     var at = 0;
@@ -447,11 +467,13 @@
       .replace(/[ \t]{2,}/g, ' ').trim();
   };
 
-  /** Слова навколо формул: екранування плюс перенесення рядків. */
-  function plain(t) {
-    if (!t) return '';
-    return t.replace(/[&<>"]/g, esc).replace(/\n/g, '<br>');
+  /** Відповідь із банку — «(-1+\sqrt{7})/2» — теж формула, хоч доларів довкола немає: жодного слова в ній. */
+  function isFormula(s) {
+    return /[\\/^_]/.test(s) && !/[$\nА-Яа-яІіЇїЄєҐґ]|\\[()[\]]|:\/\/|\[asy\]/.test(s) && !/[A-Za-z]{3}/.test(s.replace(/\\[a-zA-Z]+/g, ''));
   }
+
+  /** Слова навколо формул: екранування, дроби з рискою і перенесення рядків. */
+  function plain(t) { return Frac.html(t).replace(/\n/g, '<br>'); }
 
   /** Те саме, але цілим блоком по центру — для головної формули картки. */
   M.block = function (src) {

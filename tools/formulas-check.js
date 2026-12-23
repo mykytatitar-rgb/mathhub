@@ -18,14 +18,15 @@ var path = require('path');
 var vm = require('vm');
 
 var root = path.join(__dirname, '..');
-var ctx = { window: {}, console: console };
-ctx.window.window = ctx.window;
+var ctx = { console: console };
+ctx.window = ctx;                     // як у браузері: window — це й є глобальний обʼєкт
 vm.createContext(ctx);
 
 function load(rel) {
   vm.runInContext(fs.readFileSync(path.join(root, rel), 'utf8'), ctx, { filename: rel });
 }
 
+load('share/engine/frac.js');
 load('assets/js/mathfmt.js');
 load('assets/js/mathmap-data.js');
 var app = fs.readFileSync(path.join(root, 'assets/js/app.js'), 'utf8');

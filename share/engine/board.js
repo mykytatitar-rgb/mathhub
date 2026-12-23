@@ -1569,6 +1569,70 @@
       .sort(function (a, b) { return a === it.p1 ? -1 : b === it.p1 ? 1 : Math.abs(a - 1) - Math.abs(b - 1); })[0];
   };
 
+  /* Висота кривої через кожну тисячну рамки — раз на формулу й вікно, а не щокадру: точку ж катають. */
+  function heightsOf(ex, W) {
+    return once(['run', ex, W.xa, W.xb].join('\n'), function () {
+      for (var f = fnOf(ex), out = [], i = 0; i <= 1000; i++) out.push(f(W.xa + (W.xb - W.xa) * i / 1000));
+      return out;
+    });
+  }
+
+  /** Де крива проходить крізь висоту y (діленням навпіл); стрибок і розрив — не проходить. */
+  function passes(f, W, list, y) {
+    var h = (W.xb - W.xa) / 1000, out = [];
+    for (var i = 1; i < list.length; i++) {
+      if (isNaN(list[i - 1]) || isNaN(list[i]) || (list[i - 1] < y) === (list[i] < y)) continue;
+      var lo = W.xa + h * (i - 1), hi = lo + h, up = list[i] >= y;
+      for (var k = 0; k < 50; k++) { var mid = (lo + hi) / 2; if ((f(mid) >= y) === up) hi = mid; else lo = mid; }
+      if (Math.abs(f(hi) - f(lo)) < 1e-6 * Math.max(1, Math.abs(y))) out.push(hi);
+    }
+    return out;
+  }
+
+  /** Рівні ділянки кривої на висоті y: [[від, до], …]. Там підходить кожен x: |x − 1| + |x + 1| = 2 на [−1; 1]. */
+  function levels(f, W, list, y) {
+    var h = (W.xb - W.xa) / 1000, out = [], from = 0;
+    function on(v) { return Math.abs(v - y) <= 1e-12 * Math.max(1, Math.abs(y)); }
+    // край ділянки: k — останній її крок, s — куди від неї йти; за краєм крива відходить одразу, а не поволі, як x²⁰
+    function end(k, s) {
+      var a = W.xa + h * k, b = a + s * h;
+      if (k === 0 || k === 1000) return a;
+      if (Math.abs(f(b + s * h) - y) < 1e-6) return NaN;
+      for (var i = 0; i < 50; i++) { var mid = (a + b) / 2; if (on(f(mid))) a = mid; else b = mid; }
+      return a;
+    }
+    list.concat(NaN).forEach(function (v, i) {
+      if (on(v)) return;
+      var seg = i - from > 3 && [end(from, -1), end(i - 1, 1)];
+      if (seg && !isNaN(seg[0] + seg[1])) out.push(seg);
+      from = i + 1;
+    });
+    return out;
+  }
+
+  /** Вершини, що лише торкаються висоти y: по обидва боки крива йде в той самий бік. */
+  function touches(ex, f, m, y) {
+    var W = m.win, d = (W.xb - W.xa) / 400;
+    return stopsOf(ex, W).filter(function (v) {
+      var l = f(v - d) - f(v), r = f(v + d) - f(v);
+      return Math.abs(f(v) - y) * m.ky < 0.5 && l * r > 0;
+    });
+  }
+
+  /** Де ще крива ex має те саме значення, що й у точці x0: at — окремі x, flat — цілі відрізки. */
+  function sameValue(ex, m, x0) {
+    var f = fnOf(ex), W = m.win, y = f(x0), near = (W.xb - W.xa) / 200, list = heightsOf(ex, W), flat = levels(f, W, list, y), at = [];
+    function add(gap) {
+      return function (x) {
+        var known = at.concat(x0).some(function (v) { return Math.abs(v - x) < (v === x0 ? near / 4 : gap); });
+        if (!known && inFrame(f, W, x) && !flat.some(function (s) { return x > s[0] - near && x < s[1] + near; })) at.push(x);
+      };
+    }
+    passes(f, W, list, y).forEach(add(near / 4));
+    touches(ex, f, m, y).forEach(add(near * 3));               // нижче вершини крива вже пройшла висоту двічі — третьої точки там немає
+    return { at: at.sort(function (a, b) { return a - b; }), flat: flat };
+  }
+
   /** Сума прямокутників під першою функцією: rn — скільки, rk — де беруть висоту. */
   function drawRiemann(ctx, it, m, f, fsz) {
     var a = typeof it.ia === 'number' ? it.ia : 0, b = typeof it.ib === 'number' ? it.ib : 2;
@@ -1711,24 +1775,24 @@
     ctx.restore();
   }
 
-  /* Кружок у точці (x, y) графіка з пунктиром до обох осей — щоб було видно, звідки береться число. */
-  function drawDot(ctx, it, m, fsz, x, y, color, name) {
+  /* Кружок у точці (x, y) графіка з пунктиром до обох осей — щоб було видно, звідки береться число.
+     also — інші x на тій самій висоті: рівна лінія йде крізь усіх, і в кожного свій кружок. */
+  function drawDot(ctx, it, m, fsz, x, y, color, name, also) {
     if (isNaN(y)) return null;
     var px = m.sx(x), py = m.sy(y), dot = Math.max(3.5, (it.w || 2) * 1.7);
+    var at = [x].concat(also || []).map(function (v) { return m.sx(v); }), far = at.concat(m.sx(0));
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = Math.max(1.2, (it.w || 2) * 0.7);
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
-    ctx.moveTo(px, py); ctx.lineTo(px, m.sy(0));
-    ctx.moveTo(px, py); ctx.lineTo(m.sx(0), py);
+    at.forEach(function (v) { ctx.moveTo(v, py); ctx.lineTo(v, m.sy(0)); });
+    ctx.moveTo(Math.max.apply(null, far), py); ctx.lineTo(Math.min.apply(null, far), py);
     ctx.stroke();
     ctx.setLineDash([]);
 
     ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(px, py, dot, 0, Math.PI * 2);
-    ctx.fill();
+    at.forEach(function (v) { ctx.beginPath(); ctx.arc(v, py, dot, 0, Math.PI * 2); ctx.fill(); });
 
     if (name) {
       ctx.font = '600 ' + fsz + 'px "Source Serif 4", Georgia, serif';
@@ -1742,12 +1806,17 @@
     return [px, py];
   }
 
-  /* Одна точка (it.one), що котиться по графіку: з координатами, а коли просять — і з дотичною. */
+  /* Одна точка (it.one), що котиться по графіку: з координатами, а коли просять — і з дотичною.
+     І всі інші x з тим самим значенням: одному y може відповідати кілька іксів. */
+  /** Чи показувати їх: як просили (it.same), а не просили — так, поки немає дотичної: вона про одну точку. */
+  Board.showsAll = function (it) { return it.same == null ? !it.tan : it.same !== 0; };
+
   function drawOnePoint(ctx, it, m, fsz) {
     var g = dotFn(it), fn = fnOf(g.ex), W = m.win, x = planeP1(it);
     if (!fn || !inFrame(fn, W, x)) return;                // масштаб осей змінили — точка поза рамкою
-    var y = fn(x), k = it.tan ? Plot.slopeAt(fn, x) : NaN;
-    drawDot(ctx, it, m, fsz, x, y, '#17B26A');
+    var y = fn(x), k = it.tan ? Plot.slopeAt(fn, x) : NaN, all = Board.showsAll(it) ? sameValue(g.ex, m, x) : { at: [], flat: [] }, also = all.at;
+    drawFlat(ctx, it, m, y, all.flat);
+    drawDot(ctx, it, m, fsz, x, y, '#17B26A', '', also);
     if (!isNaN(k)) {
       drawCurve(ctx, it, m, function (t) { return y + k * (t - x); }, '#F79009');
       ctx.save();
@@ -1755,7 +1824,19 @@
       ctx.fillText(primeOf(g) + '(' + num2(x) + ') = ' + num2(k), m.x1 + fsz * 0.6, m.y1 + fsz * 0.5);
       ctx.restore();
     }
-    labelPoint(ctx, it, m, fsz, x, y, '(' + num2(x, digitsOf(W.xb - W.xa)) + '; ' + num2(y, digitsOf(W.yb - W.ya)) + ')');
+    function name(v) { return num2(v, digitsOf(W.xb - W.xa)); }
+    function full(v) { return '(' + name(v) + '; ' + num2(y, digitsOf(W.yb - W.ya)) + ')'; }
+    labelPoint(ctx, it, m, fsz, x, y, full(x));
+    if (also.length <= 12) also.forEach(function (v) { labelPoint(ctx, it, m, fsz, v, y, also.length <= 3 ? full(v) : name(v)); });
+    all.flat.forEach(function (s) { if (s[0] > W.xa && s[1] < W.xb) labelPoint(ctx, it, m, fsz, (s[0] + s[1]) / 2, y, 'x ∈ [' + name(s[0]) + '; ' + name(s[1]) + ']'); });
+  }
+
+  /** Рівні ділянки на висоті y — широкою світлою смугою по самій кривій. */
+  function drawFlat(ctx, it, m, y, flat) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(23,178,106,.35)'; ctx.lineWidth = Math.max(8, (it.w || 2) * 4); ctx.lineCap = 'round';
+    flat.forEach(function (s) { ctx.beginPath(); ctx.moveTo(m.sx(s[0]), m.sy(y)); ctx.lineTo(m.sx(s[1]), m.sy(y)); ctx.stroke(); });
+    ctx.restore();
   }
 
   /**

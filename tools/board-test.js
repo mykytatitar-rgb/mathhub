@@ -2187,7 +2187,7 @@ scenario('Віддалили осі — синус лишається синус
 
 /* 22.12: «хочу мати змогу і просто точку катати по графіку», «і бачити координати цієї точки». */
 scenario('Точка котиться по графіку й показує свої координати', function () {
-  var DOT = { dot: 1, pts: 1, one: 1, tan: 0, sec: 0, quot: 0, hlab: 0, cross: 0, leg: 0 };
+  var DOT = { dot: 1, pts: 1, one: 1, same: 0, tan: 0, sec: 0, quot: 0, hlab: 0, cross: 0, leg: 0 };
   function desk(exs, o) {
     var e = engine({ plot: true }), b = e.b, g = b.addGraph(exs);
     b.setGraph(g, Object.assign({ xa: -5, xb: 5, ya: -3, yb: 5, a: [100, 100, 900, 740 ] }, DOT, { p1: 1 }, o));     // 80 px на одиницю
@@ -2256,6 +2256,57 @@ scenario('Точка котиться по графіку й показує св
   same([start('x^2'), start('x^2', { p1: 1.5 }), start('ln(x-2)') > 2, start('x^2+20') !== null, start('-1/x')].join(), '1,1.5,true,true,1', 'спершу — біля x = 1, але там, де криву видно');
 });
 
+/* 23.12 (скрин y = 0,5x² − x − |x − 1| + 1): «бачити що на одне значення може бути одночасно два або більше значень іксів». */
+scenario('Одне значення — кілька іксів: точка показує їх усі', function () {
+  /** Рамка −5…5 на −3…5, 80 px на одиницю, нуль — (500, 500). → що написано біля точок, де кружки, які пунктири. */
+  function look(exs, x, o) {
+    var e = engine({ plot: true }), b = e.b, g = b.addGraph(exs);
+    b.setGraph(g, Object.assign({ xa: -5, xb: 5, ya: -3, yb: 5, a: [100, 100, 900, 740], pts: 1, one: 1, p1: x, cross: 0, leg: 0, grid: 0, nums: 0, auto: 0 }, o));
+    b.clearSelection(); b.slide.bg = 'blank'; paint = []; b.render(); frameNow(b);
+    var p = paint, lines = [], wide = '', at = null, W = [g.xa, g.xb]; paint = null;
+    function u(px) { return Math.round((W[0] + (px - 100) * (W[1] - W[0]) / 800) * 100) / 100; }
+    p.forEach(function (s) {
+      if (s.op === 'moveTo') at = s.a;
+      if (s.op === 'lineTo') { if (s.c === '#17B26A') lines.push([at, s.a]); if (/^rgba\(23,178,106/.test(s.c)) wide = u(at[0]) + '…' + u(s.a[0]); at = s.a; }              // зелене — від точки до осей
+    });
+    return {
+      wide: wide,
+      said: p.filter(function (s) { return s.op === 'fillText' && /\d/.test(s.a[0]); }).map(function (s) { return s.a[0]; }).join(' '),
+      dots: p.filter(function (s) { return s.op === 'arc'; }).map(function (s) { return u(s.a[0]); }).sort(function (a, c) { return a - c; }).join(' '),
+      down: lines.filter(function (l) { return l[0][0] === l[1][0]; }).map(function (l) { return u(l[0][0]); }).sort(function (a, c) { return a - c; }).join(' '),
+      across: lines.filter(function (l) { return l[0][1] === l[1][1] && l[0][0] !== l[1][0]; }).map(function (l) { return [u(l[1][0]), u(l[0][0])].join('…'); }).join(' ')
+    };
+  }
+  var his = '0.5x^2-x-|x-1|+1', s = look([his], 4.38);
+  same(s.said, '(4,38; 2,83) (−2,38; 2,83)', 'його графік: на 2,83 — два ікси, обидва підписано');
+  same([s.dots, s.down, s.across].join(' | '), '-2.38 4.38 | -2.38 4.38 | -2.38…4.38', 'кружок і пунктир униз — у кожного, а рівна лінія — одна, крізь усі');
+  same(look([his], 1).said, '(1; 0,5) (−1; 0,5) (3; 0,5)', 'на гострій вершині — уже три');
+  same(look([his], 0).said, '(0; 0) (2; 0)', 'друга западина лише торкається тієї самої висоти — її теж видно');
+  same(look([his], 0.6).dots, '-0.6 0.6 1.4 2.6', 'нижче за вершину — чотири');
+  same(look(['x^3-3x'], 2).said, '(2; 2) (−1; 2)', 'кубічна: дотик у вершині');
+  same([look(['x^3'], 1.2).dots, look(['x^2'], 0).dots, look(['1/x'], 1).dots, look(['floor(x)'], 2.4).dots].join(' | '), '1.2 | 0 | 1 | 2.4', 'іншого ікса немає — нічого й не вигадано; розрив і сходинка — не точки');
+  same(look(['tg x'], 0.5).dots, '-2.64 0.5 3.64', 'тангенс: через період, а не на асимптотах');
+  same(look(['floor(x)-x/2'], 1.5).dots, '1.5', 'крива перестрибнула цю висоту, а не пройшла крізь неї — точки немає');
+  same(look(['1/x'], 60, { xa: -100, xb: 100 }).dots, '60', 'майже така сама висота — ще не та сама');
+  same(look([his], 2.998).dots, '-1 1 3', 'трохи нижче гострої вершини: два ікси зливаються в один кружок, третього поверх них немає');
+  s = look(['sin x'], 0.52, { xa: -10, xb: 10 });
+  same(s.dots.split(' ').length, 7, 'синус: усі сім у кадрі: ' + s.dots);
+  same(s.said.split(' ').slice(0, 2).join(' ') + ' ' + s.said.split(' ').slice(2).sort().join(' '), '(0,52; 0,5) ' + ['2,62', '6,8', '8,9', '−3,66', '−5,76', '−9,94'].sort().join(' '), 'коли їх багато — біля решти лише x');
+  same(look(['sin(10x)'], 0.05).said, '(0,05; 0,48)', 'а коли десятки — числа б лише заважали');
+  same(look(['x^2', '4-x'], 1).dots, '-1 1', 'лише на своїй кривій');
+  same([look([his], 4.38, { same: 0 }).said, look([his], 4.38, { same: 0 }).across].join(' '), '(4,38; 2,83) 0…4.38', 'вимкнули «Усі x» — одна точка, як була');
+
+  // рівна ділянка: іксів безліч — видно весь відрізок
+  s = look(['|x-1|+|x+1|'], 0.4);
+  same([s.said, s.dots].join(' | '), '(0,4; 2) x ∈ [−1; 1] | 0.4', 'на рівній ділянці — відрізок, а не сотня кружків');
+  same(s.wide, '-1…1', 'і його підсвічено на самій кривій');
+  same([look(['|x-1|+|x+1|'], -2).wide, look(['|x-1|+|x+1|'], -2).dots].join(' | '), ' | -2 2', 'вище за неї — два звичайні ікси');
+  s = look(['|x+1|-|x-1|'], 3); same([s.dots, s.wide].join(' | '), '3 | 1…5', 'крива піднялась на рівну ділянку — на її початку не з’являється окремий кружок');
+  same(look(['x^20'], 0).wide, '', 'x²⁰ біля нуля лише здається рівним');
+  s = look(['0x+2'], 1); same([s.said, s.dots, s.wide].join(' | '), '(1; 2) | 1 | -5…5', 'стала: підходить кожен x, меж немає — то й чисел немає');
+  s = look(['|x|+|x-2|-x'], 3); same([s.said, s.wide].join(' | '), '(3; 1) (1; 1) | ', 'рівної ділянки на цій висоті немає');
+});
+
 /* 22.12 (скрин): «в мене функція це буква "а", а не "у"» — параметр у площині xOa. */
 scenario('Функцію названо «a» — так і в підписі, і біля осі', function () {
   var e = engine({ plot: true }), b = e.b, g = b.addGraph(['a = x^2 - x - 1']);
@@ -2287,7 +2338,7 @@ scenario('Функцію названо «a» — так і в підписі, �
 scenario('Точку котять — учень бачить це одразу, а не коли її відпустили', function () {
   var sent = [], due = [], e = engine({ plot: true, setTimeout: function (fn) { due.push(fn); return due.length; } }), b = e.b, g = b.addGraph(['x^2', '4 - x']);
   function wait() { due.splice(0).forEach(function (fn) { fn(); }); }
-  b.setGraph(g, { xa: -5, xb: 5, ya: -3, yb: 5, a: [100, 100, 900, 740], pts: 1, one: 1, p1: 1, cross: 0, leg: 0 });
+  b.setGraph(g, { xa: -5, xb: 5, ya: -3, yb: 5, a: [100, 100, 900, 740], pts: 1, one: 1, p1: 1, same: 0, cross: 0, leg: 0 });
   b.opts.onRoll = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
   function to(x, y) { b._pointerMove(penEv(pid, 500 + 80 * x, 500 - 80 * y)); }
   pid++; wait();

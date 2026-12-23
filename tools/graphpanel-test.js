@@ -234,11 +234,11 @@ scenario('«Точка» — без дотичної й з координата�
   function on() { return d.graph.querySelectorAll('.graph-chip.is-on').map(function (c) { return c.textContent; }).filter(function (n) { return /Точка|Дотична/.test(n); }).join('+'); }
   d.write(0, 'x^2');
   d.press('Точка');
-  same([d.said(), on()].join(' — '), '(1; 1) | x | y | y = x² — Точка', 'увімкнули — точка і її координати');
+  same([d.said(), on()].join(' — '), '(1; 1) | (−1; 1) | x | y | y = x² — Точка', 'увімкнули — точка і її координати');
   d.press('Дотична');
   same([d.said(), on()].join(' — '), '(1; 1) | f ′(1) = 2 | x | y | y = x² — Точка+Дотична', 'дотична — в ній же');
   d.press('Дотична');
-  same([d.said(), on()].join(' — '), '(1; 1) | x | y | y = x² — Точка', 'дотичну вимкнули — точка лишилась');
+  same([d.said(), on()].join(' — '), '(1; 1) | (−1; 1) | x | y | y = x² — Точка', 'дотичну вимкнули — точка лишилась');
   d.press('Точка');
   same([d.said(), on()].join(' — '), 'x | y | y = x² — ', 'вимкнули й точку');
   d.press('Дотична');
@@ -246,7 +246,14 @@ scenario('«Точка» — без дотичної й з координата�
   d.press('Точка');
   same(on(), '', 'прибрали точку — і дотичної немає');
   d.press('Точка');
-  same([d.said(), on()].join(' — '), '(1; 1) | x | y | y = x² — Точка', 'точку повернули — без дотичної');
+  same([d.said(), on()].join(' — '), '(1; 1) | (−1; 1) | x | y | y = x² — Точка', 'точку повернули — без дотичної');
+  function has() { return d.graph.querySelectorAll('.graph-chip').some(function (c) { return c.textContent === 'Усі x'; }); }
+  function all() { return [d.said().split(' | ').length - 3, d.graph.querySelectorAll('.graph-chip.is-on').some(function (c) { return c.textContent === 'Усі x'; })].join(); }
+  same(all(), '2,true', '«Усі x» увімкнено одразу: одному y — два ікси');
+  d.press('Усі x'); same(all(), '1,false', 'вимкнули — лишилась одна точка');
+  d.press('Усі x'); same(all(), '2,true', 'і назад');
+  d.b.setGraph(d.b.items()[0], { same: undefined }); d.press('Дотична'); d.press('Усі x'); same(d.said().indexOf('(−1; 1)') >= 0, true, 'з дотичною їх немає, та попросили — є');
+  d.press('Дотична'); d.press('Точка'); same(has(), false, 'без точки й кнопки немає'); d.press('Точка');
   d.write(0, 'ln(x-2)');
   ok(/^\(2,\d+; −?\d/.test(d.said()), 'формулу змінили, за x = 1 кривої вже немає — точка там, де вона є: ' + d.said());
   d.press('Новий графік'); d.write(0, 'ln(x-3)'); d.press('Точка');

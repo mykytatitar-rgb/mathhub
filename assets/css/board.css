@@ -978,15 +978,6 @@
 .board-empty-hint b { display: block; font-size: 16px; color: var(--muted); margin-bottom: 8px; font-weight: 700; }
 .board-empty-hint span { font-size: 13px; line-height: 1.6; }
 
-/* ---------- Індикатор дошки у списках ---------- */
-
-.board-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 11px; border-radius: 999px;
-  background: var(--violet-bg); color: #5B3FD6;
-  font-size: 12px; font-weight: 650;
-}
-
 /* ---------- Адаптив ---------- */
 
 @media (max-width: 900px) {

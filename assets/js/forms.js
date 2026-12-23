@@ -350,8 +350,8 @@
             return false;                       // вікно уроку лишається відкритим
           } } : null,
         !isNew ? { label: 'Видалити', kind: 'btn--danger', act: 'del', onClick: function () {
-          // дошки сюди ще не доїхали — урок сам каже, що вона є (огляд v274)
-          var bst = S.boardStats(id), board = bst ? !bst.empty : !!data.hasBoard;
+          // дошки сюди ще не доїхали — урок сам каже, що вона є (огляд v274); складена на дошку учня лишається там
+          var bst = S.boardStats(id), board = !data.folded && (bst ? !bst.empty : !!data.hasBoard);
           C.confirm('Видалити урок?',
             'Запис про урок буде вилучено назавжди.' +
             (board ? ' Разом з ним зникне дошка учня' + (bst ? ': ' + U.pl(bst.slides, 'слайд', 'слайди', 'слайдів') : '') +

@@ -246,14 +246,14 @@ scenario('Сторінка учня: «Дошка» — на сьогодніш�
   var w = world(), st = w.student('Аня'), first = w.lesson(st, '2026-09-11T09:00:00');
   var today = plan(w, st, '2026-12-13T09:00:00'), next = plan(w, st, '2026-12-16T09:00:00');
   w.local.setItem('mathhub.lessonSort', 'board');              // так було обрано в Микити
-  function opens(html) { return (/data-act="board-open" data-arg="([^"]+)"/.exec(html || '') || [])[1]; }
+  function top(html) { return (/data-lesson="([^"]+)"/.exec(html || '') || [])[1]; }
   var page = w.V.student(st);
   same(heroBoard(w, page), '#/board/' + today, 'угорі сторінки учня — «Дошка», і відкриває вона сьогоднішній урок');
   same(header(w, today), { sub: 'Аня · 13.12.26 09:00', done: today, on: false }, 'шапка й «Проведено» — про сьогоднішній');
   ok(!/Архів дошок/.test(page), 'архіву з одним рядком «11.09» немає: дошка одна — й вона під кнопкою «Дошка»');
   var tab = w.V.student(st, 'lessons').split('class="tabs')[1];
   ok(!/Останні дошки/.test(tab), 'в «Уроках» немає переліку «останніх дошок» — дошка одна');
-  same(opens(tab), today, 'уроки — за датою: першим сьогоднішній, а не 11.09');
+  same(top(tab), today, 'уроки — за датою: першим сьогоднішній, а не 11.09');
   ok(first !== today && !heroBoard(w, w.V.student(w.student('Новий'))), 'новий учень без уроків — кнопки «Дошка» немає, бо нема й уроку');
 
   /* Огляд 16.12: сторінку лишили відкритою на ніч — уранці «Дошка» веде на
@@ -324,8 +324,21 @@ scenario('Видаляють урок, під яким дошка учня, та
   ok(/зникне дошка учня\..*скасуйте урок замість видалення/.test(w.win.text), 'вікно: ' + w.win.text);
 });
 
-/* У пʼяти учнів дошок кілька — з часів, коли в кожного уроку була своя. */
-scenario('Окремі давні дошки лишаються на своїх уроках, і видно, яку відкрив новий урок', async function () {
+/* 23.12: «прибери купу дошок на кожен урок». Дошка в учня одна, а біля кожного
+   уроку стояла своя кнопка «Дошка» — вісім уроків виглядали вісьмома дошками. */
+scenario('Сторінка учня: «Дошка» одна, угорі, а не біля кожного уроку', async function () {
+  var w = world(), st = w.student('Аня');
+  w.lesson(st, '2026-09-05T18:00:00'); w.lesson(st, '2026-12-05T18:00:00'); plan(w, st, '2026-12-13T19:00:00');
+  await w.minutes(1);
+  ['overview', 'lessons'].forEach(function (tab) {
+    var html = w.V.student(st, tab), n = html.split('data-act="board-open"').length - 1;
+    same([n, /Архів дошок|board-chip/.test(html), !!heroBoard(w, html)], [0, false, true], tab + ': у списках дошок немає, а вгорі вона є');
+  });
+  same(w.S.boardsOf(st).length, 1, 'дошка справді одна: вересневу складено на неї слайдом');
+});
+
+/* Поки дошки не складено (немає звʼязку) — вони, як і були, на своїх уроках. */
+scenario('Окремі давні дошки до складання — на своїх уроках, і видно, яку відкрив новий урок', async function () {
   var w = world(), st = w.student('Аня'), old = w.lesson(st, '2026-09-05T18:00:00');
   await w.wait(MINUTE);
   var home = w.lesson(st, '2026-12-05T18:00:00');
@@ -334,16 +347,18 @@ scenario('Окремі давні дошки лишаються на своїх 
   same(header(w, next).sub, 'Аня · 13.12.26 19:00 · дошка від 05.12.26', 'новий — останню, і сказано, від якого вона уроку');
   var archive = (w.V.student(st).split('Архів дошок')[1] || '').split('data-act="board-open" data-arg="').slice(1).map(function (s) { return s.split('"')[0]; });
   same(archive, [old], 'в архіві дошок — лише давня окрема, і веде на свій урок; дошка учня — під кнопкою «Дошка»');
+  void home;
+});
 
-  /* Огляд 16.12: «N слайдів» і виділена «Дошка» висіли лише на уроці, з якого
-     дошку учня почали, — наче дошка лише в нього, а в решти уроків її немає. */
-  var rows = w.V.student(st, 'lessons');
-  function look(id) {
-    var row = (rows.split('data-lesson="' + id + '"')[1] || '').split('class="lesson-row"')[0];
-    return [/board-chip/.test(row) ? 'слайди' : '', /btn--primary" data-act="board-open"/.test(row) ? 'виділена' : ''].join(' ').trim();
-  }
-  same([look(old), look(home), look(next)], ['слайди виділена', '', ''],
-    'в «Уроках» «слайди» й виділена «Дошка» — лише в давньої окремої; дошка учня одна на всі уроки');
+scenario('Видаляють урок, чию дошку вже складено: про дошку — ні слова, слайди лишаються', async function () {
+  var w = world(), st = w.student('Аня'), old = w.lesson(st, '2026-09-05T18:00:00'), home = w.lesson(st, '2026-12-05T18:00:00');
+  await w.minutes(1);
+  same(w.S.getBoard(home).slides.length, 2, 'дошка вересневого уроку — вже слайд');
+  w.F.lesson(old);
+  w.win.press('Видалити');
+  ok(!/дошк/.test(w.win.text), 'вікно: ' + w.win.text);
+  w.win.press('Так, видалити');
+  same([w.S.get('lessons', old), w.S.getBoard(home).slides.length], [null, 2], 'урок видалено, слайд на місці');
 });
 
 /* Огляд v274: репетитор відкрив давню дошку з вересня, щоб показати старе

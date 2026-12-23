@@ -341,7 +341,7 @@
     core.order.forEach(function (name) {
       var d = core.params[name];
       var row = document.createElement('label'); row.className = 'sc-slider';
-      var t = document.createElement('span'); t.textContent = d.label;
+      var t = document.createElement('span'); t.innerHTML = Frac.html(d.label);
       var r = document.createElement('input');
       r.type = 'range'; r.min = d.min; r.max = d.max; r.step = d.step; r.value = d.value;
       var b = document.createElement('b'); b.textContent = fmt(d.value, d.step);
@@ -361,7 +361,7 @@
       var lab = document.createElement('span');
       function sync() {
         prev.disabled = core.step <= 0; next.disabled = core.step >= core.stepTitles.length - 1;
-        lab.textContent = (core.step + 1) + '/' + core.stepTitles.length + ' · ' + (core.stepTitles[core.step] || '');
+        lab.innerHTML = 'Крок ' + (core.step + 1) + ' з ' + core.stepTitles.length + ' · ' + Frac.html(core.stepTitles[core.step]);
       }
       prev.addEventListener('click', function () { core.setStep(core.step - 1); sync(); rebuild(); interacted(); });
       next.addEventListener('click', function () { core.setStep(core.step + 1); sync(); rebuild(); interacted(); });
@@ -410,7 +410,7 @@
     view2.cx = (x[0] + x[1]) / 2; view2.cy = (y[0] + y[1]) / 2; view2.h = Math.abs(y[1] - y[0]) || 12;
   };
 
-  S.caption = function (text) { captionEl.textContent = text || ''; };
+  S.caption = function (text) { captionEl.innerHTML = Frac.html(text); };
 
   S.param = function (name, o) { return core.param(name, o); };
 
@@ -423,7 +423,7 @@
   S.label = function (text, p, o) {
     o = o || {};
     var el = document.createElement('div'); el.className = 'sc-label';
-    el.textContent = text; el.style.color = o.color || '#17163A';
+    el.innerHTML = Frac.html(text); el.style.color = o.color || '#17163A';
     if (o.size) el.style.fontSize = o.size + 'px';
     labelsEl.appendChild(el);
     labels.push({ el: el, p: vec(p) });

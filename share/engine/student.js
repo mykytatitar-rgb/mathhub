@@ -26,6 +26,8 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
+  /** Текст, який написала людина: дріб у ньому — з рискою. */
+  function say(s) { return window.Frac ? window.Frac.html(s) : esc(s); }
   function el(id) { return document.getElementById(id); }
   // палець — головний вказівник: телефон чи планшет, клавіатура на екрані
   function fingers() {
@@ -48,6 +50,65 @@
     ['point', '•', 'Точка'],
     ['link', '╱', 'Відрізок між точками']
   ];
+
+  /** Те, що під дошкою: конспект, матеріали, домашнє. key — розділ, name — підпис кнопки, n — скільки. */
+  SB.sections = function (meta, canWrite) {
+    var secs = [];
+    /* Перенос рядка — всередині підпису: на телефоні підпис ховаємо
+       (його заступає кнопка), і текст не починається з порожнього рядка. */
+    if (meta.notes) {
+      secs.push({ key: 'notes', name: 'Конспект', n: 0, html:
+        '<div class="sb-note sb-sec" data-sec="notes"><b class="sb-lbl">Конспект уроку:\n</b>' + say(meta.notes) + '</div>' });
+    }
+
+    if (meta.materials && meta.materials.length) {
+      secs.push({ key: 'mats', name: 'Матеріали', n: meta.materials.length, html:
+        '<div class="sb-extra sb-sec" data-sec="mats"><h3>Матеріали</h3>' + meta.materials.map(function (m) {
+        return '<div class="sb-hw"><b>' + say(m.title) + '</b>' +
+          (m.note ? '<div class="sb-desc">' + say(m.note) + '</div>' : '') +
+          ((m.rules || []).length
+            ? '<div class="sb-sheet">' + m.rules.map(function (r) {
+                return '<div class="sb-rule"><div class="sb-rule__h">' + say(r.title || 'Правило') + '</div>' +
+                  (r.plot ? '<div>' + r.plot + '</div>' : '') +
+                  (r.f ? '<div class="sb-rule__f">' + r.f + '</div>' : '') +
+                  (r.ex ? '<div class="sb-rule__e">' + r.ex + '</div>' : '') + '</div>';
+              }).join('') + '</div>'
+            : '') +
+          (m.url ? '<div class="sb-meta"><a href="' + esc(m.url) + '" target="_blank" rel="noopener">Відкрити посилання</a></div>' : '') +
+          ((m.files || []).length
+            ? '<div class="sb-mats">' + m.files.map(function (f) {
+                return '<a class="sb-matf" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>';
+              }).join('') + '</div>'
+            : '') +
+          '</div>';
+      }).join('') + '</div>' });
+    }
+
+    if (meta.homework && meta.homework.length) {
+      secs.push({ key: 'hw', name: 'Домашнє', n: meta.homework.length, html:
+        '<div class="sb-extra sb-sec" data-sec="hw"><h3>Домашнє завдання</h3>' + meta.homework.map(function (h) {
+        return '<div class="sb-hw"><b>' + say(h.title) + '</b>' +
+          '<div class="sb-meta">' + (h.due ? 'до ' + esc(h.due) : '') +
+            (h.sent ? ' · <span class="sb-sent">надіслано ' + h.sent + '</span>' : '') + '</div>' +
+          (h.desc ? '<div class="sb-desc">' + say(h.desc) + '</div>' : '') +
+          (h.feedback ? '<div class="sb-meta">Відгук: ' + say(h.feedback) + '</div>' : '') +
+          '<div class="sb-shots">' + (h.photos || []).map(function (k) {
+            var u = (meta.images || {})[k];
+            return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img alt="Фото завдання" src="' + esc(u) + '"></a>' : '';
+          }).join('') + '</div>' +
+          (canWrite
+            ? '<label class="sb-add"><input type="file" accept="image/*" multiple data-hw="' + esc(h.id || '') + '">' +
+              '<span>+ Додати фото розвʼязання</span></label>' +
+              /* На телефоні — одразу камера: розвʼязання в зошиті фотографують,
+                 а не шукають у галереї. capture відкриває її без вибору. */
+              '<label class="sb-add sb-cam"><input type="file" accept="image/*" capture="environment" data-hw="' +
+                esc(h.id || '') + '"><span>📷 Сфотографувати</span></label>'
+            : '') +
+          '</div>';
+      }).join('') + '</div>' });
+    }
+    return secs;
+  };
 
   /* ============================================================
      Вигляд
@@ -92,7 +153,6 @@
     '.sb-rule__f{text-align:center;font-size:17px;padding:9px 8px;background:#F7F6FD;border-radius:9px;overflow-x:auto}' +
     '.sb-rule__e{text-align:center;font-size:13px;padding:6px 8px;margin-top:6px;background:#E9F8F0;border-radius:9px}' +
     '.mf{font-family:"Source Serif 4","Cambria Math",Georgia,serif;font-weight:600}.mf .mf-v{font-style:italic}.mf sup,.mf sub{font-size:.66em;line-height:1}' +
-    '.mf-frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .2em;line-height:1.08}.mf-den{border-top:2px solid currentColor}' +
     '.sb-tin{position:absolute;z-index:6;min-width:170px;min-height:34px;border:2px solid #4B3FDB;border-radius:8px;padding:5px 8px;font-family:inherit;font-weight:500;line-height:1.25;background:rgba(255,255,255,.97);outline:none;resize:none;overflow:hidden}' +
     '.sb-del{position:absolute;right:14px;top:12px;z-index:4;color:#C62828;border-color:#F3C4C4;box-shadow:0 4px 14px rgba(23,22,58,.1)}.sb-del[hidden]{display:none}' +
     '.sb-toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#17163A;color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.sb-toast.show{opacity:1}' +
@@ -171,7 +231,7 @@
             ? '<a class="sb-btn sb-back" id="sb-back" href="' + esc(env.back) + '" aria-label="Мій розклад">' +
                 '←<span class="sb-wide">&nbsp;Мій розклад</span><span class="sb-narrow">&nbsp;Розклад</span></a>'
             : '') +
-          '<div class="sb-head"><div class="sb-ttl">' + esc(meta.title || 'Урок') + '</div>' +
+          '<div class="sb-head"><div class="sb-ttl">' + say(meta.title || 'Урок') + '</div>' +
           '<div class="sb-sub">' + esc([meta.student, meta.date].filter(Boolean).join(' · ')) + '</div></div>' +
           '<div class="sb-sp">' +
             (canWrite
@@ -330,7 +390,7 @@
       el('sb-pos').textContent = (idx + 1) + ' / ' + list.length;
       el('sb-prev').disabled = idx === 0;
       el('sb-next').disabled = idx === list.length - 1;
-      el('sb-name').textContent = s.title || ('Слайд ' + (idx + 1));
+      el('sb-name').innerHTML = say(s.title || ('Слайд ' + (idx + 1)));
       paintRail();
       paintZoom();
       try { localStorage.setItem(SAVE_KEY, s.id); } catch (e) {}
@@ -348,7 +408,7 @@
           lastKind = kind;
         }
         html += '<button class="sb-sc' + (i === idx ? ' on' : '') + '" data-go="' + i + '">' +
-          esc(s.title || ('Слайд ' + (i + 1))) + '</button>';
+          say(s.title || ('Слайд ' + (i + 1))) + '</button>';
       });
       /* Те саме — не перемальовуємо: стрічку перебудовувало кожне чуже
          оновлення, і гортання пальцем по слайдах відскакувало на початок. */
@@ -967,70 +1027,16 @@
     var openSec = '';
 
     function paintPanels() {
-      var secs = [];                            // [ключ, підпис кнопки, скільки, розмітка]
-      /* Перенос рядка — всередині підпису: на телефоні підпис ховаємо
-         (його заступає кнопка), і текст не починається з порожнього рядка. */
-      if (meta.notes) {
-        secs.push(['notes', 'Конспект', 0,
-          '<div class="sb-note sb-sec" data-sec="notes"><b class="sb-lbl">Конспект уроку:\n</b>' + esc(meta.notes) + '</div>']);
-      }
-
-      if (meta.materials && meta.materials.length) {
-        secs.push(['mats', 'Матеріали', meta.materials.length,
-          '<div class="sb-extra sb-sec" data-sec="mats"><h3>Матеріали</h3>' + meta.materials.map(function (m) {
-          return '<div class="sb-hw"><b>' + esc(m.title) + '</b>' +
-            (m.note ? '<div class="sb-desc">' + esc(m.note) + '</div>' : '') +
-            ((m.rules || []).length
-              ? '<div class="sb-sheet">' + m.rules.map(function (r) {
-                  return '<div class="sb-rule"><div class="sb-rule__h">' + esc(r.title || 'Правило') + '</div>' +
-                    (r.plot ? '<div>' + r.plot + '</div>' : '') +
-                    (r.f ? '<div class="sb-rule__f">' + r.f + '</div>' : '') +
-                    (r.ex ? '<div class="sb-rule__e">' + r.ex + '</div>' : '') + '</div>';
-                }).join('') + '</div>'
-              : '') +
-            (m.url ? '<div class="sb-meta"><a href="' + esc(m.url) + '" target="_blank" rel="noopener">Відкрити посилання</a></div>' : '') +
-            ((m.files || []).length
-              ? '<div class="sb-mats">' + m.files.map(function (f) {
-                  return '<a class="sb-matf" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>';
-                }).join('') + '</div>'
-              : '') +
-            '</div>';
-        }).join('') + '</div>']);
-      }
-
-      if (meta.homework && meta.homework.length) {
-        secs.push(['hw', 'Домашнє', meta.homework.length,
-          '<div class="sb-extra sb-sec" data-sec="hw"><h3>Домашнє завдання</h3>' + meta.homework.map(function (h) {
-          return '<div class="sb-hw"><b>' + esc(h.title) + '</b>' +
-            '<div class="sb-meta">' + (h.due ? 'до ' + esc(h.due) : '') +
-              (h.sent ? ' · <span class="sb-sent">надіслано ' + h.sent + '</span>' : '') + '</div>' +
-            (h.desc ? '<div class="sb-desc">' + esc(h.desc) + '</div>' : '') +
-            (h.feedback ? '<div class="sb-meta">Відгук: ' + esc(h.feedback) + '</div>' : '') +
-            '<div class="sb-shots">' + (h.photos || []).map(function (k) {
-              var u = (meta.images || {})[k];
-              return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img alt="Фото завдання" src="' + esc(u) + '"></a>' : '';
-            }).join('') + '</div>' +
-            (canWrite
-              ? '<label class="sb-add"><input type="file" accept="image/*" multiple data-hw="' + esc(h.id || '') + '">' +
-                '<span>+ Додати фото розвʼязання</span></label>' +
-                /* На телефоні — одразу камера: розвʼязання в зошиті фотографують,
-                   а не шукають у галереї. capture відкриває її без вибору. */
-                '<label class="sb-add sb-cam"><input type="file" accept="image/*" capture="environment" data-hw="' +
-                  esc(h.id || '') + '"><span>📷 Сфотографувати</span></label>'
-              : '') +
-            '</div>';
-        }).join('') + '</div>']);
-      }
-
+      var secs = SB.sections(meta, canWrite);
       /* Рядок кнопок видно лише на телефоні (див. CSS). Розділи під ним —
          ті самі, що на компʼютері, тож там нічого не змінилось. */
       el('sb-panels').innerHTML = secs.length
         ? '<div class="sb-chips">' + secs.map(function (s) {
-            return '<button type="button" class="sb-chip' + (s[0] === 'hw' ? ' hw' : '') +
-              '" data-fold="' + s[0] + '" aria-expanded="false">' + s[1] +
-              (s[2] ? ' <span class="sb-n">· ' + s[2] + '</span>' : '') + '</button>';
+            return '<button type="button" class="sb-chip' + (s.key === 'hw' ? ' hw' : '') +
+              '" data-fold="' + s.key + '" aria-expanded="false">' + s.name +
+              (s.n ? ' <span class="sb-n">· ' + s.n + '</span>' : '') + '</button>';
           }).join('') + '</div>' +
-          '<div class="sb-secs">' + secs.map(function (s) { return s[3]; }).join('') + '</div>'
+          '<div class="sb-secs">' + secs.map(function (s) { return s.html; }).join('') + '</div>'
         : '';
       showSec(openSec);
     }

@@ -103,11 +103,14 @@
       out: tall ? [{ k: 'par', o: p.o.slice(-1), c: p.c.slice(-1), in: inner }] : [p.o].concat(inner, p.c) };
   }
 
+  // ∛ і ∜ — корені з показником, записаним у самому знаку
+  function rootOf(sign) { return { '∛': '³', '∜': '⁴' }[sign] || sign.slice(0, -1); }
+
   function unicodeRoot(m, o, s) {
     var i = m.index + m[0].length, p = /[({]/.test(s.charAt(i)) && F.pair(s, i);
     if (p) {
       var inner = F.tree(s.slice(p.a, p.b), o);
-      return { k: 'b', num: /^[\d\s.,]*$/.test(s.slice(p.a, p.b)), end: p.end, out: plain(inner) || o.tex ? [m[0] + p.o].concat(inner, p.c) : [{ k: 'root', i: m[0].slice(0, -1), in: inner }] };
+      return { k: 'b', num: /^[\d\s.,]*$/.test(s.slice(p.a, p.b)), end: p.end, out: plain(inner) ? [m[0] + p.o].concat(inner, p.c) : [{ k: 'root', i: rootOf(m[0]), in: inner }] };
     }
     var body = at(/\d+(?:[.,]\d+)?|[A-Za-zα-ω]/y, s, i);
     return { k: 'b', num: !!body && /^\d/.test(body[0]), out: [m[0] + (body ? body[0] : '')], end: i + (body ? body[0].length : 0) };
@@ -130,9 +133,9 @@
   /* ---------- Показник, індекс, штрих, факторіал — упритул за шматком ---------- */
   var TAIL = /[\^_](?=[{(])|[\^_](?:\\[a-zA-Z]+|[-−+]?\d+|[-−]?[A-Za-zα-ω*]|[А-Яа-яіїєґ]+)|[⁰¹²³⁴-⁹⁺⁻ⁿˣᵃᵇᵏᵐᵖˢᵗⁱ]+|[₀-₉₊₋ₙₐₑᵢⱼₖₘₚₓ]+|[′″']+|\\prime(?![a-z])|[°%]/y;
 
-  /** «!» у реченні — факторіал лише біля дробу: «5!/3!», а не «це 1/2!». */
+  /** «!» у реченні — факторіал лише біля дробу: «5!/3!», «xⁿ/n!» чи «x²/2! + …», а не «це 1/2!». */
   function factorial(s, i, o) {
-    return at(o.tex || /!\s*[\/⁄∕][^=;,]*$/.test(s.slice(0, i)) ? /!(?!=)/y : /!(?=\s*[\/⁄∕])/y, s, i);
+    return at(o.tex || /!\s*[\/⁄∕][^=;,]*$|[\/⁄∕]\s*[nkm]$/.test(s.slice(0, i)) ? /!(?!=)/y : /!(?=\s*[\/⁄∕+−=·×<>≤≥≈])/y, s, i);
   }
 
   function tails(t, s, o) {
@@ -289,10 +292,45 @@
   };
 
   /* ---------- Формула ---------- */
-  function write(t) {
-    return t.map(function (p) { return typeof p === 'string' ? p : '\\frac{' + write(p.n) + '}{' + write(p.d) + '}'; }).join('');
+  function write(t, word) {
+    function in_(x) { return '{' + write(x, word) + '}'; }
+    var TEX = {
+      frac: function (p) { return '\\frac' + in_(p.n) + in_(p.d); },
+      root: function (p) { return '\\sqrt' + (p.i ? '[' + low(p.i) + ']' : '') + in_(p.in); },
+      par: function (p) { return '\\left' + p.o + write(p.in, word) + '\\right' + p.c + (p.up ? '^' + in_(p.up) : '') + (p.low ? '_' + in_(p.low) : ''); },
+      sup: function (p) { return '^' + in_(p.in); },
+      sub: function (p) { return '_' + in_(p.in); }
+    };
+    return t.map(function (p) { return typeof p === 'string' ? (word ? word(p) : p) : TEX[p.k](p); }).join('');
   }
   F.tex = function (s) { return write(F.tree(s, { tex: 1 })); };
+
+  // те, що в реченні пишуть знаками й словами, а в TeX — командами
+  var SIGN = { '−': '-', '%': '\\%', '#': '\\#', '&': '\\&', '·': '\\cdot ', '×': '\\times ', '°': '^\\circ ', '≤': '\\le ', '≥': '\\ge ', '∞': '\\infty ',
+    'α': '\\alpha ', 'β': '\\beta ', 'γ': '\\gamma ', 'π': '\\pi ', 'φ': '\\varphi ', 'ω': '\\omega ' };
+  var COMMANDS = [
+    [/[−%#&·×°≤≥∞αβγπφω]/g, function (c) { return SIGN[c]; }],
+    [/([\^_])(?:\(([^()]*)\)|([-+]?\d+))/g, function (m, how, all, one) { return how + '{' + (all || one) + '}'; }],
+    [/√(?:\(([^()]*)\)|(\d+(?:[.,]\d+)?|\\?[a-zA-Z]))/g, function (m, all, one) { return '\\sqrt{' + (all || one) + '}'; }],
+    [/[⁰¹²³⁴-⁹⁺⁻ⁿˣ]+/g, function (m) { return '^{' + low(m) + '}'; }],
+    [/[₀-₉₊₋ₙₐₖₘₓᵢⱼ]+/g, function (m) { return '_{' + low(m) + '}'; }],
+    [/(?:arcsin|arccos|arcctg|arctg|sin|cos|ctg|tg|ln|lg|log)(?![a-zA-Z])/g, '\\$&'],
+    [/[А-Яа-яІіЇїЄєҐґʼ]+(?: +[А-Яа-яІіЇїЄєҐґʼ]+)*/g, '\\text{$&}']
+  ];
+  function low(m) { return m.normalize('NFKD').replace('−', '-'); }
+  function word(s) { return COMMANDS.reduce(function (t, c) { return t.replace(c[0], c[1]); }, s); }
+
+  // дужки довкола слів — це речення: воно має переноситись, тож формула лише всередині
+  function said(p) {
+    if (typeof p === 'string') return p;
+    if (p.k === 'par' && !p.up && !p.low && p.in.some(function (q) { return /[а-яіїєґ]/i.test(q); })) return p.o + p.in.map(said).join('') + p.c;
+    return '$' + write([p], word) + '$';
+  }
+
+  /** Речення з формулами в $…$: дріб у словах — теж формула: «1/2 зошита» → «$\frac{1}{2}$ зошита». */
+  F.mixed = function (s) {
+    return String(s).split(/(\$[^$]+\$)/).map(function (part, i) { return i % 2 ? F.tex(part) : F.tree(part, {}).map(said).join(''); }).join('');
+  };
 
   /* ---------- Сторінка ---------- */
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }

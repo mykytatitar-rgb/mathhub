@@ -66,7 +66,7 @@
   function math(tex, size, display) {
     var node, svg;
     try {
-      node = window.MathJax.tex2svg(tex, { display: !!display });
+      node = window.MathJax.tex2svg(Frac.tex(tex), { display: !!display });
       svg = node.querySelector('svg');
     } catch (e) { svg = null; }
     // формула з помилкою: MathJax показує її червоним — краще звичайним текстом
@@ -100,6 +100,7 @@
      «Розвʼяжемо $x^2 = 4$.» — слова й формули йдуть підряд і переносяться
      по ширині кадру, як в абзаці LaTeX. */
   function tokens(src, size, italic) {
+    src = Frac.mixed(src);
     var out = [];
     var re = /\$([^$]+)\$/g, at = 0, m;
     function words(t) {
@@ -327,6 +328,7 @@
       .replace(/ʼ/g, '\'');                // pdflatex не знає U+02BC
   }
   function texMixed(s) {
+    s = Frac.mixed(s);
     var out = '', re = /\$([^$]+)\$/g, at = 0, m;
     while ((m = re.exec(s))) {
       out += texText(s.slice(at, m.index)) + '$' + m[1] + '$';
@@ -367,14 +369,14 @@
     ];
 
     frames.forEach(function (f) {
-      out.push('\\begin{frame}[t]' + (f.title ? '{' + texText(f.title) + '}' : ''));
+      out.push('\\begin{frame}[t]' + (f.title ? '{' + texMixed(f.title) + '}' : ''));
       var inList = false;
       (f.blocks || []).forEach(function (b) {
         if (b.kind === 'item' && !inList) { out.push('\\begin{itemize}'); inList = true; }
         if (b.kind !== 'item' && inList) { out.push('\\end{itemize}'); inList = false; }
         if (b.kind === 'item') out.push('  \\item ' + texMixed(b.tex));
-        else if (b.kind === 'math') out.push('\\[', '  ' + b.tex, '\\]');
-        else if (b.kind === 'figure') out.push('\\textit{(' + texText(b.tex) + ')}', '');
+        else if (b.kind === 'math') out.push('\\[', '  ' + Frac.tex(b.tex), '\\]');
+        else if (b.kind === 'figure') out.push('\\textit{(' + texMixed(b.tex) + ')}', '');
         else out.push(texMixed(b.tex), '');
       });
       if (inList) out.push('\\end{itemize}');

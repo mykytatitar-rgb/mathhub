@@ -48,6 +48,21 @@ named('x = 2', ''); named('AB = x', '');
 var many = Plot.functionsIn([{ kind: 'text', tex: 'Побудуйте $y=x^2$ і $y=2x+3$' }, { kind: 'math', tex: '\\begin{aligned} y&=x \\\\ y&=\\sin x\\end{aligned}' }, { kind: 'figure', tex: 'y=x' }]);
 ok(many.length === 4 && near(Plot.compile(many[1]).f(1), 5), 'кілька формул у тексті й рядками — усі (' + many.join('; ') + ')');
 
+/* 23.12, тренажер: відповідь «(x − 1)(x − 4)» чи «a^2 − b^2» треба не показати, а порахувати — щоб порівняти з правильною. */
+console.log('• Вираз із будь-якими буквами');
+function expr(src, env, want) { var r = Plot.expr(src), got = r.f ? r.f(env) : r.err; ok(r.f && near(got, want), src + ' → ' + want + (r.f && near(got, want) ? '' : '   (є ' + got + ')')); }
+expr('a^2 - b^2', { a: 3, b: 2 }, 5); expr('2ab(a-b)', { a: 3, b: 2 }, 12); expr('(x-1)(x-4)', { x: 6 }, 10); expr('x⁴ + y¹⁰', { x: 2, y: 1 }, 17);
+expr('x_1x_2^2', { x1: 2, x2: 3 }, 18); expr('x₁ + x₂', { x1: 2, x2: 3 }, 5); expr('x^{n+1}'.replace(/[{}]/g, function (c) { return c === '{' ? '(' : ')'; }), { x: 2, n: 3 }, 16);
+expr('а + с', { a: 1, c: 2 }, 3); expr('|a - b|', { a: 1, b: 4 }, 3); expr('3/8', {}, 0.375); expr('-3,5', {}, -3.5); expr('2√3', {}, 2 * Math.sqrt(3)); expr('sin t', { t: 1 }, Math.sin(1));
+ok(Plot.expr('b^2 + ax').vars.join() === 'a,b,x', 'з яких букв складено: ' + Plot.expr('b^2 + ax').vars.join());
+ok(isNaN(Plot.expr('1/a').f({ a: 0 })) && isNaN(Plot.expr('a+b').f({ a: 1 })), 'не порахувати — не число');
+ok(Plot.expr('a2').err.indexOf('a^2') >= 0 && Plot.expr('(a').err && Plot.expr('').err && Plot.expr('a = b').err, 'помилка — словами: ' + Plot.expr('a2').err);
+ok(near(Plot.compile('x⁴').f(2), 16) && near(Plot.compile('2^(-x)').f(1), 0.5), 'і у графіку: x⁴');
+function plain(t, env, want) { var p = Plot.plainTex(t), r = Plot.expr(p); ok(r.f && near(r.f(env), want), t + ' → ' + p + (r.f ? ' = ' + r.f(env) : '   («' + r.err + '»)')); }
+plain('\\frac{2x-1}{8} - \\frac{x+2}{4}', { x: 3 }, -0.625); plain('0{,}6x - 3', { x: 5 }, 0); plain('-2\\frac{2}{5}c^{6}', { c: 1 }, -2.4); plain('x^2\\frac{1}{2}', { x: 2 }, 2);
+plain('\\left(-\\frac{1}{2}cd^2\\right)^{2}', { c: 2, d: 1 }, 1); plain('3^{n+3} - 5\\cdot 3^{n+2}', { n: 1 }, -54); plain('\\left|x-1\\right|', { x: -4 }, 5); plain('2\\sqrt{3}\\,a', { a: 1 }, 2 * Math.sqrt(3));
+tex('y = 1\\frac{1}{2}x', 4, 6);
+
 console.log('• Корені: досить точні, щоб упізнати √2 чи 1/3');
 function root(src, want) { var r = Plot.roots(Plot.compile(src).f, -5, 5).map(function (p) { return p.x; }); ok(r.length === want.length && r.every(function (x, i) { return Math.abs(x - want[i]) < 1e-11; }), src + ' → ' + r.join('; ')); }
 root('x^2-2', [-Math.SQRT2, Math.SQRT2]); root('3x-1', [1 / 3]); root('x^2-4', [-2, 2]);

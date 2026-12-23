@@ -50,7 +50,7 @@
       var w = s.substr(i, len).toLowerCase();
       if (w.length !== len) continue;
       if (FN[w]) return { n: len, tok: { t: 'fn', v: w } };
-      if (w === 'x') return { n: 1, tok: { t: 'x' } };
+      if (w === 'x') return { n: 1, tok: { t: 'v', v: 'x' } };
       if (CONST[w] != null) return { n: len, tok: { t: 'num', v: CONST[w] } };
     }
     return null;
@@ -68,54 +68,72 @@
     return { n: (LOOKS[m[1]] || m[1]) + digit + (m[3] ? '(x)' : ''), ex: m[4].trim() };
   };
 
-  function tokenize(src) {
-    var s = P.split(src).ex
+  /** Показник угорі: x² → x^2, x¹⁰ → x^(10). */
+  function raised(run) {
+    var s = run.replace(/./g, function (c) { return '0123456789n-+'.charAt('⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ⁻⁺'.indexOf(c)); });
+    return '^' + (s.length > 1 ? '(' + s + ')' : s);
+  }
+
+  /** Літера, що стоїть тут, — з номером, як він є: a, x₁, x_2. */
+  function letterAt(s, i) {
+    var m = /^([A-Za-zα-ω])(?:_?([₀-₉])|_\(?([0-9a-z])\)?)?/.exec(s.slice(i));
+    return m && { n: m[0].length, tok: { t: 'v', v: m[1] + (m[2] ? '₀₁₂₃₄₅₆₇₈₉'.indexOf(m[2]) : m[3] || '') } };
+  }
+
+  /** Формула однаковими знаками: крапка в числі, «*», «/», «-», показники — «^». */
+  function clean(src, any) {
+    var s = src
       .replace(/[хХ]/g, 'x').replace(/[уУ]/g, 'y')      // українська розкладка
-      .replace(/²/g, '^2').replace(/³/g, '^3').replace(/√/g, 'sqrt')
+      .replace(/[⁰¹²³⁴-⁹ⁿ⁻⁺]+/g, raised).replace(/√/g, 'sqrt')
       .replace(/,/g, '.')          // кома як десяткова крапка
       .replace(/−/g, '-')          // типографський мінус
       .replace(/[×·]/g, '*')
       .replace(/[÷:]/g, '/')
       .replace(/\s+/g, '');
+    return any ? s.replace(/[А-Яа-яІі]/g, function (c) { return LOOKS[c] || c; }) : s;
+  }
 
-    var out = [], i = 0, bars = 0;
+  function readNumber(s, i) {
+    var m = /^[0-9.]+/.exec(s.slice(i));
+    if (m && !isFinite(Number(m[0]))) throw new Error('Незрозуміле число «' + m[0] + '»');
+    return m && { n: m[0].length, tok: { t: 'num', v: Number(m[0]) } };
+  }
+
+  /** Функція, стала чи літера. any — будь-яка літера з номером, інакше лише x. */
+  function readName(s, i, any) {
+    if (!(any ? /[A-Za-zα-ω]/ : /[A-Za-zπ]/).test(s.charAt(i))) return null;
+    var nm = nameAt(s, i);
+    if (any && (!nm || nm.tok.v === 'x')) nm = letterAt(s, i);
+    if (!nm) throw new Error('Невідоме позначення «' + /^[A-Za-zπ]+/.exec(s.slice(i))[0] + '»');
+    var next = s.charAt(i + nm.n), who = nm.tok.v;
+    if (nm.tok.t === 'v' && /[0-9]/.test(next)) throw new Error('Після ' + who + ' потрібен знак: ' + who + '^' + next + ' або ' + who + '*' + next);
+    return nm;
+  }
+
+  /** src — формула без назви; any — можна будь-які літери, а не лише x. */
+  function tokenize(src, any) {
+    var s = clean(src, any), out = [], i = 0, bars = 0;
+    // модуль: |…| — та сама abs(…); риска закриває, якщо перед нею вже є що закрити
+    function bar() {
+      var shut = bars && out.length && ends(out[out.length - 1]);
+      bars += shut ? -1 : 1;
+      return shut ? [{ t: ')' }] : [{ t: 'fn', v: 'abs' }, { t: '(' }];
+    }
+    function sign(ch) {
+      if ('+-*/^()'.indexOf(ch) < 0) throw new Error('Незрозумілий символ «' + ch + '»');
+      return [{ t: ch }];
+    }
     while (i < s.length) {
-      var ch = s.charAt(i);
-
-      if (/[0-9.]/.test(ch)) {
-        var num = '';
-        while (i < s.length && /[0-9.]/.test(s.charAt(i))) num += s.charAt(i++);
-        if (!isFinite(Number(num))) throw new Error('Незрозуміле число «' + num + '»');
-        out.push({ t: 'num', v: Number(num) });
-        continue;
-      }
-
-      if (/[A-Za-zπ]/.test(ch)) {
-        var nm = nameAt(s, i);
-        if (!nm) throw new Error('Невідоме позначення «' + /^[A-Za-zπ]+/.exec(s.slice(i))[0] + '»');
-        out.push(nm.tok);
-        i += nm.n;
-        if (nm.tok.t === 'x' && /[0-9]/.test(s.charAt(i))) {
-          throw new Error('Після x потрібен знак: x^' + s.charAt(i) + ' або x*' + s.charAt(i));
-        }
-        continue;
-      }
-
-      // модуль: |…| — та сама abs(…); риска закриває, якщо перед нею вже є що закрити
-      if (ch === '|') {
-        var last = out[out.length - 1];
-        if (bars && last && (last.t === 'num' || last.t === 'x' || last.t === ')')) { out.push({ t: ')' }); bars--; }
-        else { out.push({ t: 'fn', v: 'abs' }, { t: '(' }); bars++; }
-        i++;
-        continue;
-      }
-
-      if ('+-*/^()'.indexOf(ch) >= 0) { out.push({ t: ch }); i++; continue; }
-      throw new Error('Незрозумілий символ «' + ch + '»');
+      var ch = s.charAt(i), r = readNumber(s, i) || readName(s, i, any);
+      out = out.concat(r ? r.tok : ch === '|' ? bar() : sign(ch));
+      i += r ? r.n : 1;
     }
     if (bars) throw new Error('Не вистачає другої риски «|»');
     return out;
   }
+
+  /** Чи цей знак закінчує множник: після нього «(» чи «|» — уже наступний. */
+  function ends(t) { return t.t === 'num' || t.t === 'v' || t.t === ')'; }
 
   /* Неявне множення: 2x, 3(x+1), (x+1)(x-1), 2sin(x).
      Пишуть саме так, і вимагати зірочку означало б сперечатися зі звичкою. */
@@ -125,9 +143,8 @@
       out.push(tok[i]);
       var a = tok[i], b = tok[i + 1];
       if (!b) break;
-      var aEnd = a.t === 'num' || a.t === 'x' || a.t === ')';
-      var bStart = b.t === 'num' || b.t === 'x' || b.t === '(' || b.t === 'fn';
-      if (aEnd && bStart) out.push({ t: '*', im: 1 });       // im — знака не писали: sin 2x — це sin(2x)
+      var bStart = b.t === 'num' || b.t === 'v' || b.t === '(' || b.t === 'fn';
+      if (ends(a) && bStart) out.push({ t: '*', im: 1 });       // im — знака не писали: sin 2x — це sin(2x)
     }
     return out;
   }
@@ -181,35 +198,32 @@
     function atom() {
       var t = peek();
       if (!t) throw new Error('Формула обірвалася');
-
-      if (t.t === 'num') { pos++; return { op: 'num', v: t.v }; }
-      if (t.t === 'x') { pos++; return { op: 'x' }; }
-
-      if (t.t === 'fn') {
-        pos++;
-        var pow = eat('^') ? atom() : null;                  // sin²x — це (sin x)²
-        if (pow && peek() && peek().im) pos++;
-        var arg;
-        if (eat('(')) {
-          arg = expr();
-          if (!eat(')')) throw new Error('Не вистачає закритої дужки');
-        } else {
-          if (!peek()) throw new Error('Після ' + t.v + ' потрібен аргумент: ' + t.v + '(x)');
-          arg = power();
-          while (peek() && peek().im && tok[pos + 1].t !== 'fn') { pos++; arg = { op: '*', a: arg, b: power() }; }
-        }
-        var call = { op: 'fn', v: t.v, a: arg };
-        return pow ? { op: '^', a: call, b: pow } : call;
-      }
-
-      if (t.t === '(') {
-        pos++;
-        var inner = expr();
-        if (!eat(')')) throw new Error('Не вистачає закритої дужки');
-        return inner;
-      }
-
+      pos++;
+      if (t.t === 'num') return { op: 'num', v: t.v };
+      if (t.t === 'v') return t.v === 'x' ? { op: 'x' } : { op: 'v', v: t.v };
+      if (t.t === 'fn') return call(t);
+      if (t.t === '(') return closed(expr());
       throw new Error('Зайвий символ у формулі');
+    }
+
+    function closed(node) {
+      if (!eat(')')) throw new Error('Не вистачає закритої дужки');
+      return node;
+    }
+
+    function call(t) {
+      var pow = eat('^') ? atom() : null;                    // sin²x — це (sin x)²
+      if (pow && peek() && peek().im) pos++;
+      var node = { op: 'fn', v: t.v, a: eat('(') ? closed(expr()) : bareArg(t) };
+      return pow ? { op: '^', a: node, b: pow } : node;
+    }
+
+    /** Аргумент без дужок: sin 2x — це sin(2x), а sin x cos x — добуток двох. */
+    function bareArg(t) {
+      if (!peek()) throw new Error('Після ' + t.v + ' потрібен аргумент: ' + t.v + '(x)');
+      var arg = power();
+      while (peek() && peek().im && tok[pos + 1].t !== 'fn') { pos++; arg = { op: '*', a: arg, b: power() }; }
+      return arg;
     }
 
     var root = expr();
@@ -217,17 +231,19 @@
     return root;
   }
 
-  function evalNode(n, x) {
+  /** x — значення x; env — інших літер (P.expr). */
+  function evalNode(n, x, env) {
     switch (n.op) {
       case 'num': return n.v;
       case 'x': return x;
-      case 'neg': return -evalNode(n.a, x);
-      case '+': return evalNode(n.a, x) + evalNode(n.b, x);
-      case '-': return evalNode(n.a, x) - evalNode(n.b, x);
-      case '*': return evalNode(n.a, x) * evalNode(n.b, x);
-      case '/': return evalNode(n.a, x) / evalNode(n.b, x);
-      case '^': return Math.pow(evalNode(n.a, x), evalNode(n.b, x));
-      case 'fn': return FN[n.v](evalNode(n.a, x));
+      case 'v': return env[n.v];
+      case 'neg': return -evalNode(n.a, x, env);
+      case '+': return evalNode(n.a, x, env) + evalNode(n.b, x, env);
+      case '-': return evalNode(n.a, x, env) - evalNode(n.b, x, env);
+      case '*': return evalNode(n.a, x, env) * evalNode(n.b, x, env);
+      case '/': return evalNode(n.a, x, env) / evalNode(n.b, x, env);
+      case '^': return Math.pow(evalNode(n.a, x, env), evalNode(n.b, x, env));
+      case 'fn': return FN[n.v](evalNode(n.a, x, env));
     }
     return NaN;
   }
@@ -247,14 +263,8 @@
    * малювання просто пропускає, і графік з розривом лишається графіком.
    */
   P.compile = function (src) {
-    var tree;
-    try {
-      var tok = insertMul(tokenize(src));
-      if (!tok.length) return { f: null, err: 'Формула порожня' };
-      tree = parse(tok);
-    } catch (e) {
-      return { f: null, err: e.message };
-    }
+    var R = treeOf(P.split(src).ex, false), tree = R.tree;
+    if (!tree) return { f: null, err: R.err };
 
     var raw = function (x) { return evalNode(tree, x); };
     var f = function (x) {
@@ -269,6 +279,30 @@
     if (!ok) return { f: null, err: 'Формула нічого не обчислює' };
 
     return { f: f, err: '' };
+  };
+
+  function treeOf(src, any) {
+    try {
+      var tok = insertMul(tokenize(src, any));
+      return tok.length ? { tree: parse(tok), tok: tok } : { err: 'Формула порожня' };
+    } catch (e) {
+      return { err: e.message };
+    }
+  }
+
+  /**
+   * Вираз із будь-якими літерами: «2ab(a − b)», «x₁x₂²».
+   * { f({ a: 3, b: 2 }) → число чи NaN, vars — з яких літер складено, tree, err }.
+   * Номер літери — частина назви: x₁ і x_1 — це x1.
+   */
+  P.expr = function (src) {
+    var R = treeOf(String(src || ''), true), seen = {};
+    if (!R.tree) return { f: null, vars: [], tree: null, err: R.err };
+    R.tok.forEach(function (t) { if (t.t === 'v') seen[t.v] = 1; });
+    return { tree: R.tree, vars: Object.keys(seen).sort(), err: '', f: function (env) {
+      var v = evalNode(R.tree, env.x, env);
+      return typeof v === 'number' && isFinite(v) ? v : NaN;
+    } };
   };
 
   /**
@@ -687,17 +721,22 @@
     return s;
   }
 
-  /** Формула LaTeX (з рукопису) → запис, який читає compile, з назвою функції, якщо вона не y. null — це не функція від x. */
-  P.fromTex = function (tex) {
-    var s = String(tex || '').replace(/\\(begin|end)\{[^}]*\}/g, '').replace(/[$&]/g, '')
-      .replace(/\\(left|right|displaystyle|,|;|!|:|quad|qquad)(?![a-z])/g, ' ')
-      .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname/g, '');
+  /** Формула LaTeX → той самий запис, яким її набирають: \frac{a}{b} → ((a)/(b)), мішане 2\frac{1}{3} → (2+1/3), 0{,}5 → 0.5. */
+  P.plainTex = function (tex) {
+    var s = String(tex || '').replace(/\\(begin|end)\{[^}]*\}/g, '').replace(/[$&]/g, '').replace(/\{,\}/g, '.')
+      .replace(/\\(?:(?:left|right|displaystyle|quad|qquad)(?![a-z])|[,;!:])/g, ' ')
+      .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname/g, '')
+      .replace(/(^|[^\d.^_])(\d+)\s*\\[dt]?frac\{(\d+)\}\{(\d+)\}/g, '$1($2+$3/$4)');
     s = unfold(s, /\\[dt]?frac()/, 2, function (_, a, b) { return '((' + a + ')/(' + b + '))'; });
     s = unfold(s, /\\sqrt\s*\[([^\]]*)\]/, 1, function (n, a) { return n.trim() === '3' ? 'cbrt(' + a + ')' : '((' + a + ')^(1/(' + n + ')))'; });
     s = unfold(s, /\\sqrt()/, 1, function (_, a) { return 'sqrt(' + a + ')'; });
     s = unfold(s, /\\log\s*_()/, 2, function (_, b, a) { return '(ln(' + a + ')/ln(' + b + '))'; });
-    s = s.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\\/g, '').replace(/[.,;]\s*$/, '').trim();
-    var E = P.split(s), ex = E.ex.replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2');       // (1)/(x) → 1/x
+    return s.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\\/g, '').replace(/[.,;]\s*$/, '').trim();
+  };
+
+  /** Формула LaTeX (з рукопису) → запис, який читає compile, з назвою функції, якщо вона не y. null — це не функція від x. */
+  P.fromTex = function (tex) {
+    var E = P.split(P.plainTex(tex)), ex = E.ex.replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2');       // (1)/(x) → 1/x
     if (ex.charAt(0) === '(' && braces(ex, 0).end === ex.length) ex = ex.slice(1, -1);
     return ex.indexOf('=') < 0 && /[xх]/i.test(ex) && !P.compile(ex).err ? (E.n && E.n !== 'y' ? E.n + ' = ' : '') + ex : null;
   };

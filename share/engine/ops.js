@@ -274,5 +274,28 @@
     return false;
   };
 
+  // час появи обʼєкта — з його номера: it_<час base36><5 випадкових>
+  function itemTime(it) {
+    var m = it && /_([0-9a-z]{6,})$/.exec(String(it.id || ''));
+    return m ? parseInt(m[1].slice(0, -5), 36) || 0 : 0;
+  }
+
+  /**
+   * З якого слайда відкривати дошку: де на ній були (last — номер слайда), а
+   * як не були — де репетитор писав востаннє. Куди писав учень — не те, де
+   * лишили урок.
+   */
+  K.startAt = function (slides, last) {
+    var at = 0, latest = 0;
+    for (var i = 0; i < slides.length; i++) {
+      if (slides[i].id === last) return i;
+      (slides[i].items || []).forEach(function (it) {
+        var t = it && it.by !== 'student' ? itemTime(it) : 0;
+        if (t > latest) { latest = t; at = i; }
+      });
+    }
+    return at;
+  };
+
   window.BoardCore = K;
 })();

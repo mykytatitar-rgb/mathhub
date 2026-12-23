@@ -325,6 +325,15 @@
     if (t) document.title = t[1];
   }
 
+  /* Давню окрему дошку складено слайдами на дошку учня (кабінет,
+     V.foldBoards): далі — за її посиланням. Адреса змінюється, і сторінка
+     перезавантажується сама (hashchange вище) — чекаємо, нічого не показуючи. */
+  function moved(raw) {
+    var to = /^\{"moved":"([0-9a-f]{16,})"\}$/i.exec(raw);
+    if (to) location.replace('#' + path.split('/')[0] + '/' + to[1]);
+    return to && new Promise(function () {});
+  }
+
   function load() {
     return rpc('share_read', { p_token: token })
       .then(function (res) {
@@ -338,7 +347,7 @@
         var row = rows && rows[0];
         if (!row || !row.data) throw new Error('revoked');
         failures = 0;
-        show(row.data, row.rev);
+        return moved(row.data) || show(row.data, row.rev);
       });
   }
 
@@ -786,7 +795,7 @@
       .then(function (rows) {
         var raw = rows && rows[0] && rows[0].data;
         if (!raw) return null;
-        if (raw.charAt(0) === '{') return JSON.parse(raw);
+        if (raw.charAt(0) === '{') return moved(raw) || JSON.parse(raw);
         var m = /var DATA = (\{[\s\S]*?\});\n/.exec(raw);
         return m ? JSON.parse(m[1]) : null;
       })

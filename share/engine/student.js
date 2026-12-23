@@ -1149,8 +1149,8 @@
       base = known;
       var saved = null;
       try { saved = localStorage.getItem(SAVE_KEY); } catch (e) {}
-      var at = 0;
-      visible().forEach(function (s, i) { if (s.id === saved) at = i; });
+      // ops.js попередньої версії (мить викладки) цього ще не вміє
+      var at = core().startAt ? core().startAt(visible(), saved) : 0;
       paintTools();
       paintPanels();
       engine.resize();                          // розмір відомий лише тепер, коли панелі на місці

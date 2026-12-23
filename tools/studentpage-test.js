@@ -77,7 +77,55 @@ function schedule(data, net) {
   });
 }
 
+/** Сторінка уроку (share.html#<репетитор>/<код>): data — що лежить за посиланням, o.board — чи є на сервері жива дошка.
+    Повертає, куди вона перейшла, що показала сама і чи запустила дошку. */
+function lesson(data, o) {
+  var out = { went: '', shown: '', started: false }, boxes = {}, w = { console: { warn: function () {} }, setTimeout: function () {}, addEventListener: function () {},
+    location: { hash: '#uid/0123456789abcdef', replace: function (to) { out.went = to; } },
+    sessionStorage: { getItem: function () { return null; } }, localStorage: { getItem: function () { return null; } },
+    WebSocket: function () {}, StudentBoard: { start: function () { out.started = true; } } };
+  function el() { return { style: {}, innerHTML: '', addEventListener: function () {}, setAttribute: function () {}, remove: function () {}, appendChild: function (s) { if (s.src) s.onload(); } }; }
+  w.window = w;
+  w.document = { getElementById: function (id) { return (boxes[id] = boxes[id] || el()); }, querySelector: el, createElement: el, addEventListener: function () {}, head: el(), body: el() };
+  w.fetch = function (url) {
+    var rows = /share_board$/.test(url) ? (o && o.board ? [{ data: { slides: [] } }] : []) : /share_read$/.test(url) ? [{ rev: 1, data: data }] : [];
+    return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve(rows); } });
+  };
+  vm.createContext(w);
+  vm.runInContext(/<script>([\s\S]*)<\/script>/.exec(src('share.html'))[1], w, { filename: 'share.html' });
+  return new Promise(function (r) { setTimeout(r, 10); }).then(function () { out.shown = boxes.frame.srcdoc || ''; return out; });
+}
+
+/** Дошка учня: з якого слайда вона відкривається. slides — [номер, коли писали (мс), хто]; saved — де учень був востаннє на цьому пристрої. */
+function opensAt(slides, saved) {
+  var boxes = {}, w = { console: console, setTimeout: function () {}, setInterval: function () {}, addEventListener: function () {},
+    localStorage: { getItem: function (k) { return /view/.test(k) ? saved || null : null; }, setItem: function () {} } };
+  function el() { return { style: {}, classList: { add: function () {}, remove: function () {}, toggle: function () {} }, addEventListener: function () {}, appendChild: function () {},
+    querySelectorAll: function () { return []; }, setAttribute: function () {}, removeAttribute: function () {} }; }
+  w.window = w;
+  w.document = { getElementById: function (id) { return (boxes[id] = boxes[id] || el()); }, createElement: el, addEventListener: function () {}, head: el(), body: el() };
+  w.Board = function () { return new Proxy({ cssW: 800, cssH: 600, scale: 1 }, { get: function (o, k) { return k in o ? o[k] : function () {}; }, set: function (o, k, v) { o[k] = v; return true; } }); };
+  vm.createContext(w);
+  ['frac', 'ops', 'student'].forEach(function (f) { vm.runInContext(src('share/engine/' + f + '.js'), w, { filename: f }); });
+  var data = { slides: slides.map(function (s) {
+    return { id: s[0], title: s[0], items: s[1] ? [{ id: 'it_' + s[1].toString(36) + 'abcde', t: 'p', by: s[2] }] : [], hidden: s[3] };
+  }) };
+  return w.StudentBoard.start({ token: 'код', uid: 'uid', API: '', root: el(), live: { connect: function () {}, alive: function () { return true; } }, meta: {},
+    row: { can_write: false, data: data, since: 0 },
+    rpc: function () { return Promise.resolve({ ok: true, json: function () { return Promise.resolve([]); } }); } })
+    .then(function () { return boxes['sb-pos'].textContent; });
+}
+
 (async function () {
+  /* 23.12: давні дошки лягли слайдами перед теперішніми — новий телефон не має відкривати липневий урок. */
+  console.log('\n• З якого слайда відкривається дошка в учня');
+  var JULY = Date.UTC(2026, 6, 30), DEC = Date.UTC(2026, 11, 19);
+  var slides = [['липень', JULY], ['грудень', DEC], ['сховане', DEC + 9, undefined, 1], ['серпень', JULY + 9], ['учень писав пізніше', DEC + 5, 'student']];
+  ok(await opensAt(slides) === '2 / 4', 'уперше на цьому пристрої — де репетитор писав востаннє: ' + await opensAt(slides));
+  ok(await opensAt(slides, 'липень') === '1 / 4', 'був тут — де був: ' + await opensAt(slides, 'липень'));
+  ok(await opensAt(slides, 'стертий') === '2 / 4', 'той слайд стерли — як уперше: ' + await opensAt(slides, 'стертий'));
+  ok(await opensAt([['а'], ['б']]) === '1 / 2', 'ще нічого не написано — перший');
+
   console.log('\n• Розклад учня: теми, конспекти й матеріали');
   var DATA = { student: 'Марія', lessons: [{ date: new Date().toISOString(), status: 'planned', topic: 'Функція y = k/x', notes: 'Взяти 1/2 зошита, 60 км/год' }], materials: [{ title: 'Таблиця: sin α/2', note: '3/4 сторінки <b>', files: [{ url: 'https://x/a.pdf', name: '1/2.pdf' }] }] };
   var on = await schedule(DATA, true);
@@ -85,6 +133,17 @@ function schedule(data, net) {
   has(on.before, ['¦Функція y = k/x¦'], 'розклад не чекає на frac.js: спершу текст рядком');
   ok(on.asked === 'share/engine/frac.js?v=' + /ENGINE_V = (\d+)/.exec(src('share.html'))[1], 'файл — із номером версії: ' + on.asked);
   has((await schedule(DATA, false)).after, ['¦Функція y = k/x¦', 'Марія'], 'frac.js не дійшов — розклад однаково на місці');
+
+  /* 23.12: у кожного учня дошка одна. За давнім посиланням — вона ж, а не стара копія. */
+  console.log('\n• Давнє посилання веде на дошку учня');
+  var to = await lesson('{"moved":"fedcba9876543210"}');
+  ok(to.went === '#uid/fedcba9876543210' && !to.shown && !to.started, 'перейшли на нове посилання, старого не показали: ' + JSON.stringify(to));
+  to = await lesson('{"moved":"fedcba9876543210"}', { board: true });
+  ok(to.went === '#uid/fedcba9876543210' && !to.started, 'і коли стара дошка жива — теж: ' + JSON.stringify(to));
+  to = await lesson('{"moved":"javascript:alert(1)"}', { board: true });
+  ok(!to.went, 'не код уроку — нікуди не йдемо');
+  to = await lesson('<html><title>Урок</title></html>');
+  ok(!to.went && /Урок/.test(to.shown), 'звичайна сторінка показана, як завжди');
 
   console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
   process.exit(fails ? 1 : 0);

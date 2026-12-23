@@ -32,6 +32,8 @@ function tidyTask(t) { return Object.assign(pick(t, ['n', 'l', 'home', 'key', 'q
 
 /** Дописати рядок до поля: { get, add } — так працюють і рядки-продовження. */
 function field(o, k) { return function (s) { o[k] = o[k] ? o[k] + '\n' + s : s; }; }
+/** Текст, у якому порожній рядок — абзац. Деінде порожні рядки лише для ока. */
+function paragraphs(add) { add.gaps = true; return add; }
 function slot(list) { var i = list.length; list.push(''); return function (s) { list[i] = list[i] ? list[i] + '\n' + s : s; }; }
 
 /* Що робить рядок із позначкою. S — стан читання: P — пункт, card — картка, t — задача, it — її пункт. */
@@ -46,7 +48,7 @@ var MARKS = [
   [/^@think\s+(.+)/, function (S, m) { var add = slot(S.P.lead.think); add(m[1]); return add; }],
   [/^@scene\s+(\S+)$/, function (S, m) { (S.card || S.P.lead).v = m[1]; }],
   [/^@say\s+(.+)/, function (S, m) { S.card.say = m[1]; return field(S.card, 'say'); }],
-  [/^##\s+(.+)/, function (S, m) { S.t = S.it = null; S.card = { h: m[1] }; S.P.th.push(S.card); return field(S.card, 'b'); }],
+  [/^##\s+(.+)/, function (S, m) { S.t = S.it = null; S.card = { h: m[1] }; S.P.th.push(S.card); return paragraphs(field(S.card, 'b')); }],
   [/^%%\s+(\S+)$/, function (S, m) { S.card = S.it = null; S.t = { n: m[1], i: [] }; S.P.ex.push(S.t); return field(S.t, 'q'); }],
   [/^==\s+(\d+\.\d+)\s+([1-4])((?:\s+(?:дім|ключ))*)$/, function (S, m) {
     S.card = S.it = null;
@@ -80,7 +82,7 @@ function parse(text) {
   text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (raw, i) {
     var line = raw.trim();
     try {
-      if (/^\/\//.test(line) || (!line && !S.card)) return;
+      if (/^\/\//.test(line) || (!line && !(S.more && S.more.gaps))) return;
       if (apply(MARKS, S, line) || (S.t && apply(IN_TASK, S, line))) return;
       if (/^(==|%%|@)/.test(line)) throw new Error('не розумію запису');
       if (!S.more) needTask(S);

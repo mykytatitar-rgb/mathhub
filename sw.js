@@ -75,6 +75,7 @@ var CODE = {
   './assets/js/figures.js': 'eb8e526923e1b6be',
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
+  './assets/js/clipimage.js': '',
   './assets/js/views-board.js': '4df5c7a15c292714',
   './assets/js/views-tg.js': '1281fc18243d19ea',
   './assets/js/bankseal.js': '37fc40b304ac41e2',

@@ -965,7 +965,7 @@
             if (f) pasted.push(f);
           }
         }
-        if (pasted.length) { e.preventDefault(); insertImageFiles(pasted); return; }
+        if (pasted.length) { e.preventDefault(); pastePictures(pasted); return; }
       }
       // картинки в буфері немає — вставляємо скопійовані об'єкти дошки
       if (cur.engine.hasClipboard()) {
@@ -3670,7 +3670,7 @@
       selColorBtns(e.selection) +
       extra +
       typesetBtns +
-      '<button class="sel-bar__btn" data-act="board-copy" title="Копіювати (Ctrl+C)">' +
+      '<button class="sel-bar__btn" data-act="board-copy" title="Копіювати (Ctrl+C): на дошку, а в інші вкладки й програми — картинкою">' +
         icon('copy', 16) + '</button>' +
       '<button class="sel-bar__btn" data-act="board-duplicate" title="Дублювати (Ctrl+D)">' +
         icon('layers', 16) + '</button>' +
@@ -4799,6 +4799,15 @@
     if (window.BoardOps) BoardOps.record(t.from, src);
   }
 
+  /** Вставили картинки. Та сама, що щойно скопіювали з дошки, — це самі обʼєкти, а не їхній знімок. */
+  function pastePictures(files) {
+    var eng = cur.engine, own = files.length === 1 && eng.hasClipboard() ? ClipImage.mine(files[0]) : Promise.resolve(false);
+    own.then(function (yes) {
+      if (!cur || cur.engine !== eng) return;
+      if (yes) eng.pasteClipboard(); else insertImageFiles(files);
+    });
+  }
+
   function insertImageFiles(files, at) {
     if (!cur) return;
     if (!window.ImgStore || !window.ImgStore.available()) {
@@ -5260,7 +5269,7 @@
       if (e.key === '[' || e.key === '{') { e.preventDefault(); stepFont(-1); return; }
       // копіювання й дублювання — мовчки, як скрізь: дубль і так видно виділеним
       if (k === 'c') {
-        if (eng.copySelection()) e.preventDefault();
+        if (copySelected()) e.preventDefault();
         return;
       }
       if (k === 'd') {
@@ -6075,14 +6084,7 @@
       var l = S.get('lessons', id);
       if (l) el.outerHTML = C.lessonDone(l);
     },
-    'board-copy': function (_a, el) {
-      // на телефоні клавіш немає — коротко підсвічуємо саму кнопку, без повідомлення
-      if (cur.engine.copySelection() && el) {
-        holdSelBar();
-        el.classList.add('is-on');
-        setTimeout(function () { el.classList.remove('is-on'); }, 700);
-      }
-    },
+    'board-copy': function () { copySelected(); },
     'board-typeset': function () { typesetSelection(); },
     'board-calligraphy': function () { typesetSelection('ink'); },
     'board-tx-edit': function () { if (cur) editTx(cur.engine.selection[0]); },
@@ -7428,24 +7430,62 @@
     return out;
   }
 
-  /* Фото з дошки — файлом на компʼютер. Повернуте на дошці (q — чверті
-     оберту) зберігається так, як його видно, а не як прийшло з телефона. */
+  /** Фото полотном — так, як воно стоїть на дошці (q — чверті оберту), і не більше за max пікселів. */
+  function photoCanvas(blob, q, max) {
+    return createImageBitmap(blob).then(function (bm) {
+      var k = Math.min(1, max / Math.max(bm.width, bm.height)), w = Math.round(bm.width * k), h = Math.round(bm.height * k);
+      var c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = q % 2 ? h : w;
+      c.height = q % 2 ? w : h;
+      g.fillStyle = '#fff';                               // прозорий напис у темному вікні іншої програми був би не видний
+      g.fillRect(0, 0, c.width, c.height);
+      g.translate(c.width / 2, c.height / 2);
+      g.rotate(q * Math.PI / 2);
+      g.drawImage(bm, -w / 2, -h / 2, w, h);
+      return c;
+    });
+  }
+
+  function quarters(it) { return ((it.q || 0) % 4 + 4) % 4; }
+
+  var COPY_MAX = 2400;                                    // довша сторона картинки в буфері: читається і на великому екрані
+
+  /** Скопійоване — картинкою: одне фото — своїми пікселями, решта — як на дошці. */
+  function pictureOf(items) {
+    var it = items[0], seen = { items: items };
+    if (items.length > 1 || it.t !== 'i') return Board.renderToCanvas(seen, COPY_MAX);
+    return ImgStore.get(it.k).then(function (blob) { return blob ? photoCanvas(blob, quarters(it), COPY_MAX) : Board.renderToCanvas(seen, COPY_MAX); });
+  }
+
+  /** Копіювати виділене: для дошок — самими обʼєктами, для решти вкладок і програм — картинкою. */
+  function copySelected() {
+    if (!cur.engine.copySelection()) return false;
+    flashCopy();
+    ClipImage.put(function () { return pictureOf(Board.clipboard); }).then(function (ok) {
+      if (!ok) U.toast('Браузер не дав покласти картинку в буфер: на дошку копія вставиться, в інші програми — ні', 'err');
+    });
+    return true;
+  }
+
+  /* Скопіювалось — кнопка коротко підсвічується, без повідомлення. */
+  function flashCopy() {
+    var el = document.querySelector('[data-sel-bar] [data-act="board-copy"]');
+    if (!el) return;
+    holdSelBar();
+    el.classList.add('is-on');
+    setTimeout(function () { el.classList.remove('is-on'); }, 700);
+  }
+
+  /* Фото з дошки — файлом на компʼютер. Повернуте на дошці зберігається так, як його видно, а не як прийшло з телефона. */
   function saveImageFile(it) {
     if (!it || it.t !== 'i' || !it.k) return;
     var lesson = lessonHere();
     var base = ((lesson && lesson.topic) || 'фото').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60);
     window.ImgStore.get(it.k).then(function (blob) {
       if (!blob) throw new Error('немає');
-      var q = ((it.q || 0) % 4 + 4) % 4;
+      var q = quarters(it);
       if (!q || !window.createImageBitmap) return blob;
-      return createImageBitmap(blob).then(function (bm) {
-        var c = document.createElement('canvas');
-        c.width = q % 2 ? bm.height : bm.width;
-        c.height = q % 2 ? bm.width : bm.height;
-        var g = c.getContext('2d');
-        g.translate(c.width / 2, c.height / 2);
-        g.rotate(q * Math.PI / 2);
-        g.drawImage(bm, -bm.width / 2, -bm.height / 2);
+      return photoCanvas(blob, q, Infinity).then(function (c) {
         return new Promise(function (res) { c.toBlob(function (b) { res(b || blob); }, 'image/jpeg', 0.92); });
       });
     }).then(function (blob) {

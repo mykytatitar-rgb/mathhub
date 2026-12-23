@@ -125,7 +125,7 @@ function server(w) {
 
 function world() {
   var ls = {}, timers = [], now = Date.parse('2026-12-13T15:00:00');
-  var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {}, visits: [], asked: [], keys: [] };
+  var w = { road: [], hold: false, down: false, tries: 0, here: {}, win: null, toasts: [], parts: {}, visits: [], asked: [], keys: [], pastes: [] };
   var srv = server(w), page = fakedom.page(function (win) { w.win = win; });
   var screen = part(), board = canvas(), byId = page.getElementById, real = minidom.page();
   Object.defineProperty(page, 'activeElement', { get: function () { return real.activeElement; } });
@@ -165,14 +165,15 @@ function world() {
     location: { hash: '', href: 'https://site.example/', pathname: '/', origin: 'https://site.example' },
     history: { state: null, pushState: function () {}, back: function () {} },   // вікно закрили — шторка прибирає свій запис
     matchMedia: function () { return { matches: false }; },
-    addEventListener: function (type, fn) { if (type === 'keydown') w.keys.push(fn); }, removeEventListener: function (type, fn) { w.keys = w.keys.filter(function (f) { return f !== fn; }); },
+    addEventListener: function (type, fn) { if (type === 'keydown') w.keys.push(fn); else if (type === 'paste') w.pastes.push(fn); },
+    removeEventListener: function (type, fn) { ['keys', 'pastes'].forEach(function (k) { w[k] = w[k].filter(function (f) { return f !== fn; }); }); },
     document: page,
     icon: function () { return ''; },
     CLOUD_CONFIG: { url: HERE, anonKey: 'k' },
     fetch: srv.fetch,
     ImgStore: {
       available: function () { return true; },
-      get: function (k) { return Promise.resolve(w.here[k] || null); },
+      get: function (k) { return k ? Promise.resolve(w.here[k] || null) : Promise.reject(new Error('DataError')); },      // без ключа — помилка, як у IndexedDB
       keys: function () { return Promise.resolve(Object.keys(w.here)); }
     },
     RecSync: { mark: function () {}, markDeleted: function () {}, hasPulled: function () { return true; }, KINDS: [] },
@@ -182,7 +183,7 @@ function world() {
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js', 'share/engine/frac.js', 'assets/js/mathfmt.js', 'assets/js/shapefacts.js',
     'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js', 'share/engine/ops.js',
-    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
+    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/clipimage.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   ls[ctx.Cloud.authKey] = JSON.stringify({
@@ -242,6 +243,12 @@ function world() {
   w.key = function (code, key, o) {
     var e = Object.assign({ code: code, key: key, target: real.body, preventDefault: function () {} }, o);
     w.keys.slice().forEach(function (fn) { fn(e); });
+  };
+  /* Ctrl+V: у буфері — ці файли. */
+  w.paste = function (files) {
+    var e = { clipboardData: { items: files.map(function (f) { return { type: f.type, getAsFile: function () { return f; } }; }) }, preventDefault: function () {} };
+    w.pastes.slice().forEach(function (fn) { fn(e); });
+    return settle();
   };
   /* Намалювати на відкритому слайді. */
   w.draw = function (it) { var e = V.boardEngine(); e.items().push(it); e.changed(); return it; };

@@ -2470,7 +2470,7 @@
          репетитор малює, учень дивиться на старе, і жоден не знає. Що саме
          вважати старим, вирішує V.staleForStudents, і воно ж досилається
          саме (V.resendStale) — кнопка лише для того, хто не хоче чекати. */
-      var shared = db.boards.filter(function (b) { return b.share && b.share.token; });
+      var shared = S.sharedBoards();
 
       if (!shared.length) {
         out += healthRow('on', 'Посилань учням не видано',

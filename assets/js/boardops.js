@@ -1136,10 +1136,32 @@
      Стерте кимось після того, що пристрій уже прочитав, не чіпаємо: це
      звичайне читання, воно прийде саме. */
 
-  O.verify = function (boardId) {
+  function canCompare(boardId) {
     var board = S.getBoard(boardId);
-    if (!ready() || !board || !established(board) || viewBusy(boardId)) return Promise.resolve(0);
+    return ready() && !!board && established(board) && !viewBusy(boardId);
+  }
 
+  O.verify = function (boardId) {
+    if (!canCompare(boardId)) return Promise.resolve(0);
+    return compare(boardId).catch(function (e) {
+      console.warn('Звірка дошки не вдалася:', boardId, e && e.message);
+      return 0;
+    });
+  };
+
+  /**
+   * Дочитати, звірити й сказати, чи є тут усе, що є на сервері. false —
+   * дізнатись не вдалося: немає звʼязку, самої дошки, чи на ній саме малюють.
+   * O.verify про невдачу мовчить — їй досить спробувати згодом.
+   */
+  O.caughtUp = function (boardId) {
+    return O.pull(boardId).then(function () {
+      return canCompare(boardId) && compare(boardId).then(function () { return true; });
+    }).catch(function () { return false; });
+  };
+
+  function compare(boardId) {
+    var board = S.getBoard(boardId);
     return lock(boardId, function () {
       if (viewBusy(boardId)) return 0;
       var k = K(), s = board._sync;
@@ -1215,11 +1237,8 @@
         try { O.view.refresh(); } catch (e) { console.warn('refresh:', e); }
       }
       return n;
-    }, function (e) {
-      console.warn('Звірка дошки не вдалася:', boardId, e && e.message);
-      return 0;
     });
-  };
+  }
 
   /* Звірка всіх дошок, що мінялися останнім часом, — у фоні, по одній і
      не частіше ніж раз на добу кожну. Так розбіжність лікується й на

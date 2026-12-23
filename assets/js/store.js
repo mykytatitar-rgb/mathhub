@@ -1683,28 +1683,10 @@
     });
   } catch (e) {}
 
-  // час появи обʼєкта з його номера: it_<час base36><5 випадкових>
-  function itemTime(it) {
-    var m = it && /_([0-9a-z]{6,})$/.exec(String(it.id || ''));
-    return m ? parseInt(m[1].slice(0, -5), 36) || 0 : 0;
-  }
-
   /** Порядковий номер слайда, з якого відкривати дошку. */
   S.boardStart = function (lessonId) {
     var b = S.getBoard(lessonId);
-    if (!b || !(b.slides || []).length) return 0;
-    var ids = b.slides.map(function (s) { return s.id; });
-    var i = ids.indexOf(S.boardStarts()[lessonId]);
-    if (i >= 0) return i;
-    var best = 0, bestT = 0;
-    b.slides.forEach(function (s, k) {
-      (s.items || []).forEach(function (it) {
-        if (it && it.by === 'student') return;     // де писав учень — не те, де лишили дошку ви
-        var t = itemTime(it);
-        if (t > bestT) { bestT = t; best = k; }
-      });
-    });
-    return best;
+    return b ? BoardCore.startAt(b.slides || [], S.boardStarts()[lessonId]) : 0;
   };
 
   /* ---------- Одна дошка на всі уроки учня ----------
@@ -1718,8 +1700,10 @@
   /* Своя дошка уроку — та, яку він і відкриває: на ній є записи або в учня
      вже є посилання на неї. Інакше учень дивився б на чистий аркуш, а
      надіслане ним туди ніхто б не побачив (огляд v274). Дошка сюди ще не
-     доїхала, а урок каже, що є, — є. */
+     доїхала, а урок каже, що є, — є. Складена на дошку учня (S.foldBoard) —
+     вже не своя. */
   function hasOwnBoard(l, boards) {
+    if (l.folded) return false;
     var b = boards ? boards[l.id] : S.getBoard(l.id);
     return b ? linked(b) || inked(b) : !!l.hasBoard;
   }
@@ -1740,22 +1724,27 @@
     var st = S.get('students', studentId), kept = st && st.board ? S.get('lessons', st.board) : null;
     if (kept && kept.studentId === studentId) return kept;
     var boards = boardsByLesson(), m = null, recs = null, best, top = [0, 0, ''];
+    function seen(id) {
+      if (!m) { m = localAt(); recs = boardAtIndex(); }
+      return seenAt(id, m, recs);
+    }
     db.lessons.forEach(function (l) {
-      if (l.studentId !== studentId) return;
-      var b = boards[l.id], rank;
-      if (!b && !l.hasBoard) return;                   // дошки в уроку немає — нема чого й відкривати
-      if (b && inked(b)) rank = [3, Date.parse(b.updatedAt) || 0];
-      else if (b && linked(b)) rank = [2, Date.parse(b.share.at) || 0];
-      else {
-        if (!m) { m = localAt(); recs = boardAtIndex(); }
-        var at = seenAt(l.id, m, recs);
-        if (!at) return;
-        rank = [b ? 1 : 3, at];                        // ще не доїхала, а урок каже, що є, — як із записами
-      }
+      var b = boards[l.id];
+      // дошки в уроку немає (чи її вже складено) — нема чого й відкривати
+      if (l.studentId !== studentId || l.folded || !(b || l.hasBoard)) return;
+      var rank = homeRank(l, b, seen);
+      if (!rank) return;
       rank.push(String(l.date));
       if (outranks(rank, top)) { best = l; top = rank; }
     });
     return best;
+  }
+  /** Наскільки дошка уроку схожа на дошку учня: [рівень, час]; null — це не вона. */
+  function homeRank(l, b, seen) {
+    if (b && inked(b)) return [3, Date.parse(b.updatedAt) || 0];
+    if (b && linked(b)) return [2, Date.parse(b.share.at) || 0];
+    var at = seen(l.id);
+    return at ? [b ? 1 : 3, at] : null;                // ще не доїхала, а урок каже, що є, — як із записами
   }
   /** [рівень, час, дата уроку]: вищий рівень, тоді свіжіший час, тоді пізніший урок. */
   function outranks(a, b) { return (a[0] - b[0] || a[1] - b[1] || (a[2] > b[2]) - (a[2] < b[2])) > 0; }
@@ -1777,6 +1766,59 @@
     var l = S.get('lessons', id);
     if (!l || hasOwnBoard(l)) return id;
     return (homeLesson(l.studentId) || l).id;
+  };
+
+  /* ---------- Окремі давні дошки — слайдами на дошку учня (23.12.26) ----------
+     До 12.12 дошка була в кожного уроку, і їх лишилась купа. Кожна стає
+     слайдами тієї однієї, що в учня; урок памʼятає, коли це сталось (folded),
+     і відтоді відкриває її. Первісна дошка лежить у базі, як лежала: нічого
+     не стирається. */
+
+  /**
+   * Уроки, чиї окремі дошки вже можна скласти, — від давніших. В учня є
+   * посилання на давню дошку, а на його спільну ще ні — ця чекає: відкрити
+   * учневі спільну вирішує репетитор, а не прибирання.
+   */
+  S.looseBoards = function () {
+    var boards = boardsByLesson(), homes = {};
+    function home(id) { return id in homes ? homes[id] : (homes[id] = homeLesson(id)); }
+    return U.sortBy(db.lessons.filter(function (l) {
+      var own = boards[l.id], h = own && hasOwnBoard(l, boards) && home(l.studentId), to = h && boards[h.id];
+      return to && to !== own && (linked(to) || !linked(own));
+    }), function (l) { return String(l.date); });
+  };
+
+  /* Слайди давньої дошки такими, якими стануть на дошці учня: ті самі номери
+     (два пристрої складуть одне й те саме), у назві — дата уроку. Чого учень
+     не бачив — посилання на ту дошку не було, — те й лишається схованим. */
+  function foldedSlides(l, from, have) {
+    var full = from.slides.filter(function (s) { return (s.items || []).length && !have[s.id]; });
+    return full.map(function (s, i) {
+      var c = JSON.parse(JSON.stringify(s)), tail = s.title || (full.length > 1 ? i + 1 : '');
+      c.title = U.fmtDateLong(l.date) + (tail ? ' · ' + tail : '');
+      if (!linked(from)) c.hidden = 1;
+      return c;
+    });
+  }
+
+  /** Окрему дошку уроку — на дошку учня: перед теперішніми слайдами, за датою уроків. */
+  S.foldBoard = function (lessonId) {
+    var l = S.get('lessons', lessonId), home = homeLesson(l.studentId), to = S.getBoard(home.id);
+    var have = {}, older = {}, at = 0;
+    db.lessons.forEach(function (x) {
+      var b = x.folded && x.studentId === l.studentId && x.date < l.date && S.getBoard(x.id);
+      if (b) b.slides.forEach(function (s) { older[s.id] = 1; });
+    });
+    to.slides.forEach(function (s, i) { have[s.id] = 1; if (older[s.id]) at = i + 1; });
+    to.slides.splice.apply(to.slides, [at, 0].concat(foldedSlides(l, S.getBoard(lessonId), have)));
+    S.saveBoard(to);
+    S.keepStudentBoard(home.id);
+    S.update('lessons', lessonId, { folded: new Date().toISOString() });
+  };
+
+  /** Дошки, за чиїм посиланням учень щось бачить (давні посилання лише переадресовують). */
+  S.sharedBoards = function () {
+    return db.boards.filter(function (b) { return linked(b) && !b.share.moved; });
   };
 
   /**
@@ -1933,7 +1975,7 @@
   /** Уроки учня, на яких є непорожня дошка — від найновіших. */
   S.boardsOf = function (studentId) {
     return S.lessonsOf(studentId).filter(function (l) {
-      var st = S.boardStats(l.id);
+      var st = !l.folded && S.boardStats(l.id);
       return st && !st.empty;
     });
   };
@@ -1941,7 +1983,7 @@
   /** Усі непорожні дошки по всій базі. */
   S.allBoards = function () {
     return U.sortBy(db.boards.filter(function (b) {
-      return b.slides.some(function (s) { return (s.items || []).length; });
+      return !(S.get('lessons', b.lessonId) || {}).folded && b.slides.some(function (s) { return (s.items || []).length; });
     }), function (b) { return b.updatedAt; }, true);
   };
 

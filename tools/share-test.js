@@ -113,6 +113,93 @@ scenario('Сторінка лишилась на старому сервері: 
   same(w.S.studentBoard(st).lessonId, last, 'остання дошка учня та сама: досланий давній урок її не підмінив');
 });
 
+/* 23.12: «прибери купу дошок на кожен урок» — у кожного учня дошка одна. Давнє
+   посилання, яке в учня лишилось, має вести на неї ж, а не на стару. */
+scenario('Окремі давні дошки: кабінет сам складає їх на дошку учня, і давні посилання ведуть туди', async function () {
+  var w = world(), st = w.student('Аня');
+  var old = w.lesson(st, '2026-07-30T18:00:00', { link: 'код-давній', on: 'https://old.example' }), bare = w.lesson(st, '2026-08-20T18:00:00');
+  var home = w.lesson(st, '2026-12-05T18:00:00', { link: 'код' }), other = w.lesson(w.student('Олег'), '2026-12-06T18:00:00');
+  function strip() { return w.S.getBoard(home).slides.map(function (s) { return s.title; }).join(', '); }
+  w.open(other);
+  await w.minutes(5);
+  same(strip(), '', 'поки дошка відкрита, нічого не рухаємо');
+  w.leave();
+  w.screen.BoardOps = { caughtUp: function () { return Promise.resolve(!w.down); } };
+  w.down = true;
+  await w.minutes(5);
+  same(strip(), '', 'немає звʼязку — теж: посилання лишилось би на старій дошці');
+  w.down = false;
+  await w.minutes(40);
+  same(strip(), '30 липня, 20 серпня, ', 'дошку закрили, звʼязок є — давні вже слайдами');
+  same(JSON.parse(w.page('код-давній')), { moved: 'код' }, 'давнє посилання переадресовує на дошку учня');
+  same([w.sees('код'), await w.warned()], ['урок', []], 'посилання учня живе, і «Чи все ціле» спокійне');
+  same([old, bare, home].map(function (l) { return w.S.boardOf(l); }).join(), [home, home, home].join(), 'дошка одна на всі уроки');
+  var n = w.tries;
+  await w.minutes(30);
+  same(w.tries - n, 0, 'і більше нічого не шле');
+});
+
+scenario('Посилання на дошку учня ще не дали — сам кабінет його не дає, і давня дошка з посиланням чекає', async function () {
+  var w = world(), st = w.student('Аня');
+  var old = w.lesson(st, '2026-07-30T18:00:00', { link: 'код-давній' });
+  var home = w.lesson(st, '2026-12-05T18:00:00');
+  await w.minutes(3);
+  same([w.link(home) || 'немає', w.S.boardOf(old) === old, w.sees('код-давній')], ['немає', true, 'урок'], 'нічого нового учневі не відкрито, давнє посилання працює');
+  await w.V.publishLessonBoard(home);
+  await w.minutes(3);
+  same([w.S.boardOf(old) === home, JSON.parse(w.page('код-давній')).moved === w.link(home)], [true, true], 'дали — складено, і давнє веде туди ж');
+});
+
+scenario('Матеріали, відкриті учневі за давнім посиланням, — і за новим', async function () {
+  var w = world(), st = w.student('Аня'), m = w.S.add('materials', { title: 'Таблиця', type: 'link', url: 'https://x/t' }).id, k = w.S.add('materials', { title: 'Формули', type: 'link', url: 'https://x/f' }).id;
+  var old = w.lesson(st, '2026-07-30T18:00:00', { link: 'код-давній' }), home = w.lesson(st, '2026-12-05T18:00:00', { link: 'код' });
+  w.S.getBoard(old).share.materials = [m, k];
+  w.S.getBoard(home).share.materials = [k];
+  await w.minutes(3);
+  same(w.S.getBoard(home).share.materials, [k, m], 'обидва, без повторів');
+});
+
+scenario('Звʼязок зник між посиланням і складанням, а давню дошку тим часом дописали', async function () {
+  var w = world(), st = w.student('Аня'), here = false;
+  var old = w.lesson(st, '2026-07-30T18:00:00', { link: 'код-давній' }), home = w.lesson(st, '2026-12-05T18:00:00', { link: 'код' });
+  w.screen.BoardOps = { caughtUp: function () { return Promise.resolve(here); } };
+  await w.minutes(1);
+  await w.V.republishLesson(old);
+  here = true;
+  await w.minutes(30);
+  same([w.S.boardOf(old) === home, w.page('код-давній')], [true, '{"moved":"код"}'], 'давнє посилання однаково веде на дошку учня');
+});
+
+scenario('Цей браузер ще не дочитав давню дошку — складати рано', async function () {
+  var w = world(), st = w.student('Аня'), asked = [], fresh = false;
+  var old = w.lesson(st, '2026-07-30T18:00:00'), home = w.lesson(st, '2026-12-05T18:00:00');
+  var opened = false;
+  function none() { return Promise.resolve(); }
+  w.screen.BoardOps = { leave: none, prepare: none, pull: none, record: none, caughtUp: function (id) { asked.push(id); if (fresh && !opened) { opened = true; w.open(home); } return Promise.resolve(fresh); } };
+  await w.minutes(3);
+  same(w.S.getBoard(home).slides.length, 1, 'сервер не відповів, що все тут, — нічого не рухаємо');
+  fresh = true;
+  await w.minutes(10);
+  same([w.S.getBoard(home).slides.length, opened], [1, true], 'поки сервер відповідав, дошку відкрили — під руками нічого не рухається');
+  var n = asked.length;
+  await w.minutes(30);
+  same(asked.length - n, 0, 'і поки вона відкрита, сервер не питаємо');
+  w.leave();
+  await w.minutes(1);
+  same([w.S.getBoard(home).slides.length, asked.indexOf(old) >= 0 && asked.indexOf(home) >= 0], [2, true], 'закрили — дочитав обидві й склав');
+});
+
+scenario('Одна дошка не складається — решті це не заважає', async function () {
+  var w = world(), a = w.student('Аня'), b = w.student('Боря');
+  var bad = w.lesson(a, '2026-07-01T18:00:00'), aHome = w.lesson(a, '2026-12-05T18:00:00');
+  w.lesson(b, '2026-08-01T18:00:00');
+  var bHome = w.lesson(b, '2026-12-06T18:00:00'), asks = 0;
+  w.screen.BoardOps = { caughtUp: function (id) { if (id === bad) asks++; return Promise.resolve(id !== bad); } };
+  await w.minutes(60);
+  same([w.S.getBoard(aHome).slides.length, w.S.getBoard(bHome).slides.length], [1, 2], 'в Борі дошка одна, Анина чекає');
+  ok(asks >= 3 && asks <= 8, 'і питаємо про неї дедалі рідше: ' + asks);
+});
+
 scenario('Немає звʼязку: пробуємо дедалі рідше, а не щохвилини', async function () {
   var w = world(), a = w.lesson(w.student('Перший'), '2026-08-01T18:00:00', { link: 'код-а', on: OLD });
   w.down = true;

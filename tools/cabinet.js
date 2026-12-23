@@ -181,7 +181,7 @@ function world() {
   ctx.window = ctx;
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js', 'share/engine/frac.js', 'assets/js/mathfmt.js', 'assets/js/shapefacts.js',
-    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js',
+    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js', 'share/engine/ops.js',
     'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
@@ -254,7 +254,7 @@ function world() {
   w.arrive = function () { w.road.splice(0).forEach(function (x) { x.lands(); }); return settle(); };
   /* Кабінет відкритий ще стільки-то хвилин: що хвилини він сам досилає недоставлене. */
   w.minutes = async function (n) {
-    for (; n > 0; n--) { await w.wait(MINUTE); if (V.resendStale) await V.resendStale(); await settle(); }
+    for (; n > 0; n--) { await w.wait(MINUTE); if (V.tidyBoards) await V.tidyBoards(); await settle(); }
   };
   /* Уроки, про які «Чи все ціле» каже «учень бачить старе». */
   w.warned = async function () {

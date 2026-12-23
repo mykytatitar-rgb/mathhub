@@ -1841,8 +1841,8 @@
          дошку, намальовану на іншому пристрої, треба спершу побачити. */
       if (window.BoardSync && BoardSync.pullAll) BoardSync.pullAll().then(go, go);
       else go();
-      // урок, що не дійшов до учня, доходить сам
-      setInterval(V.resendStale, 60000);
+      // урок, що не дійшов до учня, доходить сам; окремі давні дошки — на дошку учня
+      setInterval(V.tidyBoards, 60000);
     });
   } else {
     fillAhead();

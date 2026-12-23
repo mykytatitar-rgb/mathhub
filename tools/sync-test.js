@@ -1167,6 +1167,42 @@ scenario('Звірка: пристрій пропустив чуже — при�
   });
 });
 
+/* 23.12: давню дошку складають слайдами на дошку учня — переносити треба те, що є
+   насправді, а не те, що памʼятає цей браузер. */
+scenario('Чи є тут усе, що є на сервері: «так» — лише коли справді звірено', function () {
+  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv), said = [];
+  function ask(dev, id) { return dev.ctx.BoardOps.caughtUp(id).then(function (r) { said.push(r); }); }
+  A.newBoard('L1'); A.draw('L1', 0, 'a1');
+  A.newBoard('L2'); A.draw('L2', 0, 'c1');                 // цю дошку на сервер ще не слали
+  return A.sync('L1').then(function () { return B.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () { A.draw('L1', 0, 'a2'); return A.sync('L1'); })
+  .then(function () { B.setOnline(false); return ask(B, 'L1'); })
+  .then(function () { return ask(B, 'немає такої'); })
+  .then(function () { same(said.join() + ' ' + B.ids('L1').join(), 'false,false a1', 'немає звʼязку чи самої дошки — «ні»'); B.setOnline(true); said = []; return ask(B, 'L1'); })
+  .then(function () { same(said.join() + ' ' + B.ids('L1').join(), 'true a1,a2', 'звʼязок є — «так», і новий штрих уже тут'); said = []; return ask(A, 'L2'); })
+  .then(function () { same(said.join() + ' ' + A.ids('L2').join(), 'true c1', 'не слана раніше — теж «так», і намальоване на місці'); });
+});
+
+scenario('Давню дошку склали обидва пристрої одночасно — слайди на місці й лише раз', function () {
+  var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
+  function fold(dev) {
+    dev.board('L1').slides.unshift({ id: 'old1', title: '30 липня · 1', bg: 'grid', kind: 'lesson', hidden: 0, items: [{ id: 'o1', t: 'p', d: [1, 2, 3] }] },
+      { id: 'old2', title: '30 липня · 2', bg: 'grid', kind: 'lesson', hidden: 0, items: [{ id: 'o2', t: 'p', d: [4, 5, 6] }] });
+  }
+  function strip(dev) { return dev.board('L1').slides.map(function (s) { return s.id; }).join() + ' ' + dev.ids('L1').join(); }
+  A.newBoard('L1'); A.draw('L1', 0, 'a1');
+  return A.sync('L1').then(function () { return B.ctx.BoardOps.fetchMissing(); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () { fold(A); fold(B); B.draw('L1', 2, 'b1'); return A.send('L1'); })
+  .then(function () { return B.sync('L1'); })
+  .then(function () { return A.sync('L1'); })
+  .then(function () { return B.pull('L1'); })
+  .then(function () {
+    same([strip(A), strip(B)].join(' | '), 'old1,old2,sl0-L1 a1,b1,o1,o2 | old1,old2,sl0-L1 a1,b1,o1,o2', 'в обох одне й те саме');
+  });
+});
+
 scenario('Звірка не воскрешає стерте, яке пристрій ще не прочитав', function () {
   var srv = new Server(), A = new Device('A', srv), B = new Device('B', srv);
   A.newBoard('L1');

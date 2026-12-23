@@ -72,6 +72,7 @@ function freshStore(opts) {
   ctx.Rates.state = function () { return { map: nbuMap, manual: {} }; };
   vm.createContext(ctx);
   vm.runInContext(src('assets/js/utils.js'), ctx, { filename: 'utils.js' });
+  vm.runInContext(src('share/engine/ops.js'), ctx, { filename: 'ops.js' });
   vm.runInContext(src('assets/js/store.js'), ctx, { filename: 'store.js' });
   vm.runInContext(src('assets/js/components.js'), ctx, { filename: 'components.js' });
   ctx.S.load();
@@ -987,6 +988,33 @@ scenario('Дошка учня не переїжджає від того, що д
   same(S.boardOf(next.id), dec.id, 'стерли все з дошки учня — вона лишається його дошкою, на давню не перескакуємо');
 });
 
+scenario('Котра дошка — учнева, поки це не записано: із записами, без них — з посиланням, далі — відкрита останньою', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f), r;
+  function pupil() { r = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, schedule: [] }); }
+  function L(d) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: 'done' }).id; }
+  function board(d, how) {
+    var id = L(d); tick(); var b = S.ensureBoard(id);
+    if (how === 'записи') { b.slides[0].items.push({ t: 'p', id: 'it_' + id }); S.saveBoard(b); }
+    if (how === 'посилання') b.share = { token: 'код', at: new Date(Date.now() + 9e7).toISOString() };
+    if (how === 'відкрита') S.boardOpened(id, b.slides[0].id);
+    return id;
+  }
+  function home() { return S.boardOf(L('2026-12-30T18:00')); }
+  pupil();
+  var ink = board('2026-09-01T18:00', 'записи');
+  board('2026-10-01T18:00', 'посилання');
+  same(home(), ink, 'записи важать більше за посилання на порожню, хоч воно й свіжіше');
+  pupil();
+  var link = board('2026-09-01T18:00', 'посилання');
+  board('2026-10-01T18:00', 'відкрита');
+  same(home(), link, 'обидві порожні — та, на яку в учня посилання');
+  pupil();
+  board('2026-09-01T18:00', 'записи');
+  var away = L('2026-10-01T18:00');
+  S.get('lessons', away).hasBoard = 1; tick(); S.boardOpened(away, 'sl');
+  same(home(), away, 'працювали останньою з тією, що сюди ще не доїхала, — вона');
+});
+
 /* Огляд v274: в учня вже є посилання на порожню дошку уроку — надіслали до
    першого штриха, або портал колись видав урок лише з домашнім. Урок має
    відкривати саме її: інакше учень дивиться на чистий аркуш, а те, що він
@@ -1003,6 +1031,87 @@ scenario('Дошка, на яку в учня вже є посилання, — 
   same(S.boardOf(today.id), today.id, 'сьогоднішній — ту, яку учень уже відкрив');
   same(S.boardOf(next.id), dec.id, 'наступні — дошку учня із записами');
   same(S.boardLesson(today.id, new Date('2026-12-22T19:10')).id, today.id, 'на сторінці за тим посиланням — її власний урок');
+});
+
+/* 23.12: «прибери купу дошок на кожен урок». Дошки, зроблені до 12.12 окремо на
+   кожен урок, стають слайдами тієї однієї, що в учня. Нічого не стирається. */
+scenario('Окремі давні дошки — слайдами на дошку учня', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f);
+  var r = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, schedule: [] });
+  function L(d, status) { return S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: status || 'done' }); }
+  function ink(id) { return { t: 'p', id: id, p: [1, 2] }; }
+  function board(l, slides, link) {
+    tick(); var b = S.ensureBoard(l.id);
+    b.slides = slides; if (link) b.share = { token: link };
+    S.saveBoard(b); return b;
+  }
+  function strip(id) { return S.getBoard(id).slides.map(function (s) { return s.id + (s.title ? ' «' + s.title + '»' : '') + (s.kind ? ' ' + s.kind : '') + (s.hidden ? ' схований' : ''); }).join(', '); }
+  var D = f.U.fmtDateLong, july = L('2026-07-30T18:00'), aug = L('2026-08-20T18:00'), sept = L('2026-09-05T18:00'), next = L('2026-12-25T19:00', 'planned');
+  board(aug, [{ id: 'a1', title: '', items: [ink('i5')] }]);
+  board(july, [{ id: 'j1', title: '', bg: 'dots', items: [ink('i1'), ink('i2')] }, { id: 'j2', title: '', items: [] },
+    { id: 'j3', title: 'Корені', kind: 'hw', items: [ink('i3')] }], 'код');
+  board(sept, [{ id: 's1', title: 'Тепер', items: [ink('i9')] }, { id: 's2', title: '', items: [] }], 'теперішній код');
+  S.keepStudentBoard(sept.id);
+  var was = JSON.stringify(S.getBoard(july.id).slides), saved = S.getBoard(sept.id).updatedAt;
+
+  same(S.looseBoards().map(function (l) { return l.id; }).join(), [july.id, aug.id].join(), 'окремих дві — від давнішої');
+  S.looseBoards().forEach(function (l) { tick(); S.foldBoard(l.id); });
+  same(strip(sept.id), 'j1 «' + D(july.date) + ' · 1», j3 «' + D(july.date) + ' · Корені» hw, a1 «' + D(aug.date) + '» схований, s1 «Тепер», s2',
+    'слайди — за датою уроків, перед теперішніми; порожніх немає; чого учень не бачив — сховане');
+  ok(S.getBoard(sept.id).updatedAt > saved, 'зміну записано — вона доїде й на інші пристрої');
+  same(S.getBoard(sept.id).slides[0].bg + ' ' + S.getBoard(sept.id).slides[0].items.map(function (i) { return i.id; }).join(), 'dots i1,i2', 'сам слайд — той самий');
+  same([july, aug, sept, next].map(function (l) { return S.boardOf(l.id); }).join(), [sept.id, sept.id, sept.id, sept.id].join(), 'кожен урок відкриває одну дошку');
+  same(S.boardLesson(sept.id, new Date('2026-08-20T18:10')).id, aug.id, 'і давні уроки — теж про неї');
+  same([S.looseBoards().length, S.boardsOf(r.id).length, S.allBoards().filter(function (b) { return b.lessonId !== sept.id; }).length].join(), '0,1,0', 'окремих більше немає ніде');
+  same(JSON.stringify(S.getBoard(july.id).slides), was, 'а первісна дошка лежить у базі, як лежала');
+
+  var b = S.getBoard(sept.id); b.slides.shift(); tick(); S.saveBoard(b);
+  S.looseBoards().forEach(function (l) { S.foldBoard(l.id); });
+  same(strip(sept.id).slice(0, 2), 'j3', 'стертий слайд сам не повертається');
+  b.slides[0].items[0].p[0] = 77;
+  same(S.getBoard(july.id).slides[2].items[0].p[0], 1, 'правка на новому місці давньої дошки не чіпає');
+
+  // дошку учня видалили разом з уроком — давня копія нею не стає
+  S.removeLesson(sept.id);
+  same(S.boardOf(next.id), next.id, 'після видалення дошки урок починає чисту, а не відкриває давню копію');
+});
+
+scenario('Складання обірвалось чи пішло не за порядком — слайди однаково раз і за датою', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f);
+  var r = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, schedule: [] });
+  function draw(d) {
+    var l = S.add('lessons', { studentId: r.id, date: d, duration: 60, price: 500, status: 'done' });
+    tick(); var b = S.ensureBoard(l.id); b.slides[0].id = d.slice(5, 10); b.slides[0].items.push({ t: 'p', id: 'it_' + l.id }); S.saveBoard(b);
+    return l;
+  }
+  var july = draw('2026-07-30T18:00'), aug = draw('2026-08-20T18:00'), home = draw('2026-12-05T18:00');
+  function strip() { return S.getBoard(home.id).slides.map(function (s) { return s.id; }).join(); }
+  S.foldBoard(aug.id);
+  S.foldBoard(july.id);                                 // липнева доїхала на цей пристрій пізніше
+  same(strip(), '07-30,08-20,12-05', 'за датою уроків, хоч яку склали першою');
+  delete S.get('lessons', aug.id).folded;               // вкладку закрили між слайдами й позначкою
+  S.foldBoard(aug.id);
+  same(strip(), '07-30,08-20,12-05', 'удруге тих самих слайдів не додає');
+});
+
+scenario('Що ще не можна складати: дошка в дорозі, чужа справа, єдина дошка учня', function () {
+  var f = freshStore(), S = f.S, tick = stepClock(f);
+  var r = S.add('students', { name: 'Аня', grade: '9 клас', price: 500, schedule: [] }), gone = S.add('students', { name: 'Олег', archived: 1, schedule: [] });
+  function L(st, d) { return S.add('lessons', { studentId: st.id, date: d, duration: 60, price: 500, status: 'done' }); }
+  function draw(id) { tick(); var b = S.ensureBoard(id); b.slides[0].items.push({ t: 'p', id: 'it_' + id }); S.saveBoard(b); return b; }
+  function loose() { return S.looseBoards().map(function (l) { return l.id; }).join(); }
+  var a = L(r, '2026-08-01T18:00'), b = L(r, '2026-09-01T18:00');
+  draw(b.id); draw(S.add('desk', { title: 'Моя справа' }).id);
+  a.hasBoard = 1;
+  same(loose(), '', 'дошка уроку сюди ще не доїхала — чекаємо; власні справи й дошка учня — на місці');
+  draw(a.id);
+  same(loose(), b.id, 'доїхала й змінювалась останньою — вона і є дошкою учня, складаємо другу');
+  S.getBoard(b.id).share = { token: 'код' };
+  same(loose(), '', 'в учня посилання на давню, а на його дошку ще немає — чекаємо, поки репетитор його дасть');
+  var x = L(gone, '2026-08-01T18:00'), y = L(gone, '2026-08-08T18:00');
+  draw(x.id); draw(y.id);
+  S.looseBoards().forEach(function (l) { S.foldBoard(l.id); });
+  same([loose(), S.boardOf(x.id), S.get('students', gone.id).board].join(' '), [' ' + y.id, y.id].join(' '), 'в архівного учня — так само, і його дошку записано');
 });
 
 /* Огляд v274: портал і «Перенести на іншу дошку» питають про дошку кожного

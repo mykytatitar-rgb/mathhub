@@ -7886,7 +7886,7 @@
    */
   V.staleForStudents = withEngine(function () {
     var log = publogAll(), rows = [];
-    return (S.db().boards || []).filter(function (b) { return b.share && b.share.token; }).reduce(function (chain, b) {
+    return S.sharedBoards().reduce(function (chain, b) {
       return chain.then(function () {
         var why = whyStale(b, log[b.lessonId]);
         if (why) { rows.push({ lessonId: b.lessonId, why: why }); return null; }
@@ -7913,10 +7913,13 @@
    * жодної дошки не відкрито (збірка великої сторінки забирає процесор), а
    * той самий урок — дедалі рідше. Кличе app.js щохвилини.
    */
-  V.resendStale = function () {
-    var idle = !resending && !cur && Cloud.available() && Cloud.signedIn() && navigator.onLine !== false &&
+  function idle() {
+    return !resending && !cur && Cloud.available() && Cloud.signedIn() && navigator.onLine !== false &&
       document.visibilityState === 'visible' && !C.handheld();
-    if (!idle) return Promise.resolve();
+  }
+
+  V.resendStale = function () {
+    if (!idle()) return Promise.resolve();
     resending = true;
     return V.staleForStudents().then(function (rows) {
       var next = rows.filter(function (r) { return !resendPause.left(delivery(r)); })[0];
@@ -7925,6 +7928,59 @@
       return V.republishLesson(next.lessonId);
     }).catch(function () {}).then(function () { resending = false; });
   };
+
+  /* ---------- У кожного учня дошка одна (23.12.26) ----------
+     Окремі дошки, зроблені до 12.12 на кожен урок, кабінет сам складає
+     слайдами на дошку учня (S.foldBoard) — у тій самій тиші, що й
+     досилання: жодної дошки не відкрито, звʼязок є. */
+
+  /* Посилання на давню дошку в учня лишається робочим: відтепер воно веде на
+     дошку учня (moved у share.html). Матеріали, відкриті за ним, — теж туди. */
+  function moveLink(board, home) {
+    var from = board.share, to = home.share;
+    if (!from || !from.token) return Promise.resolve();
+    return Cloud.publishShareData(from.token, board.lessonId, '', JSON.stringify({ moved: to.token })).then(function () {
+      from.moved = to.token;
+      to.materials = to.materials || [];
+      (from.materials || []).forEach(function (m) { if (to.materials.indexOf(m) < 0) to.materials.push(m); });
+      saveLink(board.lessonId);
+      saveLink(home.lessonId);
+    });
+  }
+
+  /* Переносимо те, що є насправді, а не те, що памʼятає цей браузер: обидві
+     дошки спершу дочитано й звірено. Не вийшло чи дошку саме відкрили — згодом. */
+  function foldOne(lesson) {
+    var home = S.getBoard(S.studentBoard(lesson.studentId).lessonId), ids = [home.lessonId, lesson.id];
+    return moveLink(S.getBoard(lesson.id), home).then(function () {
+      return Promise.all(ids.map(function (id) { return !window.BoardOps || BoardOps.caughtUp(id); }));
+    }).then(function (ready) {
+      if (cur || ready.indexOf(false) >= 0) throw new Error('не зараз');
+      S.foldBoard(lesson.id);
+    });
+  }
+
+  var foldAll = withEngine(function (lessons) {
+    return lessons.reduce(function (chain, l) {
+      resendPause.miss('fold ' + l.id);
+      return chain.then(function () { return foldOne(l); }).catch(function () {});     // не склалась — решті не заважає
+    }, Promise.resolve());
+  });
+
+  V.foldBoards = function () {
+    var all = idle() ? S.looseBoards() : [];
+    var loose = all.filter(function (l) { return !resendPause.left('fold ' + l.id); });
+    if (!loose.length) return Promise.resolve();
+    resending = true;
+    return foldAll(loose).catch(function () {}).then(function () {
+      resending = false;
+      // «Архів дошок» на екрані спорожнів
+      if (window.App && App.render && !cur && S.looseBoards().length !== all.length) App.render();
+    });
+  };
+
+  /** Щохвилини (app.js): скласти окремі дошки, дослати недоставлене. */
+  V.tidyBoards = function () { return V.foldBoards().then(V.resendStale); };
 
   var publishing = {};                      // дошка → обіцянка посилання
 

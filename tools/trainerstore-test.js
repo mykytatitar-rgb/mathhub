@@ -192,10 +192,14 @@ scenario('Дві вкладки й інший пристрій', async function 
   await rest();
   await other.R.pull();
   same(Object.keys(other.marks('a8.1')), ['1.1', '1.2'], 'на іншому пристрої — те саме');
-  other.S.trainerMark('a8.1', '1.1', ''); other.S.trainerMark('a8.1', '1.2', '');
+  other.S.trainerMark('a8.1', '1.3', 'ok');
   await rest();
-  await B.R.pull(); await rest();
-  same([B.S.trainerRec('a8.1'), srv['trainer/a8.1'].deleted], [null, true], 'зняте там — зникло й тут');
+  await A.R.pull(); await rest();
+  same([Object.keys(A.marks('a8.1')), Object.keys(srv['trainer/a8.1'].data.t)], [['1.1', '1.2', '1.3'], ['1.1', '1.2', '1.3']], 'зміна звідти приходить у першу вкладку, хоч останньою запис правила друга');
+  other.S.trainerMark('a8.1', '1.1', ''); other.S.trainerMark('a8.1', '1.2', ''); other.S.trainerMark('a8.1', '1.3', '');
+  await rest();
+  await A.R.pull(); await rest();
+  same([A.S.trainerRec('a8.1'), srv['trainer/a8.1'].deleted], [null, true], 'зняте там — зникло й тут');
 });
 
 list.reduce(function (p, s) {

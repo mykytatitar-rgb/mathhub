@@ -201,6 +201,20 @@ scenario('Кожна кнопка під формулами щось робит�
   });
 });
 
+/* 22.12: «символ дробу усюди має бути горизонтальним! усюди!!!!» */
+scenario('Дріб у панелі — з рискою: асимптоти, кнопка дробу, зразок у порожньому рядку', function () {
+  var d = desk();
+  ok(!/[\/½]/.test(d.ex(0).getAttribute('placeholder')), 'зразок у порожньому рядку: ' + d.ex(0).getAttribute('placeholder'));
+  d.write(0, 'tg x');
+  d.press('Асимптоти');
+  var said = d.graph.querySelector('.graph-asy').innerHTML, key = d.graph.querySelector('[data-gkey="/"]');
+  ok(/<span class="mf-num">π<\/span><span class="mf-den">2<\/span>/.test(said) && !/π\/2/.test(said), 'x = π/2 — дробом: ' + said.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 80));
+  ok(/mf-frac/.test(key.innerHTML) && !/a\/b/.test(key.innerHTML), 'кнопка дробу');
+  var e = desk();
+  D.click(e.graph.querySelector('[data-gkey="/"]'));
+  same(e.ex(0).value, '/', 'а друкує вона косу: у рядку формули інакше дробу не набрати');
+});
+
 scenario('Перетини: з осями — завжди, графіків між собою — коли їх кілька', function () {
   var d = desk();
   function has(label) { return !!D.button(d.graph, label); }

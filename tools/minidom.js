@@ -15,6 +15,14 @@
 var VOID = /^(input|br|img|path|circle|rect|line)$/;
 var ENT = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' };
 function plain(s) { return s.replace(/&(lt|gt|quot|#39|amp);/g, function (e) { return ENT[e]; }); }
+function coded(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+/** Елемент → розмітка, як вона є зараз, а не як її колись поклали. */
+function markup(k) {
+  if (typeof k === 'string') return coded(k);
+  var open = '<' + k.tag + Object.keys(k.attrs).map(function (a) { return ' ' + a + '="' + coded(k.attrs[a]) + '"'; }).join('') + '>';
+  return VOID.test(k.tag) ? open : open + k.kids.map(markup).join('') + '</' + k.tag + '>';
+}
 
 /** '.a[b="c"]' → перевірка елемента. */
 function matcher(sel) {
@@ -65,8 +73,8 @@ function make(doc) {
     get childNodes() { return this.kids; },
     get textContent() { return this.kids.map(function (k) { return typeof k === 'string' ? k : k.textContent; }).join(''); },
     set textContent(s) { this.kids = [String(s)]; if (this.tag === 'textarea') this.value = String(s); },
-    get innerHTML() { return this.html || ''; },
-    set innerHTML(s) { this.html = s; if (doc.activeElement !== this && this.contains(doc.activeElement)) doc.activeElement = doc.body; parse(this, s); },
+    get innerHTML() { return this.kids.map(markup).join(''); },
+    set innerHTML(s) { if (doc.activeElement !== this && this.contains(doc.activeElement)) doc.activeElement = doc.body; parse(this, s); },
     all: function (test, out) {
       out = out || [];
       this.kids.forEach(function (k) { if (typeof k === 'string') return; if (test(k)) out.push(k); k.all(test, out); });

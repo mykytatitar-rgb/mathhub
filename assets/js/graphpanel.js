@@ -38,7 +38,8 @@
 
   /* ---------- Вигляд ---------- */
 
-  var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], ['a/b', '/'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln ']];
+  // що на кнопці (HTML) і що вона друкує
+  var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], [Frac.html('a/b'), '/'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln ']];
   var CHIPS = [['zero', 'Перетини з осями', 'Нулі функції й точка на вертикальній осі'], ['cross', 'Перетини графіків', 'Спільні точки графіків'], ['asy', 'Асимптоти'], ['der', 'Похідна f ′'],
     ['dot', 'Точка', 'Котиться по графіку, поруч — її координати'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
@@ -57,7 +58,7 @@
       '<button class="graph-row__c" data-gcolor style="background:' + U.esc(r.c) + '" title="Інший колір"></button>' +
       '<input class="graph-row__n" data-gname value="' + U.esc(r.n) + '" size="3" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false"' +
         ' aria-label="Назва функції" title="Як зветься функція: y, a, f(x)…"><span class="graph-row__y">=</span>' +
-      '<input class="input" data-gex value="' + U.esc(r.src) + '" placeholder="' + (i ? 'ще одна функція' : 'x^2, sin x, 1/x') +
+      '<input class="input" data-gex value="' + U.esc(r.src) + '" placeholder="' + (i ? 'ще одна функція' : 'x^2, sin x, √x') +
         '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Формула">' +
       '<button class="icon-btn" data-gdel title="Прибрати"' + (r.src ? '' : ' hidden') + '>' + icon('x', 15) + '</button>' +
       '<div class="graph-row__err" data-gerr hidden></div></div>';
@@ -70,7 +71,7 @@
     var KINDS = [['v', 'вертикальна', 'вертикальні'], ['h', 'горизонтальна', 'горизонтальні'], ['o', 'похила', 'похилі']];
     return '<div class="graph-asy">' + Board.asymptotes(item).map(function (A) {
       var said = KINDS.filter(function (k) { return A[k[0]].length; }).map(function (k) {
-        return '<span class="muted">' + (A[k[0]].length > 1 ? k[2] : k[1]) + '</span> ' + U.esc(A[k[0]].join(', '));
+        return '<span class="muted">' + (A[k[0]].length > 1 ? k[2] : k[1]) + '</span> ' + Frac.html(A[k[0]].join(', '));
       }).join('<br>');
       return '<div><i style="background:' + U.esc(A.c) + '"></i><div>' + (said || '<span class="muted">асимптот немає</span>') + '</div></div>';
     }).join('') + '</div>';

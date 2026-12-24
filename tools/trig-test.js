@@ -25,7 +25,7 @@ function box(c, s, x, y) {
   return { x1: x - b.w / 2, x2: x + b.w / 2, y1: y - b.up, y2: y + b.down, x: x, y: y + (b.down - b.up) / 2 };
 }
 
-/** Намалювати: { lines: [{ p — точки, c, w, dash }], dots, ring — коло, said — написи [{ s, c, px, x1… }] }. */
+/** Намалювати: { lines: [{ p — точки, c, w, dash, round — кінці й злами круглі }], dots, ring — коло, said — написи [{ s, c, px, x1… }] }. */
 function look(it, scale) {
   var st = { font: '10px x', textAlign: 'left', textBaseline: 'alphabetic', lineWidth: 1, strokeStyle: '', fillStyle: '' }, dash = false, stack = [], subs = [], arc = null;
   var out = { lines: [], dots: [], rings: [], said: [] }, words = false, real = Frac.put;
@@ -40,7 +40,7 @@ function look(it, scale) {
     stroke: function () {
       if (words) return;
       if (arc) out.rings.push(Object.assign({ c: st.strokeStyle, w: st.lineWidth }, arc));
-      subs.forEach(function (p) { out.lines.push({ p: p, c: st.strokeStyle, w: st.lineWidth, dash: dash }); });
+      subs.forEach(function (p) { out.lines.push({ p: p, c: st.strokeStyle, w: st.lineWidth, dash: dash, round: c.lineCap === 'round' && c.lineJoin === 'round' }); });
     },
     fill: function () { out.dots.push(Object.assign({ c: st.fillStyle }, arc)); },
     // як у Manrope: цифра — 0,6 кегля, кома й пропуск — удвічі вужчі
@@ -114,7 +114,7 @@ function tap(from, g, o) {
   return Math.round(Trig.drag(put(from), 'circle', L.cx + L.R * Math.cos(t), L.cy - L.R * Math.sin(t), Object.assign({ px: 1, first: true }, o)) * 1800 / PI) / 10;
 }
 same([tap(270, 85), tap(-60, 75), tap(780, 200), tap(-400, 270)].join(), '85,75,200,270', 'торкнулись деінде — кут такий, як там підписано: від 0 до 2π');
-same([tap(200, 359.9), tap(200, 0.1), tap(200, 359.9, { free: true })].join(), '0,0,359.9', 'біля (1; 0) — нуль, а не повний оберт');
+same([tap(200, 359.9), tap(200, 0.1), tap(1890, 0), tap(200, 359.9, { free: true })].join(), '0,0,0,359.9', 'біля (1; 0) — нуль, а не повний оберт, хоч скільки їх уже було');
 same([tap(350, 10), tap(5, 350), tap(-200, 155), tap(425, 65)].join(), '370,-10,-205,425', 'узяли поруч — кут іде далі, оберти лишаються');
 
 console.log('• Прилипання до кратних π/12');
@@ -153,6 +153,8 @@ same(along(90, [10, 40, 40, -100]), '10 40 40 -100', 'піксель у пікс
 same(along(350, [30, 60, 60, 0]), '30 60 60 0', 'за край графіка — далі 2π, теж рівномірно, хоч вікно поїхало');
 same(along(10, [-60, -60]), '-60 -60', 'ліворуч від нуля');
 same(along(800, [-20, -20, 5]), '-20 -20 5', 'і коли вікно вже зсунуте');
+it = put(400, { a: [0, 0, 300, 114] }); L = Trig.layout(it);
+near(Trig.drag(it, 'graph', L.sx(it.th) + L.R, L.cy, { px: 1, free: true, first: true, t0: L.t0 }), it.th + 1, 'малий графік узяли пальцем збоку від точки — обертів не забирає');
 it = put(0); L = Trig.layout(it);
 near(Trig.drag(it, 'graph', L.sx(PI / 3) + 4, L.cy, { px: 1, t0: 0 }), PI / 3, 'і тут прилипає до π/3', 1e-9);
 ok(Math.abs(Trig.drag(put(0), 'graph', 1e9, 0, { px: 1, t0: 0 })) < 1000, 'кудись у нескінченність не відведе');
@@ -173,6 +175,14 @@ near(len(bow.p) / R, 2 * PI / 3, 'і дуга по колу — така сам�
 same([show(rel(d, bow.p[0])), show(rel(d, bow.p[bow.p.length - 1]))].join(' … '), '1; 0 … -0.5; 0.866', 'від (1; 0) до точки');
 near(R, 380 / 2.7 < 1000 / 10.05 ? 0 : 1000 / 10.03, 'радіус — скільки дозволяє ширина', 1.5);
 ok(d.said.every(function (t) { return t.halo; }), 'написи — зі світлою обводкою');
+ok(d.lines.every(function (l) { return l.round; }), 'кінці й злами ліній — круглі');
+
+console.log('• Кегль');
+/** Який на екрані завбільшки підпис кута. */
+function size(o, scale) { return Math.round(look(o, scale).said.filter(function (t) { return t.c === TURN; })[0].px * (scale || 1) * 10) / 10; }
+same([size(put(100)), size(put(100, { a: [0, 0, 800, 304] }))].join(), '15,15', '15 px, і коли рамка на пʼяту частину менша');
+same([size(put(100), 2), size(put(100), 0.8)].join(), '29.9,15', 'дошку наблизили — ростуть разом із малюнком, трохи віддалили — не дрібнішають');
+same([size(put(100), 0.5), size(put(100, { a: [0, 0, 300, 114] }))].join(), '10,10', 'далеко чи рамка крихітна — у міру кола');
 
 console.log('• Крива малюється слідом за точкою');
 var sine = curves(d, SIN), zero = axis.p[0][0];
@@ -305,7 +315,7 @@ var alone = look(put(60, { gr: 0, a: [0, 0, 420, 380] }));
 ok(alone.ring.r > 130 && Math.abs(alone.ring.x - 210) < 1, 'коло — на всю рамку, посередині: ' + Math.round(alone.ring.r));
 same([curves(alone, SIN).length, !!segment(alone, SIN), alone.said.some(function (t) { return /y =|^t$/.test(t.s); })].join(), '0,true,false', 'без графіка; відрізок синуса лишився');
 same([said(look(put(180)), SIN).join(), !!segment(look(put(180)), SIN)].join(), 'y = sin t,false', 'нульовий синус — без відрізка й без підпису');
-near(Trig.aspect(put(60)), 1000 / 380, 'рамка з графіком — 1000 : 380'); near(Trig.aspect(put(60, { gr: 0 })), 1.5 / 1.35, 'лише коло — вужча');
+near(Trig.aspect(put(60)), 1000 / 380, 'рамка з графіком — 1000 : 380'); near(Trig.aspect(put(60, { gr: 0 })), 1.5 / 1.35, 'лише коло — вужча'); near(Trig.aspect({}), 1000 / 380, 'поля немає — графік є');
 
 console.log('• Написи не лежать одне на одному, на лініях і за рамкою');
 /** Що не так на малюнку. */

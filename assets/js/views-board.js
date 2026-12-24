@@ -5252,10 +5252,9 @@
   /** ← і → ведуть точку виділеного тригонометричного кола на π/12. */
   function stepCircle(e, eng) {
     var it = eng.selection.length === 1 && eng.selection[0], way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (!way || !it || it.t !== 'u') return false;
+    if (!way || it.t !== 'u') return;
     e.preventDefault();
     eng.setTrig(it, { th: Trig.step(Trig.of(it).th, way) });
-    return true;
   }
 
   function onKey(e) {
@@ -5312,7 +5311,7 @@
     // «O» зайнята точкою (див. map вище) — коло обирається в панелі фігур
     if (kk === 'm') { e.preventDefault(); toggleMeasures(); return; }
 
-    if (stepCircle(e, eng)) return;
+    stepCircle(e, eng);
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (eng.deleteSelection()) e.preventDefault();
       return;

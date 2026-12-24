@@ -18,15 +18,15 @@ function read(k) {
 }
 
 /* Дошка: ev — подія вказівника, lead — натиснути, повести через точки й відпустити; play(мс) — минає час, кадри малюються;
-   seen — кут на останньому намальованому колі, frames — скільки разів його малювали. */
+   seen — кут на останньому намальованому колі, frames — скільки разів його малювали, drawn — самі ті кути. */
 function desk() {
   var d = T.desk(), S = d.w.screen, q = [], paint = S.Trig.draw;
   S.requestAnimationFrame = function (fn) { q.push(fn); return q.length; };
   d.b._raf = null;
   d.rail = { left: 16, right: 84, width: 68, height: 434 };                      // інструменти — стовпчиком зліва
   d.w.part('.board-tools').getBoundingClientRect = function () { return d.rail; };
-  d.frames = 0;
-  S.Trig.draw = function (ctx, it, scale) { d.frames++; d.last = deg(it); return paint(ctx, it, scale); };
+  d.frames = 0; d.drawn = [];
+  S.Trig.draw = function (ctx, it, scale) { d.frames++; d.last = deg(it); d.drawn.push(d.last); return paint(ctx, it, scale); };
   d.flush = function () { q.splice(0).forEach(function (fn) { fn(); }); q.splice(0).forEach(function (fn) { fn(); }); };
   d.play = async function (ms) { for (; ms > 0; ms -= 20) { await d.w.wait(20); q.splice(0).forEach(function (fn) { fn(); }); } };
   d.seen = function () { d.b.render(); d.flush(); return d.last; };
@@ -47,6 +47,7 @@ function desk() {
   d.press = function (label) { D.click(D.button(d.trig, label)); };
   d.go = function (k) { D.click(d.trig.querySelector('[data-tgo="' + k + '"]')); };
   d.on = function () { return d.trig.querySelectorAll('.graph-chip.is-on').map(read).join(' '); };
+  d.chips = function () { return d.trig.querySelectorAll('.graph-chip').filter(function (b) { return !b.hidden; }).map(read).join(' '); };
   d.vals = function () { return d.trig.querySelectorAll('[data-tval]').map(read).join(' | '); };
   d.bars = function () { return d.bar.querySelectorAll('button').map(function (b) { return b.getAttribute('title'); }); };
   return d;
@@ -60,6 +61,7 @@ scenario('Один дотик — коло з графіком синуса вж
   ok(it.a[0] >= 84 && it.a[1] >= 60 && it.a[2] <= 1000 - 264 && it.a[3] <= 700, 'на екрані, не під інструментами й не під панеллю: ' + it.a);
   same(Math.round(100 * (it.a[2] - it.a[0]) / (it.a[3] - it.a[1])), 263, 'рамка 1000 : 380');
   ok(it.a[2] - it.a[0] > 600, 'і не дрібне: майже на все вільне місце');
+  ok(d.b.slide.view, 'слайд памʼятає, куди дивились: телефон учня відкриє той самий шматок');
   var first = it.a.join(), second = d.put();
   ok(second !== it && (second.a[0] >= it.a[2] || second.a[1] >= it.a[3] || second.a[3] <= it.a[1] || second.a[2] <= it.a[0]), 'друге — не поверх першого');
   same([it.a.join(), d.open()].join(' '), first + ' true', 'а перше й панель — де були');
@@ -67,6 +69,11 @@ scenario('Один дотик — коло з графіком синуса вж
   same([d.b.items().length, d.open()].join(), '0,false', 'два кроки назад — порожньо, і панелі показувати нічого');
   d.b.redo();
   same(d.b.items().length, 1, 'крок уперед — є');
+  d.b.readOnly = true;
+  same([d.b.addTrig(), d.b.items().length].join(), ',1', 'на дошці «лише дивитися» нічого не ставиться');
+  same(new d.w.screen.Board(d.w.screen.document.createElement('canvas'), {}).addTrig(), null, 'слайда ще немає — нікуди й ставити');
+  d = desk(); it = d.b.addTrig(); d.b.clearSelection();
+  same([d.put() !== it, d.open(), d.b.items().length].join(), 'true,true,2', 'коло було на слайді ще до того, як відкрили дошку, — ставиться й друге');
 });
 
 scenario('Дошку наблизили чи віддалили — нове коло того самого розміру на екрані', function () {
@@ -78,26 +85,36 @@ scenario('Дошку наблизили чи віддалили — нове к�
   });
 });
 
+scenario('Низьке й величезне вікно', function () {
+  var d = desk(), a;
+  d.b.cssH = 300; a = d.put().a;
+  same(Math.round(a[3] - a[1]), 222, 'низьке — за висотою, і над рамкою ще є місце для панелі виділеного');     // 0,74 · 300
+  d = desk(); d.b.cssW = 3000; d.b.cssH = 1500; a = d.put().a;
+  same(Math.round(a[2] - a[0]), 1200, 'величезне — не на весь екран');
+});
+
 /* Вузьке вікно: інструменти лежать смугою знизу, панель лягає поверх дошки — вона сховала б саме коло, яке щойно поставили. */
 scenario('Вузьке вікно — коло на всю ширину, панель сама не відкривається', function () {
   var d = desk();
   d.w.screen.innerWidth = 400; d.b.cssW = 400; d.rail = { left: 12, right: 388, width: 376, height: 58 };
-  var it = d.put();
+  var it = d.put(), two;
   same([Math.round(it.a[2] - it.a[0]), d.open(), d.bars().indexOf('Тригонометричне коло') >= 0].join(), '376,false,true', 'на місці, а панель — кнопкою');
   d.w.V.boardActions['board-trig-panel']();
   same([d.open(), d.vals().slice(0, 7)].join(), 'true,t = π/6', 'відкрили');
-  d.put();
-  same(d.open(), true, 'відкрита панель від нового кола не закривається');
+  two = d.put();
+  same([d.open(), Math.round(two.a[2] - two.a[0])].join(), 'true,376', 'друге: панель не закривається, а коло — теж на всю ширину');
 });
 
 scenario('Точку ведуть по колу — кут розгортається, малюнок стоїть', function () {
   var d = desk(), it = d.put(), a = it.a.join();
   d.lead([d.at(30), d.at(60), d.at(100, 1.4), d.at(120)]);
   same([deg(it), it.a.join() === a].join(), '120,true', 'до 2π/3, рамка на місці');
-  d.b.undo();
-  same(deg(d.it()), 30, 'один крок назад — знову π/6');
+  d.flush(); d.b._pointerDown(d.ev(d.at(150))); d.flush();
+  same(d.last, 150, 'натиснули й ще не ведуть — точка вже під рукою');
+  d.b._pointerUp(d.ev(d.at(150))); d.b.undo(); d.b.undo();
+  same(deg(d.it()), 30, 'два кроки назад — знову π/6');
   d.b.redo();
-  same(deg(d.it()), 120, 'і вперед');
+  same(deg(d.it()), 120, 'і крок уперед');
   d.lead([d.at(120), d.at(200), d.at(280), d.at(350), d.at(30)]);
   same(deg(d.it()), 390, 'через 2π — далі: 13π/6');
   d.lead([d.at(30), d.at(-60), d.at(-150), d.at(-240), d.at(-330), d.at(-390), d.at(-420)]);
@@ -110,6 +127,8 @@ scenario('Точку ведуть по колу — кут розгортаєт�
   same(deg(d.it()), 120, 'і веде далі звідти, без зайвого оберту');
   d.lead([d.at(120), d.at(200), d.at(290), d.at(10), d.at(75)]);
   same(deg(d.it()), 435, 'а ведуть — оберти рахуються');
+  d.b.clearSelection(); d.lead([d.at(75), d.at(90)]);
+  same([deg(d.it()), d.b.selection[0] === d.it()].join(), '450,true', 'не виділене — теж одразу слухається, і стає виділеним');
 });
 
 scenario('Прилипає до табличних кутів; з Alt — ні', function () {
@@ -118,8 +137,10 @@ scenario('Прилипає до табличних кутів; з Alt — ні',
   same(deg(it), 45, '47° — це π/4');
   d.lead([d.at(45), d.at(47)], { altKey: true });
   same(deg(it), 47, 'з Alt — рівно 47°');
+  d.lead([d.at(62)], { altKey: true });
+  same(deg(it), 62, 'і просто торкнулись з Alt — рівно 62°');
   d.b.scale = 4;
-  d.lead([d.at(47), d.at(48)]);
+  d.lead([d.at(62), d.at(48)]);
   same(deg(it), 48, 'наблизили в 4 рази — між кутами можна стати й без Alt');
 });
 
@@ -132,6 +153,10 @@ scenario('Точка графіка й вертикаль під нею — те
   x = L.sx(it.th);
   d.lead([[x, L.cy], [L.sx(2 * PI), L.cy], [L.sx(2 * PI) + L.R * PI / 2, L.cy], [L.sx(PI), L.cy]]);
   same(deg(it), 180, 'за край графіка й назад — точка там, де рука');
+  d.lead([d.at(180), d.at(270), d.at(0), d.at(60)]);
+  L = S.Trig.layout(it); x = L.sx(it.th);
+  d.lead([[x, L.cy], [x - L.R * PI / 2, L.cy]]);
+  same(deg(it), 330, 'другий оберт: вікно графіка поїхало слідом, а рука веде так само рівно — 420° − 90°');
 });
 
 scenario('Узяли не за точку — переноситься весь малюнок; Shift і кілька виділених — як завжди', function () {
@@ -160,6 +185,9 @@ scenario('Палець: захоплення щедріше, а другий п�
   same(deg(d.it()), 120, 'другий палець — кут повернувся, масштабують');
   d.b._pointerUp(d.ev([600, 600], Object.assign({ pointerId: 8 }, t))); d.b._pointerUp(d.ev(d.at(180), t));
   same(deg(d.it()), 120, 'і лишився');
+  d.b._coarse = false; d.b.scale = 0.5;
+  d.lead([d.at(120, 1 + 30 / R), d.at(60)]);
+  same(deg(d.it()), 60, 'дошку віддалили вдвічі — мишею за 15 px на екрані все ще беруть точку');
 });
 
 scenario('Вказівник підказує, за що можна взяти', function () {
@@ -172,7 +200,7 @@ scenario('Кути рамки — розмір, пропорції ті самі
   var d = desk(), it = d.put(), a = it.a.slice();
   d.lead([[a[2], a[3]], [a[2] + 100, a[3] + 5]]);
   same(Math.round(100 * (it.a[2] - it.a[0]) / (it.a[3] - it.a[1])), 263, 'потягнули вбік — висота за шириною');
-  ok(Math.abs(it.a[2] - a[2] - 100) < 1.5, 'ширша на 100');
+  same([Math.round(it.a[2] - a[2]), it.a[0] - a[0], it.a[1] - a[1]].join(), '100,0,0', 'ширша на 100, протилежний кут стоїть');
   d.lead([[it.a[2], it.a[3]], [it.a[2] - 200, it.a[3]]], { shiftKey: true });
   same(Math.round(100 * (it.a[2] - it.a[0]) / (it.a[3] - it.a[1])), 263, 'і з Shift: овал — не коло');
   d.lead([[it.a[2], it.a[3]], [it.a[0] + 3, it.a[1] + 1], [a[2], a[3]]]);
@@ -190,8 +218,10 @@ scenario('Копіювати, дублювати, видалити, на інш�
   same(two.map(deg).join(), '120,180', 'і живе окремо');
   d.b.deleteSelection();
   same([d.b.items().length, d.open()].join(), '1,true', 'видалили дубль — панель тепер про перше');
-  d.b.setSelection([it]); d.b.deleteSelection();
+  d.b.setSelection([it]); d.b.copySelection(); d.b.deleteSelection();
   same([d.b.items().length, d.open()].join(), '0,false', 'видалили й перше — панель закрилась');
+  d.w.V.boardActions['board-slide-add'](); d.b.pasteClipboard();
+  same([d.b.items().length, d.it().id !== it.id, deg(d.it()), d.it().a[2] - d.it().a[0] === it.a[2] - it.a[0]].join(), '1,true,120,true', 'скопійоване вставили на інший слайд');
 });
 
 scenario('Картинка слайда, мініатюра й стара копія уроку', async function () {
@@ -233,6 +263,8 @@ scenario('Учень наживо бачить, як їде точка', async f
   function th() { return s.items()[0].th + ' ' + s.items()[1].p1; }
   s.showRoll({ sl: 'sl', id: it.id, th: 2.5 });
   same(th(), '2.5 1', 'точка в учня переїхала');
+  s.showRoll({ sl: 'sl', id: 'g', x: 1 });
+  same('th' in s.items()[1], false, 'точка графіка — своїм полем');
   [{ sl: 'інший', id: it.id, th: 3 }, { sl: 'sl', id: 'нема', th: 3 }, { sl: 'sl', id: 'g', th: 3 }, { sl: 'sl', id: it.id, x: 3 }, { sl: 'sl', id: it.id, th: 'три' }, { sl: 'sl', id: it.id, th: null }].forEach(function (m) { s.showRoll(m); });
   same(th(), '2.5 1', 'дивне повідомлення нічого не псує');
 });
@@ -250,6 +282,9 @@ scenario('Сторінка без модуля — порожнє місце, а
 scenario('Панель: функції, графік, підписи — кнопками', async function () {
   var d = desk(), it = d.put(), a = it.a.slice();
   same(d.on(), 'sin Графік Кути π Значення', 'ввімкнено — те, що на дошці');
+  same(['sin', 'cos'].map(function (f) { return D.button(d.trig, f).getAttribute('aria-pressed'); }).join(), 'true,false', 'і хто слухає екран, це почує');
+  D.click(d.trig.querySelector('[data-tvals]'));
+  same(it.fn.join(), 'sin', 'натиснули повз кнопки — нічого');
   d.press('cos'); d.press('tg');
   same([it.fn.join(), d.on()].join(' — '), 'sin,cos,tg — sin cos tg Графік Кути π Значення', 'кілька функцій разом');
   d.press('sin'); d.press('ctg');
@@ -264,11 +299,11 @@ scenario('Панель: функції, графік, підписи — кно�
   same([it.ang, it.val, it.full].join(), 'rad,0,1', 'решта');
   same(it.a.join(), a.join(), 'рамка від цього не міняється');
   d.press('Графік');
-  same([it.gr, Math.round(100 * (it.a[2] - it.a[0]) / (it.a[3] - it.a[1])), it.a[0] === a[0], it.a[3] === a[3]].join(), '0,111,true,true', 'без графіка рамка — саме коло, лівий край і висота ті самі');
-  same(D.button(d.trig, 'Увесь графік').hidden, true, 'графіка немає — нема й «Увесь графік»');
+  same([it.gr, Math.round(100 * (it.a[2] - it.a[0]) / (it.a[3] - it.a[1])), it.a[0] === a[0], it.a[3] === a[3], Math.round(it.a[2] * 10) / 10 === it.a[2]].join(), '0,111,true,true,true', 'без графіка рамка — саме коло, лівий край і висота ті самі, числа короткі');
+  same(d.chips(), 'sin cos tg ctg Графік Кути π Кути ° Значення', 'графіка немає — нема й «Увесь графік», решта на місці');
   d.press('Графік');
   ok(it.gr === 1 && Math.abs(it.a[2] - a[2]) < 1, 'повернули — рамка знову повна');
-  same(D.button(d.trig, 'Увесь графік').hidden, false, 'і «Увесь графік» — на місці');
+  same(d.chips(), 'sin cos tg ctg Графік Увесь графік Кути π Кути ° Значення', 'і «Увесь графік» — на місці');
   await d.w.wait(5000);
   d.press('sin'); d.b.undo();
   same([d.it().fn.length, d.on()].join(' — '), '0 — Графік Увесь графік Кути π', 'крок назад — і панель за ним');
@@ -296,9 +331,12 @@ scenario('Табличний кут — точка їде туди плавно,
   same(d.trig.querySelectorAll('[data-tgo]').map(read).join(' '), '0 π/6 π/4 π/3 π/2 π 3π/2 2π', 'кнопки');
   d.go(12);
   same([it.th === PI, d.vals().slice(0, 12)].join(), 'true,t = π = 180°', 'записано й підписано одразу');
-  await d.play(300);
+  await d.play(100);
   mid = d.seen();
-  ok(mid > 40 && mid < 170, 'а на дошці — ще в дорозі: ' + mid + '°');
+  ok(mid > 30 && mid < 38, 'а на дошці — рушає, і мʼяко: ' + mid + '°');
+  await d.play(200);
+  mid = d.seen();
+  ok(mid > 40 && mid < 170, 'далі в дорозі: ' + mid + '°');
   await d.play(1000);
   same(d.seen(), 180, 'приїхала');
   var n = d.frames; await d.play(500);
@@ -316,9 +354,21 @@ scenario('Табличний кут — точка їде туди плавно,
   d.go(12); await d.play(300); d.b.undo();
   same(d.seen(), 90, 'крок назад посеред дороги — там, де була');
   await d.play(1500);
+  d.go(4); await d.play(100); d.go(24); await d.play(600);
+  ok(d.seen() < 300, 'коротка дорога скінчилась — довшої, що почалась потім, не обриває: ' + d.seen() + '°');
+  await d.play(1500);
   d.go(12); await d.play(300); d.b.setSelection([d.it()]); d.b.deleteSelection();
   n = d.frames; await d.play(1500);
   same([d.b.items().length, d.frames].join(), '0,' + n, 'видалили посеред дороги — не воскресає');
+});
+
+scenario('Двоє кіл — їде лише те, яке повели', async function () {
+  var d = desk();
+  d.put(); d.go(12); await d.play(1500);
+  d.put(); d.go(12); await d.play(300);
+  d.b.render(); d.flush();
+  var both = d.drawn.slice(-2);
+  ok(both[0] === 180 && both[1] > 40 && both[1] < 170, 'перше стоїть на 180°, друге ще в дорозі туди ж: ' + both.join(' '));
 });
 
 scenario('Довша дорога триває довше, та чекати не доводиться', async function () {
@@ -348,6 +398,10 @@ scenario('Учень бачить ту саму дорогу, а не стриб
   same(d.frames, n, 'учень саме пише — заради точки слайд не перемальовується');
   await d.play(1500);
   same([d.frames, d.last].join(), (n + 1) + ',180', 'лише раз, коли вона вже на місці');
+  s.showRoll({ sl: d.b.slide.id, id: it.id, th: 1 }); d.flush();
+  same([d.frames, s.items()[0].th].join(), (n + 1) + ',1', 'і коли точку ведуть рукою — теж: покажеться разом зі штрихом');
+  s.draft = null; s.turnTrig(s.items()[0], PI / 2); await d.play(1500);
+  same(d.last, 90, 'дошка без живого звʼязку веде точку так само');
 });
 
 scenario('Стрілки — на π/12', async function () {
@@ -355,21 +409,32 @@ scenario('Стрілки — на π/12', async function () {
   function press(key, o) { d.w.key(key, key, Object.assign({ preventDefault: function () { used++; } }, o)); }
   press('ArrowRight'); press('ArrowRight');
   same([deg(it), used].join(), '60,2', 'двічі праворуч — 60°');
+  press('ArrowUp'); press('Shift');
+  same([deg(it), used].join(), '60,2', 'інші клавіші — не про кут');
   press('ArrowLeft'); press('ArrowLeft'); press('ArrowLeft'); press('ArrowLeft'); press('ArrowLeft');
   same(deg(it), -15, 'ліворуч — і за нуль');
   d.b.undo();
   same(deg(d.it()), 30, 'підряд — один крок назад');
+  d.it().th = null; press('ArrowRight');
+  same(deg(d.it()), 45, 'кут зіпсований — рахується від типового π/6');
+  d.b.undo(); d.it().th = PI / 6;
   d.b.clearSelection(); used = 0;
   press('ArrowRight');
   same([deg(d.it()), used].join(), '30,0', 'не виділене — стрілки не його');
   d.b.setSelection([d.w.draw({ id: 'ln', t: 'l', c: '#000', w: 3, a: [900, 600, 950, 600] })]);
   press('ArrowRight');
   same([deg(d.it()), used].join(), '30,0', 'виділено інше — теж');
+  d.b.setSelection([d.it(), d.b.items().filter(function (x) { return x.t === 'l'; })[0]]);
+  press('ArrowRight');
+  same([deg(d.it()), used].join(), '30,0', 'виділено кілька — теж');
 });
 
 scenario('Панель і кнопка на панелі виділеного', function () {
   var d = desk(), it = d.put(), title = 'Тригонометричне коло';
   same(d.bars().indexOf(title), -1, 'панель відкрита — другої кнопки не треба');
+  ok(d.bars().indexOf('Товщі лінії') >= 0, 'а товщина — на панелі виділеного, як у всього');
+  d.w.V.boardActions['board-stroke-up']();
+  ok(it.w > 3, 'і міняється: ' + it.w);
   D.click(D.button(d.trig, 'Закрити')); d.w.V.boardActions['board-trig-panel']();
   same([d.open(), d.bars().indexOf(title) >= 0].join(), 'false,true', 'закрили — є чим відкрити знову');
   d.w.V.boardActions['board-trig-panel']();
@@ -378,16 +443,27 @@ scenario('Панель і кнопка на панелі виділеного', 
   same([d.open(), d.graph.hidden].join(), 'false,false', '«Графік» — та сама колонка: коло закрилось');
   d.w.V.boardActions['board-trig-panel']();
   same([d.open(), d.graph.hidden].join(), 'true,true', 'і навпаки');
-  d.b.clearSelection();
-  same([d.open(), d.vals().slice(0, 8)].join(), 'true,t = π/6 ', 'зняли виділення — панель про те саме коло');
-  var other = d.put();
+  var set = d.b.setTrig, times = 0;
+  d.b.setTrig = function () { times++; return set.apply(this, arguments); };
+  d.press('cos');
+  same([it.fn.join(), times].join(' '), 'sin,cos 1', 'панель відкривали кілька разів, а натиск — один');
+  var other = d.put(), line = d.w.draw({ id: 'ln', t: 'l', c: '#000', w: 3, a: [900, 600, 950, 600] });
   d.lead([d.at(30), d.at(60)]);
   d.b.setSelection([it]);
   same(d.vals().slice(0, 9), 't = π/6 =', 'виділили перше — числа його');
+  d.b.clearSelection();
+  same([d.open(), d.vals().slice(0, 9)].join(), 'true,t = π/6 =', 'зняли виділення — панель про те саме коло');
   d.b.setSelection([other]);
   same(d.vals().slice(0, 9), 't = π/3 =', 'друге — його');
-  D.key(d.trig.querySelector('button'), 'Escape');
-  same(d.open(), false, 'Escape — закрити');
+  d.b.setSelection([line]);
+  same(d.vals().slice(0, 9), 't = π/3 =', 'виділили лінію — панель усе ще про коло');
+  d.b.setSelection([other]);
+  var page = d.w.live('.outer'), heard = 0;
+  page.appendChild(d.trig); page.addEventListener('keydown', function () { heard++; });
+  D.key(d.trig.querySelector('button'), 'Tab');
+  same([d.open(), heard].join(), 'true,1', 'Tab — іти кнопками далі, а не закрити');
+  heard = 0; D.key(d.trig.querySelector('button'), 'Escape');
+  same([d.open(), heard].join(), 'false,0', 'Escape — закрити; дошка його не чує, тож виділене лишається виділеним');
   d.w.V.boardActions['board-trig-panel']();
   d.w.V.boardActions['board-slide-add']();
   same(d.open(), false, 'на слайді без кола панелі показувати нічого');

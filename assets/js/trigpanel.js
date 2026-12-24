@@ -68,7 +68,7 @@
 
   function onClick(e) {
     var t = e.target.closest('button');
-    if (t && item) Object.keys(ACTS).forEach(function (k) { if (t.hasAttribute(k)) ACTS[k](t.getAttribute(k), Trig.of(item)); });
+    if (t) Object.keys(ACTS).forEach(function (k) { if (t.hasAttribute(k)) ACTS[k](t.getAttribute(k), Trig.of(item)); });
   }
 
   function onKey(e) {
@@ -78,14 +78,12 @@
   /** Виділене коло; зняли виділення — те саме, поки воно на слайді; а як і його нема — останнє з цього слайда. */
   function current() {
     var s = engine().selection, all = engine().items().filter(function (x) { return x.t === 'u'; });
-    return (s.length === 1 && s[0].t === 'u' && s[0]) || all.filter(function (x) { return item && x.id === item.id; })[0] || all.pop() || null;
+    return (s.length === 1 && s[0].t === 'u' && s[0]) || all.filter(function (x) { return item && x.id === item.id; })[0] || all.pop();
   }
 
   P.toggle = function () {
     var b = box();
-    if (!b || !engine()) return;
     b.hidden = !b.hidden;
-    if (b.hidden) return;
     if (!b.hasAttribute('data-wired')) {
       b.setAttribute('data-wired', '1');
       b.innerHTML = layout();

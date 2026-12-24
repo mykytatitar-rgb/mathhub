@@ -142,6 +142,7 @@
       tginbox: [],    // завдання з Telegram: {id: tg+update_id, photo, text, tag, at, used} (tginbox.js)
       boardat: [],    // де лишили дошку: {id: урок, sl: слайд, at} — для інших пристроїв (S.rememberSlide)
       daysoff: [],    // вихідні: {id: '2026-12-29'} (S.toggleDayOff)
+      trainer: [],    // тренажер за підручниками: {id: 'a8.1', t, th, …} — запис на пункт (S.trainerMark)
       boards: []      // {id, lessonId, slides:[{id,title,bg,items:[]}], updatedAt}
     };
   }
@@ -2631,6 +2632,100 @@
 
   S.setMapTopic = function (topicId, patch, studentId) {
     return S.setMapTopics([Object.assign({ id: topicId }, patch || {})], studentId);
+  };
+
+  /* ============================================================
+     Тренажер за підручниками — прогрес
+     ============================================================
+
+     Запис на пункт книжки (id — «a8.1»), а не один на всі десять: позначки в
+     різних пунктах, зроблені на двох пристроях, не затирають одна одну.
+       t    — { номер задачі: [як, день, поспіль, коли повторити] } (Trainer.mark)
+       th   — день, коли прочитано теорію
+       w    — побажання «що показати»: [{ t, at, n: біля якої задачі }]
+       want — «хочу наступним» на ще не написаному пункті
+       x    — «Перевір себе»: [[номер, як вийшло]] — добір сталий, доки не пройдено
+       at   — коли тут працювали востаннє: звідси «Продовжити»
+     Окремо { id: 'book:a8', f: ключ } — котрий із PDF кабінету є цією книжкою.
+     «Не бралась» — це відсутність: порожнього запису немає. */
+
+  var TRAINER_KEEP = ['t', 'th', 'w', 'want', 'x', 'f'];
+
+  S.trainerRec = function (id) { return S.get('trainer', id); };
+
+  /** Усі записи одним проходом: {id: запис}. */
+  S.trainerRecs = function () {
+    var out = {};
+    db.trainer.forEach(function (r) { if (r && r.id) out[r.id] = r; });
+    return out;
+  };
+
+  function blankValue(v) { return !v || (typeof v === 'object' && !Object.keys(v).length); }
+  function trainerText(r) { return JSON.stringify(TRAINER_KEEP.map(function (k) { return blankValue(r[k]) ? 0 : r[k]; })); }
+
+  /* patch — лише те, що міняється; порожнє прибирається, а однакове не пишеться.
+     work — це робота в порядку книжки, а не повторення. → чи щось змінилось */
+  function setTrainer(id, patch, work) {
+    var cur = S.trainerRec(id) || {}, rec = { id: id }, next = Object.assign({}, cur, patch);
+    if (trainerText(next) === trainerText(cur)) return false;
+    TRAINER_KEEP.forEach(function (k) { if (!blankValue(next[k])) rec[k] = next[k]; });
+    if (Object.keys(rec).length === 1) return S.remove('trainer', id);
+    rec.at = work ? new Date().toISOString() : cur.at;
+    var i = db.trainer.indexOf(cur);
+    if (i < 0) db.trainer.push(rec); else db.trainer[i] = rec;
+    S.save();
+    sync('trainer', id);
+    return true;
+  }
+
+  // той самий рахунок днів, що й у позначках
+  function trainerDay() { return Trainer.mark({}, 'd', 'ok', U.ymd(new Date())).d[1]; }
+
+  /* Позначки після відповіді — від тих, якими вони були, коли задачу відкрили
+     (o.was): передумати можна скільки завгодно, і повторення не згубиться. */
+  function answered(t, n, how, o) {
+    var today = U.ymd(new Date()), mine = o.was && JSON.stringify(t[n]) !== JSON.stringify(o.was[n]);
+    var from = Object.assign({}, t, o.was);
+    Object.keys(from).forEach(function (k) { if (!from[k]) delete from[k]; });
+    if (!how && mine) return from;                          // зняли своє — лишається те, що було
+    var out = Trainer.mark(from, n, how, today);
+    if (!how || !o.again || o.again === n) return out;
+    out = Trainer.mark(out, o.again, how, today);
+    out[n][3] = 0;                                          // повторювати далі одну з пари, а не обидві
+    return out;
+  }
+
+  /**
+   * Позначка задачі: ok — сам, hint — з підказкою, no — не вийшло, '' — зняти.
+   * o.was — позначки, з якими задачу відкрили; o.again — повторення: номер задачі, чия черга настала
+   * (могли дати схожу); o.round — це «Перевір себе». → чи щось змінилось
+   */
+  S.trainerMark = function (id, n, how, o) {
+    o = o || {};
+    var cur = S.trainerRec(id) || {}, t = cur.t || {}, now = t[n];
+    var again = how && now && now[0] === how && now[1] === trainerDay();            // того ж дня — та сама відповідь, а не ще одна
+    var patch = again ? {} : { t: answered(t, n, how, o) };
+    if (o.round) patch.x = cur.x.map(function (r) { return r[0] === n ? [n, how] : r; });
+    return setTrainer(id, patch, !o.again);
+  };
+
+  S.trainerRead = function (id, on) { return setTrainer(id, { th: on ? (S.trainerRec(id) || {}).th || trainerDay() : 0 }, on); };
+  S.trainerWant = function (id, on) { return setTrainer(id, { want: on ? 1 : 0 }); };
+  S.trainerRound = function (id, list) { return setTrainer(id, { x: list.map(function (n) { return [n, '']; }) }, true); };
+
+  function wishes(id) { return (S.trainerRec(id) || {}).w || []; }
+  /** n — номер задачі, біля якої це захотілось побачити. */
+  S.trainerWish = function (id, text, n) {
+    var t = String(text || '').trim(), w = wishes(id);
+    if (!t || w.some(function (x) { return x.t === t; })) return false;
+    return setTrainer(id, { w: w.concat({ t: t, at: new Date().toISOString(), n: n }) });
+  };
+  S.trainerUnwish = function (id, at) { return setTrainer(id, { w: wishes(id).filter(function (x) { return x.at !== at; }) }); };
+
+  /** Ключ PDF, який людина назвала цією книжкою; з другим аргументом — запамʼятати. */
+  S.trainerBook = function (book, key) {
+    if (key) setTrainer('book:' + book, { f: key });
+    return (S.trainerRec('book:' + book) || {}).f || '';
   };
 
   /**

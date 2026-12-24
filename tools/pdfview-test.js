@@ -16,6 +16,7 @@ ok(h.indexOf('#') === 0, 'усе — після #: назва файлу на с
 var q = V.parseHash(h);
 ok(q.k === 'file_ab12' && q.n === 'Математика_5кл & тиждень #2.pdf', 'ключ і назва повертаються як були');
 ok(V.parseHash('').k === undefined, 'порожня адреса — без ключа');
+ok(V.parseHash(V.hash('k', 'Алгебра.pdf', 9)).p === '9' && V.hash('k', 'Алгебра.pdf').indexOf('p=') < 0, 'сторінка — лише коли її назвали');
 
 console.log('• Масштаб');
 ok(V.fitScale(600, 1400) === 1.5, 'широке вікно — сторінка на всю ширину, але не більше ×1.5');
@@ -100,5 +101,39 @@ ok(m.length === 2 && m[1].t === '§ 3. Функції', 'та сама стор�
 ok(V.addMark(m, 50, '   ')[2].t === 'Сторінка 50', 'без назви — «Сторінка N»');
 ok(V.removeMark(m, 12).length === 1 && m.length === 2, 'видалення — новий список, старий не чіпаємо');
 
-console.log('\n' + (fails ? '✗ ' + fails + ' з ' + (fails + passes) : '✓ усі ' + passes));
-process.exit(fails ? 1 : 0);
+/* Сама сторінка переглядача: 200 аркушів по 800 px, вікно — 700. */
+function open(hash) {
+  var els = {}, w = { drawn: [], y: 0 }, sheets = 0;
+  function el(tag) {
+    var e = { tag: tag, style: {}, attrs: {}, kids: [], offsetHeight: 50, offsetTop: 0, value: '', className: '',
+      setAttribute: function (k, v) { e.attrs[k] = v; }, getAttribute: function (k) { return e.attrs[k]; }, addEventListener: function () {}, remove: function () {}, blur: function () {},
+      appendChild: function (c) { e.kids.push(c); if (c.className === 'pv-sheet') c.offsetTop = 60 + 800 * sheets++; return c; },
+      getContext: function () { return { fillRect: function () {} }; } };
+    return e;
+  }
+  var doc = { getElementById: function (id) { return els[id] = els[id] || el('div'); }, createElement: el, querySelector: function () { return el('div'); },
+    addEventListener: function () {}, body: el('body'), documentElement: { clientWidth: 1200 } };
+  var ctx = { Math: Math, console: console, setTimeout: function () {}, clearTimeout: function () {}, document: doc, location: { hash: hash }, innerHeight: 700, innerWidth: 1200, scrollY: 0,
+    addEventListener: function () {}, scrollTo: function (x, y) { ctx.scrollY = w.y = y; },
+    IntersectionObserver: function (fn) { this.disconnect = function () {}; this.observe = function (e) { if (Math.abs(e.offsetTop - ctx.scrollY) < 1200) fn([{ isIntersecting: true, target: e }]); }; },
+    ImgStore: { get: function () { return Promise.resolve({ size: 1, slice: function () {} }); } },
+    pdfjsLib: { GlobalWorkerOptions: {}, PDFDataRangeTransport: function () {}, getDocument: function () { return { promise: Promise.resolve({ numPages: 200, getOutline: function () { return Promise.resolve([]); },
+      getPage: function (n) { return Promise.resolve({ getViewport: function (o) { return { width: 600 * o.scale, height: 800 * o.scale }; }, render: function () { w.drawn.push(n); return { promise: Promise.resolve() }; } }); } }) }; } } };
+  ctx.window = ctx;
+  vm.createContext(ctx); vm.runInContext(SRC, ctx);
+  w.num = function () { return els['pv-num'].value; };
+  return new Promise(function (r) { setTimeout(function () { r(w); }, 30); });
+}
+
+(async function () {
+  console.log('• Відкрити одразу на сторінці');
+  var a = await open('#k=x&n=y&p=120');
+  ok(a.num() === '120' && a.y === 60 + 800 * 119 - 58, 'p=120 — книжка на 120-й: ' + a.num() + ', ' + a.y);
+  ok(a.drawn.length && a.drawn.every(function (n) { return n > 115 && n < 125; }), 'і малює лише те, що довкола: ' + a.drawn);
+  a = await open('#k=x&n=y');
+  ok(a.num() === '1' && a.y === 0, 'без сторінки — з початку');
+  a = await open('#k=x&n=y&p=999');
+  ok(a.num() === '200', 'сторінки, якої немає, — остання');
+  console.log('\n' + (fails ? '✗ ' + fails + ' з ' + (fails + passes) : '✓ усі ' + passes));
+  process.exit(fails ? 1 : 0);
+})();

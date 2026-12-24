@@ -26,7 +26,7 @@
      інші налаштування; id рядка — назва поля в базі. Дошки тут не згадані:
      у них власний журнал дій (boardops.js). */
   R.KINDS = ['students', 'lessons', 'payments', 'homeworks', 'progress',
-             'roadmap', 'desk', 'materials', 'notes', 'mathmap', 'stumap', 'tginbox', 'boardat', 'daysoff', 'meta'];
+             'roadmap', 'desk', 'materials', 'notes', 'mathmap', 'stumap', 'tginbox', 'boardat', 'daysoff', 'trainer', 'meta'];
 
   var NOT_META = { boards: 1, version: 1 };
 
@@ -266,21 +266,24 @@
    * Нове там належить тій вкладці: вона сама його відправить (її чергу ця
    * підхоплює, див. mergeStored). Тут лише запамʼятовуємо відбитки, щоб не
    * прийняти чуже за власну правку й не відправити його поверх свіжішого.
-   * Своє невідправлене (є в черзі) не чіпаємо.
+   * Своє невідправлене (є в черзі) не чіпаємо. А перейняте від тієї вкладки —
+   * не своє: зі старим відбитком воно здавалось би тутешньою правкою, і зміну
+   * з іншого пристрою ця вкладка перекрила б давнішим.
    */
   R.rebase = function () {
     var db = S.db();
     if (!db || !hashes) return;
     mergeStored();
+    function mine(key) { return outbox[key] && !adopted[key]; }
     R.KINDS.forEach(function (kind) {
       if (kind === 'meta') {
         metaKeys(db).forEach(function (k) {
-          if (!outbox['meta/' + k]) hashes['meta/' + k] = fp(JSON.stringify({ v: db[k] }));
+          if (!mine('meta/' + k)) hashes['meta/' + k] = fp(JSON.stringify({ v: db[k] }));
         });
         return;
       }
       (db[kind] || []).forEach(function (rec) {
-        if (rec && rec.id && !outbox[kind + '/' + rec.id]) hashes[kind + '/' + rec.id] = fp(JSON.stringify(rec));
+        if (rec && rec.id && !mine(kind + '/' + rec.id)) hashes[kind + '/' + rec.id] = fp(JSON.stringify(rec));
       });
     });
     lastScanned = S.lastDoc ? S.lastDoc() : null;

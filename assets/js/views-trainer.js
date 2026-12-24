@@ -184,10 +184,13 @@
 
   /** «1 1/2» для Plot — одинадцять других: мішане число дописуємо плюсом. */
   function mixed(s) { return s.replace(/(\d+)\s+(\d+)\s*\/\s*(\d+)/g, '($1+$2/$3)'); }
+  /** Клавіші «±» немає — пишуть «+-» чи «+/-». Лише на початку числа: усередині виразу це плюс і мінус. */
+  function both(s) { return s.replace(/(^|[;,=]|\s(?:або|і|й|та)\s)(\s*)\+\s*\/?\s*[-−–]\s*/g, '$1$2±'); }
 
   /** Набране — набраним, щоб видно було, як його зрозуміли. Перелік — частинами: Plot читає лише один вираз. */
   function echo(typed) {
-    if (!/[\/^*()√]|sqrt/.test(typed)) return '';
+    typed = both(typed);
+    if (!/[\/^*()√±]|sqrt/.test(typed)) return '';
     return typed.split(/(;|,\s|[=<>≤≥]|\s(?:або|і|й|та)\s)/).map(function (s, i) {
       if (i % 2) return /[;,]/.test(s) ? s.trim() + ' ' : ' ' + U.esc(s.trim()) + ' ';
       var e = mixed(s) === s ? Plot.expr(Plot.plainTex(s)) : {};
@@ -408,14 +411,21 @@
     var at = itemOf(arg), Q = at.Q, x = at.x;
     take(at);
     if (right(x)) { onward(Q, at.k); return; }
-    x.v = Trainer.check(wants(Q, at.it), mixed(x.t));
+    x.v = Trainer.check(wants(Q, at.it), mixed(both(x.t)));
     if (x.v.r === 'look') x.a = 1;                          // звірити з відповіддю — отже, вона перед очима
     if (solved(Q) && !Q.st.own) setHow(Q, Q.st.help ? 'hint' : 'ok');
     repaint();
+    lookAt(arg, x.v.r === 'look' ? '.tr-answer' : '.tr-back');
     if (right(x)) toField(Q, openItem(Q, at.k));
   }
 
-  function toField(Q, k) { var f = $('[data-tr-f="' + Q.task.n + ':' + k + '"]'); if (f) f.focus(); }
+  function field(Q, k) { return $('[data-tr-f="' + Q.task.n + ':' + k + '"]'); }
+  /** У поле — і щоб було видно рядок під ним: там зʼявиться, що про відповідь скажемо. */
+  function toField(Q, k) {
+    if (!field(Q, k)) return;
+    field(Q, k).focus();
+    lookAt(Q.task.n + ':' + k, '.tr-back');
+  }
 
   /** Enter на вже правильному: до наступного пункту, а далі — до наступної задачі. */
   function onward(Q, k) {
@@ -1064,12 +1074,13 @@
   document.addEventListener('keydown', onKey);
   window.addEventListener('message', onMessage);
 
-  /** Сторінку вперше видно цілою: сцена гачка — одразу, курсор — у першому полі без відповіді (на дотик — ні: виїхала б клавіатура). */
+  /** Сторінку вперше видно цілою: сцена гачка — одразу, курсор — у першому полі без відповіді, але сторінка стоїть угорі: спершу
+      читають умову. На дотик курсора не ставимо: виїхала б клавіатура. */
   function arrive() {
-    var Q = questions()[0], L = $('[data-act="tr-scene"]');
+    var Q = questions()[0], L = $('[data-act="tr-scene"]'), f = Q && !Q.ex && !C.touchy() && field(Q, openItem(Q, 0));
     seen = page.at;
     if (L && L.getAttribute('data-arg') === 'lead') showCard('lead');
-    if (Q && !Q.ex && !C.touchy()) toField(Q, openItem(Q, 0));
+    if (f) f.focus({ preventScroll: true });
   }
 
   function mount() {

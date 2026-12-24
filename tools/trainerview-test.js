@@ -346,6 +346,29 @@ scenario('Набране — набраним: дріб із рискою, ко�
   same(t.text('.tr-echo'), '', 'просте число двічі не показуємо');
 });
 
+scenario('Плюс-мінус: такої клавіші немає, тож «+-4» і «+/-4» — це 4 і −4', async function () {
+  var P = Object.assign({}, POINT, { ts: [num('1.1', 1, '4;\\ -4'), num('1.2', 1, '5;\\ 3;\\ -3'), num('1.3', 1, 'a-b')] });
+  var t = await start({ bank: { 'a8/1': P } }).open('#/trainer/a8/1/1.1');
+  await t.answer(0, '+-4');
+  same([t.text('.tr-say'), t.text('.tr-echo')], ['Правильно', '±4'], 'обидва корені одним записом, і видно, як його зрозуміли');
+  await t.open('#/trainer/a8/1/1.2'); await t.answer(0, '5; x = +/- 6/2');
+  same(t.text('.tr-say'), 'Правильно', 'і в переліку, і після «x =»');
+  await t.open('#/trainer/a8/1/1.3'); await t.answer(0, 'a+-b');
+  same(t.text('.tr-say'), 'Правильно', 'усередині виразу «+-» лишається плюсом і мінусом');
+});
+
+scenario('Відповів унизу екрана — видно і вирок, і наступне поле', async function () {
+  function shown() { return (t.shown.closest('[data-tr-i]') || t.shown).getAttribute('data-tr-i') + ' ' + t.shown.getAttribute('class'); }
+  var t = await start().open('#/trainer/a8/1/1.1');
+  same(t.shown, undefined, 'щойно відкрили — сторінка стоїть угорі: спершу читають умову');
+  await t.answer(0, '5');
+  same(shown(), '1.1:0 tr-back', 'рядок під полем — у видимій частині');
+  await t.answer(0, '3');
+  same(shown(), '1.1:1 tr-back', 'правильно — видно наступне поле разом із рядком під ним');
+  await t.open('#/trainer/a8/1/1.8'); await t.answer(0, '5a^2-2a+1');
+  same(shown(), '1.8:0 tr-answer', '«звірте з відповіддю» — видно й відповідь');
+});
+
 scenario('Приїхали зміни з іншої вкладки: набране, кроки й фокус на місці', async function () {
   var t = await start().open('#/trainer/a8/1/1.1');
   await t.press('Крок');

@@ -507,6 +507,8 @@
 
   /* ---------- Рядок ---------- */
 
+  /** Число, коли літер немає; інакше null. */
+  R.value = value;
   R.write = function (c) { return Plot.show(c.a) + ' ' + Plot.sign(c.op) + ' ' + Plot.show(c.b); };
 
   /** Перелік умов — словами: «x² − 4 > 0; x ≠ ±1». */

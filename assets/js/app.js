@@ -51,6 +51,12 @@
       'assets/js/beamer.js',
       'assets/vendor/mathjax/tex-svg-full.js'
     ],
+    // тренажер за підручниками: полиця в «Моє» і його сторінки
+    trainer: [
+      'share/engine/plot.js',             // відповідь набрано формулою
+      'assets/js/trainer.js',
+      'assets/js/views-trainer.js'
+    ],
     // PDF на дошку сторінками: pdf.js (Mozilla) — лише коли PDF справді вставляють
     pdf: [
       'assets/vendor/pdfjs/pdf.min.js',
@@ -66,31 +72,29 @@
       'assets/js/formulas-en-space.js'
     ]
   };
-  var lazyDone = {};
+  var lazyFiles = {};                     // файл → обіцянка, що він виконався
 
   App.versioned = function (src) {
     return src + '?v=' + String(App.BUILD).replace(/\D/g, '');
   };
 
-  /** Підвантажити групу файлів. Разом тягнуться паралельно, виконуються по черзі. */
+  function script(src) {
+    return (lazyFiles[src] = lazyFiles[src] || new Promise(function (resolve, reject) {
+      var el = document.createElement('script');
+      el.src = App.versioned(src);
+      el.async = false;                   // порядок виконання — як у списку
+      el.onload = resolve;
+      el.onerror = function () { reject(new Error('не завантажився ' + src)); };
+      document.head.appendChild(el);
+    }));
+  }
+
+  /** Підвантажити групу файлів. Разом тягнуться паралельно, виконуються по черзі; спільний для двох груп — один раз. */
   App.need = function (name) {
-    if (lazyDone[name]) return lazyDone[name];
-    var files = LAZY[name] || [];
-    lazyDone[name] = new Promise(function (resolve, reject) {
-      var left = files.length;
-      if (!left) { resolve(); return; }
-      files.forEach(function (src) {
-        var el = document.createElement('script');
-        el.src = App.versioned(src);
-        el.async = false;                   // порядок виконання — як у списку
-        el.onload = function () { if (--left === 0) resolve(); };
-        el.onerror = function () { reject(new Error('не завантажився ' + src)); };
-        document.head.appendChild(el);
-      });
-    });
-    // невдача не має залипати: наступна спроба вантажить наново
-    lazyDone[name].catch(function () { delete lazyDone[name]; });
-    return lazyDone[name];
+    var files = LAZY[name] || [], all = Promise.all(files.map(script));
+    // невдача не має залипати: наступна спроба вантажить групу наново
+    all.catch(function () { files.forEach(function (src) { delete lazyFiles[src]; }); });
+    return all;
   };
 
   var NAV = [
@@ -578,6 +582,8 @@
       if (n.hash === '#/students' && activeStudent) active = true;
       // англійські шпаргалки — частина бази формул, пункт той самий
       if (n.hash === '#/reference' && path.indexOf('#/sheet') === 0) active = true;
+      // тренажер — частина «Мого»
+      if (n.hash === '#/desk' && path.indexOf('#/trainer') === 0) active = true;
       var cnt = n.count ? n.count() : 0;
       return '<button class="nav-item' + (active ? ' is-active' : '') + '" data-act="nav" data-arg="' + n.hash +
         '" aria-label="' + U.esc(n.label) + '" title="' + U.esc(n.label) + ' · перетягніть, щоб переставити">' +
@@ -723,6 +729,8 @@
           html = V.sheet(route.parts[1], route.query); break;
         case 'desk':
           html = V.desk(route.query); break;
+        case 'trainer':
+          html = V.trainer(route); break;
         case 'mathmap':
           html = V.mathmap ? V.mathmap(route.query) : ''; break;
         case 'olymp':
@@ -1669,7 +1677,7 @@
     if (Date.now() - dragEndedAt < 350 && el.classList.contains('nav-item')) return;
     // не перехоплюємо звичайні посилання
     if (el.tagName === 'A' && el.href) return;
-    var fn = ACTIONS[el.dataset.act];
+    var fn = ACTIONS[el.dataset.act] || V.trainerActions[el.dataset.act];
     if (!fn) return;
     e.preventDefault();
     fn(el.dataset.arg || '', el, e);

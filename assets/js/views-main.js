@@ -1536,6 +1536,21 @@
       '</div>';
   };
 
+  /* Тренажер за підручниками: полиця в «Моє» і власні сторінки. Його код довантажується, коли відкрили щось із
+     цього, і ставить на місце цих заглушок своє (views-trainer.js); доти тут порожнє місце тієї самої висоти. */
+  V.trainerActions = {};
+  V.trainerShelf = function () { return '<section class="card tr-shelf" data-tr-shelf></section>'; };
+  V.trainer = function () { return '<div class="page">' + V.trainerShelf() + '</div>'; };
+  V.mountTrainer = function (route) {
+    if (!/^(desk|trainer)$/.test(route.parts[0])) return;
+    var at = location.hash;
+    // перший рендер іде ще посеред app.js, а window.App зʼявляється в кінці файлу — тож на мить пізніше
+    Promise.resolve().then(function () { return App.need('trainer'); }).then(function () { if (location.hash === at) App.render(); }, function () {
+      var box = document.querySelector('[data-tr-shelf]');
+      if (box) box.innerHTML = C.empty('alert', 'Тренажер не відкрився', 'Немає звʼязку, а цієї версії тренажера ще немає на пристрої.', '<button class="btn btn--primary" data-act="board-retry">Спробувати ще</button>');
+    });
+  };
+
   V.desk = function (query) {
     var tag = (query && query.tag) || '';
     var all = S.deskItems();
@@ -1606,7 +1621,7 @@
       actions: [{ label: 'Нова справа', icon: 'plus', act: 'desk-add', solid: true }]
     }) +
 
-    '<div class="page">' + chips +
+    '<div class="page">' + V.trainerShelf() + chips +
       (list.length
         ? '<div class="grid grid--auto">' + cards + '</div>'
         : '<div class="card">' + C.empty('compass', 'Тут порожньо',
@@ -3023,6 +3038,7 @@
     if (V.mountOlymp && route && route.parts && route.parts[0] === 'olymp') V.mountOlymp();
     if (V.mountBank && route && route.parts && route.parts[0] === 'bank') V.mountBank();
     if (V.mountFormulas && route && route.parts && route.parts[0] === 'reference') V.mountFormulas(route.query);
+    V.mountTrainer(route);
     // довгі нотатки в «Моє» згорнуті; позначаємо ті, що справді обрізані, — лише їх і розгортають
     U.$$('.desk__n').forEach(function (n) { n.classList.toggle('is-clamped', n.scrollHeight > n.clientHeight + 4); });
     if (V.scrollScheduleToWork) V.scrollScheduleToWork();

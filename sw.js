@@ -37,6 +37,7 @@ var CODE = {
   './assets/js/sharejump.js': '63ddf99ffa872f53',
   './assets/css/app.css': '2149f901bfe23fd3',
   './assets/css/board.css': 'abd563cc0e1a3bbf',
+  './assets/css/trainer.css': '',
   './assets/js/icons.js': '2eeb55a1615960fd',
   './assets/js/utils.js': 'a432bc24b6db66e3',
   './assets/js/disk.js': '2fdfde91b94ed824',
@@ -107,7 +108,9 @@ var CODE = {
   './share/engine/solids.js': '032760516abac91e',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/board.js': '94414c10ba63c1d4',
-  './assets/js/fracviz.js': 'd51d9572d57b064e'
+  './assets/js/fracviz.js': 'd51d9572d57b064e',
+  './assets/js/trainer.js': '',
+  './assets/js/views-trainer.js': ''
 };
 
 /* Ці зберігаються, коли вперше знадобляться: великі або зрідка потрібні. */

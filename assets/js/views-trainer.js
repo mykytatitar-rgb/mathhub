@@ -861,8 +861,21 @@
     }, []).join('\n');
   }
 
+  /* Показник та індекс — справжніми верхніми й нижніми знаками, і всі: MathFmt.plain підіймає лише перший, і з 3^{200} вийшло б «3²00». */
+  var LIFT = { '^': ['0123456789+−=()abcdeiklmnoprstuvxyz', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉⁱᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛˣʸᶻ'], '_': ['0123456789+−=()aeijkmnopstx', '₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑᵢⱼₖₘₙₒₚₛₜₓ'] };
+  function lifted(tex) {
+    return tex.replace(/([\^_])\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|(\\[a-zA-Z]+|.))/g, function (m, how, group, one) {
+      var body = (group || one).replace(/\s/g, ''), from = LIFT[how][0], to = LIFT[how][1];
+      if (body === '\\circ') return m;
+      return body.split('').every(function (c) { return from.indexOf(c) >= 0; }) ? body.replace(/[^]/g, function (c) { return to.charAt(from.indexOf(c)); }) : how + '(' + body + ')';
+    });
+  }
+  /** Речення для напису на дошці: формула — знаками й нерозривна. */
+  function plain(s) {
+    return MathFmt.plain(String(s).replace(/\$([^$]+)\$/g, function (_, f) { return lifted(airy(f)).replace(/ /g, '\u00A0'); }));
+  }
+
   function boardText(T) {
-    function plain(s) { return MathFmt.plain(tidy(s)); }
     var rows = [T.n + '. ' + plain(T.q)].concat(T.i.filter(function (it) { return it.q; }).map(function (it, k) { return (T.i.length > 1 ? k + 1 + ') ' : '') + plain(it.q); }));
     return rows.join('\n').split('\n').map(function (r) { return wrap(r, 72); }).join('\n');
   }

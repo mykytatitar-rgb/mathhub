@@ -4831,7 +4831,7 @@
 
   /** Натиснули на точку кола чи його графіка: далі вона йде за рукою, а сам малюнок стоїть. */
   Board.prototype._startTurn = function (e, w) {
-    var it = e.shiftKey || e.button !== 0 ? null : this._hitTest(w.x, w.y), how = this._turnAt(w, it);
+    var it = e.shiftKey ? null : this._hitTest(w.x, w.y), how = this._turnAt(w, it);
     if (!how) return false;
     this.setSelection([it]);
     this.snapshot();
@@ -7871,13 +7871,12 @@
     Object.keys(patch).forEach(function (k) { it[k] = patch[k]; });
     if ('gr' in patch) it.a = [b.x1, b.y1, round(b.x1 + (b.y2 - b.y1) * Trig.aspect(it)), b.y2];
     this.changed();
-    this.render();
   };
 
   /** Точка їде до кута to, малюючи криву. Записано одразу, дорога — лише показ (_spun): хоч що станеться посеред неї,
       записане й намальоване не розійдуться. Учень бачить ту саму дорогу (showRoll). */
   Board.prototype.turnTrig = function (it, to) {
-    var from = Trig.of(this._spun(it)).th;
+    var from = this._spun(it).th;
     if (this.opts.onRoll) this.opts.onRoll({ sl: this.slide.id, id: it.id, th: to, from: from });
     this.setTrig(it, { th: to });
     this._spinFrom(it, from);

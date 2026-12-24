@@ -134,7 +134,7 @@
       прилипання, t0 — вікно графіка на початку руху: воно їде слідом за точкою, а рука має йти рівно; first — щойно торкнулись. */
   T.drag = function (it, how, x, y, o) {
     var L = T.layout(it), th = T.of(it).th, ring = how === 'circle';
-    var to = ring ? around(L, th, x, y) : (o.t0 || 0) + (x - L.sx(L.t0)) / L.R, k = Math.round(to / STEP) * STEP;
+    var to = ring ? around(L, th, x, y) : o.t0 + (x - L.sx(L.t0)) / L.R, k = Math.round(to / STEP) * STEP;
     if (!o.free && Math.abs(to - k) * L.R <= Math.min(6 * o.px, 0.4 * STEP * L.R)) to = k;
     // торкнулись кола далеко від точки — вона стає туди, як там підписано: від 0 до 2π
     if (o.first && ring && Math.abs(to - th) > PI / 4) to -= TURN * Math.floor(to / TURN + 1e-9);

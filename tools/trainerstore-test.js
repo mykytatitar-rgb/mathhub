@@ -84,7 +84,7 @@ scenario('Те саме вдруге — базу не переписує', func
   same(t.marks('a8.1')['1.1'], ['ok', 357, 1, 364], 'назавтра вийшло самому — ще раз за тиждень');
   var n = t.saves;
   ok(!S.trainerMark('a8.1', '1.1', 'ok'), 'того ж дня ще раз «сам» — не друга перемога поспіль');
-  S.trainerRead('a8.1'); S.trainerRead('a8.1');
+  S.trainerRead('a8.1', true); S.trainerRead('a8.1', true);
   S.trainerWant('a8.2', true); S.trainerWant('a8.2', true);
   S.trainerWant('a8.3', false);
   same([t.saves - n, t.marks('a8.1')['1.1'], S.trainerRec('a8.3')], [2, ['ok', 357, 1, 364], null], 'записано лише два рази: теорію прочитано і «хочу наступним»');
@@ -128,7 +128,7 @@ scenario('Звідки «Продовжити»: де працювали вос�
   var t = tab({}), S = t.S;
   S.trainerMark('a8.1', '1.1', 'no');
   t.day('2026-12-24');
-  S.trainerRead('g8.1');
+  S.trainerRead('g8.1', true);
   var at = S.trainerRec('a8.1').at;
   same([at.slice(0, 10), S.trainerRec('g8.1').at.slice(0, 10), S.trainerRec('g8.1').th], ['2026-12-23', '2026-12-24', 357], 'теорія теж рахується');
   t.day('2026-12-25');
@@ -149,6 +149,11 @@ scenario('Побажання, «Перевір себе», котрий PDF — 
   same(S.trainerRec('a8.1').w.map(function (x) { return x.t; }), ['гіпербола'], 'прибрали одне');
   S.trainerUnwish('a8.1', S.trainerRec('a8.1').w[0].at);
   same(S.trainerRec('a8.1'), null, 'останнє прибрали — запису немає');
+  S.trainerWish('a8.1', 'коло', '1.12');
+  same(S.trainerRec('a8.1').w[0].n, '1.12', 'побажання памʼятає, біля якої задачі його лишили');
+  S.trainerUnwish('a8.1', S.trainerRec('a8.1').w[0].at);
+  S.trainerRead('a8.1', true); S.trainerRead('a8.1', false);
+  same(S.trainerRec('a8.1'), null, '«прочитано» натиснули випадково — знімається');
   S.trainerRound('a8.1', ['1.4', '1.7']);
   S.trainerMark('a8.1', '1.7', 'hint', { round: true });
   same(S.trainerRec('a8.1').x, [['1.4', ''], ['1.7', 'hint']], 'у «Перевір себе» видно, що вже пройдено й як');
@@ -164,7 +169,7 @@ scenario('Побажання, «Перевір себе», котрий PDF — 
 
 scenario('Перезавантаження й відновлення з копії', function () {
   var t = tab({});
-  t.S.trainerMark('a8.1', '1.3', 'hint'); t.S.trainerRead('a8.1'); t.S.trainerWish('a8.1', 'куб'); t.S.trainerBook('a8', 'file_1');
+  t.S.trainerMark('a8.1', '1.3', 'hint'); t.S.trainerRead('a8.1', true); t.S.trainerWish('a8.1', 'куб'); t.S.trainerBook('a8', 'file_1');
   var was = JSON.stringify(t.S.db().trainer);
   same(JSON.stringify(tab(t.ls).S.db().trainer), was, 'сторінку оновили — усе на місці');
   var fresh = tab({});

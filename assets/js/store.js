@@ -2642,7 +2642,7 @@
      різних пунктах, зроблені на двох пристроях, не затирають одна одну.
        t    — { номер задачі: [як, день, поспіль, коли повторити] } (Trainer.mark)
        th   — день, коли прочитано теорію
-       w    — побажання «що показати»: [{ t, at }]
+       w    — побажання «що показати»: [{ t, at, n: біля якої задачі }]
        want — «хочу наступним» на ще не написаному пункті
        x    — «Перевір себе»: [[номер, як вийшло]] — добір сталий, доки не пройдено
        at   — коли тут працювали востаннє: звідси «Продовжити»
@@ -2709,15 +2709,16 @@
     return setTrainer(id, patch, !o.again);
   };
 
-  S.trainerRead = function (id) { return setTrainer(id, { th: (S.trainerRec(id) || {}).th || trainerDay() }, true); };
+  S.trainerRead = function (id, on) { return setTrainer(id, { th: on ? (S.trainerRec(id) || {}).th || trainerDay() : 0 }, on); };
   S.trainerWant = function (id, on) { return setTrainer(id, { want: on ? 1 : 0 }); };
   S.trainerRound = function (id, list) { return setTrainer(id, { x: list.map(function (n) { return [n, '']; }) }, true); };
 
   function wishes(id) { return (S.trainerRec(id) || {}).w || []; }
-  S.trainerWish = function (id, text) {
+  /** n — номер задачі, біля якої це захотілось побачити. */
+  S.trainerWish = function (id, text, n) {
     var t = String(text || '').trim(), w = wishes(id);
     if (!t || w.some(function (x) { return x.t === t; })) return false;
-    return setTrainer(id, { w: w.concat({ t: t, at: new Date().toISOString() }) });
+    return setTrainer(id, { w: w.concat({ t: t, at: new Date().toISOString(), n: n }) });
   };
   S.trainerUnwish = function (id, at) { return setTrainer(id, { w: wishes(id).filter(function (x) { return x.at !== at; }) }); };
 

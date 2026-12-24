@@ -4,7 +4,7 @@
 /* ---------- Полиця ---------- */
 
 /* Висота однакова і порожньою (код і файли ще їдуть), і з книжками: власні справи під нею не стрибають. */
-.tr-shelf { min-height: 176px; margin-bottom: 18px; }
+.tr-shelf { min-height: 190px; margin-bottom: 18px; }
 .tr-shelf .empty { padding: 4px 0 0; }
 .tr-shelf .empty__icon { display: none; }
 .tr-shelf__h { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-bottom: 18px; }
@@ -13,9 +13,9 @@
 .tr-go { font-size: 15px; }
 .tr-go span { font-weight: 550; opacity: .88; }
 
-.tr-books { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(84px, 1fr); gap: 10px; overflow-x: auto; padding: 2px; margin: -2px; scrollbar-width: none; }
+.tr-books { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; overflow-x: auto; padding: 2px; margin: -2px; scrollbar-width: none; }
 .tr-books::-webkit-scrollbar { display: none; }
-.tr-book { display: grid; gap: 2px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); transition: border-color .15s, transform .15s; }
+.tr-book { display: grid; gap: 2px; padding: 10px 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); transition: border-color .15s, transform .15s; }
 .tr-book b { font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -.5px; }
 .tr-book span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .tr-book .tr-bar { margin-top: 8px; }
@@ -39,7 +39,9 @@
 .hero__title .mf { color: inherit; font-weight: inherit; }
 
 .tr { container-type: inline-size; }
-.tr-cols { max-width: 900px; }
+/* Текст — вузькою колонкою (рядок до 760 px), список пунктів і сітка задач — ширше. */
+.tr-cols { max-width: 808px; }
+.tr-cols.is-wide { max-width: 940px; }
 .tr-side { margin-top: 18px; }
 .tr-cols.has-side { max-width: 1320px; }
 @container (min-width: 860px) {
@@ -52,12 +54,15 @@
 
 .tr-card, .tr-task, .tr-sec { margin-bottom: 16px; }
 .tr-card__t { margin: 0 0 12px; font-size: 20px; font-weight: 750; line-height: 1.35; letter-spacing: -.3px; }
-.tr-text, .tr-q { font-size: 17px; line-height: 1.65; color: var(--ink); }
+/* Те, що читають, — щільнішим накресленням, ніж решта кабінету. */
+.tr-text, .tr-q, .tr-think, .tr-item__q, .tr-hint, .tr-note, .tr-steps, .tr-answer, .tr-said { font-weight: 500; color: var(--ink); }
+.tr-text, .tr-q { font-size: 17px; line-height: 1.65; }
 .tr-text p { margin: 0 0 12px; }
 .tr-text > :last-child { margin-bottom: 0; }
 .tr-text ul { margin: 0 0 12px; padding-left: 24px; }
 .tr-text li { margin-bottom: 5px; }
 .tr-text a { color: var(--brand-700); text-decoration: underline; }
+.tr-text + .btn { margin-top: 18px; }
 p.tr-text { margin: 0 0 16px; }
 .tr-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .tr-wide { width: 100%; min-height: 48px; font-size: 16px; }
@@ -79,26 +84,34 @@ p.tr-text { margin: 0 0 16px; }
 .tr-file > span { overflow: hidden; max-width: 260px; text-overflow: ellipsis; white-space: nowrap; }
 .tr-sec { padding: 18px 10px 10px; }
 .tr-sec__t { margin: 0 14px 8px; font-size: 17px; font-weight: 750; }
-.tr-point { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
-.tr-point__a { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px; border-radius: var(--r-sm); }
+/* Кнопка — у своїй колонці, навіть коли її немає: смужки пройденого стоять одна під одною. */
+.tr-point { display: grid; grid-template-columns: minmax(0, 1fr) 172px; align-items: center; border-top: 1px solid var(--line); }
+.tr-point__a { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px; border-radius: var(--r-sm); }
 @media (hover: hover) { .tr-point__a:hover { background: var(--brand-50); } }
 .tr-point__n { flex: 0 0 30px; font-size: 17px; font-weight: 750; color: var(--brand-700); text-align: right; }
 .tr-point__b { flex: 1; min-width: 0; }
 .tr-point__t { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; }
-.tr-point__m { font-size: 14px; color: var(--ink-2); }
-.tr-point__p { flex: 0 0 92px; font-size: 14px; font-weight: 600; text-align: right; }
+.tr-point__m { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.tr-point__p { flex: 0 0 92px; font-size: 15px; font-weight: 600; text-align: right; }
 .tr-point__p .tr-bar { margin-top: 5px; }
+
+/* Сорок таких кнопок підряд — тихі, щоб видно було самі пункти. */
+.tr-point .tr-want { justify-self: end; padding: 9px 12px; }
+.tr-point .tr-want:not([aria-pressed="true"]) { border-color: transparent; color: var(--brand-700); }
+@media (hover: hover) { .tr-point .tr-want:hover { background: var(--brand-50); } }
 
 .btn[aria-pressed="true"] { background: var(--brand-100); border-color: var(--brand-100); color: var(--brand-700); }
 
 /* ---------- Вкладки пункту, сітка задач ---------- */
 
-.tr-tabs { margin-bottom: 16px; }
+.tr-tabs { width: fit-content; max-width: 100%; margin-bottom: 16px; }
 .tr-tabs .tab { font-size: 15px; }
 .tr-lvl { display: inline-flex; gap: 3px; vertical-align: middle; }
 .tr-lvl i { width: 3px; height: 11px; border-radius: 2px; background: currentColor; }
+.tr-lvl i:not(.is-on) { opacity: .22; }
 
-.tr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.tr-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+.tr-chips > span { margin-right: 4px; font-size: 15px; font-weight: 600; }
 .tr-chips .chip { min-height: 36px; font-size: 14px; }
 .tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .tr-cell { display: flex; align-items: center; gap: 7px; min-height: 46px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 15px; font-weight: 650; }
@@ -127,22 +140,26 @@ p.tr-text { margin: 0 0 16px; }
 .tr-hint, .tr-note { margin-top: 14px; padding: 12px 16px; border-radius: var(--r-sm); background: var(--amber-bg); font-size: 16px; line-height: 1.6; }
 .tr-note { background: var(--brand-50); }
 
-.tr-item { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tr-item { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); outline: none; }
 .tr-item__q { display: flex; gap: 8px; margin-bottom: 10px; font-size: 18px; line-height: 1.55; }
-.tr-ans { display: flex; gap: 8px; }
-.tr-ans__f, .tr-show__f { flex: 1; min-width: 0; min-height: 42px; font-size: 16px; }
-.tr-ans__f { max-width: 340px; }
+.tr-ans { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.tr-ans__f, .tr-show__f { flex: 1 1 170px; min-width: 0; min-height: 42px; font-size: 16px; }
+.tr-ans__f { max-width: 330px; }
 .tr-ans__f.is-ok { border-color: var(--green); background: var(--green-bg); }
 
-/* Рядок під полем стоїть завжди: як зрозуміли набране, вирок і допомога — на одному місці, і нижче нічого не стрибає. */
-.tr-back { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 40px; font-size: 16px; }
+/* Рядок під полем стоїть завжди: набране зʼявляється набраним, поруч — вирок, і нижче нічого не стрибає. */
+.tr-back { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 38px; margin-top: 4px; padding-left: 2px; font-size: 16px; }
+.tr-echo:empty { display: none; }
 .tr-verdict { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
-.tr-help { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; margin-left: auto; }
-.tr-item:not(.tr-item--open) .tr-help .btn { padding: 7px 10px; border-color: transparent; color: var(--brand-700); }
-/* Допомога — лише біля пункту під рукою; місце під неї є й тоді, коли її не видно. */
-.tr-item:not(.tr-item--open):not(.is-on):not(:hover) .tr-help { visibility: hidden; }
-.tr-item--open .tr-help { margin: 0; }
+.tr-help { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.tr-ans .tr-help { gap: 0; }
+.tr-ans .tr-help .btn { padding: 7px 10px; border-color: transparent; color: var(--brand-700); }
+/* Кнопки — лише біля пункту під рукою: вісім пунктів по чотири кнопки — це стіна. Місце під них є й тоді, коли їх не видно. */
+.tr-item:not(.is-on):not(:hover) .tr-ans .btn { visibility: hidden; }
+.tr-item--open .tr-steps, .tr-item--open .tr-answer { margin-bottom: 14px; }
 
+/* Відкрите прокручується на очі — не впритул до краю вікна. */
+.tr-hint, .tr-steps li, .tr-answer, .tr-note, .tr-help { scroll-margin: 28px; }
 .tr-steps { margin: 6px 0 0; padding-left: 26px; font-size: 17px; line-height: 1.65; }
 .tr-steps li { margin-bottom: 8px; }
 .tr-steps li::marker { font-weight: 700; color: var(--brand-700); }
@@ -191,13 +208,12 @@ p.tr-text { margin: 0 0 16px; }
   .tr-shelf__go { margin-left: 0; width: 100%; }
   .tr-shelf__go .btn { flex: 1 1 auto; }
   .tr-books { margin: 0 -16px; padding: 2px 16px; }
-  .tr-point { flex-wrap: wrap; }
-  .tr-point__a { flex-basis: 100%; gap: 10px; padding: 12px 6px; }
+  .tr-point { display: block; }
+  .tr-point__a { gap: 10px; padding: 12px 6px; }
   .tr-point__p { flex-basis: 64px; }
   .tr-point .tr-want { margin: 0 0 12px 46px; }
   .tr-file { margin-left: 0; }
   .tr-task__a { margin-left: 0; }
-  .tr-help { margin-left: 0; }
 }
 /* Палець: усе, чого торкаються, — від 40 px. */
 @media (pointer: coarse) {

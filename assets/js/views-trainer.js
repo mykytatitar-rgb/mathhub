@@ -63,7 +63,7 @@
   }
 
   /** Чи є така задача в книжці: номер могли виправити, коли позначка вже стояла. Файлу ще не читали — віримо позначці. */
-  function real(id, n) { var P = have(place(id).file); return !P || !!find(P.ts, 'n', n); }
+  function real(id, n) { var file = place(id).file, P = have(file); return !!file && (!P || !!find(P.ts, 'n', n)); }
 
   function bookName(b) { return b.t + ' ' + b.c; }
   function pages(p) { return 'с. ' + p.pg[0] + (p.pg[1] > p.pg[0] ? '–' + p.pg[1] : ''); }
@@ -131,7 +131,34 @@
      Набір тексту
      ============================================================ */
 
-  function text(s) { return MathFmt.text(s); }
+  /* Проміжки довкола знаків у TeX ставить сам набірник, а MathFmt показує записане як є: «a-3=0» злипалось би.
+     PIECE — шматки формули; показник чи індекс — одним шматком, у ньому проміжків не ставлять. */
+  var PIECE = /\\(?:text|mathrm|textrm|mbox|operatorname|begin|end)\{[^{}]*\}|\\(?:left|right)\s*(?:\\[a-z]+|.)|\\[a-zA-Z]+|\\.|[\^_]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|\\[a-zA-Z]+|.)|<=|>=|!=|=>|->|\s+|./g;
+  var RELATION = /^(?:<=|>=|!=|=>|->|[=<>≤≥≠≈:]|\\(?:neq?|leq?|geq?|approx|equiv|in|notin|to|Rightarrow|Leftrightarrow|vdots))$/;
+  var SIGN = /^(?:[-+−±·]|\\(?:cdot|pm|mp|times|div))$/;
+  var AHEAD = /^(?:[([{,;\/&|]|\\(?:begin|left).*|\\[ ,;:!\\]|\\q?quad)$/;                 // значення ще попереду: мінус далі — знак числа, а не дія
+
+  /** Формула з повітрям: дія й рівність — із проміжками, знак числа — впритул, мінус — мінусом, а не дефісом. */
+  function airy(tex) {
+    var out = '', value = false, bars = 0;                 // value — щойно скінчилось число, літера чи дужка; bars — відкриті «|»
+    function put(s, v) { out += s; value = v; }
+    function sign(p) {
+      var s = p.replace('-', '−'), apart = value || RELATION.test(p);
+      if (apart) out = out.replace(/\s+$/, '');
+      put(apart ? ' ' + s + ' ' : s + (s.length > 1 ? '{}' : ''), false);                    // {} — щоб команда не зрослась із літерою
+    }
+    function bar(p) { var close = value && bars > 0; bars += close ? -1 : 1; put(p, close); }
+    tex.match(PIECE).forEach(function (p) {
+      if (/^\s/.test(p)) out += /(?:\s|[−+±]|\{\})$/.test(out) ? '' : ' ';
+      else if (RELATION.test(p) || SIGN.test(p)) sign(p);
+      else if (p === '|') bar(p);
+      else put(/^[\^_]/.test(p) ? p.replace(/-/g, '−') : p, !AHEAD.test(p));
+    });
+    return out.trim();
+  }
+  function tidy(s) { return String(s).replace(/\$([^$]+)\$/g, function (_, f) { return '$' + airy(f) + '$'; }); }
+
+  function text(s) { return MathFmt.text(tidy(s)); }
 
   /* MathFmt не знає жирного: ріжемо по ** ще до набору, формули лишаються цілі. */
   function bold(s) {
@@ -168,15 +195,16 @@
     }).join('');
   }
 
-  function level(l) { return '<span class="tr-lvl" title="Рівень ' + l + ' з 4">' + new Array(l + 1).join('<i></i>') + '</span>'; }
+  function level(l) { return '<span class="tr-lvl" title="Рівень ' + l + ' з 4">' + [1, 2, 3, 4].map(function (i) { return i > l ? '<i></i>' : '<i class="is-on"></i>'; }).join('') + '</span>'; }
   function bar(share) { return '<span class="bar tr-bar"><span class="bar__fill" style="width:' + Math.round(100 * share) + '%"></span></span>'; }
 
-  /** Кнопка; on — це вмикач, і він увімкнений чи ні. data-tr-k — за ним фокус повертається на неї після перемальовування. */
+  /** Кнопка; icon — значок перед написом, after — після нього; on — це вмикач, і він увімкнений чи ні.
+      data-tr-k — за ним фокус повертається на неї після перемальовування. */
   function btn(act, arg, label, o) {
     o = o || {};
     var sign = o.on ? 'check' : o.icon;
     return '<button class="btn ' + (o.cls || 'btn--ghost') + '" data-act="' + act + '" data-arg="' + U.esc(arg) + '" data-tr-k="' + U.esc(act + arg) + '"' +
-      (o.title ? ' title="' + U.esc(o.title) + '"' : '') + (o.on == null ? '' : ' aria-pressed="' + !!o.on + '"') + '>' + (sign ? icon(sign, 16) : '') + U.esc(label) + '</button>';
+      (o.title ? ' title="' + U.esc(o.title) + '"' : '') + (o.on == null ? '' : ' aria-pressed="' + !!o.on + '"') + '>' + (sign ? icon(sign, 16) : '') + U.esc(label) + (o.after ? icon(o.after, 16) : '') + '</button>';
   }
   /** Кнопка-значок: підпис — голосом і при наведенні. */
   function iconBtn(act, arg, name, label) {
@@ -297,13 +325,12 @@
   var SAY = { ok: 'check', no: 'x', look: 'eye' };
   function sayHtml(v) { return v ? '<span class="tr-verdict is-' + v.r + '">' + icon(SAY[v.r] || 'info', 16) + U.esc(v.say) + '</span>' : ''; }
 
-  function answerHtml(x, arg) {
+  function answerHtml(x, arg, help) {
     return '<div class="tr-ans"><input class="input tr-ans__f' + (right(x) ? ' is-ok' : '') + '" type="text" data-tr-f="' + arg + '" data-tr-k="f' + arg + '" value="' + U.esc(x.t) + '" placeholder="Відповідь" aria-label="Відповідь" ' +
         'title="Наприклад: 3/4; −2, (x−1)(x+4), немає" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' +
-      btn('tr-check', arg, 'Перевірити', { cls: 'btn--soft', title: 'Enter' }) + '</div>';
+      btn('tr-check', arg, 'Перевірити', { cls: 'btn--soft', title: 'Enter' }) + help + '</div>' +
+      '<div class="tr-back"><span class="tr-echo">' + echo(x.t) + '</span><span class="tr-say" role="status">' + sayHtml(x.v) + '</span></div>';      // як зрозуміли набране і що про нього скажемо
   }
-  /** Під полем: як зрозуміли набране і що про нього скажемо. */
-  function backHtml(x) { return '<span class="tr-echo">' + echo(x.t) + '</span><span class="tr-say" role="status">' + sayHtml(x.v) + '</span>'; }
 
   function stepName(Q, it, x) { return x.s === steps(it).length ? 'Відповідь' : Q.ex ? 'Далі' : hidden(it, x) === 1 ? 'Показати розвʼязання' : 'Крок'; }
   function allName(Q, it) { return Q.ex ? 'Усе одразу' : wants(Q, it) ? 'Усе розвʼязання' : 'Показати розвʼязання'; }
@@ -326,12 +353,12 @@
       (it.note && (right(x) || !hidden(it, x)) ? '<div class="tr-note"><b>Варто знати.</b> ' + text(it.note) + '</div>' : '');
   }
 
+  /** Пункт задачі. Є поле — допомога поруч із ним, а кроки нижче; поля немає — кнопки йдуть слідом за кроками, як читають. */
   function itemHtml(Q, it, k) {
-    var x = Q.st.i[k], arg = Q.task.n + ':' + k, field = wants(Q, it);
+    var x = Q.st.i[k], arg = Q.task.n + ':' + k, field = wants(Q, it), open = solutionHtml(Q, it, x), help = helpHtml(Q, it, x, arg);
     return '<div class="tr-item' + (Q.st.on === k ? ' is-on' : '') + (field ? '' : ' tr-item--open') + '" data-tr-i="' + arg + '" tabindex="-1">' +
       (it.q ? '<div class="tr-item__q">' + (Q.task.i.length > 1 ? '<b>' + (k + 1) + ')</b> ' : '') + '<div>' + text(it.q) + '</div></div>' : '') +
-      (field ? answerHtml(x, arg) : '') + '<div class="tr-back">' + (field ? backHtml(x) : '') + helpHtml(Q, it, x, arg) + '</div>' +
-      solutionHtml(Q, it, x) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
+      (field ? answerHtml(x, arg, help) + open : open + help) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
   }
 
   var HOW = [['ok', 'Сам', 'check'], ['hint', 'З підказкою', 'info'], ['no', 'Не вийшло', 'x']];
@@ -396,7 +423,7 @@
     if (next >= 0) toField(Q, next); else if (howNow(Q)) forward();
   }
 
-  /** Відкрити крок (all — усе) й показати його: він міг опинитись нижче краю екрана. */
+  /** Відкрити крок (all — усе) й показати його (і кнопку під ним): він міг опинитись нижче краю екрана. */
   function reveal(arg, all) {
     var at = itemOf(arg), x = at.x, n = steps(at.it).length;
     if (!right(x)) at.Q.st.help = 1;
@@ -404,7 +431,12 @@
     if (all || x.s === n) x.a = at.it.a ? 1 : 0;
     x.s = all ? n : Math.min(n, x.s + 1);
     repaint();
-    var shown = $('[data-tr-i="' + arg + '"]').querySelectorAll('li, .tr-answer');
+    lookAt(arg, 'li, .tr-answer, .tr-note, .tr-help');
+  }
+
+  /** Прокрутити до останнього з цього в пункті задачі. */
+  function lookAt(arg, sel) {
+    var shown = $('[data-tr-i="' + arg + '"]').querySelectorAll(sel);
     shown[shown.length - 1].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
@@ -463,7 +495,7 @@
     var id = b.id + '.' + p.n, r = rec(id), s = Trainer.stat(r);
     return '<div class="tr-point"><a class="tr-point__a" href="' + url({ b: b, p: p }) + '"><b class="tr-point__n">' + U.esc(p.n) + '</b> ' +
       '<span class="tr-point__b"><span class="tr-point__t">' + text(p.t) + '</span> <span class="tr-point__m">' + pages(p) + ' · ' + whatInside(p) + '</span></span> ' +
-      '<span class="tr-point__p">' + (p.k ? s.ok + s.hint + ' з ' + p.k : r.th ? 'прочитано' : '') + bar(part(p, r)) + '</span></a>' +
+      '<span class="tr-point__p">' + (p.k ? s.ok + s.hint + ' з ' + p.k + bar(part(p, r)) : r.th ? 'прочитано' : '') + '</span></a>' +
       (p.full ? '' : wantButton(id, 'Хочу наступним')) + '</div>';
   }
 
@@ -534,7 +566,7 @@
 
   function chipsHtml(P, failed) {
     var keys = P.ts.filter(function (x) { return x.key; }).length;
-    return '<div class="tr-chips">' + [1, 2, 3, 4].filter(function (l) { return find(P.ts, 'l', l); }).map(function (l) { return chip('l', String(l), level(l), 'Рівень ' + l); }).join('') +
+    return '<div class="tr-chips"><span>Рівень</span>' + [1, 2, 3, 4].filter(function (l) { return find(P.ts, 'l', l); }).map(function (l) { return chip('l', String(l), level(l), 'Рівень ' + l); }).join('') +
       (failed || page.q.s ? chip('s', 'no', 'Не вийшло ' + failed) : '') + (keys ? chip('key', '1', 'Ключові ' + keys) : '') + '</div>';
   }
 
@@ -555,11 +587,11 @@
     }).join('') + '</div>';
   }
 
-  /** «завтра 1.6; 26 грудня 1.7» — коли повторити задачі цього набору. */
+  /** «завтра — 1.6; 26 грудня — 1.7» — коли повторити задачі цього набору. */
   function repeats(W) {
     var t = marks(W.id), by = {};
     round(W).forEach(function (r) { var d = (t[r[0]] || [])[3]; if (d) (by[d] = by[d] || []).push(r[0]); });
-    return Object.keys(by).sort(function (a, b) { return a - b; }).map(function (d) { return dayWord(Number(d)) + ' ' + by[d].join(', '); }).join('; ');
+    return Object.keys(by).sort(function (a, b) { return a - b; }).map(function (d) { return dayWord(Number(d)) + ' — ' + by[d].join(', '); }).join('; ');
   }
 
   function resultHtml(W) {
@@ -572,7 +604,7 @@
 
   /** «Далі» — до наступної задачі тієї самої сторінки; stay — лишилась тільки ця, і йти нікуди, доки не скажуть, як вийшло. */
   function nextNav(Q, label, stay) {
-    return '<nav class="tr-nav"><span></span>' + (stay ? '' : btn('tr-next', '', label, { cls: howNow(Q) ? 'btn--primary' : 'btn--ghost', title: '→' })) + '</nav>';
+    return '<nav class="tr-nav"><span></span>' + (stay ? '' : btn('tr-next', '', label, { cls: howNow(Q) ? 'btn--primary' : 'btn--ghost', title: '→', after: 'arrowRight' })) + '</nav>';
   }
 
   function checkHtml(W, P) {
@@ -592,7 +624,7 @@
 
   function nearButton(side, cls) {
     var to = near(side);
-    return to ? btn('tr-go', to, to.split('/').pop(), { cls: cls, icon: side < 0 ? 'arrowLeft' : 'chevronR', title: side < 0 ? '←' : '→' }) : '<span></span>';
+    return to ? btn('tr-go', to, to.split('/').pop(), side < 0 ? { cls: cls, icon: 'arrowLeft', title: '←' } : { cls: cls, after: 'arrowRight', title: '→' }) : '<span></span>';
   }
 
   function taskMain() {
@@ -645,6 +677,9 @@
     return inside ? { must: file, may: W && Trainer.sceneFor ? ['scenes'] : [] } : { must: [], may: file };
   }
 
+  /** Не текст, а список пунктів чи сітка задач: їм потрібно ширше. */
+  function wide() { return /home|book/.test(page.kind) || (page.kind === 'point' && tab(here()) === 'tasks'); }
+
   function mainHtml() { return pickerHtml() + KINDS[page.kind].main(); }
 
   function body() {
@@ -653,7 +688,7 @@
     if (w.must.some(lost)) return '<div class="card">' + failed() + '</div>';
     if (!KINDS[page.kind].real() || (page.kind === 'task' && !questions().length)) return nowhere();
     var side = sided() ? '<aside class="tr-side" data-tr-side><div data-tr-slot="side"></div><section class="card tr-show" data-tr-show>' + showHtml() + '</section></aside>' : '';
-    return '<div class="tr-cols' + (side ? ' has-side' : '') + '"><div class="tr-main" data-tr-main>' + mainHtml() + '</div>' + side + '</div>';
+    return '<div class="tr-cols' + (side ? ' has-side' : wide() ? ' is-wide' : '') + '"><div class="tr-main" data-tr-main>' + mainHtml() + '</div>' + side + '</div>';
   }
 
   /** Інша сторінка: недочитані файли — просити знову, сцену, вибір файлу й незапитане — забути. */
@@ -827,7 +862,8 @@
   }
 
   function boardText(T) {
-    var rows = [T.n + '. ' + MathFmt.plain(T.q)].concat(T.i.filter(function (it) { return it.q; }).map(function (it, k) { return (T.i.length > 1 ? k + 1 + ') ' : '') + MathFmt.plain(it.q); }));
+    function plain(s) { return MathFmt.plain(tidy(s)); }
+    var rows = [T.n + '. ' + plain(T.q)].concat(T.i.filter(function (it) { return it.q; }).map(function (it, k) { return (T.i.length > 1 ? k + 1 + ') ' : '') + plain(it.q); }));
     return rows.join('\n').split('\n').map(function (r) { return wrap(r, 72); }).join('\n');
   }
 
@@ -922,7 +958,7 @@
       if (route) { page.q = route.query; repaint(); }
     },
     'tr-check': check,
-    'tr-hint': function (arg) { var at = itemOf(arg); at.Q.st.help = at.x.h = 1; take(at); repaint(); },
+    'tr-hint': function (arg) { var at = itemOf(arg); at.Q.st.help = at.x.h = 1; take(at); repaint(); lookAt(arg, '.tr-hint'); },
     'tr-step': function (arg) { reveal(arg); },
     'tr-all': function (arg) { reveal(arg, true); },
     'tr-mark': function (arg) {

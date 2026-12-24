@@ -206,15 +206,29 @@ scenario('Теорія: правила, перелік, жирне; прочит
   same([t.win.location.hash, t.S.trainerRec('a8.1').th], ['#/trainer/a8/1/tasks', 356], 'позначено й перейшли');
 });
 
+scenario('Формули — з повітрям: дія відбита проміжками, знак числа — ні, мінус — мінус, а не дефіс', async function () {
+  var list = [
+    ['(a-3)x=a-3', '(a − 3)x = a − 3'], ['-x=-5', '−x = −5'], ['x = 3', 'x = 3'], ['|x|-3\\ne -|x|', '|x| − 3 ≠ −|x|'], ['2|-3|', '2|−3|'],
+    ['\\left|x-1\\right|=-2', '|x − 1| = −2'], ['x=\\pm 2', 'x = ±2'], ['x\\cdot 0=0', 'x · 0 = 0'], ['(-2)\\cdot(-3)', '(−2) · (−3)'], ['6;\\ -4', '6; −4'],
+    ['2^{n-1}+1', '2n−1 + 1'], ['\\frac{-a-1}{2}', '−a − 12'], ['12:4<=5', '12 : 4 ≤ 5'], ['\\ast-3a', '∗ − 3a'], ['1{,}5-x>-1', '1,5 − x > −1'],
+    ['\\begin{cases}-x+y=1\\\\-y=2\\end{cases}', '−x + y = 1−y = 2'], ['\\text{не-число}', 'не-число'], ['x_1-x_2=', 'x1 − x2 =']
+  ];
+  var card = { h: 'Знаки', b: list.map(function (p) { return '- $' + p[0] + '$'; }).join('\n') };
+  var t = await start({ bank: { 'a8/1': Object.assign({}, POINT, { lead: null, th: [card] }) } }).open('#/trainer/a8/1');
+  same(t.all('li').map(function (l) { return l.textContent; }), list.map(function (p) { return p[1]; }), 'кожна — як у підручнику');
+});
+
 scenario('Приклади: кроки по одному', async function () {
   var t = await start().open('#/trainer/a8/1/examples');
   same(t.steps().length, 0, 'спершу — лише умова');
   await t.press(t.all('button').filter(function (b) { return b.textContent.trim() === 'Далі'; })[0]);
   same(t.steps().map(function (l) { return l.textContent; }), ['Ділимо на 2.'], '«Далі» — один крок');
+  same([t.all('.tr-task')[0].querySelectorAll('li, button').map(function (e) { return e.textContent.trim(); }), t.shown.textContent.trim()],
+    [['Ділимо на 2.', 'Далі', 'Усе одразу'], 'ДаліУсе одразу'], 'кнопки — під кроком, і видно й крок, і їх');
   await t.key(' '); await t.key(' ');
   same([t.steps().length, /Відповідь/.test(t.text('.tr-steps'))], [3, false], 'пробіл — наступні');
   await t.key(' ');
-  ok(/Відповідь x=3/.test(t.text()) && /Варто знати/.test(t.text()), 'за кроками — відповідь і «варто знати»');
+  ok(/Відповідь x = 3/.test(t.text()) && /Варто знати/.test(t.text()), 'за кроками — відповідь і «варто знати»');
   await t.key(' ');
   same(t.steps().length, 4, 'приклад скінчився — пробіл відкриває наступний');
   same([Object.keys(t.marks('a8.1')).length, t.all('.tr-ans__f').length], [0, 0], 'приклад — не задача: ні поля, ні позначки');
@@ -229,7 +243,7 @@ scenario('Задачі: стан і рівень кожної, відбір', as
   await t.open('#/trainer/a8/1/tasks');
   same(t.all('.tr-cell').slice(0, 5).map(function (c) { return c.getAttribute('aria-label'); }),
     ['1.1, рівень 1, сам', '1.2, рівень 1, не вийшло', '1.3, рівень 1, з підказкою', '1.4, рівень 1, не бралась', '1.5, рівень 2, ключова, не бралась'], 'не лише кольором');
-  same(t.all('.tr-lvl').filter(function (l) { return l.closest('.tr-cell'); }).slice(4, 5).map(function (l) { return l.kids.length; }), [2], 'рівень — крапками');
+  same(t.all('.tr-cell')[4].querySelectorAll('i').map(function (i) { return i.classList.contains('is-on'); }), [true, true, false, false], 'рівень — рисками: дві з чотирьох');
   await t.press('Рівень 3');
   same(t.all('.tr-cell').map(function (c) { return c.getAttribute('href'); }), ['#/trainer/a8/1/1.9', '#/trainer/a8/1/1.10'], 'відбір за рівнем');
   await t.press('Рівень 3'); await t.press('Не вийшло 1');
@@ -295,6 +309,7 @@ scenario('Підказка окремого пункту; кнопка зник�
   same(t.all('[data-act="tr-hint"]').length, 1, 'підказка є лише в першого');
   await t.press('Підказка');
   same([/Один із них/.test(t.all('[data-tr-i]')[0].textContent), t.see('Підказка'), spot()], [true, null, '1.8:0'], 'вона — у своєму пункті');
+  ok(/^Підказка\. Один/.test(t.shown.textContent), 'і до неї прокручено: вона могла опинитись нижче краю');
   await t.press(t.all('[data-act="tr-all"]')[1]);
   same([t.steps().length, spot()], [1, '1.8:1'], 'розвʼязання другого відкрито — і Tab піде від нього, а не згори сторінки');
   await t.open('#/trainer/a8/1/1.1');
@@ -391,7 +406,7 @@ scenario('«Перевір себе»: схожі на ті, що не вийш�
   for (var i = 0; i < 7; i++) { await t.press('Сам'); await t.press(i < 6 ? 'Далі' : 'Підсумок'); }
   var sum = t.text('[data-tr-main]');
   ok(/Сам — 8 з 10/.test(sum) && /З підказкою: 1\.1/.test(sum) && /Не вийшло: 1\.6/.test(sum), 'наприкінці — скільки сам: ' + sum.slice(-150));
-  ok(/Повторити: завтра 1\.6; 26 грудня 1\.1; 30 грудня 1\.3$/.test(sum.replace(/ ?Ще раз$/, '')), 'і що коли повторити');
+  ok(/Повторити: завтра — 1\.6; 26 грудня — 1\.1; 30 грудня — 1\.3$/.test(sum.replace(/ ?Ще раз$/, '')), 'і що коли повторити');
   await t.press('1.6, не вийшло');
   ok(/1\.6/.test(t.text('.tr-task__h')) && t.how() === 'Не вийшло', 'за номером можна повернутись до задачі');
   await t.press('Підсумок'); await t.press('Ще раз');
@@ -449,7 +464,7 @@ scenario('Повторення: упереміш по книжках, заміс
 
 scenario('Повторення: задачі, якої в книжці вже немає, не застрягають; порожня черга файлів не просить', async function () {
   var t = start();
-  t.S.trainerMark('a8.1', '1.99', 'no'); t.S.trainerMark('g8.1', '1.1', 'no');
+  t.S.trainerMark('a8.1', '1.99', 'no'); t.S.trainerMark('a7.1', '1.1', 'no'); t.S.trainerMark('g8.1', '1.1', 'no');
   await t.day(1);
   await t.open('#/trainer/due');
   ok(/Геометрія 8/.test(t.text('.tr-from')) && !/ще/.test(t.text('.tr-from')), 'номер у книжці виправили — одразу наступна: ' + t.text('.tr-from'));
@@ -467,7 +482,7 @@ scenario('На дошку: справа на книжку, слайд на за�
   await t.press('На дошку');
   var d = t.S.deskItems(), b = t.S.getBoard(d[0].id);
   same([d.length, d[0].title, t.win.location.hash, b.slides.length], [1, 'Мерзляк. Алгебра 8', '#/board/' + d[0].id, 1], 'справа одна, відкрилась її дошка, порожнього слайда попереду немає');
-  ok(/Розвʼяжіть рівняння:\n1\) x-1=2\n2\) \|x-1\|=5/.test(b.slides[0].items[0].v) && !/Відповідь|\$/.test(b.slides[0].items[0].v), 'умова з пунктами, без відповіді: ' + JSON.stringify(b.slides[0].items[0].v));
+  ok(/Розвʼяжіть рівняння:\n1\) x − 1 = 2\n2\) \|x − 1\| = 5/.test(b.slides[0].items[0].v) && !/Відповідь|\$/.test(b.slides[0].items[0].v), 'умова з пунктами, без відповіді: ' + JSON.stringify(b.slides[0].items[0].v));
   await t.open('#/trainer/a8/1/1.7'); await t.press('На дошку');
   same([t.S.deskItems().length, b.slides.map(function (s) { return s.title; })], [1, ['1.1', '1.7']], 'друга задача — другий слайд тієї самої справи');
   b.slides[0].items.push({ id: 'it_ink', t: 'p', d: [1, 1, 2, 2] });

@@ -68,13 +68,14 @@ var EXACT_FN = {
   sqrt: function (a) { var n = root(a[0]), d = root(a[1]); return n === null || d === null ? null : [n, d]; }
 };
 
+/** Літера в цьому місці дерева; '' — тут не літера. */
+function nameOf(t) { return t.op === 'x' || t.op === 'v' ? t.v || 'x' : ''; }
 /** Точне значення дерева; null — точно не виходить (√2, sin). env — { літера: дріб }. */
 function exact(t, env) {
   if (t.op === 'num') return fromNumber(t.v);
-  if (t.op === 'x' || t.op === 'v') return env[t.v || 'x'] || null;
-  var a = exact(t.a, env), b = t.b ? exact(t.b, env) : a;
-  if (!a || !b) return null;
-  return t.op === 'fn' ? (EXACT_FN[t.v] ? EXACT_FN[t.v](a) : null) : EXACT[t.op](a, b);
+  if (nameOf(t)) return env[nameOf(t)] || null;
+  var a = exact(t.a, env), b = t.b ? exact(t.b, env) : a, by = t.op === 'fn' ? EXACT_FN[t.v] : EXACT[t.op];
+  return a && b && by ? by(a, b) : null;
 }
 
 /* ============================================================
@@ -133,7 +134,7 @@ function facts(s) {
 
 function vars(f) { return Array.from(new Set(f.a.vars.concat(f.b ? f.b.vars : []))); }
 /** Літера, що сама стоїть ліворуч: «x = 3» → x. */
-function lone(f) { return f.op && (f.a.tree.op === 'v' || f.a.tree.op === 'x') ? f.a.vars[0] : ''; }
+function lone(f) { return f.op && nameOf(f.a.tree) ? f.a.vars[0] : ''; }
 
 /* ============================================================
    Чи справджується
@@ -149,11 +150,17 @@ var HOLDS = {
   '=': function (d) { return d === 0; }, '≠': function (d) { return d !== 0; }, '<': function (d) { return d < 0; }, '>': function (d) { return d > 0; },
   '≤': function (d) { return d <= 0; }, '≥': function (d) { return d >= 0; }
 };
+/** Різниця точними дробами; null — точно не виходить. */
+function exactDiff(f, env) {
+  if (!Object.keys(env).every(function (k) { return Array.isArray(env[k]); })) return null;
+  var a = exact(f.a.tree, env), b = a && exact(f.b.tree, env);
+  return b && Number(a[0] * b[1] - b[0] * a[1]);
+}
 /** Знак різниці: точно, а де ні — з плаваючою комою; null — не порахувати. */
 function diff(f, env) {
-  var ex = Object.keys(env).every(function (k) { return Array.isArray(env[k]); }), a = ex && exact(f.a.tree, env), b = a && exact(f.b.tree, env);
-  if (a && b) { var d = a[0] * b[1] - b[0] * a[1]; return d < 0n ? -1 : d > 0n ? 1 : 0; }
-  var e = floats(env), p = f.a.f(e), q = f.b.f(e);
+  var d = exactDiff(f, env), e = floats(env);
+  if (d !== null) return d;
+  var p = f.a.f(e), q = f.b.f(e);
   return isNaN(p) || isNaN(q) ? null : close(p, q, 1e-9) ? 0 : p - q;
 }
 /** Рівність на цих числах: true, false або null — не порахувати. */
@@ -168,7 +175,7 @@ function rnd(n) { seed = (seed * 48271) % 2147483647; return seed % n; }
 /** Літери, що стоять у показнику степеня: їм — малі натуральні. */
 function inPower(t, up) {
   if (!t) return [];
-  if (t.op === 'x' || t.op === 'v') return up ? [t.v || 'x'] : [];
+  if (nameOf(t)) return up ? [nameOf(t)] : [];
   return inPower(t.a, up).concat(inPower(t.b, up || t.op === '^'));
 }
 function sample(names, small) {
@@ -300,20 +307,25 @@ function byRoots(R, want, N, say) {
   if (m) say(m);
   return true;
 }
+/** Числа відповіді: самі корені або вираз, порахований на числах умови; null — відповідь не така. */
+function numbersOf(want, envs) {
+  if (want.k === 'set') return want.v;
+  return want.k === 'expr' ? envs.map(function (env) { return Plot.expr(want.v).f(floats(env)); }) : null;
+}
+/** Чого з list немає серед other. */
+function missing(list, other) { return list.filter(function (v) { return !other.some(function (g) { return close(v, g, 1e-9); }); }); }
 /** Числа, що справджують умову: рівності умови, а тоді й відповідь. */
 function byNumbers(R, want, N, say) {
   if (!N.env.length) return false;
-  var got = [], ask = R.exprs[R.exprs.length - 1];
+  var ask = R.exprs[R.exprs.length - 1], list = want && numbersOf(want, N.env);
   N.env.forEach(function (env) {
     R.eqs.forEach(function (f) { if (holds(f, env) !== true) say('числа не справджують «' + f.src + '»'); });
-    if (ask) got.push(ask.a.f(floats(env)));
   });
   if (!want) return R.eqs.length > 0;
-  var list = want.k === 'set' ? want.v : want.k === 'expr' ? N.env.map(function (env) { return Plot.expr(want.v).f(floats(env)); }) : null;
   if (!list || !ask) return false;
-  var miss = got.filter(function (g) { return !list.some(function (v) { return close(v, g, 1e-9); }); });
+  var got = N.env.map(function (env) { return ask.a.f(floats(env)); }), miss = missing(got, list);
   if (miss.length) say('відповідь не та: виходить ' + miss.join('; '));
-  else if (want.k === 'set' && list.some(function (v) { return !got.some(function (g) { return close(v, g, 1e-9); }); })) say('не кожна з відповідей підтверджена числами');
+  else if (missing(list, got).length) say('не кожна з відповідей підтверджена числами');
   return true;
 }
 function byIdentity(R, want, N, say) {
@@ -360,12 +372,16 @@ function impossible(f) {
   var v = vars(f);
   return v.length ? v.length === 1 && !roots(f, v[0], 60).length : bareNumber(f.a.tree) && bareNumber(f.b.tree);
 }
+/** Кроку, що вірний не завжди, є виправдання: він про самі корені, про випадок без розвʼязків чи про припущення. */
+function excused(f, S) {
+  var v = vars(f), at = S.envs.filter(function (env) { return v.every(function (x) { return x in env; }); });
+  if (at.some(function (env) { return holds(f, env) === true; }) || (S.none && impossible(f))) return true;
+  return v.length > 0 && (S.free || (f.when && !at.length));
+}
 /** Рівність у кроці: '' — вірна або не прочитати, інакше — сама вона. */
 function stepWrong(f, S) {
-  if (f.junk || !f.op || f.op === '≠' || isCase(f, S.known) || always(f, S.only) !== false) return '';
-  var v = vars(f), at = S.envs.filter(function (env) { return v.every(function (x) { return x in env; }); });
-  if (at.some(function (env) { return holds(f, env) === true; }) || (S.none && impossible(f))) return '';
-  return v.length && (S.free || (f.when && !at.length)) ? '' : f.src;
+  if (f.junk || !f.op || f.op === '≠' || isCase(f, S.known)) return '';
+  return always(f, S.only) === false && !excused(f, S) ? f.src : '';
 }
 
 /** env і ще одна літера: { a: 4 } + x = 1/4. */
@@ -378,8 +394,8 @@ function letter(R, answer) {
 /** Числа, на яких мають триматися кроки: корені, рядки «&», випадки параметра з їхніми коренями. */
 function grounds(R, want, N, answer) {
   var name = letter(R, answer), eq = R.eqs[R.eqs.length - 1];
-  var roots = function (env, w, v) { return w && w.k === 'set' && v ? w.v.map(function (x) { return plus(env, v, x); }) : []; };
-  return N.par.reduce(function (l, p) { return l.concat([p.env], eq ? roots(p.env, p.want, unknown(withPar(eq, p.env))) : []); }, roots({}, want, name).concat(N.env, N.not));
+  var atRoots = function (env, w, v) { return w && w.k === 'set' && v ? w.v.map(function (x) { return plus(env, v, x); }) : []; };
+  return N.par.reduce(function (l, p) { return l.concat([p.env], eq ? atRoots(p.env, p.want, unknown(withPar(eq, p.env))) : []); }, atRoots({}, want, name).concat(N.env, N.not));
 }
 
 /** Чи прийме суддя на сторінці саме ту відповідь, що в книжці. */

@@ -39,7 +39,6 @@ function slot(list) { var i = list.length; list.push(''); return function (s) { 
 /* Що робить рядок із позначкою. S — стан читання: P — пункт, card — картка, t — задача, it — її пункт. */
 function newItem(S, own) { S.it = { s: [], own: own }; S.t.i.push(S.it); return S.it; }
 function item(S) { return S.it || newItem(S); }
-function needTask(S) { if (!S.t) throw new Error('немає ні задачі, ні картки'); }
 
 var MARKS = [
   [/^@title\s+(.+)/, function (S, m) { S.P.t = m[1]; }],
@@ -89,15 +88,18 @@ function eachLine(text, read) {
   });
 }
 
+/** Рядок без позначки продовжує попередній. */
+function goOn(S, line) {
+  if (/^(==|%%|@)/.test(line)) throw new Error('не розумію запису');
+  if (!S.more) throw new Error(S.t ? 'до чого цей рядок?' : 'немає ні задачі, ні картки');
+  S.more(line);
+}
+
 function parse(text) {
   var S = { P: { t: '', pg: null, lead: null, th: [], ex: [], ts: [] }, more: null };
   eachLine(text, function (line) {
-    if (!line && !(S.more && S.more.gaps)) return;
-    if (apply(MARKS, S, line) || (S.t && apply(IN_TASK, S, line))) return;
-    if (/^(==|%%|@)/.test(line)) throw new Error('не розумію запису');
-    if (!S.more) needTask(S);
-    if (!S.more) throw new Error('до чого цей рядок?');
-    S.more(line);
+    var gap = !line && !(S.more && S.more.gaps);
+    if (!gap && !apply(MARKS, S, line) && !(S.t && apply(IN_TASK, S, line))) goOn(S, line);
   });
   S.P.th = S.P.th.map(function (c) { c.b = (c.b || '').trim(); return pick(c, ['h', 'b', 'say', 'v']); });
   S.P.ex = S.P.ex.map(tidyTask);
@@ -164,15 +166,20 @@ function numbersOut(s) {
   }).replace(/\$\s*\$/g, '');
 }
 
-/** Множина чи проміжок із самих чисел стоїть у PDF поза $…$. */
-var BOUND = '\\s*[−–+]?\\s*(?:∞|' + NUMBER + ')\\s*', ALONE = new RegExp('\\\\\\{[^{}$А-яіїєґ]*\\\\\\}|[(\\[]' + BOUND + ';' + BOUND + '[)\\]]', 'g');
+/* Проміжок із самих чисел і множина стоять у PDF поза $…$; у множині бувають і слова, і свої формули. */
+var BOUND = '\\s*[−–+]?\\s*(?:∞|' + NUMBER + ')\\s*', ALONE = new RegExp('(\\$[^$]*\\$)|\\\\\\{(?:[^{}$\\\\]|\\$[^$]*\\$)*\\\\\\}|[(\\[]' + BOUND + ';' + BOUND + '[)\\]]', 'g');
+
+/* Формула не починається й не закінчується знаком дії: там її розірвало. */
+var TORN_END = new RegExp('(?:' + SIGN + '|[(\\[,;:])\\s*$'), TORN_START = /^\s*[=<>≤≥≠+∪∩∈)\]]/;
+function torn(a, gap, b) { return !gap.trim() && (TORN_END.test(a) || TORN_START.test(b)); }
 
 /** Формули, між якими немає слів, — одна формула. x — текст (x[0] — перед першою формулою), m — формули. */
 function joined(x, m) {
   var X = [], M = [];
   m.forEach(function (f, i) {
+    var last = M[M.length - 1];
     // «[2; » і «+∞)» — одна дужка, тож крапка з комою в ній формули не ділить
-    if (i && BETWEEN.test(unopened(M[M.length - 1] + x[i]) < 0 ? x[i].replace(/[;,]/g, '') : x[i])) M[M.length - 1] += x[i] + f;
+    if (i && (torn(last, x[i], f) || BETWEEN.test(unopened(last + x[i]) < 0 ? x[i].replace(/[;,]/g, '') : x[i]))) M[M.length - 1] += x[i] + f;
     else { X.push(x[i]); M.push(f); }
   });
   return { x: X.concat(x[m.length]), m: M };
@@ -180,10 +187,10 @@ function joined(x, m) {
 
 /** Повернути у формулу її початок і кінець. Дужка, яку відкрито в реченні, лишається реченню. */
 function whole(before, f, after) {
-  var a = (BEFORE.exec(before) || [''])[0], z = (AFTER.exec(after) || [''])[0], from = a.length, to = z.length;
+  var a = (BEFORE.exec(before) || [''])[0], z = (AFTER.exec(after) || [''])[0];
   while (count(a, /[([]/g) > Math.max(0, unopened(f + z))) a = a.replace(/^[^([]*[([]\s*/, '');
   while (unopened(a + f + z) > 0 && /[)\]]/.test(z)) z = z.replace(/\s*[)\]][^)\]]*$/, '');
-  return { f: a + f + z, before: before.slice(0, before.length - from) + before.slice(before.length - from, before.length - a.length), after: after.slice(z.length), to: to };
+  return { f: a + f + z, before: before.slice(0, before.length - a.length), after: after.slice(z.length) };
 }
 
 var TOKEN = new RegExp('\\\\(?:begin|end)\\{\\w+\\}|\\\\[a-zA-Z]+|\\\\[^]|' + FN + '|\\.{3}|' + NUMBER + '|[А-Яа-яІіЇїЄєҐґʼ’]+|\\s+|[^]', 'g');
@@ -192,32 +199,39 @@ var KIND = [
   ['wide', /^[=<>≤≥≠≈≡∈∉⊂⊆∪∩∖→⇒⇔∥⊥:]$/], ['comma', /^[,;]$/], ['tight', /^([·×\/]|\\\\)$/], ['fn', new RegExp('^(' + FN + ')$')], ['word', /^[а-яіїєґ]/i],
   ['prefix', /^([∠△√]|\\[a-z]+)$/i], ['post', /^[°′!%]$/], ['value', /[^]/]
 ];
-var REPEATED = /^[=<>≤≥≠+−∪∩·]$/;
+var REPEATED = /^[=<>≤≥≠+−∪∩·]$/, SHOWN = { sgn: '\\mathrm{sgn}', '...': '…' };
+/** Що це за знак саме тут: риска модуля відкриває чи закриває, мінус — дія чи частина числа. S.value — чи щойно закінчилось значення. */
+function kindOf(S, t) {
+  var kind = KIND.filter(function (k) { return k[1].test(t); })[0][0];
+  if (kind === 'bar') { kind = S.value && S.bars ? 'close' : 'open'; S.bars += kind === 'open' ? 1 : -1; }
+  return kind === 'sign' && !S.value ? 'prefix' : kind;
+}
+/** Наступний знак формули — до вже набраного. */
+function put(S, t) {
+  var kind = kindOf(S, t), tight = S.scripts[S.scripts.length - 1], name = SHOWN[t] || (kind === 'fn' ? '\\' + t : t);
+  if (t === '{') S.scripts.push(tight || S.last === 'script');
+  if (t === '}') S.scripts.pop();
+  if (!/^(wide|sign)$/.test(kind)) S.out += (apart(S, t, kind) ? ' ' : '') + name;
+  else S.out = tight ? S.out + t : S.out.trimEnd() + ' ' + t + ' ';
+  S.value = /^(value|close|post)$/.test(kind);
+  S.last = kind;
+  S.gap = false;
+}
 /** Рівні проміжки у формулі: довкола знаків — по одному, біля дужок, рисок модуля й у степенях — жодного. */
 function spaced(tex) {
-  var out = '', last = '', was = '', value = false, bars = 0, scripts = [], gap = false;
+  var S = { out: '', last: '', value: false, bars: 0, scripts: [], gap: false }, was = '';
   (tex.replace(/[–-]/g, '−').match(TOKEN) || []).forEach(function (t) {
-    if (!t.trim()) { gap = true; return; }
-    if (t === was && REPEATED.test(t)) return;                                  // знак, повторений на переносі рядка
-    was = t;
-    var kind = KIND.filter(function (k) { return k[1].test(t); })[0][0], tight = scripts[scripts.length - 1];
-    if (kind === 'bar') { kind = value && bars ? 'close' : 'open'; bars += kind === 'open' ? 1 : -1; }
-    if (kind === 'sign' && !value) kind = 'prefix';
-    if (t === '{') scripts.push(tight || last === 'script');
-    if (t === '}') scripts.pop();
-    if (kind === 'wide' || kind === 'sign') out = tight ? out + t : out.trimEnd() + ' ' + t + ' ';
-    else out += (apart(out, last, t, kind, gap) ? ' ' : '') + (kind === 'fn' ? (t === 'sgn' ? '\\mathrm{sgn}' : '\\' + t) : t === '...' ? '…' : t);
-    value = /^(value|close|post)$/.test(kind);
-    last = kind;
-    gap = false;
+    if (!t.trim()) S.gap = true;
+    else if (t !== was || !REPEATED.test(t)) put(S, was = t);                    // знак, повторений на переносі рядка, — один
   });
-  return out.trim();
+  return S.out.trim();
 }
 var AFTER_FN = new RegExp('\\\\(?:' + FN + ')(?:[\\^_]\\{[^{}]*\\})+$');
-/** Чи потрібен проміжок. З книжкових лишаємо: після коми, біля слова, між розрядами числа, між відрізками, після sin² чи основи логарифма. */
-function apart(out, last, t, kind, gap) {
-  if (last === 'fn') return /^[a-zα-ωπ\d]/i.test(t);
-  return gap && (last === 'comma' || last === 'word' || kind === 'word' || /\d$/.test(out) && /^\d/.test(t) || /[A-Z]$/.test(out) && /^[A-Z]/.test(t) || /[A-Z]{2}$/.test(out) && t === '(' || AFTER_FN.test(out));
+/* Книжкові проміжки, які лишаємо: між розрядами числа, між відрізками, перед координатами точки. [що вже набрано, що далі] */
+var KEEP = [[/\d$/, /^\d/], [/[A-Z]$/, /^[A-Z]/], [/[A-Z]{2}$/, /^\($/], [AFTER_FN, /[^]/], [/\\end\{cases\}$/, /^[^.,;:]/]];
+function apart(S, t, kind) {
+  if (S.last === 'fn') return /^[a-zα-ωπ\d]/i.test(t);
+  return S.gap && (/^(comma|word)$/.test(S.last) || kind === 'word' || KEEP.some(function (k) { return k[0].test(S.out) && k[1].test(t); }));
 }
 
 /** Пункти, набрані в книжці стовпчиками (1, 3, 2, 4), — за номерами. */
@@ -229,7 +243,7 @@ function inOrder(s) {
 
 /** Формули цілі, проміжки рівні, слова від формул відділено. */
 function formulas(s) {
-  s = s.split('$').map(function (p, i) { return i % 2 ? p : p.replace(ALONE, '$$$&$$'); }).join('$');
+  s = s.replace(ALONE, function (all, formula) { return formula || '$' + all.replace(/\$/g, '') + '$'; });
   var parts = numbersOut(s.replace(/(^|[\s(;,|])–(?=\s?[\d$|\\])/g, '$1−').replace(/\\(?=\s*\$|\s+ℤ)/g, '∖')).split('$');
   var J = joined(parts.filter(function (_, i) { return i % 2 === 0; }), parts.filter(function (_, i) { return i % 2; }));
   J.m.forEach(function (f, i) {

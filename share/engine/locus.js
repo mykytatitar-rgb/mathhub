@@ -1026,8 +1026,8 @@
   /* ---------- Вікно ---------- */
 
   /** Точки розвʼязку у великому вікні. */
-  function answer(S, B) {
-    var G = L.solve(S, B), out = G.marks.map(function (m) { return [m.x, m.y]; });
+  function answer(S, G) {
+    var out = G.marks.map(function (m) { return [m.x, m.y]; });
     G.lines.forEach(function (l) { if (l.st === 'ok') out = out.concat(l.pts); });
     return S.eqs.length ? out : G.area.reduce(function (all, P) { return all.concat(P); }, out);
   }
@@ -1048,18 +1048,22 @@
 
   /** Вікно, у якому розвʼязок видно цілим. Літера y — клітинки квадратні; параметр — свій масштаб по кожній осі. */
   L.view = function (S) {
-    var B = 12, P = answer(S, { xa: -B, xb: B, ya: -B, yb: B });
-    if (S.up === 'y') return square(P, B);
+    var B = 12, G = L.solve(S, { xa: -B, xb: B, ya: -B, yb: B }), P = answer(S, G);
+    if (S.up === 'y') return square(within(P, B) ? P : bounded(G, B), B);
     var y = extent(P.map(function (p) { return p[1]; }), 4, B);
     var x = extent(P.filter(function (p) { return p[1] >= y[0] && p[1] <= y[1]; }).map(function (p) { return p[0]; }), 5, B);
     return { xa: x[0], xb: x[1], ya: y[0], yb: y[1] };
   };
+  function within(P, B) { return P.every(function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[1])) < B - 0.5; }); }
+  /** Розвʼязок тягнеться за край — видно має бути хоча б те, що край має: спільні точки й цілі криві (коло поруч із прямою). */
+  function bounded(G, B) {
+    return G.lines.reduce(function (all, l) { return l.st === 'ok' && within(l.pts, B) ? all.concat(l.pts) : all; },
+      G.marks.filter(function (m) { return m.sol; }).map(function (m) { return [m.x, m.y]; }));
+  }
   /** Початок координат посередині; ширше — доки не вміститься все, що має край. */
   function square(P, B) {
-    function reach(i) { return Math.max.apply(null, P.map(function (p) { return Math.abs(p[i]); }).filter(function (v) { return v < B - 0.5; }).concat(0)); }
-    var whole = P.every(function (p) { return Math.max(Math.abs(p[0]), Math.abs(p[1])) < B - 0.5; });
-    var k = whole ? Math.max(1, (reach(0) + 0.5) / 5, (reach(1) + 0.5) / 4) : 1;
-    k = Math.ceil(k * 2) / 2;
+    function reach(i) { return Math.max.apply(null, P.map(function (p) { return Math.abs(p[i]); }).concat(0)); }
+    var k = Math.ceil(Math.max(1, (reach(0) + 0.5) / 5, (reach(1) + 0.5) / 4) * 2) / 2;
     return { xa: -5 * k, xb: 5 * k, ya: -4 * k, yb: 4 * k, square: true };
   }
 

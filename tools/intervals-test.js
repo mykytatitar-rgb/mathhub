@@ -95,9 +95,12 @@ var M = I.of('(x-1)(x+2)^2/(x-3) >= 0');
 same([0, 2, -7, 3, 1].map(function (x) { var t = I.probe(M, x); return t.s; }).join(' | '), 'x = 0: 4/3 > 0 | x = 2: −16 < 0 | x = −7: 20 > 0 | x = 3: не існує | x = 1: 0', 'значення й знак');
 same([-7, -2, 0, 1, 2, 3, 50].map(function (x) { return I.back(M, I.place(M, x)); }).join(), '-7,-2,0,1,2,3,50', 'місце на осі ⇄ число');
 
-var t0 = Date.now();
-['(x^2-1)(x-1)/(x+3) >= 0', '(x^4-5x^2+4)/(x^2-9) <= 0', '√(x+2)(x-1)/ln(x+5) > 0'].forEach(function (s) { I.of(s); });
-ok(Date.now() - t0 < 900, 'три нерівності — за ' + (Date.now() - t0) + ' мс');
+// час процесора, а не годинника: поруч ідуть інші перевірки. Біля 0/0 (остання) стінку колись шукали 10 с
+function busy() { return Math.round(process.cpuUsage().user / 1000); }
+var t0 = busy();
+['(x^2-1)(x-1)/(x+3) >= 0', '(x^4-5x^2+4)/(x^2-9) <= 0', '√(x+2)(x-1)/ln(x+5) > 0', '√(x^2-4)/(x-2) >= 0'].forEach(function (s) { I.of(s); });
+var took = busy() - t0;
+ok(took < 5000, 'чотири нерівності — за ' + took + ' мс');
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 if (fails) process.exit(1);

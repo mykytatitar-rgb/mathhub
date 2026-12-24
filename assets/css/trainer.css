@@ -13,7 +13,7 @@
 .tr-go { font-size: 15px; }
 .tr-go span { font-weight: 550; opacity: .88; }
 
-.tr-books { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; overflow-x: auto; padding: 2px; margin: -2px; scrollbar-width: none; }
+.tr-books { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(88px, 1fr); gap: 8px; overflow-x: auto; padding: 2px; margin: -2px; scrollbar-width: none; }
 .tr-books::-webkit-scrollbar { display: none; }
 .tr-book { display: grid; gap: 2px; padding: 10px 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); transition: border-color .15s, transform .15s; }
 .tr-book b { font-size: 24px; font-weight: 800; line-height: 1.1; letter-spacing: -.5px; }
@@ -140,6 +140,7 @@ p.tr-text { margin: 0 0 16px; }
 .tr-hint, .tr-note { margin-top: 14px; padding: 12px 16px; border-radius: var(--r-sm); background: var(--amber-bg); font-size: 16px; line-height: 1.6; }
 .tr-note { background: var(--brand-50); }
 
+.tr-item:empty { display: none; }                        /* задача без відповіді в книжці */
 .tr-item { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); outline: none; }
 .tr-item__q { display: flex; gap: 8px; margin-bottom: 10px; font-size: 18px; line-height: 1.55; }
 .tr-ans { display: flex; flex-wrap: wrap; gap: 6px 8px; }
@@ -193,6 +194,12 @@ p.tr-text { margin: 0 0 16px; }
 .tr-main .tr-scene { margin: 14px 0 0; }
 .tr-scene__h { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); }
 .tr-scene__t { flex: 1; min-width: 0; font-size: 16px; }
+.tr-draw { display: flex; flex-direction: column; height: min(58vh, 460px); background: #fff; }
+.tr-draw__c { position: relative; flex: 1; min-height: 0; padding: 0; font-weight: 500; }
+.tr-draw__c canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.tr-par { display: flex; align-items: center; gap: 12px; padding: 8px 16px 0; font-size: 16px; font-weight: 600; }
+.tr-par span { min-width: 72px; }
+.tr-par input { flex: 1; min-width: 0; accent-color: var(--brand-600); }
 .tr-scene__f { display: block; width: 100%; height: min(58vh, 460px); border: 0; background: #fff; }
 .tr-show { padding: 16px 18px; }
 .tr-show__l { display: block; margin-bottom: 8px; font-size: 15px; font-weight: 700; }

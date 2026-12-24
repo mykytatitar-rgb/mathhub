@@ -18,7 +18,7 @@ var DIR = path.join(__dirname, '..');
 var ctx = { Math: Math, console: console };
 ctx.window = ctx;
 vm.createContext(ctx);
-['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
+['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'share/engine/constructions.js', 'assets/js/figures.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f });
 });
 var T = ctx.Trainer;
@@ -160,6 +160,37 @@ refuse('@sproby n+k', 'однією літерою');
 console.log('\n• Назва сцени');
 same(T.sceneFor('terezy', lib).t + ' | ' + T.sceneFor('Терези', lib).t + ' | ' + T.sceneFor('  @ terezy ', lib).t, 'Рівняння — це терези | Рівняння — це терези | Рівняння — це терези', 'і без «@», і українською');
 refuse('@nema', 'nema');
+
+/* ============================================================
+   Формули, фігури, тіла — рушієм дошки: рядок → що креслити
+   ============================================================ */
+function draws(line) { var R = T.sceneFor(line, lib); return R.say || JSON.stringify(R.draw || R.t); }
+function rows(line, vals) { var R = T.sceneFor(line, lib); return R.say || T.rowsAt(R.draw.rows, vals || {}).join(' | '); }
+
+console.log('\n• Графіки, рівняння, нерівності');
+same(rows('y = x^2 - 4x + 3'), 'x² − 4x + 3', 'приклад із самого поля');
+same(rows('f(x) = 1/x') + ' ; ' + rows('2√x'), '1/x ; 2√x', 'функція з назвою і зовсім без неї');
+same(draws('|x - 1| = 5'), '{"rows":["|x − 1|","5"],"fit":["|x − 1| = 5"],"vars":[]}', 'рівняння з x — дві сторони двома графіками, а вікно — під корені');
+same(rows('x^2 = 0'), 'x²', 'пряма y = 0 — це вісь, малювати її ще раз не треба');
+same(rows('x^2 - 4x + 3 > 0') + ' ; ' + rows('1 < x ≤ 3'), 'x² − 4x + 3 | x² − 4x + 3 > 0 ; 1 < x ≤ 3', 'нерівність — графік і смуги, де вона виконується');
+same(rows('x^2 + y^2 = 25; x + y = 5; x + y = 5'), 'x² + y² = 25 | x + y = 5', 'система через «;», однаковий рядок — раз');
+same(draws('n(n+1)'), '{"rows":["x(x + 1)"],"fit":[],"vars":[]}', 'одна літера, і це не x, — вона й іде віссю');
+
+console.log('\n• Літери-повзунки');
+same(draws('y = ax^2 + bx + c'), '{"rows":["ax² + bx + c"],"fit":[],"vars":["a","b","c"]}', 'a, b, c — повзунки');
+same([rows('y = ax^2 + bx + c', { a: -1, b: 0, c: 2.5 }), rows('y = ax^2 + bx + c', { a: 1, b: -3, c: 0 }), rows('y = kx', { k: 0.5 }), rows('y = kx', { k: 0 })].join(' | '),
+  '−x² + 2,5 | x² − 3x | 0,5x | 0', 'число стає на місце літери без «1·», «+ 0» і «+ −3»');
+same(rows('x^2 = a', { a: 4 }), 'x² | 4', 'параметр у рівнянні — рухома пряма');
+
+console.log('\n• Фігури, тіла, коло');
+same(['трикутник 3 4 5', 'тригонометричне коло', 'Конус', 'трикутна піраміда', 'правильна шестикутна призма', 'зрізана піраміда'].map(draws).join(' '),
+  '{"figure":"трикутник 3 4 5"} {"trig":1} {"solid":"cone"} {"solid":"pyr3"} {"solid":"prism6"} {"solid":"frust4"}', 'за назвою');
+same(draws('куб'), '{"solid":"cube"}', 'куб — тіло');
+ok(T.sceneFor('@kub', lib).code, '«@kub» — готова сцена про куб суми, як і була');
+refuse('щось дивне', 'Не знаю, як показати');
+refuse('x^2 +', 'обірвалася');
+refuse('2 = 2', 'немає літери');
+refuse('   ', 'Напишіть, що показати');
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

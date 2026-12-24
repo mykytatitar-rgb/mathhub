@@ -343,10 +343,10 @@
 
   /** Кнопки допомоги: підказка, далі по кроку; відповідь — окремо, після кроків. */
   function helpHtml(Q, it, x, arg) {
-    var left = hidden(it, x);
-    return '<span class="tr-help">' + (hintOf(Q, it) && !x.h ? btn('tr-hint', arg, 'Підказка') : '') +
+    var left = hidden(it, x), own = (hintOf(Q, it) && !x.h ? btn('tr-hint', arg, 'Підказка') : '') +
       (left ? btn('tr-step', arg, stepName(Q, it, x), { cls: Q.ex ? 'btn--primary' : 'btn--ghost', title: 'Пробіл' }) : '') +
-      (left > 1 ? btn('tr-all', arg, allName(Q, it)) : '') + '</span>';
+      (left > 1 ? btn('tr-all', arg, allName(Q, it)) : '');
+    return own && '<span class="tr-help">' + own + '</span>';
   }
 
   function solutionHtml(Q, it, x) {
@@ -703,7 +703,7 @@
 
   /** Інша сторінка: недочитані файли — просити знову, сцену, вибір файлу й незапитане — забути. */
   function turnTo(next) {
-    if (next.at !== page.at) { forgive(); scene = null; asked = said = picking = hand = ''; seen = null; }
+    if (next.at !== page.at) { forgive(); stopDrawing(); scene = null; asked = said = picking = hand = ''; seen = null; }
     page = next;
   }
 
@@ -733,7 +733,7 @@
     Q.task.i.forEach(function (it, k) {
       String(it.v || '').split('\n').filter(Boolean).forEach(function (line) {
         var R = sceneFor(line);
-        if (R.code) out.push({ line: line, label: (Q.task.i.length > 1 ? k + 1 + ') ' : '') + R.t });
+        if (!R.say) out.push({ line: line, label: (Q.task.i.length > 1 ? k + 1 + ') ' : '') + R.t });
       });
     });
     return out;
@@ -756,7 +756,64 @@
     // на сайті — без .html, як і на дошці (Board.sceneUrl): із .html Cloudflare переадресовує
     var src = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'scene.html' : 'scene';
     return '<section class="card tr-scene"><div class="tr-scene__h"><b class="tr-scene__t">' + text(scene.t) + '</b>' + iconBtn('tr-full', '', 'fit', 'На весь екран') + iconBtn('tr-hide', '', 'x', 'Закрити') + '</div>' +
-      '<iframe class="tr-scene__f" data-tr-frame sandbox="allow-scripts" title="' + U.esc(MathFmt.plain(scene.t)) + '" src="' + src + '"></iframe></section>';
+      (scene.draw ? '<div class="tr-draw" data-tr-full>' + parsHtml() + '<div class="tr-draw__c" data-tr-draw><canvas></canvas></div></div>'
+        : '<iframe class="tr-scene__f" data-tr-frame data-tr-full sandbox="allow-scripts" title="' + U.esc(MathFmt.plain(scene.t)) + '" src="' + src + '"></iframe>') + '</section>';
+  }
+
+  /* ---------- Креслення: рушій дошки просто на сторінці ---------- */
+
+  var drawing = null;
+
+  function parText(v) { return '<i>' + U.esc(v) + '</i> = ' + String(scene.vals[v]).replace('.', ',').replace('-', '−'); }
+  /** Повзунки літер, які не x і не y. */
+  function parsHtml() {
+    return Object.keys(scene.vals).map(function (v) {
+      return '<label class="tr-par"><span data-tr-par-t="' + U.esc(v) + '">' + parText(v) + '</span><input type="range" min="-5" max="5" step="0.5" value="' + scene.vals[v] + '" data-tr-par="' + U.esc(v) + '"></label>';
+    }).join('');
+  }
+
+  var PUT = {
+    rows: function (b, D) {
+      var it = b.addGraph(Trainer.rowsAt(D.rows.concat(D.fit), scene.vals)), n = D.rows.length;
+      if (D.fit.length) b.setGraph(it, { auto: 0, fns: Board.graphFns(it).slice(0, n) });       // вікно дібрано під корені, самі ж рівняння видно з графіків
+    },
+    figure: function (b, D) { b.putFigure(Figures.parse(D.figure)); },
+    // у вузькій колонці поруч із колом графік вийшов би дрібним
+    trig: function (b) { var it = b.addTrig(); if (b.cssW < 700) b.setTrig(it, { gr: 0 }); },
+    solid: function (b, D) {
+      b.slide.items.push({ t: 's', id: 'tr-s', c: '#0D2149', w: 3, k: D.solid, yaw: Solids.KINDS[D.solid].yaw0 || 28, pitch: 22, lb: 1, hid: 1, a: [0, 0, 300, 300] });
+    }
+  };
+
+  function stopDrawing() {
+    if (drawing) drawing.destroy();
+    drawing = null;
+  }
+
+  /** Накреслити. Слайд живе в scene: сторінку перемалюють — точка, вигляд і повзунки лишаться, де були. */
+  function startDrawing() {
+    var box = $('[data-tr-draw]'), at = scene;
+    if (!box) return;
+    App.need('board').then(function () {
+      if (scene !== at || $('[data-tr-draw]') !== box) return;
+      drawing = new window.Board(box.querySelector('canvas'), {});
+      drawing.setTool('select');
+      var fresh = !at.slide;
+      at.slide = at.slide || { id: 'tr', title: '', bg: 'plain', items: [] };
+      drawing.setSlide(at.slide);
+      if (fresh) { PUT[Object.keys(at.draw)[0]](drawing, at.draw); drawing.clearSelection(); }
+      drawing.fit();
+    }, function () { box.textContent = 'Рушій креслень не завантажився — перевірте звʼязок і натисніть ще раз.'; });
+  }
+
+  /** Повзунок літери: ті самі криві, нове число. */
+  function slidePar(f) {
+    var v = f.getAttribute('data-tr-par'), it = scene.slide && scene.slide.items[0];
+    scene.vals[v] = Number(f.value);
+    $('[data-tr-par-t="' + v + '"]').innerHTML = parText(v);
+    if (!drawing || !it) return;
+    var was = Board.graphFns(it);
+    drawing.setGraph(it, { auto: 0, fns: Trainer.rowsAt(scene.draw.rows, scene.vals).map(function (ex, i) { return { ex: ex, c: was[i].c }; }) });
   }
 
   /** Місце сцени: колонки поруч — збоку, інакше під карткою, з якої її відкрили. */
@@ -768,15 +825,18 @@
 
   function placeScene() {
     var old = $('.tr-scene'), at = scene && slotFor(scene.slot);
+    stopDrawing();
     if (old) old.parentNode.innerHTML = '';
     if (at) at.innerHTML = sceneHtml();
+    if (at && scene.draw) startDrawing();
   }
 
   /** Показати рядок; не вміємо — сказати чому. */
   function show(line, slot) {
     var R = sceneFor(line);
-    said = R.code ? '' : R.say;
-    scene = R.code ? { slot: slot, t: R.t, code: R.code, state: null } : null;
+    said = R.say || '';
+    scene = R.say ? null : { slot: slot, t: R.t, code: R.code, state: null, draw: R.draw, vals: {} };
+    if (scene && R.draw) (R.draw.vars || []).forEach(function (v) { scene.vals[v] = 1; });
     placeScene();
     paintShow();
   }
@@ -998,7 +1058,7 @@
     'tr-line': function (i) { show(suggested()[i].line, 'side'); },
     'tr-ask': function () { show(asked, 'side'); },
     'tr-hide': function () { scene = null; placeScene(); },
-    'tr-full': function () { $('[data-tr-frame]').requestFullscreen(); },
+    'tr-full': function () { $('[data-tr-full]').requestFullscreen(); },
     'tr-wish': function (id) { var Q = questions()[0]; S.trainerWish(id, asked, Q && !Q.ex ? Q.task.n : undefined); paintShow(); },
     'tr-unwish': function (at) { S.trainerUnwish(here().id, at); paintShow(); },
     'tr-board': function (n) { toBoard(byNumber(n)); },
@@ -1029,7 +1089,11 @@
     var arg = e.target.getAttribute('data-tr-f');
     if (arg) typed(e.target, arg);
     if (e.target.hasAttribute('data-tr-ask')) asked = e.target.value;
+    if (e.target.hasAttribute('data-tr-par')) slidePar(e.target);
   }
+
+  /** Коліщатко над кресленням гортає сторінку, а масштабує лише з Ctrl — як у готових сценах. */
+  function onWheel(e) { if (!e.ctrlKey && !e.metaKey && e.target.closest && e.target.closest('[data-tr-draw]')) e.stopPropagation(); }
 
   /** Допомога видна лише біля пункту під рукою: вісім пунктів із трьома кнопками кожен — це стіна кнопок. */
   function onFocus(e) {
@@ -1070,6 +1134,7 @@
   }
 
   document.addEventListener('input', onInput);
+  document.addEventListener('wheel', onWheel, true);
   document.addEventListener('focusin', onFocus);
   document.addEventListener('keydown', onKey);
   window.addEventListener('message', onMessage);

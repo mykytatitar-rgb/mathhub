@@ -1,7 +1,13 @@
 /* Тренажер: «Що показати?» — рядок, як у зошиті, стає сценою для scene.html.
 
      Trainer.sceneFor(line, lib) → { t: 'заголовок', code: 'код сцени' }
+                                 | { t, draw: {…} } — креслить рушій дошки (views-trainer.js):
+                                     { rows, fit, vars } — графіки, рівняння, нерівності; fit — чиї корені мають бути у вікні;
+                                       vars — літери для повзунків;
+                                     { solid }, { figure }, { trig } — тіло, фігура за умовою, тригонометричне коло
                                  | { say: 'чому не показую', ask: 1 }
+
+     Trainer.rowsAt(rows, vars) → ті самі рядки з числами замість літер.
 
    line — «@modul c=1, r=5» (сцена бібліотеки), «y = x² − 2x», «|x − 1| = 5», «куб»…
    lib — scenes.json: { "terezy": { t, code }, … } із tools/trainer/scenes. */
@@ -90,9 +96,74 @@
     return name ? fromLibrary(lib, name, {}) : null;
   }
 
+  /* ---------- Креслення рушієм дошки ---------- */
+
+  var SOLIDS = [[/зрізан\S* пірамід/, 'frust4'], [/шести\S* призм|призм\S* шести/, 'prism6'], [/призм/, 'prism3'], [/шести\S* пірамід/, 'pyr6'],
+    [/трикут\S* пірамід|тетраедр/, 'pyr3'], [/пірамід/, 'pyr4'], [/паралелепіпед/, 'box'], [/^куб(?![а-яіїєґ])/, 'cube'], [/циліндр/, 'cyl'], [/конус/, 'cone'], [/^(куля|сфера)/, 'sphere']];
+
+  function solid(said) {
+    var k = SOLIDS.filter(function (s) { return s[0].test(said); })[0];
+    return k && { solid: k[1] };
+  }
+  function figure(line) { return window.Figures && !window.Figures.parse(line).err ? { figure: line } : null; }
+  function trig(said) { return /тригонометричн\S* кол|одиничн\S* кол|кол\S* (sin|cos|tg|синус|косинус|тангенс)/.test(said) ? { trig: 1 } : null; }
+
+  function has(L, v) { return L.indexOf(v) >= 0; }
+  /** Немає ні x, ні y — віссю стає перша літера: n(n + 1) — теж графік. */
+  function axis(L) { return !L.length || has(L, 'x') || has(L, 'y') ? 'x' : L[0]; }
+  function write(E, one) {
+    var env = {};
+    env[one] = { op: 'x' };
+    return window.Plot.show(one === 'x' ? E.tree : window.Relation.put(E.tree, env));
+  }
+
+  /** Умова лише з x: рівняння — дві сторони двома графіками (fit — саме воно), нерівність — ще й де вона виконується. */
+  function sides(text, whole, equal) {
+    return { rows: text.filter(function (t) { return t !== '0'; }).concat(equal ? [] : whole), fit: equal ? [whole] : [] };
+  }
+
+  /** Рядок → що креслити: { rows: [текст], fit: [текст], vars: [літери] }; помилка — { err }. */
+  function rowsOf(line) {
+    var name = window.Plot.split(line), P = window.Plot.parts(name.n && name.op === '=' ? name.ex : line);
+    var E = P.map(function (p) { return window.Plot.expr(p.s); }), bad = E.filter(function (e) { return e.err; })[0];
+    if (bad) return { err: bad.err };
+    var L = lettersOf(E), one = axis(L);
+    if (!L.length && P.length > 1) return { err: 'немає літери' };
+    var text = E.map(function (e) { return write(e, one); });
+    var whole = text.map(function (t, i) { return (P[i].op ? ' ' + window.Plot.sign(P[i].op) + ' ' : '') + t; }).join('');
+    var D = P.length === 2 && !has(L, 'y') ? sides(text, whole, P[1].op === '=') : { rows: [whole], fit: [] };
+    D.vars = L.filter(function (v) { return !has(['x', 'y', one], v); });
+    return D;
+  }
+
+  function plane(line) {
+    var all = line.split(/\s*(?:;|\n)\s*/).filter(Boolean).map(rowsOf), bad = all.filter(function (r) { return r.err; })[0];
+    if (bad) return bad;
+    function every(k) { return all.reduce(function (out, r) { return out.concat(r[k]); }, []).filter(function (v, i, list) { return list.indexOf(v) === i; }); }
+    return { rows: every('rows'), fit: every('fit'), vars: every('vars') };
+  }
+
+  /** Чи схоже це на формулу: слів кирилицею в ній немає. */
+  function words(line) { return /[а-яіїєґ]{3}/i.test(line); }
+
+  function drawn(line) {
+    var said = line.trim().toLowerCase(), D = solid(said) || trig(said) || figure(line) || (words(line) ? null : plane(line));
+    if (!D) return ask('Не знаю, як показати «' + line + '». Спробуйте формулу «y = ax² + bx», нерівність «|x − 1| < 5», фігуру «трикутник 3 4 5» чи тіло «конус»');
+    return D.err ? ask('Не розібрав «' + line + '»: ' + D.err) : { t: line.trim(), draw: D };
+  }
+
+  T.rowsAt = function (rows, vars) {
+    return rows.map(function (row) {
+      return window.Plot.parts(row).map(function (p) {
+        return (p.op ? ' ' + window.Plot.sign(p.op) + ' ' : '') + window.Plot.show(window.Relation.put(window.Plot.expr(p.s).tree, vars));
+      }).join('');
+    });
+  };
+
   /* ---------- Назовні ---------- */
 
   T.sceneFor = function (line, lib) {
-    return byName(line, lib) || ask('Не розібрав «' + line + '»');
+    if (!line.trim()) return ask('Напишіть, що показати: «y = x²», «трикутник 3 4 5», «конус»');
+    return byName(line, lib) || drawn(line);
   };
 })();

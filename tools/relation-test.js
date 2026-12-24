@@ -7,7 +7,7 @@
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var ctx = { Math: Math }; ctx.window = ctx;
 ['plot', 'relation'].forEach(function (f) { vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../share/engine/' + f + '.js'), 'utf8'), ctx, { filename: f + '.js' }); });
-var Relation = ctx.Relation, fails = 0, passes = 0;
+var Relation = ctx.Relation, Plot = ctx.Plot, fails = 0, passes = 0;
 function ok(c, m) { if (c) { passes++; console.log('  ✓ ' + m); } else { fails++; console.log('  ✗ ' + m); } }
 function same(got, want, m) { ok(got === want, m + ' → ' + got + (got === want ? '' : '   (має бути ' + want + ')')); }
 
@@ -75,6 +75,12 @@ var noisy = 0; for (var i = 1; i <= 300; i++) { var env = { x: i / 10, a: i / 30
 same(noisy, 0, 'на прямій a = x/3 похибка округлення не стає нерівністю');
 var one = 0; for (i = 1; i <= 300; i++) ['1 < (sin x)^2 + (cos x)^2', '1 > (sin x)^2 + (cos x)^2'].forEach(function (s) { one += Relation.holds(Relation.read(s).rel[0], { x: i / 7 }); });
 same(one, 0, 'і праворуч теж: sin²x + cos²x — рівно 1');
+
+console.log('• Числа замість літер');
+function put(src, env) { return Plot.show(Relation.put(Plot.expr(src).tree, env)); }
+same([put('ax^2+bx+c', { a: -1, b: 0, c: 2.5 }), put('ax^2+bx+c', { a: 0, b: 0, c: 0 }), put('ax^2-bx', { a: 1, b: -2 })].join(' | '), '−x² + 2,5 | 0 | x² + 2x', 'без «1·», «0·» і «− −»');
+same([put('sin(kx)', { k: 2 }), put('|x-a|', { a: -3 }), put('1/(x-a)', { a: 0 }), put('x^n', { n: 3 }), put('y-x', {})].join(' | '), 'sin 2x | |x + 3| | 1/x | x³ | y − x', 'усередині функції, модуля, дробу й степеня; решта літер — як були');
+same(put('n(n+1)', { n: { op: 'x' } }), 'x(x + 1)', 'літеру — іншою літерою');
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

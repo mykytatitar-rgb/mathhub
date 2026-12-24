@@ -59,6 +59,7 @@
     // тренажер за підручниками: полиця в «Моє» і його сторінки
     trainer: [
       'share/engine/plot.js',             // відповідь набрано формулою
+      'share/engine/relation.js',
       'assets/js/trainer.js',
       'assets/js/trainer-scenes.js',      // сцена зі слів: «y = x²», «|x − 2| < 3»
       'assets/js/views-trainer.js'

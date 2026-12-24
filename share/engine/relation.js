@@ -495,6 +495,16 @@
     return out;
   }
 
+  var JOIN = { '+': add, '-': sub, '*': mul, '/': div, neg: neg };
+  function decimal(k) { return k < 0 ? { op: 'neg', a: decimal(-k) } : { op: 'num', v: k }; }
+  /** Дерево, де замість літер — числа чи інші дерева (env: { a: −0.5 }), без зайвого: −1·x² → −x², 0·x зникає. */
+  R.put = function (n, env) {
+    var to = n.op === 'v' ? env[n.v] : undefined;
+    if (to !== undefined) return typeof to === 'number' ? decimal(to) : to;
+    var a = n.a && R.put(n.a, env), b = n.b && R.put(n.b, env);
+    return JOIN[n.op] ? JOIN[n.op](a, b) : { op: n.op, v: n.v, s: n.s, a: a, b: b };
+  };
+
   /* ---------- Рядок ---------- */
 
   R.write = function (c) { return Plot.show(c.a) + ' ' + Plot.sign(c.op) + ' ' + Plot.show(c.b); };

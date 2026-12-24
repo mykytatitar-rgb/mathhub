@@ -590,6 +590,47 @@ scenario('Показ: чого не вміємо — з дробом як слі
   same(await shows('th0'), 'S.терези() // @terezy', 'картка теорії — готова сцена за назвою');
 });
 
+/* Рушій дошки — підставний: пише, що його просили накреслити. */
+function drawer(t) {
+  var log = [], live = 0;
+  function Fake() { live++; }
+  Fake.prototype = {
+    setTool: function () {}, fit: function () {}, clearSelection: function () {}, destroy: function () { live--; },
+    setSlide: function (s) { this.slide = s; log.push('слайд ' + s.items.length); },
+    addGraph: function (L) { var it = { fns: L.map(function (ex, i) { return { ex: ex, c: 'к' + i }; }) }; this.slide.items.push(it); log.push('графік ' + L.join(' | ')); return it; },
+    setGraph: function (it, p) { it.fns = p.fns; log.push('тепер ' + p.fns.map(function (f) { return f.ex + ' ' + f.c; }).join(' | ')); }
+  };
+  Fake.graphFns = function (it) { return it.fns; };
+  t.win.Board = Fake;
+  t.win.App.need = function (g) { log.push('рушій ' + g); return t.noEngine ? Promise.reject(new Error('немає')) : Promise.resolve(); };
+  t.ask = async function (line) { D.type(t.all('.tr-show__f')[0], line); await t.key('Enter'); return log.splice(0); };
+  t.log = log; t.live = function () { return live; };
+  return t;
+}
+
+scenario('Показ: формула — кресленням дошки, з повзунками', async function () {
+  var t = drawer(start());
+  await t.open('#/trainer/a8/1/1.3');
+  same(await t.ask('y = x^2 - 4x + 3'), ['рушій board', 'слайд 0', 'графік x² − 4x + 3'], 'приклад із самого поля накреслено');
+  same([t.text('.tr-scene__t'), t.all('iframe').length, t.all('canvas').length, t.live()], ['y = x2 - 4x + 3', 0, 1, 1], 'у тій самій картці, без вікна сцени');
+  same(await t.ask('|x - 1| = 5'), ['рушій board', 'слайд 0', 'графік |x − 1| | 5 | |x − 1| = 5', 'тепер |x − 1| к0 | 5 к1'], 'рівняння: вікно — під корені, а на площині — лише дві сторони');
+  same(t.live(), 1, 'попереднє креслення прибрано');
+  same((await t.ask('y = ax^2 + b')).slice(2), ['графік x² + 1'], 'повзунки починають з 1');
+  var a = t.all('[data-tr-par]')[0];
+  D.type(a, '-0.5');
+  same([t.log.splice(0).pop(), t.text('[data-tr-par-t="a"]')], ['тепер −0,5x² + 1 к0', 'a = −0,5'], 'повели повзунок — та сама крива, нове число');
+  t.win.App.render(); await t.rest();
+  same([t.log.splice(0), t.all('[data-tr-par]')[0].getAttribute('value'), t.live()], [['рушій board', 'слайд 1'], '-0.5', 1], 'сторінку перемальовано — креслення й повзунки ті самі');
+  await t.ask('щось дивне');
+  same([t.all('.tr-scene').length, t.live()], [0, 0], 'не вміємо — картки немає, рушій зупинено');
+  await t.ask('y = x');
+  await t.open('#/trainer/a8/1/1.4');
+  same([t.all('.tr-scene').length, t.live()], [0, 0], 'інша задача — креслення прибрано');
+  t.noEngine = true;
+  await t.ask('y = x');
+  ok(/не завантажився/.test(t.text('.tr-scene')), 'немає звʼязку — сказано');
+});
+
 /* ---------- Неписаний пункт, чужі адреси ---------- */
 
 scenario('Неписаний пункт і пункт без умов', async function () {
@@ -670,7 +711,7 @@ scenario('Кабінет: код тренажера приїжджає, коли
   await settle();
   same(t.files.length, 0, 'на інших сторінках — ні');
   await t.open('#/desk');
-  same(t.files.map(t.name), ['share/engine/plot.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'], 'на «Моє» — графіки, правила, сторінки');
+  same(t.files.map(t.name), ['share/engine/plot.js', 'share/engine/relation.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'], 'на «Моє» — графіки, правила, сторінки');
   ok(/Тут порожньо/.test(t.text()) && t.main.querySelectorAll('[data-tr-shelf]').length === 1, 'власні справи видно одразу, для полиці стоїть місце');
   await t.come();
   ok(/Мерзляк, поглиблений рівень/.test(t.text()) && t.main.querySelectorAll('.tr-book').length === 3, 'код приїхав — книжки на полиці');
@@ -695,7 +736,7 @@ scenario('Кабінет: коду тренажера немає, і звʼяз�
   await t.come(false);
   ok(/Тренажер не відкрився/.test(t.text()), 'сказано, що сталось');
   await t.click('Спробувати ще');
-  same(t.files.length, 4, 'спроба ще — просить наново');
+  same(t.files.length, 5, 'спроба ще — просить наново');
   await t.come();
   ok(/На сьогодні все/.test(t.text()), 'і вийшло');
   await t.open('#/students');

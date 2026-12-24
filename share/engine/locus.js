@@ -82,6 +82,7 @@
       S.dom = S.dom.concat(S.many(r.dom, i));
       S.rel = S.rel.concat(S.many(r.rel, i));
       var alts = r.kind === 'eq' ? S.alts(r.src, i) : [];
+      if (r.kind === 'eq' && !alts.length) S.dom = S.dom.concat(S.many(r.alts[0].own, i));         // 1/x = 0: не справджується ніде
       if (alts.length && !alts.some(always)) S.eqs.push({ row: i, alts: alts });
     });
     return S;
@@ -105,18 +106,21 @@
     return s === i ? path.pts[i] : s === i + 1 ? path.pts[i + 1] : path.on(i, s - i);
   }
 
+  /** Той самий стан; NaN (0/0 уздовж усієї вертикалі) — теж стан, а не щоразу новий. */
+  function still(a, b) { return a === b || (a !== a && b !== b); }
+
   /** Переходи умови через межу й дотики до неї. */
   function changes(path, c, k, tol, out) {
     var v = path.pts.map(function (P) { return c.f(P[0], P[1]); }), st = v.map(Math.sign);
     function size(i) { var m = Math.max(Math.abs(v[i]), Math.abs(v[i + 1])); return isFinite(m) ? m : 0; }
     for (var i = 0; i < v.length - 1; i++) {
-      if (st[i] !== st[i + 1]) { var t = passed(path, c, i, st[i], st[i + 1]); out.push({ s: i + t, P: path.on(i, t), k: k, size: size(i) }); }
+      if (!still(st[i], st[i + 1])) { var t = passed(path, c, i, st[i], st[i + 1]); out.push({ s: i + t, P: path.on(i, t), k: k, size: size(i) }); }
       else if (touching(v, st, i)) touch(path, c, k, i, tol, size(i), out);
     }
   }
   /** Де між точками i та i + 1 умова переходить від стану was до next. Нуль має завширшки похибку округлення — беремо його середину. */
   function passed(path, c, i, was, next) {
-    function is(t, st) { return state(c, path.on(i, t)) === st; }
+    function is(t, st) { return still(state(c, path.on(i, t)), st); }
     var l = last(function (t) { return is(t, was); }), r = 1 - last(function (t) { return is(1 - t, next); });
     return (l + r) / 2;
   }
@@ -332,7 +336,12 @@
   /** Вертикалі рівняння: x, за яких підходить будь-яке p. axis — вісь x, де їх шукати. */
   function walls(q, axis) {
     var zero = q.c.slice(0, q.deg + 1).map(function (f) { return { op: '=', f: f }; });
-    return cuts(axis, zero).filter(function (c) { return met(c, zero); }).map(function (c) { return c.P[0]; });
+    /** 0,9999999999999998 замість 1 — і поруч ділення на 1e−16: беремо круглий сусід, якщо нуль у ньому не гірший. */
+    function round(x) {
+      var r = +x.toPrecision(13);
+      return zero.every(function (c) { return Math.abs(c.f(r, 0)) <= Math.abs(c.f(x, 0)); }) ? r : x;
+    }
+    return cuts(axis, zero).filter(function (c) { return met(c, zero); }).map(function (c) { return round(c.P[0]); });
   }
   /** Усі шляхи одного рівняння у вікні: графік p = F(x), вертикальні прямі або неявна крива. */
   function paths(q, W) {

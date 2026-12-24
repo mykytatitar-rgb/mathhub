@@ -173,6 +173,12 @@ same(win(['x^2+y^2 = 25', 'x+y = 5'], 'y'), '-7.5 7.5 -6 6', 'система: к
 same(win(['x+y = 20', 'x-y = 0'], 'y'), '-15 15 -12 12', 'перетин двох прямих далеко — вікно до нього');
 same([win(['x+y = 5', 'x-y = 1'], 'y'), win(['y = x^2'], 'y'), win(['x+y = 5'], 'y')].join(' | '), '-5 5 -4 4 | -5 5 -4 4 | -5 5 -4 4', 'перетин близько чи сама крива без краю — звичайне вікно');
 
+function level(src) { var r = Locus.at(sys([src], 'y'), 0); return r.n + ': ' + r.xs.map(function (x) { return +x.toFixed(6); }).join(' ') + '|' + r.spans.map(function (s) { return s.map(function (x) { return +x.toFixed(6); }).join('…'); }).join(' '); }
+same([level('1/x = 0'), level('x^2+1 = 0'), level('x-1 = 0')].join(' ; '), '0: | ; 0: | ; 1: 1|', 'рівняння без коренів — жодного розвʼязку, а не «будь-яке число»');
+var tw = Date.now(), got = [level('(x^2-1)/(x-1) > 0'), level('(x-1)/ln x > 0'), level('x/x > 0')].join(' ; ');
+same(got, 'Infinity: |-1…1 1…Infinity ; Infinity: |0…1 1…Infinity ; Infinity: |-Infinity…0 0…Infinity', 'виколота точка посеред розвʼязку');
+ok(Date.now() - tw < 500, '0/0 біля неї не гальмує: ' + (Date.now() - tw) + ' мс');
+
 var t0 = Date.now(), K = 4; for (var i = 0; i < K; i++) Locus.solve(sys(TASK, 'a'), { xa: -2, xb: 5 + i / 100, ya: -2, yb: 2 }); var ms = (Date.now() - t0) / K;
 t0 = Date.now(); for (i = 0; i < 2; i++) Locus.counts(sys(TASK, 'a')); var mc = (Date.now() - t0) / 2;
 ok(ms < 120 && mc < 900, 'час: картинка ' + ms.toFixed(0) + ' мс, таблиця ' + mc.toFixed(0) + ' мс');

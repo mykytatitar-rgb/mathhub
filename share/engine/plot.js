@@ -330,6 +330,7 @@
   /** Чи закінчується аргументом без дужок: далі множник пишуть через крапку, інакше він теж став би аргументом. */
   function open(n) {
     if (n.op === '*') return open(n.b);
+    if (n.op === 'neg') return open(n.a);
     if (n.op === '^') return !!word(n.a) && open(n.a);
     return (n.op === 'log' || (n.op === 'fn' && n.v !== 'abs')) && !/\)$/.test(P.show(n));
   }

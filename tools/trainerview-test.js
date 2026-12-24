@@ -27,13 +27,13 @@ var POINT = { t: 'Лінійне рівняння', pg: [5, 12],
   th: [{ h: 'Терези', b: 'Перший рядок.\n\n**Корінь** — число $x$.\n\n- додати $\\frac{1}{2}$;\n- відняти.\n\n> Міняємо знак.\n> Не на нуль.', say: 'Одне й те саме з обох боків.', v: 'terezy' },
     { h: 'Випадки $ax=b$', b: 'Їх три.', say: 'Четвертого немає.' }],
   ex: [{ n: '1', q: 'Розвʼяжіть $2x=6$.', i: [{ s: ['Ділимо на 2.', 'Маємо 3.', 'Перевіряємо.'], a: '$x=3$', note: 'Перевірка коротка.' }] },
-    { n: '2', q: 'Розвʼяжіть $3x=6$.', i: [{ s: ['Ділимо на 3.'], a: '$x=2$' }] }],
+    { n: '2', q: 'Розвʼяжіть $3x=6$.', i: [{ s: ['Ділимо на 3.'], a: '$x=2$', v: '3x = 6' }] }, { n: '3', q: 'Розкладіть.', i: [{ s: ['Ось так.'], v: '@modul c=0, r=2' }] }],
   ts: [
     { n: '1.1', l: 1, q: 'Розвʼяжіть рівняння:', h: 'Зберіть ікси ліворуч.', i: [{ q: '$x-1=2$', s: ['Переносимо.', 'Маємо 3.'], a: '$x=3$' }, { q: '$|x-1|=5$', s: ['Два випадки.'], a: '$6;\\ -4$', note: 'Це відстань.', v: '@modul c=1, r=5' }] },
     num('1.2', 1, 'x=4', { home: 1 }), num('1.3', 1, '7'), num('1.4', 1, '8', { home: 1 }),
     num('1.5', 2, '1\\frac{1}{2}', { key: 1 }), num('1.6', 2, '\\frac{3}{4}', { home: 1 }),
     { n: '1.7', l: 2, q: 'Доведіть, що сума двох парних чисел парна.', i: [{ s: ['Запишемо $2a+2b$.', 'Виносимо 2.'], note: 'Так само для трьох.' }] },
-    { n: '1.8', l: 2, home: 1, q: 'Подайте у вигляді суми квадратів:', i: [{ q: '$5a^2-2a+1$', s: ['Ділимо $5a^2$.'], a: '$(a-1)^2+(2a)^2$' }] },
+    { n: '1.8', l: 2, home: 1, q: 'Подайте у вигляді суми квадратів:', i: [{ q: '$5a^2-2a+1$', h: 'Один із них — $(a-1)^2$.', s: ['Ділимо $5a^2$.'], a: '$(a-1)^2+(2a)^2$' }, { q: '$2a^2$', s: ['Порівну.'], a: '$a^2+a^2$' }] },
     num('1.9', 3, '11'), num('1.10', 3, '12', { home: 1 }), num('1.11', 4, '13'), num('1.12', 4, '14', { home: 1 })] };
 var BARE = { t: 'Функція', pg: [13, 19], bare: 1, ts: [{ n: '2.1', l: 1, q: '1) $y(1)$; 2) $y(2)$', i: [{ a: '5' }] }, { n: '2.2', l: 2, q: 'Накресліть.', i: [{}] }, { n: '2.3', l: 2, q: 'Умова без малюнка', pic: 1, i: [{}] }] };
 var GEO = { t: 'Ознаки', pg: [6, 7], bare: 1, ts: [{ n: '1.1', l: 1, q: 'Скільки сторін?', i: [{ a: '3' }] }, { n: '1.2', l: 1, home: 1, q: 'Скільки кутів?', i: [{ a: '3' }] }] };
@@ -88,7 +88,8 @@ function start(o) {
   };
   ['assets/js/trainer.js', 'assets/js/views-trainer.js'].forEach(function (f) { vm.runInContext(cab.src(f), win, { filename: f }); });
   if (o.scenes) win.Trainer.sceneFor = function (line, lib) {
-    var m = /^@?(\w+)/.exec(line), s = m && lib[m[1]];
+    var m = /^@(\w+)/.exec(line), s = m && lib[m[1]];
+    if (!m && /=/.test(line)) return { t: 'Обидва боки', code: 'S.графік() // ' + line };
     return s ? { t: s.t, code: s.code + ' // ' + line } : { say: 'Не розібрав «' + line + '». Напишіть, наприклад, y = x².', ask: 1 };
   };
 
@@ -185,7 +186,7 @@ scenario('Книжка: пункти, що в них є, скільки прой
   ok(/лише умови/.test(rows[1]) && /лише сторінка книжки/.test(rows[2]) && /прочитано/.test(rows[2]), 'інші — лише умови, лише сторінка');
   ok(!/\$|frac/.test(rows[1]) && t.all('.mf-frac').length === 1, 'формула в назві набрана, дріб — з рискою');
   ok(/Пройдено 1 з 3 пунктів/.test(t.text()), 'пройдено той, що прочитаний: у ньому задач немає; пункт, розвʼязаний наполовину, — ще ні');
-  same(t.all('[data-act="tr-want"]').length, 2, '«Хочу наступним» — лише на неписаних');
+  same(t.all('[data-act="tr-want"]').map(function (b) { return b.getAttribute('aria-pressed'); }), ['false', 'false'], '«Хочу наступним» — лише на неписаних, і чути, що це вмикач');
   await t.press(t.all('[data-act="tr-want"]')[0]);
   same([t.S.trainerRec('a8.2').want, t.all('[data-act="tr-want"]')[0].getAttribute('aria-pressed')], [1, 'true'], 'побажання записано');
   await t.press(t.all('[data-act="tr-want"]')[0]);
@@ -288,11 +289,26 @@ scenario('Дивились підказку чи крок — «з підказ�
   same(t.how(), 'З підказкою', 'дивились розвʼязання — не «сам»');
 });
 
+scenario('Підказка окремого пункту; кнопка зникла — фокус лишився в тому ж пункті', async function () {
+  function spot() { var box = t.focused() && t.focused().closest('[data-tr-i]'); return box && box.getAttribute('data-tr-i'); }
+  var t = await start().open('#/trainer/a8/1/1.8');
+  same(t.all('[data-act="tr-hint"]').length, 1, 'підказка є лише в першого');
+  await t.press('Підказка');
+  same([/Один із них/.test(t.all('[data-tr-i]')[0].textContent), t.see('Підказка'), spot()], [true, null, '1.8:0'], 'вона — у своєму пункті');
+  await t.press(t.all('[data-act="tr-all"]')[1]);
+  same([t.steps().length, spot()], [1, '1.8:1'], 'розвʼязання другого відкрито — і Tab піде від нього, а не згори сторінки');
+  await t.open('#/trainer/a8/1/1.1');
+  await t.press(t.all('[data-act="tr-hint"]')[1]);
+  same([t.all('.tr-hint').map(function (h) { return h.textContent + ' ← ' + h.closest('[data-tr-i]').getAttribute('data-tr-i'); }), spot()], [['Підказка. Зберіть ікси ліворуч. ← 1.1:1'], '1.1:1'],
+    'спільну для задачі показуємо там, де попросили: у довгій задачі верх уже за краєм екрана');
+});
+
 scenario('Доведення й «саме такий запис»: судить людина', async function () {
   var t = await start().open('#/trainer/a8/1/1.7');
   same([t.all('.tr-ans__f').length, t.how()], [0, ''], 'порівнювати нема чого — і поля немає');
   await t.press('Показати розвʼязання');
   same([t.steps().length, t.how(), /Так само для трьох/.test(t.text())], [2, '', true], 'розвʼязання видно, позначку ставить людина');
+  same(t.all('.tr-answer').length, 0, 'відповіді в доведення немає — і порожнього рядка «Відповідь» теж');
   await t.press('Сам');
   same(t.marks('a8.1')['1.7'], ['ok', 356, 0, 0], 'сам');
   await t.open('#/trainer/a8/1/1.8');
@@ -345,6 +361,10 @@ scenario('Клавіші', async function () {
   same([await t.key(' '), t.steps().length], [false, 1], 'на кнопці пробіл натискає кнопку');
   await t.open('#/trainer/a8/1/1.1'); await t.key('ArrowLeft');
   same(t.win.location.hash, '#/trainer/a8/1/1.1', 'перша — далі нікуди');
+  await t.open('#/trainer/a8/1');
+  same([await t.key(' '), await t.key('ArrowRight'), await t.key('ArrowLeft')], [false, false, false], 'у теорії відкривати нема чого — пробіл гортає сторінку, як завжди');
+  await t.open('#/trainer/a8/1/check'); await t.press('Почати');
+  same([await t.key('ArrowRight'), /1\.2/.test(t.text('.tr-task__h'))], [true, true], 'у перевірці → — «Далі»');
 });
 
 /* ---------- Перевір себе ---------- */
@@ -376,6 +396,18 @@ scenario('«Перевір себе»: схожі на ті, що не вийш�
   ok(/1\.6/.test(t.text('.tr-task__h')) && t.how() === 'Не вийшло', 'за номером можна повернутись до задачі');
   await t.press('Підсумок'); await t.press('Ще раз');
   same(t.S.trainerRec('a8.1').x.slice(0, 4), [['1.1', ''], ['1.6', ''], ['1.5', ''], ['1.2', '']], 'ще раз — новий набір, спершу те, що не вийшло');
+});
+
+scenario('«Перевір себе»: новий набір з іншого пристрою; задачі, якої в книжці вже немає', async function () {
+  var t = await start().open('#/trainer/a8/1/check');
+  await t.press('Почати');
+  ok(/1\.1/.test(t.text('.tr-task__h')), 'перша — 1.1');
+  t.S.trainerRound('a8.1', ['1.9', '1.10']);
+  t.win.App.render(); await t.rest();
+  same([/1\.9/.test(t.text('.tr-task__h')), t.all('.tr-dot').length], [true, 2], 'почали наново деінде — тут теж новий набір');
+  t.S.trainerRound('a8.1', ['1.99', '1.10']);
+  t.win.App.render(); await t.rest();
+  same([/1\.10/.test(t.text('.tr-task__h')), t.all('.tr-dot').length], [true, 1], 'номер у книжці виправили — перевірка йде далі без нього');
 });
 
 scenario('«Перевір себе», коли все розвʼязано, і на неписаному пункті', async function () {
@@ -413,6 +445,19 @@ scenario('Повторення: упереміш по книжках, заміс
   ok(/На сьогодні все/.test(t.text()) && /завтра/.test(t.text()), 'усе — і коли наступне: ' + t.text('[data-tr-main]'));
   await t.open('#/desk');
   ok(!/Повторити/.test(t.text('[data-tr-shelf]')), 'на полиці — теж нічого');
+});
+
+scenario('Повторення: задачі, якої в книжці вже немає, не застрягають; порожня черга файлів не просить', async function () {
+  var t = start();
+  t.S.trainerMark('a8.1', '1.99', 'no'); t.S.trainerMark('g8.1', '1.1', 'no');
+  await t.day(1);
+  await t.open('#/trainer/due');
+  ok(/Геометрія 8/.test(t.text('.tr-from')) && !/ще/.test(t.text('.tr-from')), 'номер у книжці виправили — одразу наступна: ' + t.text('.tr-from'));
+  t = start();
+  t.S.trainerMark('a8.1', '1.1', 'ok');
+  await t.open('#/trainer/due');
+  ok(/На сьогодні все/.test(t.text()), 'повторювати нема чого');
+  same(t.asked, ['trainer/index.json'], 'і файлу останнього пункту для цього не треба');
 });
 
 /* ---------- Дошка, книжка, показ ---------- */
@@ -479,6 +524,29 @@ scenario('Показ: сцена поруч, рядки задачі, «не в�
   await t.press('Прибрати побажання «гіперкуб»');
   same(t.S.trainerRec('a8.1'), null, 'і прибрано');
   ok(!(await t.key('ArrowRight')) || t.win.location.hash === '#/trainer/a8/1/1.2', 'клавіші задачі живі');
+});
+
+scenario('Показ: чого не вміємо — з дробом як слід; приклад — формула чи готовий рядок', async function () {
+  function bars(sel) { return t.all('.mf-frac').filter(function (f) { return f.closest(sel); }).length; }
+  async function shows(slot) {
+    await t.press(t.all('[data-act="tr-scene"]').filter(function (b) { return b.getAttribute('data-arg') === slot; })[0]);
+    var win = {}, sent = []; win.postMessage = function (m) { sent.push(m.code); };
+    t.all('iframe')[0].contentWindow = win; t.message(win, { type: 'ready' });
+    return sent[0];
+  }
+  var t = await start({ scenes: true }).open('#/trainer/a8/1/examples');
+  same(t.all('[data-act="tr-scene"]').map(function (b) { return b.getAttribute('data-arg'); }), ['ex2', 'ex3'], '«Показати» — лише там, де є що');
+  same([await shows('ex2'), await shows('ex3')], ['S.графік() // 3x = 6', 'S.модуль() // @modul c=0, r=2'], 'формула — формулою, рядок — рядком');
+  D.type(t.all('.tr-show__f')[0], '1/2 гіперкуба'); await t.key('Enter');
+  same([bars('.tr-said'), /1\/2/.test(t.text('.tr-said'))], [1, false], 'дріб у відповіді — з рискою');
+  await t.press('Запамʼятати побажання');
+  same([bars('.tr-wishes'), t.S.trainerRec('a8.1').w[0].n], [1, undefined], 'і в побажанні; приклад — не задача, тож без номера');
+  await t.open('#/trainer/a8/1/1.3');
+  D.type(t.all('.tr-show__f')[0], 'тор'); await t.key('Enter');
+  await t.press('Запамʼятати побажання');
+  same(t.S.trainerRec('a8.1').w[1].n, '1.3', 'а в задачі — з її номером');
+  await t.open('#/trainer/a8/1');
+  same(await shows('th0'), 'S.терези() // @terezy', 'картка теорії — готова сцена за назвою');
 });
 
 /* ---------- Неписаний пункт, чужі адреси ---------- */

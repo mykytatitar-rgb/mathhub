@@ -62,6 +62,9 @@
     return p ? { id: id, b: b, p: p, file: p.k ? b.id + '/' + p.n : '' } : null;
   }
 
+  /** Чи є така задача в книжці: номер могли виправити, коли позначка вже стояла. Файлу ще не читали — віримо позначці. */
+  function real(id, n) { var P = have(place(id).file); return !P || !!find(P.ts, 'n', n); }
+
   function bookName(b) { return b.t + ' ' + b.c; }
   function pages(p) { return 'с. ' + p.pg[0] + (p.pg[1] > p.pg[0] ? '–' + p.pg[1] : ''); }
   function url(W, n) { return '#/trainer/' + W.b.id + '/' + W.p.n + (n ? '/' + n : ''); }
@@ -117,7 +120,7 @@
   function queue() {
     var turn = {};
     function late(x) { return run.skip.indexOf(keyOf(x)); }
-    return Trainer.due(S.trainerRecs(), today()).filter(function (x) { return place(x.id); }).map(function (x, k) {
+    return Trainer.due(S.trainerRecs(), today()).filter(function (x) { return place(x.id) && real(x.id, x.n); }).map(function (x, k) {
       var b = x.id.split('.')[0];
       turn[b] = (turn[b] || (b === run.last ? 1 : 0)) + 1;
       return { x: x, turn: turn[b], k: k };
@@ -207,7 +210,7 @@
     was[task.n] = t[task.n];
     if (Q.again) was[Q.again] = t[Q.again];
     // was — позначки, з якими задачу відкрили; on — пункт під рукою; help — дивились підказку чи крок; own — позначку поставила людина
-    Q.st = sheets[k] = sheets[k] || { was: was, on: 0, hint: 0, help: 0, own: 0, how: '', i: task.i.map(function () { return { t: '', v: null, s: 0, a: 0 }; }) };
+    Q.st = sheets[k] = sheets[k] || { was: was, on: 0, help: 0, own: 0, how: '', i: task.i.map(function () { return { t: '', v: null, h: 0, s: 0, a: 0 }; }) };
     return Q;
   }
 
@@ -268,15 +271,18 @@
     return first.concat(order.filter(function (n) { return more.indexOf(n) >= 0; }));
   }
 
-  function round(W) { return rec(W.id).x || []; }
+  function round(W) { return (rec(W.id).x || []).filter(function (r) { return real(W.id, r[0]); }); }
 
   /** Наступна без відповіді — по колу від n: пропущена ще повернеться. */
   function after(W, n) {
     var x = round(W), at = x.map(function (r) { return r[0]; }).indexOf(n) + 1;
     return (x.slice(at).concat(x.slice(0, at)).filter(function (r) { return !r[1]; })[0] || [''])[0];
   }
-  /** Задача перевірки перед очима: як і в повторенні, лишається, доки не скажуть «Далі». */
-  function roundNow(W) { return (run.check[W.id] = run.check[W.id] || after(W, '')); }
+  /** Задача перевірки перед очима: як і в повторенні, лишається, доки не скажуть «Далі»; набір почали наново деінде — перша з нового. */
+  function roundNow(W) {
+    if (!find(round(W), 0, run.check[W.id])) run.check[W.id] = after(W, '');
+    return run.check[W.id];
+  }
 
   /* ============================================================
      Задача: умова, пункти, підказка, кроки, позначка
@@ -302,26 +308,30 @@
   function stepName(Q, it, x) { return x.s === steps(it).length ? 'Відповідь' : Q.ex ? 'Далі' : hidden(it, x) === 1 ? 'Показати розвʼязання' : 'Крок'; }
   function allName(Q, it) { return Q.ex ? 'Усе одразу' : wants(Q, it) ? 'Усе розвʼязання' : 'Показати розвʼязання'; }
 
+  /** Підказка до пункту: спільна для задачі й своя. */
+  function hintOf(Q, it) { return [Q.task.h, it.h].filter(Boolean).map(text).join(' '); }
+
   /** Кнопки допомоги: підказка, далі по кроку; відповідь — окремо, після кроків. */
   function helpHtml(Q, it, x, arg) {
     var left = hidden(it, x);
-    return '<span class="tr-help">' + (Q.task.h && !Q.st.hint ? btn('tr-hint', Q.task.n, 'Підказка') : '') +
+    return '<span class="tr-help">' + (hintOf(Q, it) && !x.h ? btn('tr-hint', arg, 'Підказка') : '') +
       (left ? btn('tr-step', arg, stepName(Q, it, x), { cls: Q.ex ? 'btn--primary' : 'btn--ghost', title: 'Пробіл' }) : '') +
       (left > 1 ? btn('tr-all', arg, allName(Q, it)) : '') + '</span>';
   }
 
-  function solutionHtml(it, x) {
-    return (x.s ? '<ol class="tr-steps">' + steps(it).slice(0, x.s).map(function (s) { return '<li>' + text(s) + '</li>'; }).join('') + '</ol>' : '') +
+  function solutionHtml(Q, it, x) {
+    return (x.h ? '<div class="tr-hint"><b>Підказка.</b> ' + hintOf(Q, it) + '</div>' : '') +
+      (x.s ? '<ol class="tr-steps">' + steps(it).slice(0, x.s).map(function (s) { return '<li>' + text(s) + '</li>'; }).join('') + '</ol>' : '') +
       (x.a ? '<div class="tr-answer"><b>Відповідь</b> ' + text(it.a) + '</div>' : '') +
       (it.note && (right(x) || !hidden(it, x)) ? '<div class="tr-note"><b>Варто знати.</b> ' + text(it.note) + '</div>' : '');
   }
 
   function itemHtml(Q, it, k) {
     var x = Q.st.i[k], arg = Q.task.n + ':' + k, field = wants(Q, it);
-    return '<div class="tr-item' + (Q.st.on === k ? ' is-on' : '') + (field ? '' : ' tr-item--open') + '" data-tr-i="' + arg + '">' +
+    return '<div class="tr-item' + (Q.st.on === k ? ' is-on' : '') + (field ? '' : ' tr-item--open') + '" data-tr-i="' + arg + '" tabindex="-1">' +
       (it.q ? '<div class="tr-item__q">' + (Q.task.i.length > 1 ? '<b>' + (k + 1) + ')</b> ' : '') + '<div>' + text(it.q) + '</div></div>' : '') +
       (field ? answerHtml(x, arg) : '') + '<div class="tr-back">' + (field ? backHtml(x) : '') + helpHtml(Q, it, x, arg) + '</div>' +
-      solutionHtml(it, x) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
+      solutionHtml(Q, it, x) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
   }
 
   var HOW = [['ok', 'Сам', 'check'], ['hint', 'З підказкою', 'info'], ['no', 'Не вийшло', 'x']];
@@ -347,7 +357,6 @@
     var T = Q.task;
     return '<article class="card tr-task">' + headHtml(Q) + '<div class="tr-q">' + text(T.q) + '</div>' +
       (T.pic ? '<p class="tr-pic">Тут умова неповна — дивіться в книжці.</p>' : '') +
-      (Q.st.hint ? '<div class="tr-hint"><b>Підказка.</b> ' + text(T.h) + '</div>' : '') +
       T.i.map(function (it, k) { return itemHtml(Q, it, k); }).join('') + (Q.ex ? '' : marksHtml(Q)) + '</article>';
   }
 
@@ -392,7 +401,7 @@
     var at = itemOf(arg), x = at.x, n = steps(at.it).length;
     if (!right(x)) at.Q.st.help = 1;
     take(at);
-    if (all || x.s === n) x.a = 1;
+    if (all || x.s === n) x.a = at.it.a ? 1 : 0;
     x.s = all ? n : Math.min(n, x.s + 1);
     repaint();
     var shown = $('[data-tr-i="' + arg + '"]').querySelectorAll('li, .tr-answer');
@@ -632,9 +641,8 @@
   /** Без чого сторінки не буде (must) і без чого можна обійтись (may: номер у «Продовжити», сцени). */
   function wanted() {
     if (!have('index')) return { must: ['index'], may: [] };
-    var W = QUESTIONS[page.kind] && here();
-    if (W) return { must: [].concat(W.file || []), may: Trainer.sceneFor ? ['scenes'] : [] };
-    return { must: [], may: [].concat((resume(page.book) || { W: {} }).W.file || []) };
+    var inside = QUESTIONS[page.kind], W = inside ? here() : (resume(page.book) || {}).W, file = W && W.file ? [W.file] : [];
+    return inside ? { must: file, may: W && Trainer.sceneFor ? ['scenes'] : [] } : { must: [], may: file };
   }
 
   function mainHtml() { return pickerHtml() + KINDS[page.kind].main(); }
@@ -687,7 +695,7 @@
   }
 
   function saidHtml(id, wishes) {
-    return said ? '<div class="tr-said"><p>' + U.esc(said) + '</p>' + (find(wishes, 't', asked.trim()) ? '' : btn('tr-wish', id, 'Запамʼятати побажання')) + '</div>' : '';
+    return said ? '<div class="tr-said"><p>' + Frac.html(said) + '</p>' + (find(wishes, 't', asked.trim()) ? '' : btn('tr-wish', id, 'Запамʼятати побажання')) + '</div>' : '';
   }
 
   function showHtml() {
@@ -696,7 +704,7 @@
         btn('tr-ask', '', 'Показати', { cls: 'btn--soft', title: 'Enter' }) + '</div>' +
       '<div class="tr-lines">' + suggested().map(function (s, i) { return '<button class="chip tr-line" data-act="tr-line" data-arg="' + i + '" data-tr-k="l' + i + '">' + text(s.label) + '</button>'; }).join('') + '</div>' +
       saidHtml(id, wishes) +
-      '<ul class="tr-wishes">' + wishes.map(function (x) { return '<li><span>' + U.esc(x.t) + '</span>' + iconBtn('tr-unwish', x.at, 'x', 'Прибрати побажання «' + x.t + '»') + '</li>'; }).join('') + '</ul>';
+      '<ul class="tr-wishes">' + wishes.map(function (x) { return '<li><span>' + Frac.html(x.t) + '</span>' + iconBtn('tr-unwish', x.at, 'x', 'Прибрати побажання «' + x.t + '»') + '</li>'; }).join('') + '</ul>';
   }
 
   function sceneHtml() {
@@ -735,10 +743,13 @@
     refocus(at);
   }
 
+  /** Рядок показу: у картках лежить сама назва готової сцени, у прикладах — рядок, як у задачах. */
+  function lineOf(v) { return (have('scenes') || {})[v] ? '@' + v : v.split('\n')[0]; }
+
   /** Сцена з картки: 'lead', 'th0' — теорія, 'ex2' — приклад. */
   function showCard(slot) {
     var P = have(here().file), m = /^(th|ex)(.+)$/.exec(slot), card = !m ? P.lead : m[1] === 'th' ? P.th[m[2]] : find(P.ex, 'n', m[2]).i[0];
-    show(card.v.charAt(0) === '@' ? card.v : '@' + card.v, slot);
+    show(lineOf(card.v), slot);
   }
 
   /* Вікно сцени — замкнене (sandbox): говоримо з ним лише повідомленнями й слухаємо тільки його. */
@@ -842,11 +853,12 @@
      ============================================================ */
 
   function focused() {
-    var el = document.activeElement, k = el && el.getAttribute('data-tr-k');
-    return k ? { k: k, a: el.selectionStart, b: el.selectionEnd } : null;
+    var el = document.activeElement, k = el && el.getAttribute('data-tr-k'), box = k && el.closest('[data-tr-i]');
+    return k ? { k: k, i: box && box.getAttribute('data-tr-i'), a: el.selectionStart, b: el.selectionEnd } : null;
   }
+  /** Повернути фокус; кнопка зникла (кроки скінчились) — лишити його в її пункті, а не кинути на початок сторінки. */
   function refocus(at) {
-    var el = at && $('[data-tr-k="' + at.k + '"]');
+    var el = at && ($('[data-tr-k="' + at.k + '"]') || $('[data-tr-i="' + at.i + '"]'));
     if (!el) return;
     el.focus({ preventScroll: true });
     if (at.a != null) el.setSelectionRange(at.a, at.b);
@@ -884,12 +896,14 @@
     fresh();
   }
 
-  function goNear(side) { var to = page.kind === 'task' && near(side); if (to) App.go(to, true); }
+  function goNear(side) { var to = page.kind === 'task' && near(side); if (to) App.go(to, true); return !!to; }
 
-  /** «Далі»: сусідня задача, наступна в перевірці чи в повторенні. Місце в історії — те саме, тож «Назад» веде до списку. */
+  /** «Далі»: сусідня задача, наступна в перевірці чи в повторенні. Місце в історії — те саме, тож «Назад» веде до списку. Нікуди — false. */
   function forward() {
-    if (page.kind === 'task') goNear(1);
-    else if ($('[data-act="tr-next"]')) (page.kind === 'due' ? nextDue : nextRound)();
+    if (page.kind === 'task') return goNear(1);
+    var more = !!$('[data-act="tr-next"]');
+    if (more) (page.kind === 'due' ? nextDue : nextRound)();
+    return more;
   }
 
   var ACTS = {
@@ -908,7 +922,7 @@
       if (route) { page.q = route.query; repaint(); }
     },
     'tr-check': check,
-    'tr-hint': function (n) { var Q = byNumber(n); Q.st.hint = Q.st.help = 1; repaint(); },
+    'tr-hint': function (arg) { var at = itemOf(arg); at.Q.st.help = at.x.h = 1; take(at); repaint(); },
     'tr-step': function (arg) { reveal(arg); },
     'tr-all': function (arg) { reveal(arg, true); },
     'tr-mark': function (arg) {
@@ -926,7 +940,7 @@
     'tr-ask': function () { show(asked, 'side'); },
     'tr-hide': function () { scene = null; placeScene(); },
     'tr-full': function () { $('[data-tr-frame]').requestFullscreen(); },
-    'tr-wish': function (id) { S.trainerWish(id, asked, (questions()[0] || { task: {} }).task.n); paintShow(); },
+    'tr-wish': function (id) { var Q = questions()[0]; S.trainerWish(id, asked, Q && !Q.ex ? Q.task.n : undefined); paintShow(); },
     'tr-unwish': function (at) { S.trainerUnwish(here().id, at); paintShow(); },
     'tr-board': function (n) { toBoard(byNumber(n)); },
     'tr-pdf': openBook,
@@ -967,10 +981,11 @@
     at.Q.task.i.forEach(function (_, k) { $('[data-tr-i="' + at.Q.task.n + ':' + k + '"]').classList.toggle('is-on', k === at.k); });
   }
 
+  /* Кожна каже, чи було що робити: ні — клавіша лишається браузерові (пробіл гортає теорію). */
   var KEYS = {
     ArrowRight: forward,
-    ArrowLeft: function () { goNear(-1); },
-    ' ': function () { var arg = nextHidden(); if (arg) reveal(arg); }
+    ArrowLeft: function () { return goNear(-1); },
+    ' ': function () { var arg = nextHidden(); if (arg) reveal(arg); return !!arg; }
   };
 
   /** Enter у полі: відповідь — перевірити, «Що показати?» — показати. */
@@ -992,8 +1007,7 @@
     var f = e.target.closest('input, textarea, select'), press = e.key === ' ' && e.target.closest('button, a');
     if (e.key === 'Enter' && f) { onEnter(e, f); return; }
     if (!KEYS[e.key] || busy(f) || press) return;
-    e.preventDefault();
-    KEYS[e.key]();
+    if (KEYS[e.key]()) e.preventDefault();
   }
 
   document.addEventListener('input', onInput);

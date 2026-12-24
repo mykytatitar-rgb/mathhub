@@ -1295,6 +1295,14 @@
 .graph-area .input { width: 100%; min-width: 0; padding: 6px 8px; text-align: center; }
 @media (pointer: coarse) { .graph-keys { flex-wrap: wrap; } .graph-keys button, .graph-chip { padding: 10px 13px; } }
 
+/* ---------- «Метод інтервалів» (intervalpanel.js) ---------- */
+.iv-err { flex-basis: 100%; font-size: 15px; color: var(--red-ink); }
+.iv-err[hidden] { display: none; }
+.iv-l { font-size: 15px; font-weight: 650; }
+.graph-keys.iv-keys button { flex-basis: 10%; }
+.iv-steps { display: flex; }
+.iv-steps .seg__btn { flex: 1; padding-inline: 4px; }
+
 /* ---------- «Тригонометричне коло» (trigpanel.js) ---------- */
 .trig-fn { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ink); }
 .trig-fn i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }

@@ -69,6 +69,9 @@
 
   /* Кнопка, що нічого б не змінила, лише збиває. Тож кожна — лише там, де з неї є толк: похідна й площа — для функції
      в першому рядку, точка й асимптоти — для будь-якої, система — коли є що складати, ОДЗ — коли є що забороняти. */
+  /** Перший рядок-нерівність з однією літерою: її показує й метод інтервалів; немає — порожньо. */
+  G.oneLetter = function () { return Board.graphFns(item).filter(function (f) { return f.rel && !Intervals.of(f.ex).err; }).map(function (f) { return f.ex; })[0] || ''; };
+
   function usable(k) {
     var fns = Board.graphFns(item), M = Board.system(item), curves = M.on ? 0 : fns.filter(function (f) { return !f.rel; }).length;
     var first = curves && !fns[0].rel;
@@ -188,7 +191,7 @@
       '<div class="graph-chips">' + CHIPS.filter(function (c) { return usable(c[0]); }).map(function (c) {
         return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '"' +
           (c[2] ? ' title="' + c[2].replace('@', up) + '"' : '') + '>' + c[1].replace('@', up) + '</button>';
-      }).join('') + '</div>' + domHtml() + levelHtml() + countHtml() + asyHtml() + areaHtml() +
+      }).join('') + (G.oneLetter() ? '<button class="graph-chip" data-act="board-graph-iv" title="Вісь, знаки, відповідь">Метод інтервалів</button>' : '') + '</div>' + domHtml() + levelHtml() + countHtml() + asyHtml() + areaHtml() +
       '<button class="btn btn--ghost btn--sm graph-new" data-gnew title="Поруч, на своїх осях">' + icon('graph', 14) + 'Новий графік</button>';
   }
 

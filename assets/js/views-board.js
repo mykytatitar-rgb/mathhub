@@ -186,7 +186,8 @@
       return '<div class="tool-fly" data-fly="' + g.id + '" hidden>' +
         '<div class="tool-fly__name">' + U.esc(g.label) + '</div>' +
         '<div class="tool-fly__row">' + toolsOf(g.id).map(toolBtn).join('') +
-          (g.id === 'alg' ? '<button class="tool-btn" data-act="board-trig" title="Тригонометричне коло">' + icon('trig', 20) + '</button>' : '') + '</div>' +
+          (g.id === 'alg' ? '<button class="tool-btn" data-act="board-trig" title="Тригонометричне коло">' + icon('trig', 20) + '</button>' +
+            '<button class="tool-btn" data-act="board-iv" title="Метод інтервалів">' + icon('intervals', 20) + '</button>' : '') + '</div>' +
       '</div>';
     }).join('');
 
@@ -303,6 +304,7 @@
         '<aside class="board-log graph-panel" data-graph hidden aria-label="Графік"></aside>' +
         '<aside class="board-log graph-panel" data-figure hidden aria-label="Креслення"></aside>' +
         '<aside class="board-log graph-panel" data-trig hidden aria-label="Тригонометричне коло"></aside>' +
+        '<aside class="board-log graph-panel" data-iv hidden aria-label="Метод інтервалів"></aside>' +
 
         // multiple — інакше кілька картинок за раз просто не позначити
         // PDF — теж сюди: розрізається на сторінки-картинки (insertPdfFiles)
@@ -3507,6 +3509,10 @@
           : '') +
         strokeBtns +
         '<span class="sel-bar__sep"></span>';
+    } else if (n === 1 && e.selection[0].t === 'v') {
+      extra = columnHidden('iv')
+        ? '<button class="sel-bar__btn" data-act="board-iv-panel" title="Нерівність, кроки, таблиця знаків">' + icon('intervals', 16) + '</button><span class="sel-bar__sep"></span>'
+        : '';
     } else if (n === 1 && e.selection[0].t === 'n') {
       extra =
         '<button class="sel-bar__btn" data-act="board-numline" title="Діапазон і крок осі">' +
@@ -4229,7 +4235,8 @@
     updateSelBar();
     recognize(sel).then(function (slide) {
       if (!cur || cur.engine.slide !== slideRef) return;
-      var exs = PlaneSys.rowsIn(slide.blocks);
+      var exs = PlaneSys.rowsIn(slide.blocks), one = exs.length ? '' : Intervals.inBlocks(slide.blocks);
+      if (one) { addIntervals(one); return; }                       // (x − 1)(x + 2) > 0: площини не просить
       if (!exs.length) { U.toast('У виділеному не видно ні формули на зразок y = x² + 1, ні рівняння чи нерівності з двома літерами', 'err'); return; }
       GraphPanel.fromInk(exs, near);
     }).catch(recognizeFailed).then(function () {
@@ -6256,6 +6263,9 @@
     'board-figure': function () { columnToggle('figure'); },
     'board-trig-panel': function () { columnToggle('trig'); },
     'board-trig': function () { addTrigCircle(); },
+    'board-iv-panel': function () { columnToggle('iv'); },
+    'board-iv': function () { addIntervals('(x + 2)²(x − 1)/(x − 3) ≥ 0'); IntervalPanel.edit(); },
+    'board-graph-iv': function () { addIntervals(GraphPanel.oneLetter()); },
     'board-ink-graph': function () { inkGraph(); },
     'board-stlog-go': function (arg) { stLogGo(Number(arg)); },
     'board-stvisit-go': function (arg) { stVisitGo(arg); },
@@ -7088,22 +7098,26 @@
         : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');
   }
 
-  /* «Графік», «Креслення», «Тригонометричне коло» і «Що робив учень» — та сама колонка: відкрита лише одна. */
-  var COLUMN = { stlog: function () { stLogToggle(); }, graph: function () { GraphPanel.toggle(); }, figure: function () { FigurePanel.toggle(); }, trig: function () { TrigPanel.toggle(); } };
+  /* «Графік», «Креслення», «Тригонометричне коло», «Метод інтервалів» і «Що робив учень» — та сама колонка: відкрита лише одна. */
+  var COLUMN = { stlog: function () { stLogToggle(); }, graph: function () { GraphPanel.toggle(); }, figure: function () { FigurePanel.toggle(); }, trig: function () { TrigPanel.toggle(); },
+    iv: function () { IntervalPanel.toggle(); } };
   function columnHidden(name) { var el = document.querySelector('[data-' + name + ']'); return !el || el.hidden; }
   function columnToggle(name) {
     Object.keys(COLUMN).forEach(function (k) { if (k !== name && !columnHidden(k)) COLUMN[k](); });
     COLUMN[name]();
     updateSelBar();                                        // відкрите — уже не пропонуємо відкрити
   }
-  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); TrigPanel.sync(); }
+  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); TrigPanel.sync(); IntervalPanel.sync(); }
 
   /* Один дотик — коло вже на дошці, поруч його панель. У вузькому вікні панель лягає поверх дошки й сховала б саме коло,
      тож там її відкривають кнопкою на панелі виділеного. */
-  function addTrigCircle() {
-    if (columnHidden('trig') && window.innerWidth > 700) columnToggle('trig');
+  function addTrigCircle() { cur.engine.addTrig(besidePanel('trig', TrigPanel)); }
+  function addIntervals(ex) { cur.engine.addIntervals(ex, besidePanel('iv', IntervalPanel)); }
+  /** Відкрити панель name і сказати, скільки місця з боків зайнято. */
+  function besidePanel(name, panel) {
+    if (columnHidden(name) && window.innerWidth > 700) columnToggle(name);
     var tools = document.querySelector('.board-tools').getBoundingClientRect(), left = cur.engine.canvas.getBoundingClientRect().left;
-    cur.engine.addTrig({ left: tools.height > tools.width ? tools.right - left : 0, right: TrigPanel.inset() });
+    return { left: tools.height > tools.width ? tools.right - left : 0, right: panel.inset() };
   }
 
   function stLogToggle() {
@@ -8357,7 +8371,7 @@
                   box: fr.box, id: it.id || U.uid('q') }];
       }
     }
-    if (it.t === 'n' || it.t === 'f' || it.t === 's' || it.t === 'o' || it.t === 'c' || it.t === 'u') {
+    if (it.t === 'n' || it.t === 'f' || it.t === 's' || it.t === 'o' || it.t === 'c' || it.t === 'u' || it.t === 'v') {
       var parts = window.Board.bakePrimitives ? window.Board.bakePrimitives(it) : [];
       return parts.length ? parts : null;
     }

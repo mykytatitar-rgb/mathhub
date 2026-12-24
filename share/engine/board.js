@@ -13,6 +13,7 @@
      {t:'x', c, s, p:[x,y], v:'текст'}           — напис
      {t:'i', k:'img_…', r:aspect, a:[…]}         — картинка
      {t:'u', th, fn:['sin'], gr, ang, val, full, a:[…]} — тригонометричне коло з графіком (trig.js)
+     {t:'v', ex:'(x-1)(x+2) > 0', st, tb, pr, a:[…]} — метод інтервалів (intervals.js)
      ============================================================ */
 
   var MIN_SCALE = 0.02, MAX_SCALE = 32;   // від 2% до 3200%
@@ -3148,6 +3149,7 @@
     }
 
     if (it.t === 'u') { if (window.Trig) Trig.draw(ctx, it, scale || 1); return; }
+    if (it.t === 'v') { if (window.Intervals) Intervals.draw(ctx, it, scale || 1); return; }
 
     /* Геометрична точка. */
     if (it.t === 'o') {
@@ -3551,6 +3553,9 @@
     canvas.addEventListener('contextmenu', this._onCtx);
     canvas.addEventListener('pointerleave', this._onLeave);
     window.addEventListener('resize', this._onResize);
+    // шрифт формул доїхав після першого малюнка — перемалювати ним, а не лишати запасний
+    this._onFonts = function () { self.render(); };
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', this._onFonts);
     /* Полотно міняє розмір не лише разом із вікном: телефон повертають,
        згортається стрічка слайдів, зʼявляються й зникають панелі браузера.
        Вікно про це каже не завжди, а саме полотно — завжди. */
@@ -3585,6 +3590,7 @@
     for (var pid in (this.peers || {})) { if (this.peers[pid].timer) clearTimeout(this.peers[pid].timer); }
     this.peers = {};
     window.removeEventListener('resize', this._onResize);
+    if (document.fonts && document.fonts.removeEventListener) document.fonts.removeEventListener('loadingdone', this._onFonts);
     if (this._ro) { try { this._ro.disconnect(); } catch (e) {} this._ro = null; }
     if (this._raf) cancelAnimationFrame(this._raf);
     this._ink = null;                    // шар — це кілька мегабайтів памʼяті
@@ -4650,7 +4656,7 @@
       var q0 = arcAt(it, it.a0), q1 = arcAt(it, it.a0 + it.s), qm = arcAt(it, it.a0 + it.s / 2);
       return [{ id: 'q0', x: q0[0], y: q0[1] }, { id: 'q1', x: q1[0], y: q1[1] }, { id: 'qr', x: qm[0], y: qm[1] }];
     }
-    if (it.t === 'r' || it.t === 'e' || it.t === 'i' || it.t === 'g' || it.t === 'u') {
+    if (it.t === 'r' || it.t === 'e' || it.t === 'i' || it.t === 'g' || it.t === 'u' || it.t === 'v') {
       var a = it.a;
       var box = [
         { id: 'nw', x: a[0], y: a[1] }, { id: 'ne', x: a[2], y: a[1] },
@@ -4771,6 +4777,10 @@
     u: {
       say: function (it) { return { th: it.th }; },
       take: function (it, m) { var th = parseFloat(m.th); if (isFinite(th)) it.th = th; return isFinite(th); }
+    },
+    v: {
+      say: function (it) { return { pr: it.pr }; },
+      take: function (it, m) { var pr = parseFloat(m.pr); if (isFinite(pr)) it.pr = pr; return isFinite(pr); }
     }
   };
 
@@ -4823,19 +4833,22 @@
     return true;
   };
 
-  /** За що взяли тригонометричне коло hit тут (w): 'circle', 'graph'; '' — за весь малюнок або це не воно. */
+  /** Хто малює й веде обʼєкт із точкою: коло — Trig, метод інтервалів — Intervals; решта — null. */
+  function leader(it) { return (it && { u: window.Trig, v: window.Intervals }[it.t]) || null; }
+
+  /** За що взяли точку на малюнку hit тут (w): 'circle', 'graph' — коло, 'pr' — пробна точка; '' — за весь малюнок або це не воно. */
   Board.prototype._turnAt = function (w, hit) {
-    if (!window.Trig || !hit || hit.t !== 'u' || (this.selection.length > 1 && this.selection.indexOf(hit) >= 0)) return '';
-    return Trig.grab(hit, w.x, w.y, (this._coarse ? 28 : 18) / this.scale);
+    if (!leader(hit) || (this.selection.length > 1 && this.selection.indexOf(hit) >= 0)) return '';
+    return leader(hit).grab(hit, w.x, w.y, (this._coarse ? 28 : 18) / this.scale);
   };
 
-  /** Натиснули на точку кола чи його графіка: далі вона йде за рукою, а сам малюнок стоїть. */
+  /** Натиснули на точку кола, його графіка чи осі інтервалів: далі вона йде за рукою, а сам малюнок стоїть. */
   Board.prototype._startTurn = function (e, w) {
     var it = e.shiftKey ? null : this._hitTest(w.x, w.y), how = this._turnAt(w, it);
     if (!how) return false;
     this.setSelection([it]);
     this.snapshot();
-    this._resize = { id: 'th', item: it, how: how, t0: Trig.layout(it).t0, first: true };
+    this._resize = { id: 'th', item: it, how: how, t0: leader(it).layout(it).t0, first: true };
     this._dragHandle(w, false, e.altKey);
     this.render();
     return true;
@@ -4863,7 +4876,8 @@
   Board.prototype._dragHandle = function (w, free, alt) {
     var rz = this._resize, it = rz.item, rot = it.rot || 0;
     if (rz.how) {
-      it.th = Trig.drag(it, rz.how, w.x, w.y, { px: 1 / this.scale, free: alt, t0: rz.t0, first: rz.first });
+      if (rz.how === 'pr') it.pr = Intervals.drag(it, w.x);
+      else it.th = Trig.drag(it, rz.how, w.x, w.y, { px: 1 / this.scale, free: alt, t0: rz.t0, first: rz.first });
       rz.first = false;
       this._rolled(it);
       return;
@@ -5085,7 +5099,7 @@
     if (it.t === 'i' && it.r) aspect = it.q % 2 ? 1 / it.r : it.r;   // r — пропорції самого файлу
     else if (it.t === 'g' && it.u) aspect = Math.abs((it.a[2] - it.a[0]) / (it.a[3] - it.a[1])) || 1;      // за умовою — точна: лише більша чи менша
     else if (it.t === 'g' && SHAPES[it.sh] && SHAPES[it.sh].lock) aspect = SHAPES[it.sh].ar || 1;
-    else if (it.t === 'u' && window.Trig) { aspect = Trig.aspect(it); free = false; }
+    else if (leader(it)) { aspect = leader(it).aspect(it); free = false; }
     if (aspect && !free) {
       if (nw / aspect > nh) nh = nw / aspect; else nw = nh * aspect;
     }
@@ -7654,6 +7668,8 @@
     return it;
   };
 
+  function boundsAround(c, w, h) { return { x1: c.x - w / 2, y1: c.y - h / 2, x2: c.x + w / 2, y2: c.y + h / 2 }; }
+
   /**
    * Де поставити нове w×h, щоб не поверх написаного: посеред видимого місця, а як зайнято — найближче до середини.
    * Ніде на екрані — праворуч від усього, що в цьому рядку, і дошка туди підʼїжджає.
@@ -7674,7 +7690,12 @@
     if (best) return best;
     var row = busy.filter(function (b) { return mid.y - h / 2 - pad < b.y2 && mid.y + h / 2 + pad > b.y1; });
     best = { x: Math.max.apply(null, row.map(function (b) { return b.x2; })) + pad + w / 2, y: mid.y };
-    this.showBounds({ x1: best.x - w / 2, y1: best.y - h / 2, x2: best.x + w / 2, y2: best.y + h / 2 }, s, o.right);
+    if (w * s > wide || h * s > this.cssH) this.showBounds(boundsAround(best, w, h), s, o.right);
+    else {                                                       // влазить — лише підʼїхати, масштаб той самий
+      this.cam.x = best.x - (left + wide / 2) / s;
+      this.cam.y = best.y - this.cssH / (2 * s);
+      this.viewChanged();
+    }
     return best;
   };
 
@@ -7849,12 +7870,16 @@
 
   /** Коло з графіком синуса — на вільному видимому місці, виділене. o.left, o.right — скільки px з боків зайнято панелями. */
   Board.prototype.addTrig = function (o) {
-    o = o || {};
-    if (!window.Trig || !this.slide || this.readOnly) return null;
-    var W = Trig.SIZE[0], H = Trig.SIZE[1], free = this.cssW - (o.left || 0) - (o.right || 0);
+    return window.Trig ? this._addSized(Trig.SIZE[0], Trig.SIZE[1], Trig.make, 'tr', o || {}) : null;
+  };
+
+  /** Новий малюнок із пропорціями W : H; make(рамка) — сам обʼєкт. */
+  Board.prototype._addSized = function (W, H, make, name, o) {
+    if (!this.slide || this.readOnly) return null;
+    var free = this.cssW - (o.left || 0) - (o.right || 0);
     var k = Math.min(free * 0.94 / W, this.cssH * 0.74 / H, 1.2) / this.scale;       // над рамкою лишається місце для панелі виділеного
-    var c = this._freeSpot(W * k, H * k, o), it = Trig.make(boxAt(c.x, c.y, W * k, H * k));
-    it.id = uid('tr');
+    var c = this._freeSpot(W * k, H * k, o), it = make(boxAt(c.x, c.y, W * k, H * k));
+    it.id = uid(name);
     this.snapshot();
     this.slide.items.push(it);
     this.setTool('select');
@@ -7870,6 +7895,28 @@
     this.beginEdit('trig:' + it.id);
     Object.keys(patch).forEach(function (k) { it[k] = patch[k]; });
     if ('gr' in patch) it.a = [b.x1, b.y1, round(b.x1 + (b.y2 - b.y1) * Trig.aspect(it)), b.y2];
+    this.changed();
+  };
+
+  /* ---------- Метод інтервалів (intervals.js) ---------- */
+
+  /** Нерівність ex — віссю зі знаками й відповіддю, на вільному видимому місці. o — як у addTrig. */
+  Board.prototype.addIntervals = function (ex, o) {
+    if (!window.Intervals) return null;
+    function make(a) { return Intervals.make(a, ex); }
+    return this._addSized(1000, 1000 / Intervals.aspect(make([0, 0, 1000, 1000])), make, 'iv', o || {});
+  };
+
+  /** Змінити: patch — поля обʼєкта (null — прибрати). Поспіль — один крок назад. Лівий верхній кут той самий, висота — за
+      вмістом; вищий за екран — менший цілком, а як знову влазить — як був (fw: [бажана ширина, теперішня]). */
+  Board.prototype.setIntervals = function (it, patch) {
+    var b = itemBounds(it), w = b.x2 - b.x1, want = it.fw && it.fw[1] === round(w) ? it.fw[0] : w;
+    this.beginEdit('iv:' + it.id);
+    Object.keys(patch).forEach(function (k) { if (patch[k] === null) delete it[k]; else it[k] = patch[k]; });
+    var fits = Math.max(this.cssH * 0.8 / this.scale, b.y2 - b.y1) * Intervals.aspect(it);
+    w = round(Math.min(want, fits));
+    if (w < round(want)) it.fw = [want, w]; else delete it.fw;
+    it.a = [b.x1, b.y1, b.x1 + w, round(b.y1 + w / Intervals.aspect(it))];
     this.changed();
   };
 

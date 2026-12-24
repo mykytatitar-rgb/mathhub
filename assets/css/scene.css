@@ -1,25 +1,38 @@
-/* Сцена «Візуалізувати» — вікно поверх дошки (scene.html). */
+/* Сцена «Візуалізувати» — вікно поверх дошки чи посеред сторінки тренажера (scene.html). */
 html, body { margin: 0; height: 100%; overflow: hidden; background: #fff;
-  font: 13px/1.4 Manrope, "Segoe UI", system-ui, sans-serif; color: #17163A; }
+  font: 15px/1.35 Manrope, "Segoe UI", system-ui, sans-serif; color: #17163A; }
 #sc-root { position: absolute; inset: 0; }
 #sc-root canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#sc-root.sc-page canvas { touch-action: pan-y; }
 .sc-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.sc-label { position: absolute; transform: translate(-50%, -120%); white-space: nowrap;
-  font-weight: 650; font-size: 13px; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
-.sc-caption { position: absolute; left: 10px; top: 8px; right: 10px; pointer-events: none;
-  font-weight: 650; font-size: 14px; text-shadow: 0 0 4px #fff; }
+/* місце підпису рахує scene-runtime.js: left і top — його лівий верхній кут */
+.sc-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 650; font-size: 15px; line-height: 1.25;
+  text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 6px #fff; }
+.sc-label--box { padding: 2px 8px; border-radius: 8px; background: rgba(255,255,255,.94); box-shadow: 0 1px 6px rgba(23,22,58,.18); }
+.sc-f { font-family: "Source Serif 4", "Cambria Math", Cambria, Georgia, serif; font-size: 1.1em; font-weight: 600; white-space: nowrap; }
+.sc-caption { position: absolute; left: 0; top: 0; right: 0; padding: 7px 12px 9px; pointer-events: none;
+  font-weight: 650; font-size: 16px; background: linear-gradient(rgba(255,255,255,.95) 75%, rgba(255,255,255,0)); }
+.sc-caption:empty { display: none; }
 .sc-panel { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap;
-  gap: 6px 14px; align-items: center; padding: 6px 10px; border-radius: 12px;
-  background: rgba(255,255,255,.88); box-shadow: 0 2px 12px rgba(23,22,58,.14); }
+  gap: 4px 14px; align-items: center; padding: 5px 10px; border-radius: 12px; box-sizing: border-box;
+  background: rgba(255,255,255,.92); box-shadow: 0 2px 12px rgba(23,22,58,.14); }
 .sc-panel:empty { display: none; }
-.sc-slider { display: flex; align-items: center; gap: 6px; min-width: 150px; flex: 1 1 150px; }
-.sc-slider input { flex: 1; accent-color: #4B3FDB; }
-.sc-slider b { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.sc-slider { display: flex; align-items: center; gap: 7px; min-width: 145px; min-height: 30px; flex: 1 1 145px; }
+.sc-slider input { flex: 1; min-width: 0; accent-color: #4B3FDB; }
+.sc-slider b { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sc-btn { border: 0; border-radius: 9px; padding: 5px 10px; background: #EEEDFD; color: #4B3FDB;
-  font: 650 13px Manrope, "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  font: 650 15px Manrope, "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 .sc-btn[disabled] { opacity: .4; cursor: default; }
-.sc-steps { display: flex; align-items: center; gap: 6px; }
+.sc-steps { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .sc-follow { position: absolute; right: 10px; top: 8px; }
+.sc-home { position: absolute; right: 10px; bottom: 8px; }
+.sc-home span { margin-left: 6px; }
+@media (max-width: 520px) { .sc-home span { display: none; } }
+.sc-board { position: absolute; left: 12px; right: 12px; overflow: auto; }
+.sc-board table { border-collapse: collapse; margin: 0 auto; font-weight: 600; }
+.sc-board th, .sc-board td { padding: 5px 14px; text-align: left; white-space: nowrap; border-bottom: 1px solid #E3E8F2; }
+.sc-board th { position: sticky; top: 0; background: #fff; font-weight: 700; }
+.sc-board .on td { background: #EEEDFD; }
 .sc-error { position: absolute; inset: 0; padding: 14px; background: #FFF5F5; color: #A11;
-  white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, Consolas, monospace; overflow: auto; }
+  white-space: pre-wrap; font: 15px/1.45 ui-monospace, Consolas, monospace; overflow: auto; }
 [hidden] { display: none !important; }

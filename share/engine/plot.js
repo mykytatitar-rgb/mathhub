@@ -125,6 +125,7 @@
     return s
       .replace(/\{/g, '(').replace(/\}/g, ')')
       // поки пропуски ще є: «log_2 x» без них — «log_2x»
+      .replace(/(^|[^a-z])([ac])\s+(?=sin|cos|tan|tg)/gi, '$1$2*')         // «a sin x» — добуток, а не asin
       .replace(BASE, function (_, low, b) { return 'log_(' + (low ? plainDigits(low) : b) + ')'; })
       .replace(/[⁰¹²³⁴-⁹ⁿ⁻⁺]+/g, raised).replace(/√/g, 'sqrt').replace(/∛/g, 'cbrt')
       .replace(/,/g, '.')          // кома як десяткова крапка
@@ -345,8 +346,8 @@
   function product(n) {
     var L = wrap(n.a, 1), R = wrap(n.b, n.b.op === '/' ? 3 : 2), fn = nameAt(R, 0);
     if (open(n.a) || /^(?:\d|\(−)/.test(R) || /\|·\|/.test(L.slice(-1) + '·' + R.charAt(0))) return L + '·' + R;
-    if (fn && fn.n > 1 && fn.tok.t === 'fn') return L + ' ' + R;
-    return L + (glued(L, R) ? '·' : '') + R;
+    if (glued(L, R)) return L + '·' + R;
+    return L + (fn && fn.n > 1 && fn.tok.t === 'fn' ? ' ' : '') + R;
   }
 
   function power(n) {

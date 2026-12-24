@@ -88,6 +88,7 @@ show('π x', 'πx'); show('e^x', 'e^{x}'); show('|x||a|', '|x|·|a|'); show('(x-
 show('log2(x)', 'log_{2} x'); show('log_2^2 x', 'log_{2}² x'); show('exp(x)', 'e^{x}'); show('tg^2 x', 'tg² x'); show('sin(x)*a', 'sin x·a'); show('sin^2(x)*a', 'sin² x·a'); show('x*b', 'xb'); show('x^0.5', 'x^{0,5}'); show('√x*a', '√x·a'); show('2√x', '2√x'); show('sin(x)^x', '(sin x)^{x}'); show('|x|^2', '|x|²');
 show('l*n*x', 'l·nx'); show('p*i*x', 'p·ix'); show('a-(b+x)', 'a − (b + x)'); show('a-b+x', 'a − b + x'); show('a/(b/x)', 'a/(b/x)'); show('a/b/x', '(a/b)/x'); show('-(a+b)', '−(a + b)'); show('-x/2', '−x/2'); show('(x^2)^3', '(x²)³'); show('(-2)^2', '(−2)²'); show('-2x', '−2x');
 show('a*(b*x)', 'abx'); show('(x+1)*sin(x)', '(x + 1) sin x'); show('√(x^2)', '√(x²)'); show('√(2x)', '√(2x)'); show('e^(-x/2)', 'e^{−x/2}'); show('||x|-1|', '||x| − 1|'); show('x-(-a)', 'x − (−a)'); show('-(-x)', '−(−x)'); show('floor(x/2)', 'floor(x/2)');
+show('a*sin(x)', 'a·sin x'); show('c*tg(x)', 'c·tg x'); show('a sin x', 'a·sin x'); show('2a cos x', '2a·cos x'); show('asin x', 'asin x'); show('arc sin x', 'arcsin x');       // 24.12: «a sin x» читалось арксинусом
 show('-√3*x+1', '−√3·x + 1'); show('√3*x+3', '√3·x + 3'); show('-sin(x)*a', '−sin x·a'); show('a*(-√3)*x', 'a·(−√3)·x');       // мінус перед коренем множника під корінь не затягує
 ok(Plot.show(Plot.expr('x_1+x_2^2').tree) === 'x₁ + x₂²', 'номер літери — унизу: ' + Plot.show(Plot.expr('x_1+x_2^2').tree));
 

@@ -108,6 +108,15 @@ same(lead(10, [350, 300, 200, 100, 0, -20]), '-10 -60 -160 -260 -360 -380', 'з�
 same(lead(0, [90, 180, 270, 0, 90, 180, 270, 0, 30]), '90 180 270 360 450 540 630 720 750', 'два оберти порахувалися');
 same(Trig.drag(put(45), 'circle', L.cx, L.cy, { px: 1, free: true }) * 180 / PI, 45, 'рівно в центрі напряму немає — кут той самий');
 
+/** Точка на from°, а торкнулись кола в g°. */
+function tap(from, g, o) {
+  var t = g * PI / 180;
+  return Math.round(Trig.drag(put(from), 'circle', L.cx + L.R * Math.cos(t), L.cy - L.R * Math.sin(t), Object.assign({ px: 1, first: true }, o)) * 1800 / PI) / 10;
+}
+same([tap(270, 85), tap(-60, 75), tap(780, 200), tap(-400, 270)].join(), '85,75,200,270', 'торкнулись деінде — кут такий, як там підписано: від 0 до 2π');
+same([tap(200, 359.9), tap(200, 0.1), tap(200, 359.9, { free: true })].join(), '0,0,359.9', 'біля (1; 0) — нуль, а не повний оберт');
+same([tap(350, 10), tap(5, 350), tap(-200, 155), tap(425, 65)].join(), '370,-10,-205,425', 'узяли поруч — кут іде далі, оберти лишаються');
+
 console.log('• Прилипання до кратних π/12');
 /** Повести точку кола радіуса R на кут deg + зсув по дузі в пікселях. */
 function stick(deg, arc, o, size) {
@@ -296,7 +305,7 @@ var alone = look(put(60, { gr: 0, a: [0, 0, 420, 380] }));
 ok(alone.ring.r > 130 && Math.abs(alone.ring.x - 210) < 1, 'коло — на всю рамку, посередині: ' + Math.round(alone.ring.r));
 same([curves(alone, SIN).length, !!segment(alone, SIN), alone.said.some(function (t) { return /y =|^t$/.test(t.s); })].join(), '0,true,false', 'без графіка; відрізок синуса лишився');
 same([said(look(put(180)), SIN).join(), !!segment(look(put(180)), SIN)].join(), 'y = sin t,false', 'нульовий синус — без відрізка й без підпису');
-near(Trig.widthFor(put(60), 0) / Trig.widthFor(put(60), 1), 1.5 / 1.35 / 2.63, 'рамка лише кола — вужча', 0.02);
+near(Trig.aspect(put(60)), 1000 / 380, 'рамка з графіком — 1000 : 380'); near(Trig.aspect(put(60, { gr: 0 })), 1.5 / 1.35, 'лише коло — вужча');
 
 console.log('• Написи не лежать одне на одному, на лініях і за рамкою');
 /** Що не так на малюнку. */

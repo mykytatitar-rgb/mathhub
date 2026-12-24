@@ -102,10 +102,9 @@
     };
   };
 
-  /** Завширшки рамка тієї самої висоти — з графіком чи лише з колом. */
-  T.widthFor = function (it, gr) {
-    var f = frameOf(it);
-    return (f.y2 - f.y1) * (gr ? T.SIZE[0] / T.SIZE[1] : 1.5 / 1.35);
+  /** Пропорції рамки (ширина до висоти), за яких довкола немає порожнього місця: з графіком чи лише з колом. */
+  T.aspect = function (it) {
+    return T.of(it).gr ? T.SIZE[0] / T.SIZE[1] : 1.5 / 1.35;
   };
 
   /** Значення функцій, які видно на графіку: [{ f, v }]. */
@@ -124,17 +123,22 @@
 
   function held(th) { return Math.max(-FAR, Math.min(FAR, th)); }
 
+  /** Кут точки (x; y) від центра — той із можливих, що найближчий до th: через 0 він іде далі, а не стрибає. */
+  function around(L, th, x, y) {
+    if (x === L.cx && y === L.cy) return th;                   // у самому центрі напряму немає
+    var d = Math.atan2(L.cy - y, x - L.cx) - th;
+    return th + d - TURN * Math.round(d / TURN);
+  }
+
   /** Новий кут, коли точку ведуть до (x; y). how — за що взяли; o: px — піксель екрана в одиницях дошки, free — без
-      прилипання, t0 — вікно графіка на початку руху: воно їде слідом за точкою, а рука має йти рівно. */
+      прилипання, t0 — вікно графіка на початку руху: воно їде слідом за точкою, а рука має йти рівно; first — щойно торкнулись. */
   T.drag = function (it, how, x, y, o) {
-    var L = T.layout(it), th = T.of(it).th, to = (o.t0 || 0) + (x - L.sx(L.t0)) / L.R;
-    if (how === 'circle') {
-      if (x === L.cx && y === L.cy) return th;                 // у самому центрі напряму немає
-      var d = Math.atan2(L.cy - y, x - L.cx) - th;
-      to = th + d - TURN * Math.round(d / TURN);               // найкоротшим шляхом — тоді через 0 кут іде далі, а не стрибає
-    }
-    var k = Math.round(to / STEP) * STEP;
-    return held(!o.free && Math.abs(to - k) * L.R <= Math.min(6 * o.px, 0.4 * STEP * L.R) ? k : to);
+    var L = T.layout(it), th = T.of(it).th, ring = how === 'circle';
+    var to = ring ? around(L, th, x, y) : (o.t0 || 0) + (x - L.sx(L.t0)) / L.R, k = Math.round(to / STEP) * STEP;
+    if (!o.free && Math.abs(to - k) * L.R <= Math.min(6 * o.px, 0.4 * STEP * L.R)) to = k;
+    // торкнулись кола далеко від точки — вона стає туди, як там підписано: від 0 до 2π
+    if (o.first && ring && Math.abs(to - th) > PI / 4) to -= TURN * Math.floor(to / TURN + 1e-9);
+    return held(to);
   };
 
   /** Сусідній кратний π/12: dir 1 — далі, −1 — назад. */
@@ -355,7 +359,7 @@
     if (!best) return;
     var air = o.air ? P.fs * o.air : gap * 0.5;
     P.boxes.push([best.b[0] - air, best.b[1] - gap * 0.3, best.b[2] + air, best.b[3] + gap * 0.3]);
-    ctx.fillStyle = o.c || INK; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = px * 0.28; ctx.lineJoin = 'round'; ctx.setLineDash([]);
+    ctx.fillStyle = o.c || INK; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = px * 0.28; ctx.setLineDash([]);
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     Frac.put(ctx, s, best.x, best.y + (size.up - size.down) / 2, HALO);
   }
@@ -472,13 +476,14 @@
     function thick(k, least, most) { return Math.min(Math.max(w * k, least * px), most * R); }
     P.thin = thick(0.4, 0.9, 0.025); P.line = thick(0.6, 1.5, 0.035); P.bold = thick(1.3, 2.8, 0.07);
     P.head = Math.min(Math.max(7, w * 3), R * 0.13); P.dot = Math.min(Math.max(w * 2, 6 * px), R * 0.09); P.tick = R * 0.06;
-    P.fs = Math.max(10, R * 0.15, Math.min(14 / scale, R * 0.2));
+    P.fs = Math.max(10, R * 0.15, Math.min(15 / scale, R * 0.2));
     return P;
   }
 
   T.draw = function (ctx, it, scale) {
     var L = T.layout(it), p = T.of(it), P;
     if (L.R < 1) return;                                       // рамку стиснули в риску — малювати нічого
+    ctx.lineCap = ctx.lineJoin = 'round';
     P = pen({ ctx: ctx, L: L, p: p, hard: [], soft: [], boxes: [] }, scale || 1);
     drawCircle(P);
     if (p.gr) drawAxes(P);

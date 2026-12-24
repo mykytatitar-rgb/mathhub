@@ -11,6 +11,7 @@
      & a=5, b=1; a=7, b=2      числа, що справджують умову
      & a>0                     для яких літер вірні рівності
      & a=0 → немає             рівняння з параметром: корені при a = 0
+     & x=4 → не корінь         у кроках про нього мова, але він сторонній
      &! every(1, 50, n => (n**3n - n) % 6n === 0n)      перевірка кодом
      &- звірено з книжкою      людина глянула сама
    Нічого не вдалось — задача потрапляє в «глянути самому». */
@@ -41,11 +42,12 @@ function fromNumber(v) {
   var m = /^(-?\d+)(?:\.(\d+))?$/.exec(String(v));
   return m ? rat(BigInt(m[1] + (m[2] || '')), 10n ** BigInt((m[2] || '').length)) : null;
 }
+/** Цілий корінь, хоч яке число велике; null — n не квадрат. */
 function root(n) {
-  if (n < 0n) return null;
-  var r = BigInt(Math.floor(Math.sqrt(Number(n))));
-  for (var k = r > 2n ? r - 2n : 0n; k <= r + 2n; k++) if (k * k === n) return k;
-  return null;
+  if (n < 2n) return n < 0n ? null : n;
+  var r = 1n << BigInt((n.toString(2).length + 1) >> 1), q;            // не менше за корінь, далі — вниз (Ньютон)
+  while ((q = (r + n / r) >> 1n) < r) r = q;
+  return r * r === n ? r : null;
 }
 function power(a, b) {
   if (b[1] !== 1n || abs(b[0]) > 5000n) return null;
@@ -66,13 +68,14 @@ var EXACT_FN = {
   sqrt: function (a) { var n = root(a[0]), d = root(a[1]); return n === null || d === null ? null : [n, d]; }
 };
 
+/** Літера в цьому місці дерева; '' — тут не літера. */
+function nameOf(t) { return t.op === 'x' || t.op === 'v' ? t.v || 'x' : ''; }
 /** Точне значення дерева; null — точно не виходить (√2, sin). env — { літера: дріб }. */
 function exact(t, env) {
   if (t.op === 'num') return fromNumber(t.v);
-  if (t.op === 'x' || t.op === 'v') return env[t.v || 'x'] || null;
-  var a = exact(t.a, env), b = t.b ? exact(t.b, env) : a;
-  if (!a || !b) return null;
-  return t.op === 'fn' ? (EXACT_FN[t.v] ? EXACT_FN[t.v](a) : null) : EXACT[t.op](a, b);
+  if (nameOf(t)) return env[nameOf(t)] || null;
+  var a = exact(t.a, env), b = t.b ? exact(t.b, env) : a, by = t.op === 'fn' ? EXACT_FN[t.v] : EXACT[t.op];
+  return a && b && by ? by(a, b) : null;
 }
 
 /* ============================================================
@@ -82,7 +85,21 @@ function exact(t, env) {
 var WORDS = [[/\\(?:leqslant|leq|le)(?![a-z])/g, '≤'], [/\\(?:geqslant|geq|ge)(?![a-z])/g, '≥'], [/\\(?:neq|ne)(?![a-z])/g, '≠'], [/\\approx/g, '≈'],
   [/\\(?:lt)(?![a-z])/g, '<'], [/\\(?:gt)(?![a-z])/g, '>'], [/\\pm/g, '±'], [/\\begin\{cases\}|\\end\{cases\}/g, ''], [/\\\\/g, ';']];
 
-function math(s) { return (String(s || '').match(/\$\$[\s\S]+?\$\$|\$[^$]+\$/g) || []).map(function (x) { return x.replace(/\$/g, ''); }); }
+/* «При x = 1», «якщо a = 3», «підставляємо b = 2» — припущення, а не твердження; «якщо a = 3 і b = 2» — обидва. */
+var WHEN = /(?:^|[^а-яіїєґʼ])(?:при|якщо|коли|нехай|для|підстав\S*|візьм\S*)\s*$/i, AND = /^\s*(?:,|і|й|та|або)\s*$/i;
+
+/** Формули рядка: [{ tex, when }]. */
+function math(s) {
+  var out = [], at = 0, when = false, str = String(s || '');
+  str.replace(/\$\$([\s\S]+?)\$\$|\$([^$]+)\$/g, function (all, two, one, i) {
+    var words = str.slice(at, i);
+    when = WHEN.test(words) || (when && AND.test(words));
+    out.push({ tex: two || one, when: when });
+    at = i + all.length;
+    return all;
+  });
+  return out;
+}
 
 /** Поділити на верхньому рівні: a = 1; b = 2 → дві рівності, а (3; 2) — ціла. */
 function split(s, seps) {
@@ -98,23 +115,26 @@ function split(s, seps) {
 
 /** «A = B < C» → [{ a, op, b }, …]; саме «A» → { a }. Не прочитати — { junk }. */
 function chain(src) {
-  var ops = src.match(/[=<>≤≥≠≈]/g) || [], parts = src.split(/[=<>≤≥≠≈]/).map(function (p) { return Plot.expr(Plot.plainTex(p)); });
+  var read = function (p) { return Plot.expr(Plot.plainTex(p.replace(/_([0-9a-z])/gi, '_{$1}'))); };      // у TeX номер без дужок — один знак
+  var ops = src.match(/[=<>≤≥≠≈]/g) || [], parts = src.split(/[=<>≤≥≠≈]/).map(read);
   if (parts.some(function (p) { return !p.f; })) return [{ junk: src }];
   if (!ops.length) return [{ a: parts[0], src: src }];
   return ops.map(function (op, i) { return { a: parts[i], op: op, b: parts[i + 1], src: src }; });
 }
 
-/** Усі рівності й вирази рядка. */
+/** Усі рівності й вирази рядка; when — та, що після «при», «якщо». */
 function facts(s) {
   return math(s).reduce(function (out, m) {
-    WORDS.forEach(function (w) { m = m.replace(w[0], w[1]); });
-    m = m.replace(/\{,\}/g, '{.}');
-    split(m, ',;').forEach(function (p) { out = out.concat(chain(p.replace(/\{\.\}/g, '{,}'))); });
-    return out;
+    var tex = WORDS.reduce(function (t, w) { return t.replace(w[0], w[1]); }, m.tex).replace(/\{,\}/g, '{.}');
+    var mine = split(tex, ',;').reduce(function (l, p) { return l.concat(chain(p.replace(/\{\.\}/g, '{,}'))); }, []);
+    mine.forEach(function (f) { f.when = m.when; });
+    return out.concat(mine);
   }, []);
 }
 
 function vars(f) { return Array.from(new Set(f.a.vars.concat(f.b ? f.b.vars : []))); }
+/** Літера, що сама стоїть ліворуч: «x = 3» → x. */
+function lone(f) { return f.op && nameOf(f.a.tree) ? f.a.vars[0] : ''; }
 
 /* ============================================================
    Чи справджується
@@ -130,11 +150,17 @@ var HOLDS = {
   '=': function (d) { return d === 0; }, '≠': function (d) { return d !== 0; }, '<': function (d) { return d < 0; }, '>': function (d) { return d > 0; },
   '≤': function (d) { return d <= 0; }, '≥': function (d) { return d >= 0; }
 };
+/** Різниця точними дробами; null — точно не виходить. */
+function exactDiff(f, env) {
+  if (!Object.keys(env).every(function (k) { return Array.isArray(env[k]); })) return null;
+  var a = exact(f.a.tree, env), b = a && exact(f.b.tree, env);
+  return b && Number(a[0] * b[1] - b[0] * a[1]);
+}
 /** Знак різниці: точно, а де ні — з плаваючою комою; null — не порахувати. */
 function diff(f, env) {
-  var ex = Object.keys(env).every(function (k) { return Array.isArray(env[k]); }), a = ex && exact(f.a.tree, env), b = a && exact(f.b.tree, env);
-  if (a && b) { var d = a[0] * b[1] - b[0] * a[1]; return d < 0n ? -1 : d > 0n ? 1 : 0; }
-  var e = floats(env), p = f.a.f(e), q = f.b.f(e);
+  var d = exactDiff(f, env), e = floats(env);
+  if (d !== null) return d;
+  var p = f.a.f(e), q = f.b.f(e);
   return isNaN(p) || isNaN(q) ? null : close(p, q, 1e-9) ? 0 : p - q;
 }
 /** Рівність на цих числах: true, false або null — не порахувати. */
@@ -149,7 +175,7 @@ function rnd(n) { seed = (seed * 48271) % 2147483647; return seed % n; }
 /** Літери, що стоять у показнику степеня: їм — малі натуральні. */
 function inPower(t, up) {
   if (!t) return [];
-  if (t.op === 'x' || t.op === 'v') return up ? [t.v || 'x'] : [];
+  if (nameOf(t)) return up ? [nameOf(t)] : [];
   return inPower(t.a, up).concat(inPower(t.b, up || t.op === '^'));
 }
 function sample(names, small) {
@@ -224,7 +250,7 @@ var TOOLS = {
   every: function (a, b, fn) { for (var n = BigInt(a); n <= BigInt(b); n++) if (!fn(n)) return false; return true; },
   count: function (a, b, fn) { var k = 0; for (var n = BigInt(a); n <= BigInt(b); n++) if (fn(n)) k++; return k; },
   same: function (a, b) { return always({ a: Plot.expr(a), b: Plot.expr(b), op: '=' }, []); },
-  near: function (a, b) { return close(a, b, 1e-9); }, gcd: gcd, Math: Math,
+  near: function (a, b) { return close(a, b, 1e-9); }, gcd: gcd, square: function (n) { return root(BigInt(n)) !== null; }, Math: Math,
   min: function (src, at, v) { return extreme(src, at, v, 1); }, max: function (src, at, v) { return extreme(src, at, v, -1); }
 };
 /** Чи справді найменше (найбільше) значення виразу — v, і саме при x = at. */
@@ -233,12 +259,13 @@ function extreme(src, at, v, sign) {
   for (var i = -400; i <= 400; i++) if ((f(x + i / 20) - y) * sign < -1e-9) return false;
   return close(f(x), y, 1e-9);
 }
-/** { env: [числа під умову], only: [умови на літери], par: [{ env, want }], js: [код], seen: людина глянула } */
+/** { env: [числа під умову], only: [умови на літери], par: [{ env, want }], not: [сторонні числа], js: [код], seen: людина глянула } */
 function notes(list) {
-  var N = { env: [], only: [], par: [], js: [], seen: false };
+  var N = { env: [], only: [], par: [], not: [], js: [], seen: false };
   (list || []).forEach(function (s) {
     if (s[0] === '!') N.js.push(s.slice(1).trim());
     else if (s[0] === '-') N.seen = true;
+    else if (/→\s*не корінь/.test(s)) N.not.push(envOf(s.split('→')[0]));
     else if (s.indexOf('→') > 0) { var p = s.split('→'); N.par.push({ env: envOf(p[0]), src: s, want: Trainer.expect(p[1].trim()) }); }
     else if (/[<>≤≥≠]/.test(s)) N.only = N.only.concat(facts('$' + s + '$'));
     else split(s, ';').forEach(function (e) { N.env.push(envOf(e)); });
@@ -255,7 +282,7 @@ function reading(q) {
   var all = facts(q).filter(function (f) { return !f.junk; });
   return {
     eqs: all.filter(function (f) { return f.op; }), exprs: all.filter(function (f) { return !f.op; }),
-    solve: /розв.?яж|корен/i.test(q), prove: /довед/i.test(q), given: /відомо|якщо|коли|нехай|при яких|умов/i.test(q), compare: /порівня/i.test(q),
+    solve: /розв.?яж|кор[еі]н/i.test(q), prove: /довед/i.test(q), given: /відомо|якщо|коли|нехай|при яких|умов/i.test(q), compare: /порівня/i.test(q),
     none: /не має корен|корен\S* не має|не має розв/i.test(q)
   };
 }
@@ -270,6 +297,7 @@ function unknown(f) { var v = vars(f); return v.length === 1 ? v[0] : v.indexOf(
 function byRoots(R, want, N, say) {
   var f = R.eqs[R.eqs.length - 1];
   if (!R.solve || !f || f.op !== '=') return false;
+  N.not.forEach(function (env) { if (holds(f, env) === true) say('це справжній корінь, а не сторонній: ' + JSON.stringify(floats(env))); });
   if (N.par.length) {
     N.par.forEach(function (p) { var g = withPar(f, p.env), v = unknown(g), m = p.want ? solved(g, v, p.want) : 'не розумію відповіді'; if (m) say('при ' + p.src + ': ' + m); });
     return true;
@@ -279,20 +307,25 @@ function byRoots(R, want, N, say) {
   if (m) say(m);
   return true;
 }
+/** Числа відповіді: самі корені або вираз, порахований на числах умови; null — відповідь не така. */
+function numbersOf(want, envs) {
+  if (want.k === 'set') return want.v;
+  return want.k === 'expr' ? envs.map(function (env) { return Plot.expr(want.v).f(floats(env)); }) : null;
+}
+/** Чого з list немає серед other. */
+function missing(list, other) { return list.filter(function (v) { return !other.some(function (g) { return close(v, g, 1e-9); }); }); }
 /** Числа, що справджують умову: рівності умови, а тоді й відповідь. */
 function byNumbers(R, want, N, say) {
   if (!N.env.length) return false;
-  var got = [], ask = R.exprs[R.exprs.length - 1];
+  var ask = R.exprs[R.exprs.length - 1], list = want && numbersOf(want, N.env);
   N.env.forEach(function (env) {
     R.eqs.forEach(function (f) { if (holds(f, env) !== true) say('числа не справджують «' + f.src + '»'); });
-    if (ask) got.push(ask.a.f(floats(env)));
   });
   if (!want) return R.eqs.length > 0;
-  var list = want.k === 'set' ? want.v : want.k === 'expr' ? N.env.map(function (env) { return Plot.expr(want.v).f(floats(env)); }) : null;
   if (!list || !ask) return false;
-  var miss = got.filter(function (g) { return !list.some(function (v) { return close(v, g, 1e-9); }); });
+  var got = N.env.map(function (env) { return ask.a.f(floats(env)); }), miss = missing(got, list);
   if (miss.length) say('відповідь не та: виходить ' + miss.join('; '));
-  else if (want.k === 'set' && list.some(function (v) { return !got.some(function (g) { return close(v, g, 1e-9); }); })) say('не кожна з відповідей підтверджена числами');
+  else if (missing(list, got).length) say('не кожна з відповідей підтверджена числами');
   return true;
 }
 function byIdentity(R, want, N, say) {
@@ -328,43 +361,77 @@ function byCode(N, say) {
   return N.js.length > 0;
 }
 
-/** Просте означення чи випадок: «нехай t = x²», «при a = 3», «a > 0» — перевіряти нічого. */
+/** Просте означення чи випадок: «нехай t = x²», «a > 0» — перевіряти нічого. */
 function isCase(f, known) {
-  var lone = f.a.tree.op === 'v' || f.a.tree.op === 'x' ? f.a.vars[0] : '';
-  return !!lone && (known.indexOf(lone) < 0 || (f.b.tree && !f.b.vars.length && f.op !== '='));
+  var v = lone(f);
+  return !!v && (known.indexOf(v) < 0 || (!f.b.vars.length && f.op !== '='));
+}
+function bareNumber(t) { return t.op === 'num' || (t.op === 'neg' && t.a.op === 'num'); }
+/** «49 = 0», «|x| = −1»: там, де коренів немає, саме до такого й приходять. А «5 + 3 = 9» — описка. */
+function impossible(f) {
+  var v = vars(f);
+  return v.length ? v.length === 1 && !roots(f, v[0], 60).length : bareNumber(f.a.tree) && bareNumber(f.b.tree);
+}
+/** Кроку, що вірний не завжди, є виправдання: він про самі корені, про випадок без розвʼязків чи про припущення. */
+function excused(f, S) {
+  var v = vars(f), at = S.envs.filter(function (env) { return v.every(function (x) { return x in env; }); });
+  if (at.some(function (env) { return holds(f, env) === true; }) || (S.none && impossible(f))) return true;
+  return v.length > 0 && (S.free || (f.when && !at.length));
 }
 /** Рівність у кроці: '' — вірна або не прочитати, інакше — сама вона. */
 function stepWrong(f, S) {
   if (f.junk || !f.op || f.op === '≠' || isCase(f, S.known)) return '';
-  if (always(f, S.N.only) !== false) return '';
-  var some = S.envs.concat(S.N.env).some(function (env) { return vars(f).every(function (v) { return v in env; }) && holds(f, env) === true; });
-  var none = S.none && vars(f).length === 1 && !roots(f, vars(f)[0], 60).length;
-  return some || none || (S.free && vars(f).length) ? '' : f.src;
+  return always(f, S.only) === false && !excused(f, S) ? f.src : '';
+}
+
+/** env і ще одна літера: { a: 4 } + x = 1/4. */
+function plus(env, name, v) { var e = Object.assign({}, env); e[name] = v; return e; }
+/** Про яку літеру відповідь: «a = 3» — про a, інакше — про невідому рівняння. */
+function letter(R, answer) {
+  var said = facts(answer).map(lone).filter(Boolean)[0];
+  return said || (R.eqs.length ? unknown(R.eqs[R.eqs.length - 1]) : '');
+}
+/** Числа, на яких мають триматися кроки: корені, рядки «&», випадки параметра з їхніми коренями. */
+function grounds(R, want, N, answer) {
+  var name = letter(R, answer), eq = R.eqs[R.eqs.length - 1];
+  var atRoots = function (env, w, v) { return w && w.k === 'set' && v ? w.v.map(function (x) { return plus(env, v, x); }) : []; };
+  return N.par.reduce(function (l, p) { return l.concat([p.env], eq ? atRoots(p.env, p.want, unknown(withPar(eq, p.env))) : []); }, atRoots({}, want, name).concat(N.env, N.not));
+}
+
+/** Чи прийме суддя на сторінці саме ту відповідь, що в книжці. */
+function judged(want, answer, say) {
+  if (!want) return;
+  if (want.k === 'expr' && math(answer).length > 1) return say('кілька виразів у відповіді суддя прочитає як один: зʼєднайте їх словом «та»');
+  var v = Trainer.check(want, answer);
+  if (v.r !== 'ok' && v.r !== 'look') say('відповідь: ' + v.say);
+}
+function checkSteps(it, S, say) {
+  (it.s || []).concat(it.note || []).forEach(function (step) {
+    facts(step).forEach(function (f) { var w = stepWrong(f, S); if (w) say('у кроці: ' + w); });
+  });
 }
 
 function checkItem(task, it) {
-  var q = (task.q || '') + ' ' + (it.q || ''), R = reading(q), N = notes(it.ck), want = R.none ? { k: 'none' } : Trainer.wants(task, it), bad = [];
+  var q = (task.q || '') + ' ' + (it.q || ''), R = reading(q), N = notes(it.ck), ask = Trainer.wants(task, it), want = R.none ? { k: 'none' } : ask, bad = [];
   var say = function (m) { bad.push(m); };
   // явна перевірка кодом замінює здогад, про що питали: «якою цифрою закінчується» — не «чому дорівнює»
-  var seen = N.js.length ? [byCode(N, say)] : [byRoots, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); }).concat(N.seen);
-  if (want && want.k === 'expr' && Trainer.check(want, it.a).r !== 'ok') say('відповідь — ще не добуток');
-  var name = R.eqs.length ? unknown(R.eqs[R.eqs.length - 1]) : '';
-  var S = {
-    N: N, none: want && want.k === 'none', free: N.par.length > 0 || N.seen,
-    known: R.eqs.concat(R.exprs).reduce(function (l, f) { return l.concat(vars(f)); }, []),
-    envs: want && want.k === 'set' && name ? want.v.map(function (v) { var e = {}; e[name] = v; return e; }) : []
-  };
-  (it.s || []).concat(it.note || []).forEach(function (step) { facts(step).forEach(function (f) { var w = stepWrong(f, S); if (w) say('у кроці: ' + w); }); });
-  return { bad: bad, ok: seen.some(Boolean) };
+  var seen = N.js.length ? [byCode(N, say)] : [byRoots, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); });
+  judged(ask, it.a, say);
+  checkSteps(it, {
+    only: N.only, free: N.seen, envs: grounds(R, want, N, it.a),
+    none: [want].concat(N.par.map(function (p) { return p.want; })).some(function (w) { return w && w.k === 'none'; }),
+    known: R.eqs.concat(R.exprs).reduce(function (l, f) { return l.concat(vars(f)); }, [])
+  }, say);
+  return { bad: bad, ok: seen.some(Boolean), hand: N.seen };
 }
 
-/** Задача чи приклад → { bad: [«2) що не так»], eye: [які пункти машина не підтвердила] }. */
+/** Задача чи приклад → { bad: [«2) що не так»], eye: [чого ніхто не підтвердив], hand: [що підтвердила лише людина] }. */
 function check(task) {
-  var out = { bad: [], eye: [] };
+  var out = { bad: [], eye: [], hand: [] };
   (task.i || []).forEach(function (it, k) {
     var r = checkItem(task, it), at = task.i.length > 1 ? (k + 1) + ') ' : '';
     r.bad.forEach(function (m) { out.bad.push(at + m); });
-    if (!r.bad.length && !r.ok) out.eye.push(at || 'усе');
+    if (!r.bad.length && !r.ok) out[r.hand ? 'hand' : 'eye'].push(at || 'усе');
   });
   return out;
 }

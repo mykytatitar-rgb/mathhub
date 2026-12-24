@@ -26,6 +26,8 @@
     // графік функції: осі й парабола
     graph:     '<path d="M3 18h18M8 21V3"/><path d="M5.5 5c1.6 7 3.6 10 6.5 10s4.900-3 6.500-10"/>',
     figure:    '<path d="M3 20h18L9 4z"/><path d="M9 4v16M9 16.500h3.500V20"/>',
+    // тригонометричне коло: точка на колі й хвиля, яку вона малює
+    trig:      '<circle cx="7.5" cy="12" r="5"/><path d="M7.5 12 11 8.5"/><circle cx="11" cy="8.5" r="1.7" fill="currentColor" stroke="none"/><path d="M14.500 12c1.200-5.300 2.600-5.300 3.700 0s2.600 5.300 3.800 0"/>',
     sigma:     '<path d="M17 5H7l6 7-6 7h10"/>',
     cube3d:    '<path d="M12 3l8 4.4v9.2L12 21l-8-4.4V7.4z"/><path d="M4 7.4l8 4.4 8-4.4M12 11.8V21"/>',
     dot:       '<circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8"/>',

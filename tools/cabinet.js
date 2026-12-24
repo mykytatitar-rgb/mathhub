@@ -182,8 +182,8 @@ function world() {
   ctx.window = ctx;
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js', 'share/engine/frac.js', 'assets/js/mathfmt.js', 'assets/js/shapefacts.js',
-    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/board.js', 'share/engine/visits.js', 'share/engine/ops.js',
-    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/clipimage.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
+    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/trig.js', 'share/engine/board.js', 'share/engine/visits.js', 'share/engine/ops.js',
+    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/trigpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/clipimage.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   ls[ctx.Cloud.authKey] = JSON.stringify({
@@ -270,12 +270,12 @@ function world() {
   return w;
 }
 
-/* Відкрита дошка з порожнім слайдом: b — рушій; panel («Креслення»), card (картка частини фігури), graph, log — панелі,
+/* Відкрита дошка з порожнім слайдом: b — рушій; panel («Креслення»), card (картка частини фігури), graph, trig, log — панелі,
    усі закриті; bar — панель виділеного. */
 function desk() {
   var w = world(), les = w.lesson(w.student('Мусаед'), '2026-12-13T19:00:00');
-  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), log: w.live('[data-stlog]'), bar: w.live('[data-sel-bar]') };
-  ['panel', 'card', 'graph', 'log'].forEach(function (k) { d[k].hidden = true; });
+  var d = { w: w, panel: w.live('[data-figure]'), card: w.live('[data-figcard]'), graph: w.live('[data-graph]'), trig: w.live('[data-trig]'), log: w.live('[data-stlog]'), bar: w.live('[data-sel-bar]') };
+  ['panel', 'card', 'graph', 'trig', 'log'].forEach(function (k) { d[k].hidden = true; });
   w.open(les);
   w.V.boardActions['board-slide-add']();
   d.b = w.V.boardEngine();

@@ -185,7 +185,8 @@
     var flys = GROUPS.map(function (g) {
       return '<div class="tool-fly" data-fly="' + g.id + '" hidden>' +
         '<div class="tool-fly__name">' + U.esc(g.label) + '</div>' +
-        '<div class="tool-fly__row">' + toolsOf(g.id).map(toolBtn).join('') + '</div>' +
+        '<div class="tool-fly__row">' + toolsOf(g.id).map(toolBtn).join('') +
+          (g.id === 'alg' ? '<button class="tool-btn" data-act="board-trig" title="Тригонометричне коло">' + icon('trig', 20) + '</button>' : '') + '</div>' +
       '</div>';
     }).join('');
 
@@ -301,6 +302,7 @@
         '<aside class="board-log" data-stlog hidden></aside>' +
         '<aside class="board-log graph-panel" data-graph hidden aria-label="Графік"></aside>' +
         '<aside class="board-log graph-panel" data-figure hidden aria-label="Креслення"></aside>' +
+        '<aside class="board-log graph-panel" data-trig hidden aria-label="Тригонометричне коло"></aside>' +
 
         // multiple — інакше кілька картинок за раз просто не позначити
         // PDF — теж сюди: розрізається на сторінки-картинки (insertPdfFiles)
@@ -689,6 +691,8 @@
         box.style.top = (parseFloat(box.style.top) + ((wb.top + 8) - fin.top)) + 'px';
       }
     });
+
+    U.onClick(root, '.tool-fly [data-act]', closeFlies);
 
     U.onClick(root, '[data-tool]', function (el) {
       var id = el.dataset.tool;
@@ -3469,6 +3473,13 @@
         '<button class="sel-bar__btn" data-act="board-plane" title="Точні межі, січна, учень рухає точку">' +
           icon('target', 16) + '</button>' +
         '<span class="sel-bar__sep"></span>';
+    } else if (n === 1 && e.selection[0].t === 'u') {
+      extra =
+        (columnHidden('trig')
+          ? '<button class="sel-bar__btn" data-act="board-trig-panel" title="Тригонометричне коло">' + icon('trig', 16) + '</button>'
+          : '') +
+        strokeBtns +
+        '<span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'n') {
       extra =
         '<button class="sel-bar__btn" data-act="board-numline" title="Діапазон і крок осі">' +
@@ -5238,6 +5249,15 @@
      друкує: в українській розкладці Z — це «я», а F — «а». */
   function letterOf(e) { return (/^Key([A-Z])$/.test(e.code) ? e.code.charAt(3) : e.key).toLowerCase(); }
 
+  /** ← і → ведуть точку виділеного тригонометричного кола на π/12. */
+  function stepCircle(e, eng) {
+    var it = eng.selection.length === 1 && eng.selection[0], way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!way || !it || it.t !== 'u') return false;
+    e.preventDefault();
+    eng.setTrig(it, { th: Trig.step(Trig.of(it).th, way) });
+    return true;
+  }
+
   function onKey(e) {
     if (!cur) return;
     if (e.target && e.target.matches && e.target.matches('input, textarea, select')) return;
@@ -5292,6 +5312,7 @@
     // «O» зайнята точкою (див. map вище) — коло обирається в панелі фігур
     if (kk === 'm') { e.preventDefault(); toggleMeasures(); return; }
 
+    if (stepCircle(e, eng)) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (eng.deleteSelection()) e.preventDefault();
       return;
@@ -6231,6 +6252,8 @@
     'board-stlog': function () { columnToggle('stlog'); },
     'board-graph': function () { columnToggle('graph'); },
     'board-figure': function () { columnToggle('figure'); },
+    'board-trig-panel': function () { columnToggle('trig'); },
+    'board-trig': function () { addTrigCircle(); },
     'board-ink-graph': function () { inkGraph(); },
     'board-stlog-go': function (arg) { stLogGo(Number(arg)); },
     'board-stvisit-go': function (arg) { stVisitGo(arg); },
@@ -7063,15 +7086,23 @@
         : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');
   }
 
-  /* «Графік», «Креслення» і «Що робив учень» — та сама колонка: відкрита лише одна. */
-  var COLUMN = { stlog: function () { stLogToggle(); }, graph: function () { GraphPanel.toggle(); }, figure: function () { FigurePanel.toggle(); } };
+  /* «Графік», «Креслення», «Тригонометричне коло» і «Що робив учень» — та сама колонка: відкрита лише одна. */
+  var COLUMN = { stlog: function () { stLogToggle(); }, graph: function () { GraphPanel.toggle(); }, figure: function () { FigurePanel.toggle(); }, trig: function () { TrigPanel.toggle(); } };
   function columnHidden(name) { var el = document.querySelector('[data-' + name + ']'); return !el || el.hidden; }
   function columnToggle(name) {
     Object.keys(COLUMN).forEach(function (k) { if (k !== name && !columnHidden(k)) COLUMN[k](); });
     COLUMN[name]();
     updateSelBar();                                        // відкрите — уже не пропонуємо відкрити
   }
-  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); }
+  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); TrigPanel.sync(); }
+
+  /* Один дотик — коло вже на дошці, поруч його панель. У вузькому вікні панель лягає поверх дошки й сховала б саме коло,
+     тож там її відкривають кнопкою на панелі виділеного. */
+  function addTrigCircle() {
+    if (columnHidden('trig') && window.innerWidth > 700) columnToggle('trig');
+    var tools = document.querySelector('.board-tools').getBoundingClientRect(), left = cur.engine.canvas.getBoundingClientRect().left;
+    cur.engine.addTrig({ left: tools.height > tools.width ? tools.right - left : 0, right: TrigPanel.inset() });
+  }
 
   function stLogToggle() {
     var box = stLogEl();
@@ -8324,7 +8355,7 @@
                   box: fr.box, id: it.id || U.uid('q') }];
       }
     }
-    if (it.t === 'n' || it.t === 'f' || it.t === 's' || it.t === 'o' || it.t === 'c') {
+    if (it.t === 'n' || it.t === 'f' || it.t === 's' || it.t === 'o' || it.t === 'c' || it.t === 'u') {
       var parts = window.Board.bakePrimitives ? window.Board.bakePrimitives(it) : [];
       return parts.length ? parts : null;
     }

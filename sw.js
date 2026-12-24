@@ -72,6 +72,7 @@ var CODE = {
   './assets/js/views-schedule.js': '3276c2d0a745c7ed',
   './assets/js/views-student.js': '2c3fff3214998ad4',
   './assets/js/graphpanel.js': '4c0d93060dbbd8f9',
+  './assets/js/trigpanel.js': '',
   './assets/js/figures.js': 'eb8e526923e1b6be',
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',

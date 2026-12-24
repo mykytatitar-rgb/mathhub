@@ -650,7 +650,8 @@
 .board-log__note, .board-log__empty { padding: 10px 14px; font-size: 12px; color: var(--muted); line-height: 1.45; }
 .board-log__note { border-top: 1px solid var(--line); }
 @media (max-width: 700px) {
-  .board-log { top: 8px; left: 8px; right: 8px; width: auto; bottom: auto; max-height: 60%; }
+  /* на всю ширину — тож вище за панель виділеного: та лягала поверх кнопок */
+  .board-log { top: 8px; left: 8px; right: 8px; width: auto; bottom: auto; max-height: 60%; z-index: 8; }
 }
 .sel-bar__btn {
   width: 30px; height: 30px; border: 0; border-radius: 8px;
@@ -1262,6 +1263,18 @@
 .graph-area .btn { padding: 6px 9px; }
 .graph-area .input { width: 100%; min-width: 0; padding: 6px 8px; text-align: center; }
 @media (pointer: coarse) { .graph-keys { flex-wrap: wrap; } .graph-keys button, .graph-chip { padding: 10px 13px; } }
+
+/* ---------- «Тригонометричне коло» (trigpanel.js) ---------- */
+.trig-fn { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ink); }
+.trig-fn i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.trig-fn.is-on { background: #fff; border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); color: var(--ink); }
+/* рядок — висоти дробу: поки точку ведуть, кнопки під числами не стрибають */
+.trig-vals { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 39px; column-gap: 12px; font-size: 16px; line-height: 39px; color: var(--ink); white-space: nowrap; }
+.trig-vals > :first-child { grid-column: 1 / -1; }
+.trig-vals i { margin-right: 2px; }
+.graph-keys.trig-go button { flex-basis: 0; min-width: max-content; min-height: 40px; font-size: 15px; color: var(--ink); }
+.trig-go .mf-frac { margin: 0; }
+@media (pointer: coarse) { .graph-keys.trig-go button { flex-basis: 22%; } }
 
 /* ---------- «Креслення» (figurepanel.js) і картка частини фігури (figurecard.js) ---------- */
 .fig-cond { width: 100%; min-height: 62px; resize: vertical; padding: 8px 10px; font-size: 16px; line-height: 1.4; }

@@ -404,6 +404,14 @@
     return has(q.a, p) ? go(q.a, q.b, []) : go(q.b, q.a, []);
   };
 
+  /** Чи прямує вираз до нескінченності біля якоїсь точки x: знаменник, логарифм, тангенс. */
+  function soars(n) {
+    var pole = n.op === '/' ? has(n.b, 'x') : n.op === '^' ? value(n.b) < 0 : n.op === 'log' || (n.op === 'fn' && (n.v in LOGS || /^(tg|tan|ctg|cot)$/.test(n.v)));
+    return (pole && has(n, 'x')) || kids(n).some(soars);
+  }
+  /** Хвилі, що згущуються біля точки: sin(1/x), cos(ln x). Коренів там без кінця, і жодна проба їх не перелічить. */
+  R.wild = function (n) { return (n.op === 'fn' && /^(sin|cos|tg|tan|ctg|cot)$/.test(n.v) && soars(n.a)) || kids(n).some(R.wild); };
+
   /** Рівняння → «a = …», якщо параметр p виражається через решту (а не стоїть уже сам); інакше порожньо. */
   R.solved = function (q, p) {
     if (isIt(q.a, p) && !has(q.b, p)) return '';

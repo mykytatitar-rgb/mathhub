@@ -78,6 +78,7 @@
     /** 0 = 0: такий рядок нічого не вимагає. */
     function always(q) { return !q.deg && !q.byX.deg && Math.abs(q.c[0](0)) < 1e-9; }
     rows.forEach(function (r, i) {
+      S.wild = S.wild || Relation.wild(r.src.a) || Relation.wild(r.src.b);
       S.dom = S.dom.concat(S.many(r.dom, i));
       S.rel = S.rel.concat(S.many(r.rel, i));
       var alts = r.kind === 'eq' ? S.alts(r.src, i) : [];
@@ -196,9 +197,14 @@
   }
   function level(p) { return whole(function (x) { return [x, p]; }); }
 
-  /** p = −c₀/c₁. Де дріб скоротився (0/0), — те, до чого F прямує. */
+  /** p = −c₀/c₁. Де дріб скоротився (0/0), — те, до чого F прямує. Коефіцієнт c₁, менший за власну похибку, — нуль: який у нього
+      знак, невідомо, і без цього крива в a·(x² − 2x + 1) = 1 біля x = 1 стрибала б угору. */
   function heights(q) {
-    var raw = solved(q, function (c) { return -c[0] / c[1]; });
+    function raw(x) {
+      var b = q.c[1](x);
+      return Math.abs(b) < 1e-6 && Math.abs(b) < 4 * q.c[1].err(x) ? NaN : -q.c[0](x) / b;
+    }
+    raw.noise = solved(q, function (c) { return -c[0] / c[1]; }).noise;
     /** Обабіч x — те саме, і на двох відстанях: ln x² обабіч нуля теж однаковий, але тікає. */
     function around(x, v) {
       var side = [-1e-6, 1e-6, -1e-8, 1e-8].map(function (d) { return raw(x + d); }), m = (side[0] + side[1]) / 2;
@@ -695,7 +701,7 @@
    * walls — вертикалі { x, lo, hi }; points — { x, p }. keep — що мусить справджуватися, watch — що ще міняє відповідь.
    */
   function chart(q, keep, watch) {
-    var M = { pieces: [], walls: [], points: [], waves: [] };
+    var M = { pieces: [], walls: [], points: [], tails: [], loose: [], every: false };
     walls(q, level(0)).forEach(function (x) { wall(x, keep, watch, M); });
     if (q.deg === 1) shape(heights(q), keep, [{ op: '!=', f: q.c[1] }].concat(watch), M);
     if (q.deg === 2) branches(q).forEach(function (F) {
@@ -705,7 +711,7 @@
   }
   function shape(F, keep, watch, M) {
     far(F).forEach(function (path) {
-      path = calmed(path, keep, M);
+      path = calmed(path, keep, watch, M);
       var list = cuts(path, keep.concat(watch)), n = path.pts.length - 1, at = {};
       list.forEach(function (c) { at[c.s] = c.P[0]; });
       function stop(s, way) {
@@ -729,22 +735,77 @@
       });
     });
   }
-  var NEAR = 200;
-  /** sin x: далеко від нуля проби вже не встигають за хвилями. Тож шлях — лише до ±NEAR, а далі знаємо одне: від waves[0] до waves[1] — безліч разів. */
-  function calmed(path, keep, M) {
-    var P = path.pts, off = P.filter(function (p) { return Math.abs(p[0]) > NEAR; }), flips = 0;
-    for (var i = 2; i < off.length; i++) if ((off[i][1] > off[i - 1][1]) !== (off[i - 1][1] > off[i - 2][1])) flips++;
-    if (flips < 40) return path;
-    var near = P.filter(function (p) { return Math.abs(p[0]) <= NEAR; }), out = traced(path.F, near), top = extremes(near);
-    var wide = extremes(off.filter(function (p) { return all(keep, p); }));
-    /** Далі від нуля — ще вище: sin x · ln x не має меж. */
-    function grown(w, t) { return Math.abs(w) > 1.01 * Math.abs(t) + 0.01; }
-    M.waves.push([wide[0] < top[0] && grown(wide[0], top[0]) ? -Infinity : wide[0], wide[1] > top[1] && grown(wide[1], top[1]) ? Infinity : wide[1]]);
-    out.from = { x: near[0][0], p: near[0][1] };
-    out.to = { x: near[near.length - 1][0], p: near[near.length - 1][1] };
+
+  /* Хвилі: sin x, x·sin x, 2·sin x + x. Далеко від нуля проби за ними не встигають, тож шлях — лише доти, де вже все
+     сталося, зате густими точками. Про решту знаємо одне з трьох:
+     — крива періодична: корінь в останньому періоді (M.tails) повторюється без кінця;
+     — хвилі ростуть і вгору, і вниз (M.every): кожен рівень перетнуто безліч разів;
+     — інакше (M.loose) таблиці немає, а корені на рівні рахуємо, лише коли далекі хвилі до нього не дістають. */
+  var NEAR = 200, WAVY = 40;
+  function calmed(path, keep, watch, M) {
+    var sides = [-1, 1].map(function (w) {
+      var s = path.pts.filter(function (p) { return p[0] * w > 0; });
+      return w < 0 ? s.reverse() : s;                                                      // від нуля вдалину
+    }), wide = sides.map(function (s) { return s.filter(function (p) { return Math.abs(p[0]) > NEAR; }); });
+    if (bends(wide[0]) + bends(wide[1]) < WAVY) return path;
+    var T = period(path.F), R = sides.map(function (s) { return reach(s, keep.concat(watch), T); });
+    wide.forEach(function (s, i) { distant(s, i ? 1 : -1, R[i], T, keep, M); });
+    return nearby(path, -R[0], R[1], T ? T / 48 : 0.05);
+  }
+  function bends(P) {
+    return P.reduce(function (n, p, i) { return n + (i > 1 && (p[1] > P[i - 1][1]) !== (P[i - 1][1] > P[i - 2][1]) ? 1 : 0); }, 0);
+  }
+  /** Доки вести шлях у цей бік: три періоди й усі місця, де якась з умов міняється востаннє (сама умова-хвиля — не рахується). */
+  function reach(side, conds, T) {
+    return conds.reduce(function (r, c) {
+      var st = side.map(function (p) { return state(c, p); }), at = 0, n = 0;
+      st.forEach(function (s, i) { if (i && s !== st[i - 1]) { n++; at = Math.abs(side[i][0]); } });
+      return n < WAVY ? Math.max(r, 1.05 * at) : r;
+    }, T ? Math.max(40, 3.37 * T) : 50);
+  }
+  /** Що знаємо про хвилі далі за R у бік way. */
+  function distant(side, way, R, T, keep, M) {
+    var on = side.filter(function (p) { return all(keep, p); });
+    if (!side.slice(-WAVY).some(function (p) { return on.indexOf(p) >= 0; })) return;       // далі умови не пускають
+    if (T) M.tails.push([way * R, way * (R - 1.01 * T)].sort(function (a, b) { return a - b; }));
+    else if (growing(on)) M.every = true;
+    else M.loose.push(on);
+  }
+  /** Чи що далі, то вище вгору й нижче вниз — у цей самий бік. */
+  function growing(P) {
+    var k = Math.floor(P.length / 3), m = [0, 1, 2].map(function (i) { return extremes(P.slice(i * k, (i + 1) * k)); });
+    return m[0][0] < 0 && m[0][1] > 0 && [1, 2].every(function (i) { return m[i][0] < 1.05 * m[i - 1][0] && m[i][1] > 1.05 * m[i - 1][1]; });
+  }
+  /** Частина шляху від a до b — з кроком h. */
+  function nearby(path, a, b, h) {
+    var P = path.pts.filter(function (p) { return p[0] > a && p[0] < b; }), own = { a: path.pts[0][0] > a, b: path.pts[path.pts.length - 1][0] < b };
+    var from = own.a ? P[0][0] : a, to = own.b ? P[P.length - 1][0] : b;
+    h = Math.max(h, (to - from) / 20000);
+    for (var i = Math.ceil(from / h); (i + 0.37) * h < to; i++) P.push([(i + 0.37) * h, path.F((i + 0.37) * h)]);      // не на круглих числах: там і полюси
+    var out = traced(path.F, P.sort(function (p, q) { return p[0] - q[0]; }));
+    out.from = own.a ? path.from : { x: a, p: path.F(a) };
+    out.to = own.b ? path.to : { x: b, p: path.F(b) };
     return out;
   }
   function extremes(P) { return P.reduce(function (m, p) { return [Math.min(m[0], p[1]), Math.max(m[1], p[1])]; }, [Infinity, -Infinity]); }
+
+  /* Період шукаємо пробами: у задачах це дробові частки π (sin 3x, cos x/2) або самі дроби (sin πx). */
+  var PERIODS = [];
+  [Math.PI, 1].forEach(function (unit) { for (var k = 1; k <= 60; k++) for (var m = 1; m <= 12; m++) PERIODS.push(unit * k / m); });
+  PERIODS = PERIODS.sort(function (a, b) { return a - b; }).filter(function (T, i, all) { return !i || T - all[i - 1] > 1e-9; });
+  var PROBES = [0.37, 1.21, -2.6, 5.5, 17.3, -33.1, 71.9, -0.11, 3.97, 8.43, -9.77, 12.05, -14.6, 21.9, -40.3, 2.83];
+  /** Найменший період F; не періодична — 0. */
+  function period(F) {
+    var was = PROBES.map(F);
+    return PERIODS.filter(function (T) {
+      var seen = 0;
+      return PROBES.every(function (x, i) {
+        var v = F(x + T), both = isFinite(v) && isFinite(was[i]);
+        seen += both;
+        return both ? Math.abs(v - was[i]) <= 1e-8 * (1 + Math.abs(v)) : isFinite(v) === isFinite(was[i]);
+      }) && seen > 2;
+    })[0] || 0;
+  }
   /** Вертикаль x: за яких p на ній справджуються умови. */
   function wall(x, keep, watch, M) {
     var line = whole(function (p) { return [x, p]; }), list = cuts(line, keep.concat(watch)), at = { 0: -Infinity };
@@ -764,18 +825,24 @@
   }
 
   var SOME = 12;                       // більше коренів, та ще й далеко від нуля, — їх безліч
-  /** Що рівень p має спільного з кривою: xs — окремі точки, spans — цілі проміжки, many — точок безліч (quick — тоді самих точок не шукаємо). */
+  /** Що рівень p має спільного з кривою: xs — окремі точки, spans — цілі проміжки, many — точок безліч, lost — скільки їх, не знаємо
+      (quick — досить самої кількості). */
   function meet(M, p, quick) {
     function between(s) { return !close(p, s.lo) && !close(p, s.hi) && (s.lo < p) !== (s.hi < p); }
-    var many = M.waves.some(function (w) { return w[0] < p && p < w[1]; });
-    if (many && quick) return { xs: [], spans: [], many: true };
+    if (M.every && quick) return { xs: [], spans: [], many: true };
     var out = endless({
       xs: M.points.filter(function (m) { return close(p, m.p); }).concat(M.walls.filter(between)).map(function (m) { return m.x; })
         .concat(M.pieces.filter(between).map(function (s) { return crossing(s, p); })),
       spans: M.pieces.filter(function (s) { return close(p, s.lo) && close(p, s.hi); }).map(function (s) { return [s.a, s.b]; })
     });
-    out.many = out.many || many;
+    out.tails = M.tails;
+    out.many = out.many || M.every || repeated(out);
+    out.lost = !M.every && M.loose.some(function (side) { var m = extremes(side); return p >= m[0] && p <= m[1]; });
     return out;
+  }
+  /** Чи є корінь в останньому періоді: далі він повторюється без кінця. */
+  function repeated(out) {
+    return out.xs.some(function (x) { return out.tails.some(function (t) { return x >= t[0] && x <= t[1]; }); });
   }
   /** Рівні, на яких відповідь може змінитися. */
   function heightsOf(M) {
@@ -789,7 +856,7 @@
   function across(q, keep, watch) {
     if (q.deg > 2) return q.byX.deg < 3 ? sideways(q.byX, keep, watch) : { levels: null, at: function (p, quick) { return roots(p, q.eq, keep, quick); } };
     var M = chart(q, keep, watch);
-    return { levels: heightsOf(M), at: function (p, quick) { return meet(M, p, quick); } };
+    return { levels: M.loose.length && !M.every ? null : heightsOf(M), at: function (p, quick) { return meet(M, p, quick); } };
   }
   /** x² = a³ − 3a + 2: щодо x рівняння лінійне чи квадратне. Корені — за формулою, а межі знаходимо, ведучи параметр усією прямою. */
   function sideways(X, keep, watch) {
@@ -831,7 +898,8 @@
     return lines.reduce(function (out, l) { return out && l.levels && out.concat(l.levels); }, []);
   }
   function parted(list, sides, p) {
-    var out = { many: sides.some(function (s) { return s.hit.many; }), xs: [], spans: [] }, stops = [];
+    var out = { xs: [], spans: [], tails: [], lost: sides.some(function (s) { return s.hit.lost; }) }, stops = [];
+    sides.forEach(function (s) { out.tails = out.tails.concat(s.hit.tails || []); });
     /** x — на межі умови k. */
     function mark(x, k) {
       var s = stops.filter(function (z) { return close(x, z.x); })[0];
@@ -849,6 +917,7 @@
       if (s.on && list.every(function (c, k) { return s.on[k] ? FITS[c.op].indexOf(0) >= 0 : fits(c, [s.x, p], 1e-9); })) out.xs.push(s.x);
       a = s.x;
     });
+    out.many = repeated(out);
     return out;
   }
 
@@ -889,7 +958,7 @@
   function unique(xs) {
     return xs.sort(function (a, b) { return a - b; }).filter(function (x, i) { return !i || !close(xs[i - 1], x); });
   }
-  function amount(r) { return r.spans.length || r.many ? Infinity : r.xs.length; }
+  function amount(r) { return r.spans.length || r.many ? Infinity : r.lost ? NaN : r.xs.length; }
 
   /** Частини розвʼязку: кожен набір рівнянь — окремо, разом — «або». */
   function parts(S) {
@@ -900,13 +969,13 @@
     });
     return S.parts;
   }
-  /** Розвʼязки на рівні p: n — скільки (Infinity — безліч), xs — окремі, spans — цілі проміжки. */
+  /** Розвʼязки на рівні p: n — скільки (Infinity — безліч, NaN — не порахувати), xs — окремі, spans — цілі проміжки. */
   L.at = function (S, p) { return level0(S, p); };
   function level0(S, p, quick) {
-    var out = { xs: [], spans: [], many: false };
+    var out = { xs: [], spans: [], many: false, lost: !!S.wild };
     parts(S).forEach(function (part) {
       var r = part.at(p, quick);
-      out.xs = out.xs.concat(r.xs); out.spans = out.spans.concat(r.spans); out.many = out.many || r.many;
+      out.xs = out.xs.concat(r.xs); out.spans = out.spans.concat(r.spans); out.many = out.many || r.many; out.lost = out.lost || r.lost;
     });
     out.spans = fused(out.spans, out.xs);
     out.xs = unique(out.xs).filter(function (x) { return !out.spans.some(function (s) { return x >= s[0] - 1e-6 && x <= s[1] + 1e-6; }); });
@@ -929,7 +998,7 @@
    * Порожньо — порахувати не вміємо: краще без таблиці, ніж із неправильною.
    */
   L.counts = function (S) {
-    var found = together(parts(S)), a = -Infinity, spots = [], rows = {};
+    var found = !S.wild && together(parts(S)), a = -Infinity, spots = [], rows = {};
     var levels = found && unique(found.filter(function (p) { return Math.abs(p) < LINE; }));
     if (!levels) return [];
     function put(from, to, p) { var n = level0(S, p, true).n; rows[n] = 1; spots.push({ a: from, b: to, n: n }); }

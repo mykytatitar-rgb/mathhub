@@ -105,6 +105,7 @@ var CODE = {
   './share/engine/constructions.js': '4d6db35f05769086',
   './share/engine/plot.js': '91ab53d12b1b5875',
   './share/engine/solids.js': '032760516abac91e',
+  './share/engine/trig.js': '',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/board.js': '94414c10ba63c1d4',
   './assets/js/fracviz.js': 'd51d9572d57b064e'

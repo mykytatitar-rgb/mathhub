@@ -888,17 +888,6 @@
     }, []);
   };
 
-  /** Усі функції в розпізнаному рукописі (блоки board-latex): і рядками, і посеред тексту. */
-  P.functionsIn = function (blocks) {
-    var out = [];
-    (blocks || []).forEach(function (b) {
-      if (b.kind === 'figure') return;
-      var parts = b.kind === 'math' ? String(b.tex).split(/\\\\/) : (String(b.tex).match(/\$[^$]+\$/g) || []);
-      parts.forEach(function (p) { var ex = P.fromTex(p); if (ex) out.push(ex); });
-    });
-    return out;
-  };
-
   /** Похідна за означенням — саме так, як її показують на уроці. */
   P.slopeAt = function (f, x, h) {
     h = h || 1e-6;

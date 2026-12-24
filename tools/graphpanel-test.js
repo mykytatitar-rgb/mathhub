@@ -11,7 +11,7 @@ var ok = T.ok, same = T.same, scenario = T.scenario;
 
 /* Полотно, що памʼятає, що на ньому малювали. */
 function recorder(log) {
-  return new Proxy({}, {
+  return new Proxy({ bake: undefined }, {                       // bake — позначка стирача, у справжнього полотна її немає
     get: function (t, k) {
       if (k in t) return t[k];
       return function () {
@@ -22,14 +22,16 @@ function recorder(log) {
   });
 }
 
-/* Дошка з відкритою панеллю: ex(i) і name(i) — формула й назва в рядку i, said() — підписи на графіку. */
+/* Дошка з відкритою панеллю: ex(i), name(i), sign(i) — формула, назва й знак у рядку i, said() — підписи на графіку,
+   told(sel) — що написано в частині панелі. */
 function desk() {
   var d = T.desk();
   d.w.V.boardActions['board-graph']();
   function cell(sel) { return function (i) { return d.graph.querySelectorAll('[data-row]')[i].querySelector(sel); }; }
-  d.ex = cell('[data-gex]'); d.name = cell('[data-gname]');
+  d.ex = cell('[data-gex]'); d.name = cell('[data-gname]'); d.sign = cell('[data-gsign]');
+  d.told = function (sel) { var e = d.graph.querySelector(sel); return e ? e.innerHTML.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim() : ''; };
   d.write = function (i, text) { D.type(d.ex(i), text); D.key(d.ex(i), 'Enter'); };
-  d.rows = function () { return d.graph.querySelectorAll('[data-row]').map(function (r, i) { return d.name(i).value + ' = ' + d.ex(i).value; }).join(' | '); };
+  d.rows = function () { return d.graph.querySelectorAll('[data-row]').map(function (r, i) { return (d.name(i).hidden ? '' : d.name(i).value + ' ' + d.sign(i).textContent + ' ') + d.ex(i).value; }).join(' | '); };
   d.it = function () { return d.b.items().filter(function (x) { return x.t === 'f'; }).pop(); };
   d.picture = function () {
     var log = [];
@@ -186,12 +188,117 @@ scenario('«Новий графік» — поруч, а не замість в�
   same(d.b.items().map(function (x) { return x.ex; }).join(), 'x^2,2x', 'на дошці обидва');
 });
 
+/* 23.12: «робити графіки нерівностей також щоб можна було». */
+scenario('Нерівність: друкують, як на папері, або міняють знак дотиком', async function () {
+  var d = desk();
+  function pick(i, s) { D.click(d.sign(i)); D.click(D.button(d.graph.querySelectorAll('[data-row]')[i], s)); }
+  d.write(0, 'y > x^2');
+  same([d.rows(), d.said()].join(' / '), 'y > x^2 | y =  / x | y | y > x²', 'знак — ліворуч від формули, на графіку — так само');
+  D.type(d.ex(1), 'y <= x+2'); D.key(d.ex(1), 'Enter');
+  same([d.rows(), d.it().more[0].op].join(' / '), 'y > x^2 | y ≤ x+2 | y =  / <=', '«<», тоді «=» — це ≤');
+  await d.w.wait(5000);
+  pick(0, '≥');
+  same([d.rows(), d.said().indexOf('y ≥ x²') >= 0, d.graph.querySelectorAll('[data-gsigns]').every(function (e) { return e.hidden; })].join(), 'y ≥ x^2 | y ≤ x+2 | y = ,true,true', 'знак обрали — вибір сховався');
+  d.b.undo(); same(d.rows(), 'y > x^2 | y ≤ x+2 | y = ', 'крок назад — попередній знак');
+  pick(0, '='); same([d.rows(), d.it().op].join('/'), 'y = x^2 | y ≤ x+2 | y = /', 'і назад до звичайної функції');
+  D.click(d.sign(0)); D.click(d.sign(0)); same(d.graph.querySelectorAll('[data-gsigns]')[0].hidden, true, 'передумали — ще один дотик');
+  D.type(d.ex(2), '≥ 1'); same(d.rows(), 'y = x^2 | y ≤ x+2 | y ≥ 1', 'знак на початку формули — теж ліворуч');
+  d = desk(); D.type(d.ex(0), 'a<x'); D.key(d.ex(0), 'Enter');
+  same([d.rows(), d.said()].join(' / '), 'a < x | a =  / a | a < x | x', 'і в площині xOa');
+});
+
+scenario('Рівняння чи нерівність цілком — без «y =»', function () {
+  var d = desk();
+  function err(i) { var e = d.graph.querySelectorAll('[data-gerr]')[i]; return e.hidden ? '' : e.textContent; }
+  d.write(0, 'x^2+y^2 = 9');
+  same([d.rows(), d.sign(0).hidden, d.said()].join(' / '), 'x^2+y^2 = 9 | y =  / true / x | x² + y² = 9 | y', 'назви й знака ліворуч немає — вони вже в рядку');
+  d.ex(0).value = 'x^2+y^2 = '; d.ex(0).fire('input', { bubbles: true }); same([d.said(), err(0)].join('/'), 'x | x² + y² = 9 | y/', 'недописане — на графіку попереднє');
+  D.key(d.ex(0), 'Enter'); ok(err(0), 'Enter — кажемо, чого бракує: ' + err(0));
+  D.type(d.ex(0), 'x^2+y^2 = b'); D.key(d.ex(0), 'Enter'); same(err(0), 'На площині дві літери: x і y, а тут ще b', 'третя літера');
+  D.type(d.ex(0), 'x^2'); same([d.rows(), d.said()].join(' / '), 'y = x^2 | y =  / x | y | y = x²', 'знову звичайна функція — назва повернулась');
+  d = desk(); d.write(0, 'x^2-4x = a'); same(d.rows(), 'x^2-4x = a | a = ', 'у рівнянні a — наступний рядок теж з a');
+  D.type(d.ex(1), 'x+y = 1'); D.key(d.ex(1), 'Enter'); same(err(1), 'На площині дві літери: x і a, а тут ще y', 'і в усіх рядках вісь одна');
+});
+
+/* 23.12 (скрин, №19 КИМ ЕГЭ): «щоб можна було малювати графіки такий завдань, з урахуванням одз і тд». */
+var EGE = ['(log_|x|(x^2-2x-a) - log_|x|(2|x-1|+a))/√(7x-4a) = 0', 'x^2-3x-4 <= 0'];
+scenario('Система з параметром: ОДЗ словами, пряма a = … і скільки розвʼязків за кожного a', function () {
+  var d = desk();
+  EGE.forEach(function (ex, i) { d.write(i, ex); });
+  same(d.graph.querySelectorAll('.graph-chip.is-on').map(function (c) { return c.textContent; }).join(), 'Система,ОДЗ,Координати,Сітка,Числа,Формули', 'рядки разом, ОДЗ і координати — одразу');
+  var dom = d.told('.graph-dom');
+  ok(['x² − 2x − a > 0', 'x ≠ 0', 'x ≠ ±1', '2|x − 1| + a > 0', '7x − 4a > 0', 'x² − 2x − a = 2|x − 1| + a'].every(function (s) { return dom.indexOf(s) >= 0; }), 'ОДЗ — і те, до чого зводиться рівняння: ' + dom);
+  d.press('Скільки розв’язків');
+  var table = d.graph.querySelector('.graph-cnt').querySelectorAll('b').map(function (b) { return b.textContent + ': ' + b.parentNode.querySelectorAll('[data-glev]').map(function (e) { return e.textContent; }).join(', '); }).join(' | ');
+  same(table, 'розв’язків немає: a < −1, a > 1 | 1 розв’язок: a = −1, a ∈ [2 − 2√2; 1] | 3 розв’язки: a ∈ [−78; 2 − 2√2) | 4 розв’язки: a ∈ (−1; −78)', 'відповідь — таблицею');
+  function go(label) { D.click(d.graph.querySelectorAll('[data-glev]').filter(function (e) { return e.textContent === label; })[0]); return d.said().split(' | ').filter(function (s) { return /розв/.test(s); }).join(); }
+  same(go('a = −1'), 'a = −1 · 1 розв’язок', 'торкнулись — пряма стала туди');
+  ok(/^a = −0,9\d? · 4 розв’язки$/.test(go('a ∈ (−1; −78)')), 'чотири корені: ' + d.said().split(' | ').filter(function (s) { return /розв/.test(s); }));
+  same(d.graph.querySelectorAll('[data-glev].is-on').map(function (e) { return e.textContent; }).join(), 'a ∈ (−1; −78)', 'де пряма зараз — видно в таблиці');
+  ok(/^a = 1,\d+ · розв’язків немає$/.test(go('a > 1')) && d.it().lev < d.it().yb, 'і там, де розвʼязків немає, — у межах рамки: ' + d.it().lev);
+  var lev = d.graph.querySelector('[data-gnum="lev"]');
+  D.type(lev, '1/2'); same([d.it().lev, d.graph.querySelector('[data-gnum="lev"]') === lev].join(), '0.5,true', 'число можна й надрукувати');
+  d.press('Пряма a = …'); same([d.it().lev, d.said().indexOf('розв') < 0, !!d.graph.querySelector('[data-gnum="lev"]')].join(), ',true,false', 'прибрали пряму');
+  d.press('Система'); same([d.it().sys, !!d.graph.querySelector('.graph-dom')].join(), '0,false', 'не разом — ОДЗ саме не показуємо');
+});
+
+scenario('Скільки розвʼязків не порахувати точно — так і сказано, а не навмання', function () {
+  var d = desk(); d.write(0, '2sin(x)+x = a'); d.press('Скільки розв’язків');
+  ok(!d.graph.querySelector('[data-glev]') && /пряму/.test(d.told('.graph-cnt')), d.told('.graph-cnt'));
+});
+
+scenario('Кнопки — лише ті, з яких є толк', function () {
+  function chips(exs) { var d = desk(); exs.forEach(function (e, i) { d.write(i, e); }); return d.graph.querySelectorAll('[data-gchip]').map(function (c) { return c.textContent; }).join(', '); }
+  same(chips(['x^2']), 'Перетини з осями, Пряма y = …, Скільки розв’язків, Асимптоти, Похідна f ′, Точка, Дотична, Площа, Прямокутники, Сітка, Числа, Формули', 'функція');
+  same(chips(['√(x-1)']).split(', ')[1], 'ОДЗ', 'з коренем — ще й ОДЗ');
+  same(chips(['x^2+y^2 = 9']), 'Пряма y = …, Скільки розв’язків, Координати, Сітка, Числа, Формули', 'рівняння: ні похідної, ні асимптот');
+  same(chips(['y > x^2', 'y <= x+2']), 'Система, Пряма y = …, Скільки розв’язків, Координати, Сітка, Числа, Формули', 'дві нерівності — разом чи окремо');
+});
+
+scenario('ОДЗ звичайної функції: увімкнули — заштриховано й написано', function () {
+  var d = desk(); d.write(0, '√(x-1)+1/(x-3)');
+  same(!!d.graph.querySelector('.graph-dom'), false, 'само не зʼявляється');
+  d.press('ОДЗ'); same([d.it().odz, d.told('.graph-dom')].join(), '1,ОДЗ: x ≥ 1; x ≠ 3', 'умови — словами');
+  d.press('ОДЗ'); same([d.it().odz, !!d.graph.querySelector('.graph-dom')].join(), '0,false', 'і прибрати');
+});
+
+scenario('Порожня панель показує, що вміє: приклад — одним дотиком на дошці', function () {
+  var d = desk(), eg = d.graph.querySelectorAll('[data-geg]');
+  ok(eg.length >= 3 && eg.some(function (b) { return /[>≤]/.test(b.textContent); }) && eg.some(function (b) { return /a/.test(b.textContent); }), 'приклади: ' + eg.map(function (b) { return b.textContent; }).join(' · '));
+  D.click(eg[0]);
+  same([d.b.items().length, d.graph.querySelectorAll('[data-geg]').length, d.w.focused() === d.ex(1)].join(), '1,0,true', 'натиснули — графік є, приклади сховались, курсор — у новому рядку');
+});
+
+scenario('«Точно…» — з нерівністю чи системою теж працює: формул там немає, вони в панелі', function () {
+  var d = desk(); EGE.forEach(function (ex, i) { d.write(i, ex); });
+  d.w.V.boardActions['board-plane']();
+  same(!!d.w.win.find('[name="ex"]'), false, 'поля формули немає');
+  D.type(d.w.win.find('[name="xb"]'), '6'); d.w.win.press('Застосувати');
+  same([d.it().xb, d.it().ex === EGE[0], d.it().more.length].join(), '6,true,1', 'межі змінили, система та сама');
+  d = desk(); d.write(0, 'x^2'); d.w.V.boardActions['board-plane']();
+  D.type(d.w.win.find('[name="yb"]'), '20'); d.w.win.press('Застосувати');
+  same([d.it().yb, d.it().ex, d.w.toasts.join()].join('/'), '20/x^2/', 'і у звичайної функції: точок січної на ній ще немає, та межам це не заважає');
+  function put(fields) {
+    d.w.toasts.length = 0; d.w.V.boardActions['board-plane']();
+    Object.keys(fields).forEach(function (k) { D.type(d.w.win.find('[name="' + k + '"]'), fields[k]); });
+    d.w.win.press('Застосувати');
+    var it = d.it(), open = d.w.win.isOpen(); if (open) d.w.win.press('Скасувати');
+    return [it.ex, it.xa, it.xb, it.ya, it.yb, it.p1, it.p2, it.ia, it.ib].join(' ') + (open ? ' ' + d.w.toasts.join() : '');
+  }
+  same(put({ ex: 'x^3', xa: '-2', xb: '4', p1: '-9', p2: '3', ia: '', ib: '7' }), 'x^3 -2 4 ' + d.it().ya + ' 20 -2 3 -2 4', 'формула й точки; за край вікна точка не виходить, порожній край площі — край вікна');
+  var kept = put({});
+  [[{ xb: '-3' }, 'По x'], [{ yb: '-99' }, 'По y'], [{ p2: 'два' }, 'x₁ і x₂'], [{ ex: 'x^' }, '']].forEach(function (c) {
+    var got = put(c[0]); ok(got.indexOf(kept + ' err: ' + c[1]) === 0 && got.length > kept.length + 8, 'не те число — пояснили й нічого не змінили: ' + got.slice(kept.length));
+  });
+  same(put({ ex: '' }).split(' ')[0], '', 'порожня формула — самі осі');
+});
+
 /* 22.12 (скрини): «функція перетини нічого не змінює». */
 scenario('Кожна кнопка під формулами щось робить, а вдруге — повертає, як було', function () {
-  [['x^2 - x - 1'], ['x^2', 'x+2']].forEach(function (exs) {
+  [['x^2 - x - 1'], ['x^2', 'x+2'], ['y > x^2', 'y <= x+2'], ['√(x+a) = x']].forEach(function (exs) {
     var d = desk(), dead = [], stuck = [];
     exs.forEach(function (ex, i) { d.write(i, ex); });
-    function look() { return JSON.stringify(d.picture()) + d.graph.querySelectorAll('.graph-asy').map(function (e) { return e.textContent; }).join(); }
+    function look() { return JSON.stringify(d.picture()) + d.graph.querySelectorAll('.graph-asy, .graph-cnt').map(function (e) { return e.textContent; }).join(); }
     var was = look(), names = d.graph.querySelectorAll('[data-gchip]').map(function (c) { return c.textContent; });
     names.forEach(function (n) {
       d.press(n); if (look() === was) dead.push(n);
@@ -258,6 +365,35 @@ scenario('«Точка» — без дотичної й з координата�
   ok(/^\(2,\d+; −?\d/.test(d.said()), 'формулу змінили, за x = 1 кривої вже немає — точка там, де вона є: ' + d.said());
   d.press('Новий графік'); d.write(0, 'ln(x-3)'); d.press('Точка');
   ok(/^\(3,\d+; −?\d/.test(d.said()), 'і вперше вмикають — теж там: ' + d.said());
+});
+
+/* 23.12: умова №19 лежала на дошці скрином. Розпізнавач (функція board-latex) тут підставний: відповідає тим, що дасть сценарій. */
+scenario('Умова картинкою → її графік поруч; рукописна формула — так само', async function () {
+  var d = T.desk(), asked = [], reply;
+  d.w.screen.Cloud.request = function (path) { asked.push(path); return Promise.resolve(reply); };
+  function said(blocks) { reply = { ok: true, status: 200, json: function () { return Promise.resolve({ lang: 'uk', title: '', blocks: blocks }); } }; }
+  function put(o) { var it = Object.assign({ id: 'it' + d.b.items().length, a: [100, 100, 500, 300] }, o); d.b.slide.items.push(it); d.b.setSelection([it]); d.b.changed(); return it; }
+  function button(title) { return D.button(d.bar, title); }
+  async function graph() { d.w.toasts.length = 0; d.w.V.boardActions['board-ink-graph'](); await T.settle(); await T.settle(); return d.b.items().filter(function (x) { return x.t === 'f'; }); }
+  put({ t: 'i', k: 'photo' });
+  same([!!button('Графік за умовою з картинки'), !!button('Графік за написаною формулою')].join(), 'true,false', 'на картинці — кнопка про умову');
+  said([{ kind: 'text', tex: 'При каждом $a$ решите систему' }, { kind: 'math', tex: '\\begin{cases} x^2-2x = a \\\\ x^2-3x-4 \\leqslant 0 \\end{cases}' }]);
+  var got = await graph();
+  same([asked.join(), got.length, d.w.screen.Board.graphFns(got[0]).map(function (f) { return f.ex; }).join(' ; '), d.w.toasts.length].join(' / '), '/functions/v1/board-latex / 1 / x^2-2x = a ; x^2-3x-4 ≤ 0 / 0', 'обидва рядки системи — на одній площині');
+  ok(got[0].a[0] > 500, 'поруч з умовою, а не на ній: від ' + got[0].a[0]);
+  d.b.setSelection([d.b.items()[0]]); said([{ kind: 'text', tex: 'Знайдіть $x$, якщо $x^2 = 4$' }]); got = await graph();
+  same([got.length, d.w.toasts.length].join(), '1,1', 'малювати нічого — пояснили: ' + d.w.toasts.join());
+  var ink = put({ t: 'p', d: [600, 100, 700, 140], w: 3, c: '#000' });
+  same([!!button('Графік за умовою з картинки'), !!button('Графік за написаною формулою')].join(), 'false,true', 'на рукописі — своя кнопка, одна');
+  said([{ kind: 'math', tex: 'y > x^2' }]); var lands; d.w.screen.Cloud.request = function () { return new Promise(function (r) { lands = function () { r(reply); }; }); };
+  got = await graph();
+  same([got.length, d.bar.querySelectorAll('.sel-bar__spin').length, d.bar.querySelectorAll('[data-act="board-ink-graph"]').length].join(), '1,1,0', 'поки читається — крутиться, вдруге не натиснеш');
+  lands(); await T.settle(); await T.settle(); got = d.b.items().filter(function (x) { return x.t === 'f'; });
+  same(d.b.selection[0] === got[1], true, 'прочитано — виділено вже графік, його й правити');
+  d.b.setSelection([ink]); d.b.changed();
+  same([d.bar.querySelectorAll('.sel-bar__spin').length, !!button('Графік за написаною формулою')].join(), '0,true', 'а кнопка рукопису знову на місці');
+  same(JSON.stringify([got.length, got[1].ex, got[1].op]), '[2,"x^2",">"]', 'нерівність від руки — нерівністю, а не функцією');
+  ['tx', 'm', 'sc'].forEach(function (k) { var o = { t: 'i', k: 'pic' }; o[k] = 'щось'; put(o); same(!!button('Графік за умовою з картинки'), false, 'набране, відео, сцена — не умова: ' + k); });
 });
 
 scenario('Точку котять — учневі живим каналом; з прихованого слайда — ні', async function () {

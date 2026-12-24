@@ -1237,27 +1237,47 @@
 .graph-row .input { flex: 1; min-width: 0; padding: 8px 10px; font-size: 16px; }
 .graph-row__c { width: 18px; height: 18px; flex: none; border: 0; border-radius: 50%; cursor: pointer; padding: 0; }
 .graph-row__y, .graph-row__n { font: 650 15px/1.2 "Source Serif 4", Georgia, serif; color: var(--ink-2); }
+/* знак — кнопка: дотик розкриває =, <, ≤, >, ≥ */
+.graph-row__y { flex: none; min-width: 30px; height: 32px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; font-size: 18px; cursor: pointer; }
+.graph-signs { flex-basis: 100%; display: flex; gap: 5px; }
+.graph-signs button { flex: 1; height: 36px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink);
+  font: 650 19px/1 "Source Serif 4", Georgia, serif; cursor: pointer; }
+@media (hover: hover) { .graph-row__y:hover, .graph-signs button:hover, .graph-cnt button:hover { background: var(--blue-50); border-color: var(--blue-300); } }
 .graph-row__n { field-sizing: content; min-width: 24px; max-width: 58px; padding: 5px 4px; text-align: center;
   border: 0; border-bottom: 1px dashed var(--line); border-radius: 6px 6px 0 0; background: none; }
 .graph-row__n:hover, .graph-row__n:focus { background: var(--blue-50); outline: none; }
 .graph-row__err { flex-basis: 100%; padding-left: 25px; font-size: 12px; color: var(--red-ink); }
 .graph-row [hidden], .graph-row__err[hidden] { display: none; }
-/* усі клавіші — одним рядком: під ними на ноутбуці мають бути видні й кнопки «Точка», «Перетини»… */
-.graph-keys { display: flex; gap: 3px; }
-.graph-keys button { flex: 1 0 auto; padding: 7px 3px; border: 0; border-radius: 8px; background: var(--blue-50); color: var(--ink-2);
+/* клавіші — двома рядками по сім: під ними на ноутбуці мають бути видні й кнопки «Точка», «Перетини»… */
+.graph-keys { display: flex; flex-wrap: wrap; gap: 3px; }
+.graph-keys button { flex: 1 0 12%; padding: 7px 3px; border: 0; border-radius: 8px; background: var(--blue-50); color: var(--ink-2);
   font: inherit; font-size: 13px; line-height: 1; font-weight: 600; cursor: pointer; }
 .graph-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .graph-chip { border: 1px solid var(--line); background: #fff; color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600;
   padding: 6px 11px; border-radius: 999px; cursor: pointer; }
 .graph-chip.is-on { background: var(--violet-bg); border-color: transparent; color: #5B3FD6; }
+.graph-eg { margin-top: 8px; }
 .graph-new { margin-top: 12px; }
 .graph-asy { margin-top: 10px; font-size: 13px; line-height: 1.5; }
 .graph-asy > div { display: flex; gap: 8px; margin-top: 4px; }
 .graph-asy i { width: 9px; height: 9px; flex: none; margin-top: 6px; border-radius: 50%; }
+/* ОДЗ словами й таблиця «скільки розв’язків»: це читають уголос на уроці — темно й велико */
+.graph-dom, .graph-cnt { margin-top: 12px; font-size: 15px; font-weight: 500; line-height: 1.6; color: var(--ink); }
+.graph-dom > div { display: flex; gap: 8px; }
+.graph-dom > div + div { margin-top: 8px; }
+.graph-dom > div > i { width: 9px; height: 9px; flex: none; margin-top: 8px; border-radius: 50%; }
+.graph-dom p, .graph-cnt p { margin: 4px 0 0; }
+.graph-cnt > div { padding: 7px 0; border-top: 1px solid var(--line); }
+.graph-cnt > div > b { display: block; margin-bottom: 5px; font-weight: 650; }
+.graph-cnt > div > span { display: flex; flex-wrap: wrap; gap: 5px; }      /* лише рядок кнопок: дроби всередині — теж зі span */
+.graph-cnt button { padding: 5px 9px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink);
+  font: inherit; cursor: pointer; }
+.graph-cnt button.is-on { background: var(--green-bg); border-color: var(--green); }
 .graph-area { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; }
 [data-gtools] > .graph-area:first-child { margin-top: 0; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
 [data-gtools] > .graph-area:first-child .btn { padding: 6px 8px; white-space: nowrap; }
-.graph-area label { display: flex; align-items: center; gap: 6px; flex: 1; }
+.graph-area label { display: flex; align-items: center; gap: 6px; flex: 1; white-space: nowrap; }
 .graph-area .w-range { flex: 1; }
 .graph-area .btn { padding: 6px 9px; }
 .graph-area .input { width: 100%; min-width: 0; padding: 6px 8px; text-align: center; }

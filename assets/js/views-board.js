@@ -3419,6 +3419,27 @@
         icon('checklist', 16) + '</button>';
   }
 
+  /* Кнопка, за якою дошку читає Claude: поки читає — крутиться, повторний дотик нічого не шле. */
+  function readerButton(act, title, label, kind) {
+    return '<button class="sel-bar__btn' + (kind || '') + (typesetBusy ? ' is-busy" disabled' : '"') + ' data-act="' + act + '" title="' + title + '">' +
+      (typesetBusy ? '<span class="sel-bar__spin"></span>' : label) + '</button>';
+  }
+  /** Рукопис → охайний напис його кольором, друкований слайд Beamer чи графік; умова на картинці → графік; готовий напис чи слайд — поправити, файл .tex. */
+  function readerButtons(sel) {
+    var ink = sel.some(function (i) { return i.t === 'p'; }), ready = ink && !typesetBusy, tx = sel.some(function (i) { return i.t === 'i' && i.tx; });
+    var photo = !ink && sel.some(function (i) { return i.t === 'i' && i.k && !i.tx && !i.m && !i.sc; });
+    var out = [
+      [ready, readerButton('board-calligraphy', 'Каліграфія — переписати розбірливо й охайно',
+        '<b style="font-family:\'Segoe Print\',\'Segoe Script\',cursive;font-size:13px;font-weight:600">Аа</b>', ' sel-bar__btn--tex')],
+      [ink, readerButton('board-typeset', 'Друкований вигляд — слайд LaTeX Beamer', '<b>T<sub>E</sub>X</b>', ' sel-bar__btn--tex')],
+      [ready, readerButton('board-ink-graph', 'Графік за написаною формулою', icon('graph', 16))],
+      [photo, readerButton('board-ink-graph', 'Графік за умовою з картинки', icon('graph', 16))],
+      [tx && sel.length === 1, '<button class="sel-bar__btn" data-act="board-tx-edit" title="Поправити напис">' + icon('edit', 16) + '</button>'],
+      [tx, '<button class="sel-bar__btn" data-act="board-tex" title="Завантажити файл Beamer (.tex)">' + icon('download', 16) + '</button>']
+    ].filter(function (b) { return b[0]; }).map(function (b) { return b[1]; }).join('');
+    return out && out + '<span class="sel-bar__sep"></span>';
+  }
+
   function updateSelBar() {
     if (!cur) return;
     var bar = document.querySelector('[data-sel-bar]');
@@ -3619,34 +3640,7 @@
         : '');
     if (rotBtns) rotBtns += '<span class="sel-bar__sep"></span>';
 
-    /* Рукопис → друкований слайд Beamer; а зі слайдів — файл .tex.
-       Поки Claude читає, кнопка крутиться: повторний дотик нічого не шле. */
-    var hasInk = e.selection.some(function (i) { return i.t === 'p'; });
-    var hasTx = e.selection.some(function (i) { return i.t === 'i' && i.tx; });
-    var typesetBtns =
-      // каліграфія: рукопис → охайний напис кольором рукопису, на тому самому місці
-      (hasInk && !typesetBusy
-        ? '<button class="sel-bar__btn sel-bar__btn--tex" data-act="board-calligraphy" ' +
-            'title="Каліграфія — переписати розбірливо й охайно">' +
-            '<b style="font-family:\'Segoe Print\',\'Segoe Script\',cursive;font-size:13px;font-weight:600">Аа</b></button>'
-        : '') +
-      (hasInk
-        ? '<button class="sel-bar__btn sel-bar__btn--tex' + (typesetBusy ? ' is-busy' : '') +
-          '" data-act="board-typeset" title="Друкований вигляд — слайд LaTeX Beamer"' +
-          (typesetBusy ? ' disabled' : '') + '>' +
-          (typesetBusy ? '<span class="sel-bar__spin"></span>' : '<b>T<sub>E</sub>X</b>') + '</button>' +
-          (typesetBusy ? '' : '<button class="sel-bar__btn" data-act="board-ink-graph" title="Графік за написаною формулою">' + icon('graph', 16) + '</button>')
-        : '') +
-      // готовий напис чи слайд — поправити вручну
-      (hasTx && e.selection.length === 1
-        ? '<button class="sel-bar__btn" data-act="board-tx-edit" title="Поправити напис">' +
-          icon('edit', 16) + '</button>'
-        : '') +
-      (hasTx
-        ? '<button class="sel-bar__btn" data-act="board-tex" title="Завантажити файл Beamer (.tex)">' +
-          icon('download', 16) + '</button>'
-        : '') +
-      (hasInk || hasTx ? '<span class="sel-bar__sep"></span>' : '');
+    var typesetBtns = readerButtons(e.selection);
 
     var delBtn =
       '<button class="sel-bar__btn sel-bar__btn--danger" data-act="board-delete" title="Видалити (Delete)">' +
@@ -4208,7 +4202,7 @@
     console.warn('рукопис', err);
   }
 
-  /** Написане від руки «y = x²» → графік поруч. Рукопис лишається. */
+  /** Написане від руки «y = x²» чи умова на картинці (система з параметром теж) → графік поруч. Саме виділене лишається. */
   function inkGraph() {
     if (!cur || typesetBusy) return;
     var e = cur.engine, sel = e.selection.slice(), near = e.selectionBounds(), slideRef = e.slide;
@@ -4218,8 +4212,8 @@
     updateSelBar();
     recognize(sel).then(function (slide) {
       if (!cur || cur.engine.slide !== slideRef) return;
-      var exs = Plot.functionsIn(slide.blocks);
-      if (!exs.length) { U.toast('У виділеному не видно формули на зразок y = x² + 1', 'err'); return; }
+      var exs = PlaneSys.rowsIn(slide.blocks);
+      if (!exs.length) { U.toast('У виділеному не видно ні формули на зразок y = x² + 1, ні рівняння чи нерівності з двома літерами', 'err'); return; }
       GraphPanel.fromInk(exs, near);
     }).catch(recognizeFailed).then(function () {
       typesetBusy = false;
@@ -5630,6 +5624,7 @@
   }
 
   function planeDialog(it) {
+    var first = Board.graphFns(it)[0], own = !first || !(first.rel || first.op);      // нерівності й рівняння правлять у панелі «Графік»
     function chk(name, on, label) {
       return '<label class="check"><input type="checkbox" name="' + name + '"' +
         (on ? ' checked' : '') + '><span>' + label + '</span></label>';
@@ -5640,9 +5635,9 @@
       sub: 'формула, вікно й що показувати',
       wide: true,
       body:
-        C.field('Формула f(x)', C.input('ex', it.ex == null ? 'x^2' : it.ex, 'inputmode="text"'),
+        (own ? C.field('Формула f(x)', C.input('ex', it.ex == null ? 'x^2' : it.ex, 'inputmode="text"'),
           'Можна писати як звично: x^2-3x+1, 2sin(x), sqrt(x), 1/x') +
-        '<div data-plane-check style="margin:-4px 0 14px;line-height:1.5"></div>' +
+        '<div data-plane-check style="margin:-4px 0 14px;line-height:1.5"></div>' : '') +
 
         '<div class="board-opts__label" style="margin:6px 0 8px">Вікно</div>' +
         '<div class="field-row field-row--4">' +
@@ -5654,8 +5649,8 @@
 
         '<div class="board-opts__label" style="margin:6px 0 8px">Точки на графіку</div>' +
         '<div class="field-row field-row--3">' +
-          C.field('x₁', C.input('p1', it.p1, 'inputmode="text"')) +
-          C.field('x₂', C.input('p2', it.p2, 'inputmode="text"')) +
+          C.field('x₁', C.input('p1', Board.planePoints(it)[0], 'inputmode="text"')) +
+          C.field('x₂', C.input('p2', Board.planePoints(it)[1], 'inputmode="text"')) +
           C.field('', '<div class="field__hint" style="padding-top:9px">Точки ' +
             'можна просто тягнути мишею на самій площині.</div>') +
         '</div>' +
@@ -5682,14 +5677,14 @@
       onMount: function (root) {
         var box = root.querySelector('[data-plane-check]');
         function refresh() {
-          var v = C.readForm(root);
-          var r = window.Plot ? Plot.compile(v.ex) : { err: 'Модуль формул не завантажився' };
+          var r = formula(C.readForm(root).ex);
           box.innerHTML = r.err
             ? '<span style="color:var(--red-ink)">' + U.esc(r.err) + '</span>'
             : '<span class="muted">Формула читається: f(1) = ' +
               U.esc(String(Math.round(r.f(1) * 1000) / 1000)) + ', f(2) = ' +
               U.esc(String(Math.round(r.f(2) * 1000) / 1000)) + '</span>';
         }
+        if (!own) return;
         var inp = root.querySelector('[name="ex"]');
         inp.addEventListener('input', refresh);
         refresh();
@@ -5698,36 +5693,35 @@
         { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
         { label: 'Застосувати', kind: 'btn--primary', act: 'save', icon: 'check',
           onClick: function (root) {
-            var v = C.readForm(root);
-            var r = window.Plot ? Plot.compile(v.ex) : { err: 'Модуль формул не завантажився' };
-            if (r.err && String(v.ex).trim()) { U.toast(r.err, 'err'); return false; }      // порожньо — самі осі
-
-            var xa = numValue(v.xa), xb = numValue(v.xb);
-            var ya = numValue(v.ya), yb = numValue(v.yb);
-            if (!(xb > xa)) { U.toast('По x: «до» має бути більше за «від»', 'err'); return false; }
-            if (!(yb > ya)) { U.toast('По y: «до» має бути більше за «від»', 'err'); return false; }
-
-            var p1 = numValue(v.p1), p2 = numValue(v.p2);
-            if (isNaN(p1) || isNaN(p2)) { U.toast('x₁ і x₂ мають бути числами', 'err'); return false; }
+            var v = C.readForm(root), n = planeNumbers(v), ex = own ? v.ex : it.ex;
+            var err = own && ex ? formula(ex).err || n.err : n.err;      // порожньо — самі осі
+            if (err) { U.toast(err, 'err'); return false; }
 
             cur.engine.snapshot();
-            it.ex = String(v.ex).trim();
-            if (it.xa !== xa || it.xb !== xb || it.ya !== ya || it.yb !== yb) it.auto = 0;
-            it.xa = xa; it.xb = xb; it.ya = ya; it.yb = yb;
-            it.p1 = Math.max(xa, Math.min(xb, p1));
-            it.p2 = Math.max(xa, Math.min(xb, p2));
-            if (v.pts && (v.sec || v.quot || v.hlab)) it.one = 0;      // січній потрібні обидві точки
+            it.ex = ex;
+            if (PLANE_EDGES.some(function (k) { return it[k] !== n[k]; })) it.auto = 0;
+            PLANE_EDGES.concat('p1', 'p2', 'ia', 'ib').forEach(function (k) { it[k] = n[k]; });
+            if (v.pts && ['sec', 'quot', 'hlab'].some(function (k) { return v[k]; })) it.one = 0;      // січній потрібні обидві точки
             ['grid', 'nums', 'pts', 'hlab', 'sec', 'tan', 'quot', 'integ', 'live'].forEach(function (k) {
               it[k] = v[k] ? 1 : 0;
             });
-
-            var ia = numValue(v.ia), ib = numValue(v.ib);
-            it.ia = isNaN(ia) ? xa : Math.max(xa, Math.min(xb, ia));
-            it.ib = isNaN(ib) ? xb : Math.max(xa, Math.min(xb, ib));
             cur.engine.changed();
           } }
       ]
     });
+  }
+  var PLANE_EDGES = ['xa', 'xb', 'ya', 'yb'];
+  function formula(ex) { return window.Plot ? Plot.compile(ex) : { err: 'Модуль формул не завантажився' }; }
+  /** Числа з вікна «Координатна площина»: межі, точки й площа — у межах x; err — чого бракує. */
+  function planeNumbers(v) {
+    var n = {};
+    function within(k, dflt) { var x = numValue(v[k]); return isNaN(x) ? dflt : Math.max(n.xa, Math.min(n.xb, x)); }
+    PLANE_EDGES.forEach(function (k) { n[k] = numValue(v[k]); });
+    n.p1 = within('p1', NaN); n.p2 = within('p2', NaN);
+    n.ia = within('ia', n.xa); n.ib = within('ib', n.xb);
+    n.err = !(n.xb > n.xa) ? 'По x: «до» має бути більше за «від»' : !(n.yb > n.ya) ? 'По y: «до» має бути більше за «від»' :
+      isNaN(n.p1 + n.p2) ? 'x₁ і x₂ мають бути числами' : '';
+    return n;
   }
 
   /**

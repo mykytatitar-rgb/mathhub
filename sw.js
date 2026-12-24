@@ -72,6 +72,7 @@ var CODE = {
   './assets/js/views-schedule.js': '3276c2d0a745c7ed',
   './assets/js/views-student.js': '2c3fff3214998ad4',
   './assets/js/graphpanel.js': '695299cb60f92f9f',
+  './assets/js/trigpanel.js': '',
   './assets/js/figures.js': 'eb8e526923e1b6be',
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
@@ -108,6 +109,7 @@ var CODE = {
   './share/engine/locus.js': 'ce2f2d52c6c59e7d',
   './share/engine/planesys.js': 'bb96ac578fa4ef8a',
   './share/engine/solids.js': '032760516abac91e',
+  './share/engine/trig.js': '',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/board.js': 'cb8916debbfd09d5',
   './assets/js/fracviz.js': 'd51d9572d57b064e'

@@ -12,6 +12,7 @@
      {t:'g', c, w, sh:'hex', f:fill, a:[…]}      — геометрична фігура
      {t:'x', c, s, p:[x,y], v:'текст'}           — напис
      {t:'i', k:'img_…', r:aspect, a:[…]}         — картинка
+     {t:'u', th, fn:['sin'], gr, ang, val, full, a:[…]} — тригонометричне коло з графіком (trig.js)
      ============================================================ */
 
   var MIN_SCALE = 0.02, MAX_SCALE = 32;   // від 2% до 3200%
@@ -3017,6 +3018,8 @@
       return;
     }
 
+    if (it.t === 'u') { if (window.Trig) Trig.draw(ctx, it, scale || 1); return; }
+
     /* Геометрична точка. */
     if (it.t === 'o') {
       var pp = window.Points ? Points.at(it, drawMap) : (it.p || null);
@@ -4063,7 +4066,7 @@
   /* Обʼєкти зі своїми маркерами розміру (кути рамки, кінці лінії, вершини).
      Решту — насамперед рукописний штрих — один виділений обʼєкт масштабує
      тією самою рамкою, що й група: інакше його не було як збільшити. */
-  var OWN_RESIZE = { o: 1, l: 1, a: 1, n: 1, r: 1, e: 1, i: 1, g: 1, s: 1, f: 1, x: 1, q: 1 };
+  var OWN_RESIZE = { o: 1, l: 1, a: 1, n: 1, r: 1, e: 1, i: 1, g: 1, s: 1, f: 1, x: 1, q: 1, u: 1 };
   var NO_SCALE = { c: 1, d: 1 };
 
   Board.prototype._framed = function () {
@@ -4518,7 +4521,7 @@
       var q0 = arcAt(it, it.a0), q1 = arcAt(it, it.a0 + it.s), qm = arcAt(it, it.a0 + it.s / 2);
       return [{ id: 'q0', x: q0[0], y: q0[1] }, { id: 'q1', x: q1[0], y: q1[1] }, { id: 'qr', x: qm[0], y: qm[1] }];
     }
-    if (it.t === 'r' || it.t === 'e' || it.t === 'i' || it.t === 'g') {
+    if (it.t === 'r' || it.t === 'e' || it.t === 'i' || it.t === 'g' || it.t === 'u') {
       var a = it.a;
       var box = [
         { id: 'nw', x: a[0], y: a[1] }, { id: 'ne', x: a[2], y: a[1] },
@@ -4612,25 +4615,36 @@
     if (!this.opts.onRoll || this._rollSend) return;
     this._rollSend = setTimeout(function () {
       self._rollSend = null;
-      var m = { sl: self.slide && self.slide.id, id: it.id, x: it.p1, f: it.pf || 0 };
-      if (typeof it.lev === 'number') m.p = it.lev;
-      if (m.sl) self.opts.onRoll(m);
+      var x = self.items().filter(function (y) { return y.id === it.id; })[0];      // крок назад міг підмінити обʼєкт
+      if (x) self.opts.onRoll(Object.assign({ sl: self.slide.id, id: x.id }, LIVE[x.t].say(x)));
     }, 70);
   };
 
-  /** Репетитор котить точку чи тягне рівень: показати їх там. Це не правка — в історію й на сервер не йде. */
+  /* Що ведуть рукою: тип обʼєкта → say — що про це їде учневі, take — поставити так само там (false — чисел немає). */
+  var LIVE = {
+    f: {
+      say: function (it) { return Object.assign({ x: it.p1, f: it.pf || 0 }, typeof it.lev === 'number' ? { p: it.lev } : {}); },
+      take: function (it, m) {
+        var x = parseFloat(m.x), p = parseFloat(m.p);
+        if (isFinite(x)) { it.p1 = x; it.pf = Number(m.f) || 0; }
+        if (isFinite(p)) it.lev = p;
+        return isFinite(x) || isFinite(p);
+      }
+    },
+    u: {
+      say: function (it) { return { th: it.th }; },
+      take: function (it, m) { var th = parseFloat(m.th); if (isFinite(th)) it.th = th; return isFinite(th); }
+    }
+  };
+
+  /** Репетитор котить точку, тягне рівень, веде точку колом: показати це там. Не правка — в історію й на сервер не йде. */
   Board.prototype.showRoll = function (m) {
     var here = m && this.slide && m.sl === this.slide.id;
-    var it = here && this.items().filter(function (x) { return x.t === 'f' && x.id === m.id; })[0];
-    if (it && putRoll(it, m) && !this.draft) this.render();            // саме пише — перемалюється разом зі штрихом
+    var it = here && this.items().filter(function (x) { return x.id === m.id && LIVE[x.t]; })[0];
+    if (!it || !LIVE[it.t].take(it, m)) return;
+    if (m.from != null) this._spinFrom(it, Number(m.from));      // коло: їде туди сама (turnTrig)
+    if (!this.draft) this.render();                              // саме пише — перемалюється разом зі штрихом
   };
-  /** Точку й рівень — туди, де вони в репетитора; false — чисел у повідомленні немає. */
-  function putRoll(it, m) {
-    var x = parseFloat(m.x), p = parseFloat(m.p);
-    if (isFinite(x)) { it.p1 = x; it.pf = Number(m.f) || 0; }
-    if (isFinite(p)) it.lev = p;
-    return isFinite(x) || isFinite(p);
-  }
 
   /**
    * Що на площині hit можна вести, взявши тут (w): 'flev' — рівень a = …, 'fx1' — точку (береться й сама крива); нічого — ''.
@@ -4660,9 +4674,33 @@
     return true;
   };
 
-  /** Маркер, за який тягнуть, — під руку; free — без прилипання. */
-  Board.prototype._dragHandle = function (w, free) {
+  /** За що взяли тригонометричне коло hit тут (w): 'circle', 'graph'; '' — за весь малюнок або це не воно. */
+  Board.prototype._turnAt = function (w, hit) {
+    if (!window.Trig || !hit || hit.t !== 'u' || (this.selection.length > 1 && this.selection.indexOf(hit) >= 0)) return '';
+    return Trig.grab(hit, w.x, w.y, (this._coarse ? 28 : 18) / this.scale);
+  };
+
+  /** Натиснули на точку кола чи його графіка: далі вона йде за рукою, а сам малюнок стоїть. */
+  Board.prototype._startTurn = function (e, w) {
+    var it = e.shiftKey || e.button !== 0 ? null : this._hitTest(w.x, w.y), how = this._turnAt(w, it);
+    if (!how) return false;
+    this.setSelection([it]);
+    this.snapshot();
+    this._resize = { id: 'th', item: it, how: how, t0: Trig.layout(it).t0, first: true };
+    this._dragHandle(w, false, e.altKey);
+    this.render();
+    return true;
+  };
+
+  /** Маркер, за який тягнуть, — під руку; free — без прилипання (у кола вільно з Alt). */
+  Board.prototype._dragHandle = function (w, free, alt) {
     var rz = this._resize, it = rz.item, rot = it.rot || 0;
+    if (rz.how) {
+      it.th = Trig.drag(it, rz.how, w.x, w.y, { px: 1 / this.scale, free: alt, t0: rz.t0, first: rz.first });
+      rz.first = false;
+      this._rolled(it);
+      return;
+    }
     if (rz.id === 'flev') { slideLevel(it, w.y + rz.dy, 1 / this.scale, free); this._rolled(it); }
     else if (rz.id === 'fx1' && it.one) { rollPoint(it, w.x, w.y, 1 / this.scale, free); this._rolled(it); }
     else resizeByHandle(it, rz.id, w.x + rz.dx, w.y + rz.dy, free);
@@ -4880,6 +4918,7 @@
     if (it.t === 'i' && it.r) aspect = it.q % 2 ? 1 / it.r : it.r;   // r — пропорції самого файлу
     else if (it.t === 'g' && it.u) aspect = Math.abs((it.a[2] - it.a[0]) / (it.a[3] - it.a[1])) || 1;      // за умовою — точна: лише більша чи менша
     else if (it.t === 'g' && SHAPES[it.sh] && SHAPES[it.sh].lock) aspect = SHAPES[it.sh].ar || 1;
+    else if (it.t === 'u' && window.Trig) { aspect = Trig.aspect(it); free = false; }
     if (aspect && !free) {
       if (nw / aspect > nh) nh = nw / aspect; else nw = nh * aspect;
     }
@@ -5146,7 +5185,7 @@
       var part = one && this.partAt(one, w.x, w.y);
       this._tap = part ? { id: e.pointerId, x: p.x, y: p.y, w: w, part: part, it: part.it || one, fig: one } : null;
       var handle = this._handleAt(w.x, w.y);
-      if (!handle && this._startRoll(e, w)) return;
+      if (!handle && (this._startRoll(e, w) || this._startTurn(e, w))) return;
       if (part && part.hold && !handle) return;            // чекаємо: дотик чи рамка виділення
       if (handle && handle.id.charAt(0) === 'g' && handle.id.length === 3) {
         // кут спільної рамки: уся група масштабується навколо протилежного кута
@@ -6370,7 +6409,7 @@
     if (this._erasing) { this._erase(w.x, w.y); return; }
 
     if (this._resize) {
-      this._dragHandle(w, e.shiftKey);
+      this._dragHandle(w, e.shiftKey, e.altKey);
       this.render();
       if (this.opts.onSelect) this.opts.onSelect(this.selection);
       return;
@@ -6402,7 +6441,7 @@
           this.canvas.style.cursor = cs[h.id] || 'pointer';
         } else {
           var under = this._hitTest(w.x, w.y);
-          this.canvas.style.cursor = { flev: 'ns-resize', fx1: 'pointer' }[this._gripAt(w, under)] || (under ? 'move' : 'default');
+          this.canvas.style.cursor = this._turnAt(w, under) ? 'pointer' : { flev: 'ns-resize', fx1: 'pointer' }[this._gripAt(w, under)] || (under ? 'move' : 'default');
         }
       }
       return;
@@ -7597,6 +7636,60 @@
     this.render();
   };
 
+  /* ---------- Тригонометричне коло (trig.js) ---------- */
+
+  /** Коло з графіком синуса — на вільному видимому місці, виділене. o.left, o.right — скільки px з боків зайнято панелями. */
+  Board.prototype.addTrig = function (o) {
+    o = o || {};
+    if (!window.Trig || !this.slide || this.readOnly) return null;
+    var W = Trig.SIZE[0], H = Trig.SIZE[1], free = this.cssW - (o.left || 0) - (o.right || 0);
+    var k = Math.min(free * 0.94 / W, this.cssH * 0.74 / H, 1.2) / this.scale;       // над рамкою лишається місце для панелі виділеного
+    var c = this._freeSpot(W * k, H * k, o), it = Trig.make(boxAt(c.x, c.y, W * k, H * k));
+    it.id = uid('tr');
+    this.snapshot();
+    this.slide.items.push(it);
+    this.setTool('select');
+    this.setSelection([it]);
+    this.rememberInitialView();
+    this.changed();
+    return it;
+  };
+
+  /** Змінити коло: patch — поля обʼєкта. Поспіль — один крок назад. Без графіка рамка — саме коло; лівий край і висота ті самі. */
+  Board.prototype.setTrig = function (it, patch) {
+    var b = itemBounds(it);
+    this.beginEdit('trig:' + it.id);
+    Object.keys(patch).forEach(function (k) { it[k] = patch[k]; });
+    if ('gr' in patch) it.a = [b.x1, b.y1, round(b.x1 + (b.y2 - b.y1) * Trig.aspect(it)), b.y2];
+    this.changed();
+    this.render();
+  };
+
+  /** Точка їде до кута to, малюючи криву. Записано одразу, дорога — лише показ (_spun): хоч що станеться посеред неї,
+      записане й намальоване не розійдуться. Учень бачить ту саму дорогу (showRoll). */
+  Board.prototype.turnTrig = function (it, to) {
+    var from = Trig.of(this._spun(it)).th;
+    if (this.opts.onRoll) this.opts.onRoll({ sl: this.slide.id, id: it.id, th: to, from: from });
+    this.setTrig(it, { th: to });
+    this._spinFrom(it, from);
+  };
+
+  /** Точка кола it вирушає до свого кута від кута from; що далі, то довше. */
+  Board.prototype._spinFrom = function (it, from) {
+    var self = this, s = this._spin = { id: it.id, from: from, to: it.th, at: Date.now(), ms: Math.min(1400, 350 + 250 * Math.abs(it.th - from)) };
+    (function frame() {
+      if (self._spin !== s) return;                              // уже їде до іншого кута
+      if (Date.now() - s.at < s.ms) requestAnimationFrame(frame); else self._spin = null;
+      if (!self.draft || !self._spin) self.render();             // саме пише — слайд перемалюється раз, коли точка вже на місці
+    })();
+  };
+
+  /** Коло, чия точка саме їде, — таким, як його видно цієї миті. Кут тим часом змінили — вже не їде. */
+  Board.prototype._spun = function (it) {
+    var s = this._spin, k = s && s.id === it.id && s.to === it.th ? (Date.now() - s.at) / s.ms : 1;
+    return k < 1 ? Object.assign({}, it, { th: s.from + (s.to - s.from) * k * k * (3 - 2 * k) }) : it;
+  };
+
   /** Масштаб осей: k > 1 — видно більше. Рамка на дошці та сама. */
   Board.prototype.zoomGraph = function (it, k) {
     var W = planeWin(it);
@@ -7908,7 +8001,7 @@
     this.syncConstructions();
     var items = this.items();
     setDrawScope(items);
-    for (var i = 0; i < items.length; i++) drawItem(ctx, items[i], this.scale);
+    for (var i = 0; i < items.length; i++) drawItem(ctx, this._spin ? this._spun(items[i]) : items[i], this.scale);
     ctx.restore();
   };
 

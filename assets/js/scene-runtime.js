@@ -183,8 +183,8 @@
     return over(p ? decimal(p, 0) + ' ' + sign + ' ' + r : (sign === '−' ? sign : '') + r, q);
   }
 
-  function exact(v) {
-    if (near(v * 100, Math.round(v * 100))) return decimal(v, 2);
+  function exact(v, frac) {
+    if (near(v * 100, Math.round(v * 100)) && !(frac && !near(v, Math.round(v)))) return decimal(v, 2);
     var r = ratio(v, 60);
     return r ? (v < 0 ? '−' : '') + Math.abs(r[0]) + '/' + r[1] : ofPi(v) || radical(v);
   }
@@ -194,12 +194,12 @@
     return (m === '1' ? '' : m === '−1' ? '−' : m + '·') + '10' + String(k).replace(/\d/g, function (d) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'.charAt(+d); });
   }
 
-  /** Число словами зошита: 3, −0,5, 4/3, √2, (5 − √17)/2, π/6; не впізнали — округлене. */
-  Core.num = function (v) {
+  /** Число як у зошиті: 3, −0,5, 4/3, √2, (5 − √17)/2, π/6; не впізнали — округлене. frac — 3/2 замість 1,5. */
+  Core.num = function (v, frac) {
     if (typeof v !== 'number' || isNaN(v)) return '—';
     if (Math.abs(v) === Infinity) return v > 0 ? '∞' : '−∞';
     if (Math.abs(v) >= 1e15) return huge(v);
-    return exact(v) || decimal(v, Math.abs(v) < 0.1 ? 1 - Math.floor(Math.log(Math.abs(v)) / Math.LN10) : 2);
+    return exact(v, frac) || decimal(v, Math.abs(v) < 0.1 ? 1 - Math.floor(Math.log(Math.abs(v)) / Math.LN10) : 2);
   };
 
   /** «x = 2» чи «x ≈ 1,26». */
@@ -274,8 +274,11 @@
     return Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   }
 
+  /** Чи обидві координати a і b — по один бік від проміжку [lo, hi]. */
+  function beside(a, b, lo, hi) { return Math.max(a, b) <= lo || Math.min(a, b) >= hi; }
   /** Скільки пікселів відрізка AB лежить у прямокутнику. */
   function crossing(q, A, B) {
+    if (beside(A[0], B[0], q.x, q.x + q.w) || beside(A[1], B[1], q.y, q.y + q.h)) return 0;
     var t0 = 0, t1 = 1, d = [B[0] - A[0], B[1] - A[1]], lo = [q.x, q.y], hi = [q.x + q.w, q.y + q.h];
     for (var i = 0; i < 2; i++) {
       if (!d[i]) { if (A[i] <= lo[i] || A[i] >= hi[i]) return 0; continue; }
@@ -285,45 +288,55 @@
     return t1 > t0 ? (t1 - t0) * Math.hypot(d[0], d[1]) : 0;
   }
 
-  /** Місця, які пробуємо, — від найкращого: де стояв, куди просить сцена, назовні від фігури, угорі; тісно — далі від точки. */
+  /** Місця, які пробуємо, — від найкращого: куди просить сцена, назовні від фігури, угорі; тісно — далі від точки.
+      cost — наскільки місце гірше за найкраще. */
   function wishes(l) {
-    if (l.at === 'c' || l.soft) return [corner(l, l.at || 'n', 0)];
+    if (l.spots) return [].concat.apply([], l.spots.map(function (s) { return around(Object.assign({}, l, s), 1); }));
+    return l.at === 'c' || l.soft ? [corner(l, l.at || 'n', 0)] : around(l, 3);
+  }
+  function around(l, rings) {
     var d = l.dir || (l.at && WAYS[l.at]), k = d ? Math.hypot(d[0], d[1]) || 1 : 1;
     function turn(way) { var w = WAYS[way]; return -(w[0] * d[0] + w[1] * d[1]) / k / Math.hypot(w[0], w[1]); }
     var sides = d ? ORDER.slice().sort(function (a, b) { return turn(a) - turn(b); }) : ORDER, list = [];
-    [0, 1, 2].forEach(function (far) { sides.forEach(function (way) { list.push(corner(l, way, far)); }); });
-    return list.filter(function (q) { return q.way === l.was; }).concat(list.filter(function (q) { return q.way !== l.was; }));
+    for (var far = 0; far < rings; far++) sides.forEach(function (way) { list.push(Object.assign(corner(l, way, far), { cost: 14 * list.length })); });
+    return list;
   }
+  /** Наскільки шкода, що підпис перескочив: стояв (was) з іншого боку, а назва лінії — деінде. */
+  function hop(l, q) { return !l.was ? 0 : l.spots ? Math.min(40, Math.hypot(q.x - l.was.x, q.y - l.was.y)) : q.way === l.was.way ? 0 : 30; }
 
   /**
-   * Де стати підписам. list — { x, y: точка, w, h: розмір, gap: відступ, at: бік ('c' — по центру, нерухомо),
-   * dir: куди відсунути, soft: число на осі — зникає, коли заважає, was: де стояв }; box — вікно { l, t, r, b };
-   * lines — [[A, B], …], яких краще не закривати. → { x, y, way } (лівий верхній кут) чи null — не видно.
+   * Де стати підписам. list — { x, y: точка (або spots — кілька точок лінії, на вибір), w, h: розмір, gap: відступ,
+   * at: бік ('c' — по центру, нерухомо), dir: куди відсунути, soft: число на осі — зникає, коли заважає,
+   * was: де стояв, — без потреби не стрибає }; box — вікно { l, t, r, b }; lines — [[A, B], …], яких краще не закривати.
+   * → { x, y, way } (лівий верхній кут) чи null — не видно.
    */
   Core.spread = function (list, box, lines, taken) {
     taken = (taken || []).slice();
     var frame = { x: box.l, y: box.t, w: box.r - box.l, h: box.b - box.t }, out = [];
-    function seen(l) { return l.x >= box.l - 1 && l.x <= box.r + 1 && l.y >= box.t - 1 && l.y <= box.b + 1; }
+    function inside(p) { return p.x >= box.l - 1 && p.x <= box.r + 1 && p.y >= box.t - 1 && p.y <= box.b + 1; }
     function hits(q) { return taken.reduce(function (s, t) { var c = common(q, t); return s + (c && c + 120); }, 0); }
-    function price(q, i) {
-      return 14 * i + 2 * hits(q) + 3 * (q.w * q.h - common(q, frame)) + 6 * lines.reduce(function (s, L) { return s + crossing(q, L[0], L[1]); }, 0);
+    function price(q) {
+      return q.cost + 2 * hits(q) + 3 * (q.w * q.h - common(q, frame)) + 6 * lines.reduce(function (s, L) { return s + crossing(q, L[0], L[1]); }, 0);
     }
     function best(l) {
       var all = wishes(l), least = Infinity, q = all[0];
       if (all.length === 1) return l.soft && (hits(q) || common(q, frame) < l.w * l.h - 0.5) ? null : q;
-      all.forEach(function (p, i) { var c = price(p, i); if (c < least) { least = c; q = p; } });
+      all.forEach(function (p) { var c = price(p) + hop(l, p); if (c < least) { least = c; q = p; } });
       q.x = Math.max(box.l, Math.min(box.r - q.w, q.x)); q.y = Math.max(box.t, Math.min(box.b - q.h, q.y));
       return q;
     }
-    function turn(l) { return l.at === 'c' ? 0 : l.soft ? 2 : 1; }
+    function turn(l) { return l.at === 'c' ? 0 : l.soft ? 3 : l.spots ? 2 : 1; }
     list.map(function (l, i) { return i; }).sort(function (i, j) { return turn(list[i]) - turn(list[j]) || i - j; }).forEach(function (i) {
-      out[i] = seen(list[i]) ? best(list[i]) : null;
+      out[i] = (list[i].spots || [list[i]]).some(inside) ? best(list[i]) : null;
       if (out[i]) taken.push(out[i]);
     });
     return out;
   };
 
-  if (typeof window !== 'undefined') window.SceneCore = Core;
+  if (typeof window !== 'undefined') {
+    window.SceneCore = Core;
+    window.ARGS = {};                              // сцени бібліотеки (tools/trainer/scenes) працюють і без параметрів
+  }
   if (typeof THREE === 'undefined' || typeof document === 'undefined' || !document.getElementById('sc-root')) return;
 
   /* ============================================================
@@ -377,10 +390,11 @@
   }
   var now = pile();
 
-  /** Між $…$ — формула (степені, корені, дроби набрано), решта — слова, у яких дріб теж із рискою. */
+  /** Між $…$ — формула (степені, корені, дроби набрано), решта — слова, у яких дріб теж із рискою.
+      Знак U+2060 тримає кому після формули в тому самому рядку. */
   function rich(text) {
     return String(text == null ? '' : text).split(/\$([^$]+)\$/).map(function (t, i) {
-      return i % 2 ? '<span class="sc-f">' + slanted(Frac.html(neat(t), { strict: true })) + '</span>' : Frac.html(t);
+      return i % 2 ? '<span class="sc-f">' + slanted(Frac.html(neat(t), { strict: true })) + '</span>\u2060' : Frac.html(t);
     }).join('');
   }
   var NEAT = [[/sqrt/g, '√'], [/<=/g, '≤'], [/>=/g, '≥'], [/!=/g, '≠'], [/-/g, '−'], [/\*/g, '·']];
@@ -413,10 +427,10 @@
 
   /** Вільне місце між ними. Підпис буває то коротший, то довший — креслення під ним не стрибає. */
   function free() {
-    var W = winW(), pad = want.pad || [26, 22];
+    var W = winW(), pad = want.pad;
     if (W !== capW) { capW = W; capH = 0; }
     capH = Math.max(capH, headH());
-    return { l: pad[0], r: W - pad[0], t: capH + pad[1], b: Math.max(capH + pad[1] + 40, winH() - footH() - pad[1]) };
+    return { l: pad[0], r: W - pad[0], t: capH + pad[1], b: Math.max(capH + pad[1] + 40, winH() - footH() - pad[2]) };
   }
 
   /** Межі того, що накреслено: [[xmin, xmax], [ymin, ymax], [zmin, zmax]]. */
@@ -437,15 +451,24 @@
   }
 
   var TAN = Math.tan(cam3.fov * Math.PI / 360);
-  /** Звідки все креслення вміщається у вільне місце A, хоч як його крутять довкола вертикальної осі. */
+  var ROUND = [];
+  for (var turn = 0; turn < 24; turn++) ROUND.push(turn * Math.PI / 12);
+  /** Звідки все креслення вміщається у вільне місце A, хоч як його крутять довкола вертикальної осі;
+      довгому ряду (fit: 'front') досить початкового погляду й теперішнього — так він удвічі більший. */
   function distance(c, A) {
-    var F = winH() / 2 / TAN, X = (A.r - A.l) / 2, Y = (A.b - A.t) / 2, s = Math.sin(look.ph), k = Math.cos(look.ph), r = 0.01;
+    if (want.fit !== 'front') return away(c, A, look.ph, ROUND);
+    return Math.max(away(c, A, want.ph, [want.th]), away(c, A, look.ph, [look.th]));
+  }
+  /** Відстань, з якої видно всі точки, коли дивимось під нахилом ph з кожного з боків sides.
+      Креслення займає не більше за 53° ширини: ближче — і куби по краях перекошені. */
+  function away(c, A, ph, sides) {
+    var F = winH() / 2 / TAN, X = Math.min((A.r - A.l) / 2, 0.5 * F), Y = (A.b - A.t) / 2, s = Math.sin(ph), k = Math.cos(ph), r = 0.01;
     now.shown.forEach(function (p) {
-      var q = Math.hypot(p.x - c.x, p.y - c.y), z = p.z - c.z;
-      for (var i = 0; i < 24; i++) {
-        var x = q * Math.sin(i * Math.PI / 12), y = q * Math.cos(i * Math.PI / 12);      // y — до ока
+      var z = p.z - c.z;
+      sides.forEach(function (th) {
+        var x = (p.y - c.y) * Math.cos(th) - (p.x - c.x) * Math.sin(th), y = (p.x - c.x) * Math.cos(th) + (p.y - c.y) * Math.sin(th);      // y — до ока
         r = Math.max(r, y * s + z * k + F * Math.max(Math.abs(x) / X, Math.abs(z * s - y * k) / Y));
-      }
+      });
     });
     return r;
   }
@@ -582,7 +605,7 @@
     var old = built.children.filter(function (o) { return kept.things.indexOf(o) < 0; });
     old.forEach(function (o) { built.remove(o); });
     trash = trash.concat(old);
-    ways = now.labels.map(function (l) { return l.way; });
+    ways = now.labels.map(function (l) { return l.seat; });
     now.labels.slice(kept.labels.length).forEach(function (l) { (spare[l.key] = spare[l.key] || []).push(l.tag); });
     now = pile(kept);
     boardEl.hidden = true;
@@ -620,7 +643,7 @@
     post({ type: 'error', message: msg });
   }
 
-  var raf = null, before = 0, sizeKey = '';
+  var raf = null, before = 0, sizeKey = '', marked = null;
   function redraw() { if (!raf) raf = requestAnimationFrame(frame); }
 
   /** Що змінив час: рух сцени й плавний крок. true — ще не все. */
@@ -648,14 +671,16 @@
     var more = tick(ms);
     if (dirty) rebuild();
     place();
-    if (usesWindow && windowKey() !== builtFor) { rebuild(); place(); }      // осі й графік тягнуться до країв нового вікна
+    // осі й графік тягнуться до країв вікна, а воно могло змінитись і через новий, довший підпис
+    for (var k = 0; k < 4 && usesWindow && windowKey() !== builtFor; k++) { rebuild(); place(); }
     now.live.forEach(function (f) { f(); });
     renderer.render(scene, camera);
+    homeBtn.hidden = !(core.moved() || looked());
     layLabels();
     freeTrash();
-    homeBtn.hidden = !(core.moved() || looked());
     homeBtn.style.bottom = boardEl.style.bottom = footH() + 8 + 'px';
     boardEl.style.top = headH() + 8 + 'px';
+    if (marked) { boardEl.scrollTop = marked.offsetTop + marked.offsetHeight - boardEl.clientHeight; marked = null; }
     if (more) redraw(); else before = 0;
     if (fresh) poster();
   }
@@ -670,12 +695,16 @@
 
   /* ---------- Підписи ---------- */
 
+  var BIG = 26;                                    // найбільший напис усередині прямокутника
+
   /** Елемент підпису: такий самий із минулої побудови лишається — без блимання й без нового вимірювання. */
   function tagOf(html, o) {
     var key = [html, o.color, o.size, o.box].join('|'), tag = (spare[key] || []).pop();
     if (!tag) {
       tag = { el: document.createElement('div'), w: 0, h: 0 };
-      tag.el.className = o.box ? 'sc-label sc-label--box' : 'sc-label';
+      tag.el.className = 'sc-label';
+      if (o.box) tag.el.classList.add('sc-label--box');
+      if (o.color === '#fff') tag.el.classList.add('sc-label--light');       // білим — на кольоровому: без білого сяйва
       tag.el.innerHTML = html;
       tag.el.style.color = o.color;
       if (o.size) tag.el.style.fontSize = o.size + 'px';
@@ -692,27 +721,67 @@
 
   /** Чи затуляє точку непрозоре тіло. */
   function behind(p) {
-    if (mode === '2d' || !now.solids.length) return false;
-    var way = p.clone().sub(cam3.position), far = way.length(), hit = new THREE.Raycaster(cam3.position, way.normalize()).intersectObjects(now.solids, false)[0];
-    return !!hit && hit.distance < far * 0.999;
+    var way = p.clone().sub(cam3.position), far = way.length();
+    return mode === '3d' && new THREE.Raycaster(cam3.position, way.normalize()).intersectObjects(now.solids, false).some(function (hit) { return hit.distance < far * 0.999; });
+  }
+
+  /** Багатокутник на екрані: [найдовша сторона, висота до неї]. */
+  function girth(P) {
+    var twice = 0, side = 1;
+    P.forEach(function (p, i) { var q = P[(i + 1) % P.length]; twice += p[0] * q[1] - q[0] * p[1]; side = Math.max(side, Math.hypot(p[0] - q[0], p[1] - q[1])); });
+    return [side, Math.abs(twice) / 2 / side];
+  }
+  /** Напис на тілі — посередині найбільшої на екрані грані з тих, що видно; де не вміщається — немає. */
+  function onFace(l) {
+    var most = 0, at = null;
+    l.faces.forEach(function (F) {
+      var P = F.map(toScreen), z = P.indexOf(null) < 0 ? girth(P) : [0, 0];
+      if (z[0] * z[1] <= most || z[0] < l.tag.w || z[1] < 0.75 * l.tag.h || behind(middle(F))) return;
+      most = z[0] * z[1]; at = toScreen(middle(F));
+    });
+    return at;
+  }
+  function seat(l) { return l.faces ? onFace(l) : l.hide && behind(l.p) ? null : toScreen(l.p); }
+
+  /** У скільки разів зменшити напис, щоб він став у прямокутник room; 0 — замалий і для найменшого, 15 px. */
+  function shrunk(l) {
+    var w = l.room[0] * base.sx * look.k / l.tag.w, h = l.room[1] * base.sy * look.k / l.tag.h, k = Math.max(15 / BIG, Math.min(1, 0.84 * w, 0.66 * h));
+    l.tag.el.style.fontSize = BIG * k + 'px';
+    return k < 0.98 * w && k < 1.2 * h ? k : 0;
   }
 
   function layLabels() {
     now.labels.forEach(function (l) { if (!l.tag.w) { l.tag.w = l.tag.el.offsetWidth; l.tag.h = l.tag.el.offsetHeight; } });
-    var W = winW(), H = winH(), on = now.labels.map(function (l) { return l.hide && behind(l.p) ? null : toScreen(l.p); });
-    var list = now.labels.map(function (l, i) {
-      var q = on[i] || [-1e6, 0], o = l.from && toScreen(l.from);
-      return { x: q[0], y: q[1], w: l.tag.w, h: l.tag.h, gap: l.gap, at: l.at, soft: l.soft, was: ways[i], dir: o ? [q[0] - o[0], q[1] - o[1]] : l.dir };
+    var W = winW(), H = winH(), list = now.labels.map(function (l, i) {
+      var k = l.room ? shrunk(l) : 1, q = (k && !l.along && seat(l)) || [-1e6, 0], o = l.from && toScreen(l.from);
+      return { x: q[0], y: q[1], spots: l.along && stops(l.along), w: k * l.tag.w, h: k * l.tag.h, gap: l.gap, at: l.at, soft: l.soft, was: ways[i], dir: o ? [q[0] - o[0], q[1] - o[1]] : l.dir };
     });
     var taken = [{ x: 0, y: 0, w: W, h: headH() }, { x: 0, y: H - footH(), w: W, h: footH() }];
+    if (!homeBtn.hidden) taken.push({ x: W - 10 - homeBtn.offsetWidth, y: H - footH() - 8 - homeBtn.offsetHeight, w: homeBtn.offsetWidth, h: homeBtn.offsetHeight });
     Core.spread(list, { l: 3, t: 3, r: W - 3, b: H - 3 }, linesOnScreen(), taken).forEach(function (q, i) {
       var l = now.labels[i];
       l.tag.el.hidden = !q;
       if (!q) return;
-      l.way = q.way;
+      l.seat = q;
       l.tag.el.style.left = q.x.toFixed(1) + 'px';
       l.tag.el.style.top = q.y.toFixed(1) + 'px';
     });
+  }
+  /** Місця вздовж ліній, де може стати їхня назва: на вільній частині вікна, рівномірно, не більше за 24. */
+  function stops(lines) {
+    var out = [], top = headH() + 4, low = winH() - footH() - 4, right = winW() - 6;
+    lines.forEach(function (P) {
+      var left = 0;
+      P.map(toScreen).reduce(function (a, b) {
+        var d = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
+        for (; d && left <= d; left += Math.max(14, d / 200)) out.push({ x: a[0] + (b[0] - a[0]) * left / d, y: a[1] + (b[1] - a[1]) * left / d });
+        left = Math.max(0, left - d);
+        return b;
+      });
+    });
+    out = out.filter(function (s) { return s.x > 6 && s.x < right && s.y > top && s.y < low; });
+    var k = Math.ceil(out.length / 24);
+    return out.filter(function (s, i) { return i % k === 0; });
   }
   function linesOnScreen() {
     var out = [];
@@ -739,7 +808,12 @@
     r.type = 'range'; r.min = d.min; r.max = d.max; r.step = d.step;
     row._sync = function () { r.value = d.value; b.innerHTML = said(d); };
     row._sync();
-    r.addEventListener('input', function () { core.setParam(name, r.value); b.innerHTML = said(d); changed(); });
+    // браузер округлює: 0.6667 замість 2/3 — беремо рівно крок
+    r.addEventListener('input', function () {
+      core.setParam(name, Math.round((d.min + Math.round((r.value - d.min) / d.step) * d.step) * 1e12) / 1e12 + 0);
+      b.innerHTML = said(d);
+      changed();
+    });
     [t, r, b].forEach(function (e) { row.appendChild(e); });
     return row;
   }
@@ -778,6 +852,8 @@
     core.order.forEach(function (name) { panel.appendChild(slider(name)); });
     if (core.stepTitles.length > 1) panel.appendChild(stepper());
     if (core.animated) panel.appendChild(player());
+    // три повзунки з назвою-літерою — в один рядок і у вузькому вікні: більше місця кресленню
+    panel.classList.toggle('sc-panel--tight', core.order.length === 3 && core.order.every(function (k) { return core.params[k].label.replace(/\$/g, '').length === 1; }));
   }
 
   function syncPanel() {
@@ -830,7 +906,9 @@
   function vec(p) { return new THREE.Vector3(+p[0] || 0, +p[1] || 0, +(p[2] || 0)); }
   function arr(v) { return [v.x, v.y, v.z]; }
   function add(o) { built.add(o); now.things.push(o); return o; }
-  var quiet = false;                                  // осі й сітка: за ними вікна не вибираємо
+  var quiet = false;
+  /** Осі, сітка, графік через усе вікно: за ними вікна не вибираємо. */
+  function quietly(draw) { var was = quiet; quiet = true; draw(); quiet = was; }
   function see(p) { if (!quiet) now.shown.push(p); return p; }
 
   function shader(vertex, fragment, own, o) {
@@ -902,25 +980,31 @@
   var S = { THREE: THREE, num: Core.num, eq: Core.eq, zeros: Core.zeros,
     colors: { violet: '#4B3FDB', blue: '#1358F5', green: '#17B26A', red: '#E5484D', amber: '#F79009', ink: INK } };
 
-  /** o: camera, target — звідки й куди дивимось; fit — віддалитись так, щоб усе накреслене вмістилось. */
+  /** Поля довкола креслення з fit: [збоку, вгорі, внизу] у пікселях. */
+  function padded(p) { p = p || [26, 22]; return [p[0], p[1], p[2] == null ? p[1] : p[2]]; }
+
+  /** o: camera, target — звідки й куди дивимось; fit — віддалитись так, щоб усе накреслене вмістилось
+      (true — з будь-якого боку; 'front' — для довгого ряду: лише з того, звідки дивимось); pad — поля. */
   S.view3d = function (o) {
     o = o || {}; mode = '3d'; camera = cam3;
     var c = o.camera || [7, 6, 5], t = vec(o.target || [0, 0, 0]), d = vec(c).sub(t), r = Math.max(0.5, d.length());
-    want = { fit: !!o.fit, pad: o.pad, target: t, r: r, th: Math.atan2(d.y, d.x), ph: Math.acos(Math.min(1, Math.max(-1, d.z / r))) };
+    want = { fit: o.fit, pad: padded(o.pad), target: t, r: r, th: Math.atan2(d.y, d.x), ph: Math.acos(Math.min(1, Math.max(-1, d.z / r))) };
     begin();
   };
 
   /** x, y — що має бути видно цілим; fit — між підписом і повзунками (без x і y — за самим кресленням); stretch — свій масштаб по кожній осі. */
   S.view2d = function (o) {
     o = o || {}; mode = '2d'; camera = cam2;
-    want = { fit: !!o.fit, pad: o.pad, x: o.x || (o.fit && !o.y ? null : [-10, 10]), y: o.y || [-6, 6], stretch: !!o.stretch, th: 0, ph: 1 };
+    want = { fit: !!o.fit, pad: padded(o.pad), x: o.x || (o.fit && !o.y ? null : [-10, 10]), y: o.y || [-6, 6], stretch: !!o.stretch, th: 0, ph: 1 };
     begin();
   };
 
-  /** Видима частина площини: { x0, x1, y0, y1, sx, sy } — межі й пікселів в одиниці. Пересунули — build будує наново. */
+  /** Видима частина площини: { x0, x1, y0, y1 — межі, down, up — без підпису й повзунків, sx, sy — пікселів в одиниці }.
+      Пересунули — build будує наново. */
   S.window = function () {
     usesWindow = true;
-    return { x0: cam2.left, x1: cam2.right, y0: cam2.bottom, y1: cam2.top, sx: base.sx * look.k, sy: base.sy * look.k };
+    var sy = base.sy * look.k;
+    return { x0: cam2.left, x1: cam2.right, y0: cam2.bottom, y1: cam2.top, down: cam2.bottom + footH() / sy, up: cam2.top - headH() / sy, sx: base.sx * look.k, sy: sy };
   };
 
   /** Ці точки теж мають вміститись у вікно (для fit). */
@@ -938,12 +1022,17 @@
 
   /** Наскільки пройдено крок k → k + 1: 0 … 1. S.part(p.s, 0) — перехід від першого кроку до другого. */
   S.part = function (s, k) { return Math.min(1, Math.max(0, s - k)); };
+  /** Між a і b: t = 0 — a, t = 1 — b. */
+  S.mix = function (a, b, t) { return a + (b - a) * t; };
 
-  /** o: color, size, at ('c' — по центру, 'n', 'se' …), from — назовні від цієї точки, gap, soft, hide — зникає за тілом. */
+  /** o: color, size, gap; де стояти: at ('c' — по центру, 'n', 'se' …), dir — [dx, dy] у пікселях, from — назовні від цієї точки;
+      soft — зникає, коли заважає; hide — зникає за тілом; faces — грані тіла (THREE.Vector3), на одній із яких стояти;
+      room — [ширина, висота] місця в одиницях креслення: напис такий великий, як вміщається, а де не вміщається — його немає;
+      along — назва лінії (точки THREE.Vector3): стане там, де вздовж неї просторо. */
   S.label = function (text, p, o) {
-    o = opt(o, { color: INK, size: 0, gap: 4 });
+    o = opt(o, { color: INK, size: o && o.room ? BIG : 0, at: o && o.room ? 'c' : undefined, gap: 4 });
     var t = tagOf(rich(text), o);
-    now.labels.push({ key: t.key, tag: t.tag, p: see(vec(p)), at: o.at, gap: o.gap, soft: !!o.soft, from: o.from && vec(o.from), hide: !!o.hide });
+    now.labels.push({ key: t.key, tag: t.tag, p: p ? see(vec(p)) : null, along: o.along, at: o.at, dir: o.dir, gap: o.gap, soft: !!o.soft, from: o.from && vec(o.from), hide: o.hide, faces: o.faces, room: o.room });
   };
 
   /** size — радіус в одиницях креслення (куля); без нього — кружок сталого розміру. open — порожня. */
@@ -958,10 +1047,15 @@
     return m;
   };
 
+  /** label — назва лінії: стане поруч із нею там, де просторо. Так само в S.line, S.curve, S.circle, S.graph, S.implicit. */
   S.polyline = function (points, o) {
     var P = (points || []).map(vec).map(see);
-    return P.length > 1 ? lineOf(P, o || {}, INK) : null;
+    if (P.length < 2) return null;
+    named([P], o, INK);
+    return lineOf(P, o || {}, INK);
   };
+  function named(lines, o, dflt) { if (o && o.label && lines.length) S.label(o.label, null, { along: lines, color: o.labelColor || o.color || dflt, gap: 6 }); }
+  function nameless(o) { return Object.assign({}, o, { label: null }); }
 
   S.line = function (a, b, o) { return S.polyline([a, b], o); };
 
@@ -1014,8 +1108,20 @@
     o = o || {};
     var P = [];
     for (var i = 0; i < 96; i++) P.push([c[0] + r * Math.cos(i * Math.PI / 48), c[1] + r * Math.sin(i * Math.PI / 48), c[2] || 0]);
-    if (o.fill) return S.polygon(P, { color: o.fill, opacity: o.opacity, edgeColor: o.color, width: o.width, edges: o.edges });
+    if (o.fill) return S.polygon(P, opt({ color: o.fill, edgeColor: o.color }, o));
     return S.polyline(P.concat([P[0]]), o);
+  };
+
+  /** Довжина відрізка AB: тонка риска поруч (ліворуч від напрямку AB) і напис біля неї. */
+  S.span = function (a, b, text, o) {
+    o = opt(o, { gap: 9, color: INK });
+    var w = S.window(), n = [(a[1] - b[1]) * w.sy, (b[0] - a[0]) * w.sx], k = Math.hypot(n[0], n[1]) || 1;
+    function at(p, d) { return [p[0] + n[0] / k * d / w.sx, p[1] + n[1] / k * d / w.sy]; }
+    quietly(function () {
+      S.line(at(a, o.gap), at(b, o.gap), { color: o.color, width: 1.6 });
+      [a, b].forEach(function (p) { S.line(at(p, o.gap - 4), at(p, o.gap + 4), { color: o.color, width: 1.6 }); });
+      S.label(text, at([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], o.gap), { dir: [n[0], -n[1]], color: o.color, size: o.size, gap: 5 });
+    });
   };
 
   /** Дуга навколо c від кута a до b (радіани). */
@@ -1087,9 +1193,101 @@
   S.graph = function (f, o) {
     var w = (o && o.x) || mode === '3d' ? null : S.window(), tall = w ? w.y1 - w.y0 : 8;
     o = opt(o, { x: w ? [w.x0, w.x1] : [-10, 10], n: w ? 600 : 400, color: '#4B3FDB', width: 3 });
-    pieces(f, o.x[0], o.x[1], o.n, tall).forEach(function (P) {
-      (w ? inBand(P, w.y0 - tall, w.y1 + tall) : [P]).forEach(function (s) { S.polyline(s, o); });
+    var P = pieces(f, o.x[0], o.x[1], o.n, tall);
+    function draw() { named(P.map(function (s) { return s.map(vec); }), o); P.forEach(function (s) { S.polyline(s, nameless(o)); }); }
+    if (!w) { draw(); return; }
+    P = [].concat.apply([], P.map(function (s) { return inBand(s, w.y0 - tall, w.y1 + tall); }));
+    quietly(draw);
+  };
+
+  /* ---------- Крива, задана рівнянням F(x, y) = 0 ----------
+     Сітка у вікні; на кожному її ребрі, де F міняє знак, — точка кривої; клітинка зʼєднує свої точки. */
+
+  /** Де між P і Q (значення p і q різних знаків) F стає нулем; розрив чи стрибок — null. */
+  function zeroBetween(F, P, Q, p, q) {
+    for (var a = P, b = Q, k = 0, m, v; k < 16; k++) {
+      m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0];
+      v = F(m[0], m[1]);
+      if (isNaN(v)) return null;
+      if (v < 0 === p < 0) a = m; else b = m;
+    }
+    return Math.abs(v) > 0.05 * Math.max(Math.abs(p), Math.abs(q)) ? null : m;
+  }
+
+  /** Криві F = 0 у вікні w (без нього — у тому, що на екрані): [[точка, …], …]; замкнена кінчається там, де почалась. */
+  S.trace = function (F, w) {
+    w = w || S.window();
+    var hx = 6 / w.sx, hy = 6 / w.sy, n = Math.ceil((w.x1 - w.x0) / hx) + 2, m = Math.ceil((w.y1 - w.y0) / hy) + 2, V = [], spot = {}, near = {};
+    function node(i, j) { return [w.x0 + (i - 0.37) * hx, w.y0 + (j - 0.41) * hy]; }       // не на круглих числах: там і корені, й розриви
+    for (var j = 0; j < m; j++) for (var i = 0; i < n; i++) V.push(F.apply(null, node(i, j)));
+    /** Точка на ребрі від вузла (i, j) праворуч (0) чи вгору (1): її номер або −1. */
+    function on(i, j, up) {
+      var k = j * n + i, l = up ? k + n : k + 1, id = 2 * k + up;
+      if (!(id in spot)) spot[id] = V[k] < 0 !== V[l] < 0 && !isNaN(V[k] + V[l]) ? zeroBetween(F, node(i, j), node(i + 1 - up, j + up), V[k], V[l]) : null;
+      return spot[id] ? id : -1;
+    }
+    function tie(a, b) { (near[a] = near[a] || []).push(b); (near[b] = near[b] || []).push(a); }
+    for (j = 0; j < m - 1; j++) for (i = 0; i < n - 1; i++) {
+      var E = [on(i, j, 0), on(i + 1, j, 1), on(i, j + 1, 0), on(i, j, 1)].filter(function (e) { return e >= 0; });
+      if (E.length > 1) tie(E[0], E[1]);
+      if (E.length > 3) tie(E[2], E[3]);
+    }
+    return threads(near).map(function (ids) { return ids.map(function (id) { return spot[id]; }); });
+  };
+  /** Сусідство точок → нитки: спершу ті, що мають кінці, тоді замкнені. */
+  function threads(near) {
+    var used = {}, ids = Object.keys(near), out = [];
+    function walk(id) {
+      var T = [];
+      for (; id !== undefined; id = near[id].filter(function (k) { return !used[k]; })[0]) { used[id] = 1; T.push(id); }
+      return T;
+    }
+    ids.filter(function (id) { return near[id].length === 1; }).forEach(function (id) { if (!used[id]) out.push(walk(id)); });
+    ids.forEach(function (id) { if (!used[id]) { var T = walk(id); out.push(T.concat(T[0])); } });
+    return out;
+  }
+
+  /** Намалювати криву F(x, y) = 0 на все вікно. Повертає її точки — для S.meet. */
+  S.implicit = function (F, o) {
+    var L = S.trace(F);
+    o = opt(o, { color: '#4B3FDB', width: 3 });
+    quietly(function () { named(L.map(function (P) { return P.map(vec); }), o); L.forEach(function (P) { S.polyline(P, nameless(o)); }); });
+    return L;
+  };
+
+  /** Точка біля p, де обидві функції — нуль (метод Ньютона); не зійшлося — null. */
+  function solved(F, G, p, h) {
+    var x = p[0], y = p[1], d = h;
+    function step() {
+      var f = F(x, y), g = G(x, y), e = h * 1e-4;
+      var fx = (F(x + e, y) - F(x - e, y)) / 2 / e, fy = (F(x, y + e) - F(x, y - e)) / 2 / e, gx = (G(x + e, y) - G(x - e, y)) / 2 / e, gy = (G(x, y + e) - G(x, y - e)) / 2 / e;
+      var D = fx * gy - fy * gx, dx = (f * gy - g * fy) / D, dy = (fx * g - gx * f) / D;
+      if (!isFinite(dx + dy)) return 0;
+      x -= dx; y -= dy;
+      return Math.abs(dx) + Math.abs(dy);
+    }
+    for (var k = 0; k < 60 && d > 1e-15; k++) d = step();
+    function off(a, b) { return Math.abs(F(a, b)) + Math.abs(G(a, b)); }
+    // дотик знаходиться лише приблизно: якщо сусіднє кругле число підходить не гірше — це воно
+    var a = Math.round(x * 1e5) / 1e5, b = Math.round(y * 1e5) / 1e5;
+    if (off(a, b) <= off(x, y) + 1e-13) { x = a; y = b; }
+    return Math.hypot(x - p[0], y - p[1]) < 4 * h && off(x, y) < 1e-6 * off(x + h, y + h) + 1e-12 ? [x, y] : null;
+  }
+
+  /** Спільні точки кривих F = 0 і G = 0. lines — точки кривої F, які повернула S.implicit чи S.trace. */
+  S.meet = function (F, G, lines) {
+    var out = [];
+    lines.forEach(function (P) {
+      var v = P.map(function (p) { return G(p[0], p[1]); }), h = P.length > 1 ? Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) : 0;
+      P.forEach(function (p, i) { h = Math.max(h, i ? Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0); });
+      function dip(i) { return Math.abs(v[i]) <= Math.abs(v[i - 1]) && Math.abs(v[i]) <= Math.abs(v[i + 1]); }
+      P.forEach(function (p, i) {
+        if (!(i && v[i] < 0 !== v[i - 1] < 0) && !(i && i < P.length - 1 && dip(i))) return;
+        var q = solved(F, G, p, h);
+        if (q && !out.some(function (r) { return Math.hypot(r[0] - q[0], r[1] - q[1]) < h / 50; })) out.push(q);
+      });
     });
+    return out;
   };
 
   /* ---------- Грані й тіла ---------- */
@@ -1179,17 +1377,22 @@
     return g;
   }
 
-  /** o: color, opacity, edges, edgeColor, width, label — напис посередині. */
+  /** o: color, opacity — заливки, alpha — і заливки, й країв (0 — немає), edges, edgeColor, width, label — напис посередині. */
   S.polygon = function (points, o) {
-    o = o || {};
-    if (!points || points.length < 3) return null;
-    var P = points.map(vec).map(see), m = body(faceted([P]), o, '#4B3FDB');
-    if (o.edges !== false) lineOf(P.concat(P[0]), { color: o.edgeColor, width: o.width }, INK);
+    o = opt(o, { opacity: 1, alpha: 1 });
+    if (!points || points.length < 3 || o.alpha <= 0) return null;
+    var P = points.map(vec).map(see), m = body(faceted([P]), opt({ opacity: o.opacity * o.alpha }, o), '#4B3FDB');
+    if (o.edges !== false) lineOf(P.concat(P[0]), { color: o.edgeColor, width: o.width, opacity: o.alpha }, INK);
     if (o.label != null) S.label(o.label, arr(middle(P)), { at: 'c', color: o.labelColor });
     return m;
   };
 
-  S.rect = function (x, y, w, h, o) { return S.polygon([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], o); };
+  /** Прямокутник від кута (x, y). label — напис у ньому, такий великий, як вміщається. */
+  S.rect = function (x, y, w, h, o) {
+    o = o || {};
+    if (o.label) S.label(o.label, [x + w / 2, y + h / 2], { room: [w, h], color: o.labelColor });
+    return S.polygon([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], Object.assign({}, o, { label: null }));
+  };
 
   /** Квадрат size × size із серединою в точці p, перпендикулярний до normal. */
   S.plane = function (p, normal, o) {
@@ -1208,15 +1411,17 @@
         if (!once[key]) { once[key] = 1; edges.push(V[a], V[b]); }
       });
     });
-    body(faceted(faces.map(function (f) { return f.map(function (k) { return V[k]; }); })), { color: o.color, opacity: o.opacity != null ? o.opacity : 0.18, hidden: o.hidden }, '#4B3FDB');
+    var F = faces.map(function (f) { return f.map(function (k) { return V[k]; }); });
+    body(faceted(F), { color: o.color, opacity: o.opacity != null ? o.opacity : 0.18, hidden: o.hidden }, '#4B3FDB');
+    if (o.label) S.label(o.label, c, { at: 'c', color: o.labelColor, size: o.labelSize, faces: F });
     if (o.edges !== false) lineOf(edges, { color: o.edgeColor, width: o.width, through: o.hidden }, INK, true);
     (o.labels || []).forEach(function (name, k) { if (name && vertices[k]) S.label(name, vertices[k], { from: c }); });
   };
 
-  /** Прямокутний паралелепіпед від кута p, розміри d. */
+  /** Прямокутний паралелепіпед від кута p, розміри d. label — напис на його грані. */
   S.box = function (p, d, o) {
     var V = [0, 1, 2, 3, 4, 5, 6, 7].map(function (k) { return [p[0] + (k & 1 ? d[0] : 0), p[1] + (k & 2 ? d[1] : 0), p[2] + (k & 4 ? d[2] : 0)]; });
-    S.polyhedron(V, [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]], Object.assign({ opacity: 1 }, o));
+    S.polyhedron(V, [[0, 1, 5, 4], [1, 3, 7, 5], [2, 6, 7, 3], [0, 4, 6, 2], [4, 5, 7, 6], [0, 2, 3, 1]], opt(o, { opacity: 1 }));
   };
 
   S.sphere = function (c, r, o) {
@@ -1298,7 +1503,7 @@
   S.coords = function (o) {
     o = o || {};
     var w = S.window(), A = free(), up = w.y1 - (A.t - 14) / w.sy, down = w.y1 - (A.b + 14) / w.sy, names = o.names || ['x', 'y'];
-    var X = ticks(w.x0, w.x1, w.sx, 44, o.pi), Y = ticks(down, up, w.sy, w.sx === w.sy ? 44 : 34), x = within(0, w.x0 + 34 / w.sx, w.x1), y = within(0, down + 28 / w.sy, up);
+    var X = ticks(w.x0, w.x1, w.sx, 34, o.pi), Y = ticks(down, up, w.sy, 34), x = within(0, w.x0 + 34 / w.sx, w.x1), y = within(0, down + 28 / w.sy, up);
     quiet = true;
     if (o.grid !== false) {
       S.segments([].concat.apply([], X.map(function (v) { return [[v, w.y0], [v, w.y1]]; }).concat(Y.map(function (v) { return [[w.x0, v], [w.x1, v]]; }))), { color: '#E6EAF4', width: 1, ghost: true });
@@ -1368,13 +1573,22 @@
     '^': function (a, b) { return isNum(b, 1) ? a : isNum(b, 0) ? num(1) : { op: '^', a: a, b: b }; },
     neg: function (a) { return flip(a); }
   };
-  function filled(n, env) {
-    if (!n.a) return typeof env[n.v || n.op] === 'number' && n.op !== 'num' ? num(env[n.v || n.op]) : n;
-    var a = filled(n.a, env), b = n.b && filled(n.b, env);
+  function lettered(n) { return n.op === 'x' || n.op === 'v' || [n.a, n.b].some(function (k) { return k && lettered(k); }); }
+  /** Сума чисел у дужках — одним числом: (4 + 1) → 5. */
+  function folded(n) { return /^[+-]$/.test(n.op) && isNum(n.a) && isNum(n.b) ? num(n.op === '+' ? n.a.v + n.b.v : n.a.v - n.b.v) : n; }
+  function leaf(n, env) { var k = n.v || n.op; return n.op !== 'num' && typeof env[k] === 'number' ? num(env[k]) : n; }
+  function filled(n, env, fold) {
+    return n.a ? joined(n, filled(n.a, env, fold), n.b && filled(n.b, env, fold), fold) : leaf(n, env);
+  }
+  /** Та сама дія n над уже підставленими a і b. */
+  function joined(n, a, b, fold) {
+    if (n.op === '^' && !lettered(b)) b = num(Plot.code(b)({}));                 // 3^{n + 1} → 3²⁴, а не 3^{23 + 1}
+    if (fold && /^[*\/^]$/.test(n.op)) { a = folded(a); b = folded(b); if (!lettered(a) && !lettered(b)) return { op: n.op, a: a, b: b }; }
     return TIDY[n.op] ? TIDY[n.op](a, b) : { op: n.op, v: n.v, a: a, b: b };
   }
-  /** Формула з числами замість літер, як її записали б: S.put('a x^2 + b x', { a: 1, b: -5 }) → x² − 5x. */
-  S.put = function (text, env) { return Plot.show(filled(treeOf(text).tree, env)); };
+  /** Формула з числами замість літер, як її записали б: S.put('a x^2 + b x', { a: 1, b: -5 }) → x² − 5x.
+      fold — для таблиці спроб: n(n + 1) → 1·2, а не 1 + 1. */
+  S.put = function (text, env, fold) { return Plot.show(filled(treeOf(text).tree, env, fold)); };
 
   /* ---------- Таблиця ---------- */
 
@@ -1383,6 +1597,7 @@
     function row(cells, tag, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + cells.map(function (c) { return '<' + tag + '>' + rich(c) + '</' + tag + '>'; }).join('') + '</tr>'; }
     boardEl.innerHTML = '<table><thead>' + row(head, 'th') + '</thead><tbody>' + rows.map(function (r, i) { return row(r, 'td', o && o.mark === i ? 'on' : ''); }).join('') + '</tbody></table>';
     boardEl.hidden = false;
+    marked = boardEl.querySelectorAll('.on')[0];
   };
 
   /* ============================================================

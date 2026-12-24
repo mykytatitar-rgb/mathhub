@@ -19,7 +19,7 @@ var DIR = path.join(__dirname, '..');
 /** Написане в елементі — текстом: дріб [1|2], степінь ^2, корінь √(…). */
 function short(html) {
   var was;
-  html = String(html).replace(/<\/?i>|<span class="sc-f">/g, '');
+  html = String(html).replace(/<\/?i>|<span class="(?:sc-f|mf-par|mf-in|mf-br[^"]*)">|\u2060/g, '');
   do {
     was = html;
     html = html.replace(/<span class="mf-frac"><span class="mf-num">((?:(?!<span)[\s\S])*?)<\/span><span class="mf-den">((?:(?!<span)[\s\S])*?)<\/span><\/span>/g, '[$1|$2]')
@@ -29,8 +29,8 @@ function short(html) {
   return html.replace(/<\/span>/g, '');
 }
 
-/* Розміри, які в браузері дає верстка: літера — 8 px, рядок — 21, дріб — на два рядки. */
-function wide(html) { return short(html).replace(/&\w+;/g, '_').replace(/\[([^|\]]*)\|([^\]]*)\]/g, function (m, a, b) { return a.length > b.length ? a : b; }).length * 8; }
+/* Розміри, які в браузері дає верстка: літера — 8 px, рядок — 21, дріб — на два рядки (коли шрифт — 15 px). */
+function wide(html) { return short(html).replace(/&\w+;/g, 'w').replace(/[\^_]/g, '').replace(/\[([^|\]]*)\|([^\]]*)\]/g, function (m, a, b) { return a.length > b.length ? a : b; }).length * 8; }
 function tall(html) { return /mf-frac/.test(html) ? 38 : 21; }
 
 /* Сторінка сцени цілком: ті самі скрипти й у тому ж порядку, що в scene.html, зі справжнім three.js.
@@ -39,7 +39,7 @@ function page(code, o) {
   o = o || {};
   var on = {}, queue = [], later = [], clock = 0, live = new Set(), posts = [], shot = null, size = { w: o.w || 800, h: o.h || 500 };
   var SIZE = {
-    'sc-label': function (e) { return [wide(e.html), tall(e.html)]; },
+    'sc-label': function (e) { var k = (parseFloat(e.style.fontSize) || 15) / 15; return [wide(e.html) * k, tall(e.html) * k]; },
     'sc-caption': function (e) { return [size.w, e.html ? Math.ceil(wide(e.html) / (size.w - 24)) * 22 + 16 : 0]; },
     'sc-panel': function (e) { return [size.w - 16, e.kids.length ? Math.ceil(e.kids.length / Math.max(1, Math.floor((size.w - 16) / 165))) * 34 + 12 : 0]; }
   };
@@ -94,7 +94,7 @@ function page(code, o) {
   var P = {
     w: w, posts: posts, send: send, frames: frames,
     labels: function () { return texts('sc-label').join(' · '); }, caption: function () { return texts('sc-caption').join(); }, error: function () { return texts('sc-error').join(); },
-    step: function () { return short(all(root, 'sc-steps')[0].kids[1].html); },
+    step: function () { return all(root, 'sc-steps').map(function (s) { return short(s.kids[1].html); }).join(); },
     next: function (n) { all(root, 'sc-steps')[0].kids[2].on.click(); frames(n || 400); },
     slider: function (i) { return short(all(root, 'sc-slider')[i || 0].kids[0].html); },
     value: function (i) { return short(all(root, 'sc-slider')[i || 0].kids[2].html); },
@@ -129,11 +129,14 @@ function page(code, o) {
   return P;
 }
 
-/** Чи налазять якісь два підписи один на одного: перелік пар. */
+/** Чи налазять якісь два підписи один на одного: перелік пар. Рядок вищий за літери: десята частина згори й знизу — порожня. */
 function clashes(boxes) {
   var out = [];
   boxes.forEach(function (a, i) {
-    boxes.slice(i + 1).forEach(function (b) { if (a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1) out.push(a[4] + ' × ' + b[4]); });
+    boxes.slice(i + 1).forEach(function (b) {
+      var air = (a[3] - a[1] + b[3] - b[1]) / 10;
+      if (a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - air && b[1] < a[3] - air) out.push(a[4] + ' × ' + b[4]);
+    });
   });
   return out;
 }
@@ -214,6 +217,7 @@ console.log('\n• Числа — як у зошиті');
   [1 + Math.sqrt(3), '1 + √3'], [Math.PI / 6, 'π/6'], [-2 * Math.PI, '−2π'], [Math.cbrt(2), '1,26'], [12345, '12\u202F345'], [0.0034567, '0,0035'], [1e18, '10¹⁸'], [2.5e20, '2,5·10²⁰'], [0, '0'], [-1e-13, '0'], [1 / 8, '1/8'], [NaN, '—']].forEach(function (c) {
   same(Core.num(c[0]), c[1], 'число ' + c[0]);
 });
+same([1.5, -0.4, 4, 4 / 3, Math.SQRT2].map(function (v) { return Core.num(v, true); }).join(' '), '3/2 −2/5 4 4/3 √2', 'коли відповідь — частка, краще дріб, ніж десятковий');
 same(Core.eq('x', 2) + '; ' + Core.eq('x', Math.cbrt(2)), 'x = 2; x ≈ 1,26', 'точне — «дорівнює», округлене — «наближено»');
 
 console.log('\n• Нулі функції');
@@ -249,9 +253,13 @@ got = put([{ x: 100, y: 100, w: 40, h: 20, gap: 6 }], [[[60, 90], [140, 90]]]);
 ok(got[0].y >= 90 || got[0].y + 20 <= 90 , 'на лінію не лягає: ' + got[0].x + ', ' + got[0].y);
 got = put([{ x: 100, y: 100, w: 10, h: 18, gap: 9 }, { x: 100, y: 100, w: 8, h: 18, gap: 4, dir: [2, -3] }]);
 ok(!clashes([box(got[0], { w: 10, h: 18 }), box(got[1], { w: 8, h: 18 })]).length, 'вершина C і вектор c з кінцем у ній: краєчками теж не зачіпаються');
-var near = { x: 100, y: 100, w: 40, h: 20, gap: 6, was: 's' };
-same(put([near])[0].way + ' ' + put([{ x: 100, y: 100, w: 40, h: 20, gap: 6 }])[0].way, 's n', 'де стояв минулого разу — там і лишається: не стрибає під час руху');
+function wayOf(was) { return put([{ x: 100, y: 100, w: 40, h: 20, gap: 6, was: was && { way: was } }])[0].way; }
+same([wayOf('ne'), wayOf(), wayOf('s')].join(' '), 'ne n n', 'де стояв минулого разу — там і лишається, щоб не стрибати під час руху; але не на найгіршому місці');
 same(String(put([{ x: 420, y: 100, w: 40, h: 20, gap: 6 }])[0]), 'null', 'точка за вікном — і підпису немає');
+var ways = [[50, 100], [150, 100], [250, 100]].map(function (q) { return { x: q[0], y: q[1] }; });
+got = put([{ x: 150, y: 80, w: 200, h: 60, gap: 0, at: 'c' }, { spots: ways, w: 40, h: 20, gap: 4 }], [[[0, 100], [300, 100]], [[270, 0], [270, 200]]]);
+ok(got[1].y + 20 <= 100 && got[1].x + 40 <= 50, 'назва лінії стає там, де вздовж неї просторо: ' + got[1].x + ', ' + got[1].y);
+same(String(put([{ spots: [{ x: -50, y: 10 }], w: 40, h: 20, gap: 4 }])[0]), 'null', 'лінії не видно — і назви немає');
 
 console.log('\n• Потрібне видно цілим — і у вузькому вікні');
 var AXES = "S.view2d({ x: [-5, 5], y: [-2, 2] }); S.build(function () { S.line([-5, 0], [5, 0]); });";
@@ -266,6 +274,8 @@ var FIT = "S.view2d({ x: [0, 4], y: [0, 4], fit: true }); S.param('a', { min: 0,
   ok(hi[1] >= top && lo[1] <= foot && lo[0] >= 0 && hi[0] <= z[0], z.join('×') + ': квадрат між підписом і повзунками: ' + [lo[0], hi[1], hi[0], lo[1]].map(Math.round).join(', '));
   ok(Math.abs((hi[0] - lo[0]) - (lo[1] - hi[1])) < 0.01, 'і лишається квадратом');
 });
+p = page("S.view2d({ x: [0, 4], y: [0, 4], fit: true, pad: [10, 5, 60] }); S.build(function () { S.caption('a'); });", { w: 400, h: 300 });
+same(p.at([0, 0])[1].toFixed(1) + ' ' + p.at([0, 4])[1].toFixed(1), '240.0 43.0', 'pad: свої поля збоку, вгорі й унизу');
 p = page("S.view2d({ x: [0, 10], y: [0, 100], fit: true, stretch: true }); S.build(function () { S.graph(function (x) { return x * x; }, { x: [0, 10] }); });", { w: 500, h: 400 });
 ok(p.at([10, 0])[0] - p.at([0, 0])[0] > 400 && p.at([0, 0])[1] - p.at([0, 100])[1] > 300, 'y = x² до 100: у кожної осі — свій масштаб');
 p = page("S.view2d({ fit: true }); S.build(function () { S.polygon([[0, 0], [30, 0], [30, 5]]); });", { w: 340, h: 300 });
@@ -285,6 +295,17 @@ function tallOf(q, a) { var ys = [[0, 0, 0], [a, 0, 0], [0, a, 0], [a, a, 0], [0
 ok(tallOf(p, 2) > 0.75 * (600 - 38 - 54), 'і не дрібний посеред порожнечі: ' + Math.round(tallOf(p, 2)) + ' px заввишки у вікні 600');
 p.pull(200, 0);
 ok(cubeIn(p, 2, [900, 600]), 'повернули — і далі весь');
+
+// довгий ряд упоперек погляду: з fit: 'front' — на всю ширину, а повернутий — усе одно весь
+function rowWide(fit, wide) {
+  var q = page("S.view3d({ camera: [0, -10, 6], fit: " + fit + " }); S.build(function () { S.box([-10, -1, -1], [20, 2, 2]); });", { w: wide || 400, h: 300 });
+  return { q: q, w: q.at([10, -1, 1])[0] - q.at([-10, -1, 1])[0] };
+}
+var row = rowWide("'front'");
+same(Math.round(row.w) + ' ' + (rowWide('true').w < 310), '348 true', 'ряд упоперек погляду — на всю ширину вікна 400 без полів');
+same(Math.round(rowWide("'front'", 1000).w), 362, 'а в дуже широкому камера не підходить упритул: крайні куби не перекошені');
+row.q.pull(196, 0);
+ok([[-10, -1, -1], [-10, 1, 1], [10, 1, -1], [10, -1, 1]].every(function (P) { var c = row.q.at(P); return c[0] > 0 && c[0] < 400 && c[1] > 0 && c[1] < 300; }), 'повернули вздовж погляду — і далі весь у вікні');
 
 console.log('\n• Рухаємо повзунок — малюється раз на кадр, старе звільняється');
 var COUNT = "window.n = 0; S.view2d({}); S.param('a', { min: 0, max: 10, value: 1, label: 'a' }); S.steps(['1', '2', '3']); S.build(function (p) { window.n++; S.line([0, 0], [p.a, 1]); S.point([p.a, 1]); S.polygon([[0, 0], [p.a, 0], [p.a, 1]]); S.label('a', [p.a, 1]); });";
@@ -375,6 +396,38 @@ same(p.caption() + p.error(), '13 | 9 | 3 | a,x | ax² + 1 | 7', 'літери �
 p = page("S.fn('x^2 +');");
 ok(/x\^2 \+/.test(p.error()) && /обірвалася/.test(p.error()), 'помилка — людськими словами: ' + p.error());
 
+p = page("S.view2d({}); S.build(function () { S.caption([S.put('a x^2 + b x + c', { a: 1, b: -5, c: 0 }), S.put('a x - b', { a: -1, b: -3 }), S.put('|x - c|', { c: 0 }), S.put('2^n*3^(n+1)', { n: 23 }), S.put('n(n+1)', { n: 4 }), S.put('a/b x', { a: 3, b: 1 })].join(' | ')); });");
+same(p.caption() + p.error(), 'x² − 5x | −x + 3 | |x| | 2²³·3²⁴ | 4(4 + 1) | 3x', 'S.put: числа замість літер — як записали б від руки');
+
+p = page("S.view2d({}); S.build(function () { S.caption([S.put('n(n+1)(n+2)+1', { n: 4 }, true), S.put('(n^2+1)^2 - 3n', { n: 2 }, true), S.put('2^(n+1)/(n-5)', { n: 3 }, true), S.put('n(n+1) + 2^n', { n: 1 }, true)].join(' | ')); });");
+same(p.caption() + p.error(), '4·5·6 + 1 | (2² + 1)² − 3·2 | [2⁴|−2] | 1·2 + 2¹', 'S.put для таблиці спроб: суми в дужках пораховано, а одиниця лишається множником');
+
+console.log('\n• Повзунок із кроком 1/3');
+p = page("S.view2d({}); S.param('c', { min: -2, max: 2, step: 1 / 3, value: 1 / 3, label: '$c$' }); S.build(function (p) { S.caption('$' + S.num(p.c) + '$, ' + (p.c === 0)); });");
+same(p.value() + ' ' + p.caption(), '[1|3] [1|3], false', 'стоїть на 1/3');
+p.drag(0, 0.6667);
+same(p.value() + ' ' + p.caption(), '[2|3] [2|3], false', 'браузер віддав 0.6667 — а це рівно 2/3');
+p.drag(0, -0.0000001);
+same(p.caption(), '0, true', 'і нуль — рівно нуль');
+
+console.log('\n• Крива, задана рівнянням');
+function traced(F, G) {
+  var q = page("S.view2d({ x: [-6, 6], y: [-6, 6] }); S.build(function () { window.L = S.implicit(function (x, y) { return " + F + "; }); " + (G ? "window.M = S.meet(function (x, y) { return " + F + "; }, function (x, y) { return " + G + "; }, window.L); " : '') + "});", { w: 600, h: 600 });
+  return { L: q.w.L, M: (q.w.M || []).map(function (m) { return '(' + Core.num(m[0]) + '; ' + Core.num(m[1]) + ')'; }).sort().join(' '), err: q.error() };
+}
+var ring = traced('x * x + y * y - 9');
+ok(!ring.err && ring.L.length === 1 && ring.L[0].every(function (q) { return Math.abs(Math.hypot(q[0], q[1]) - 3) < 1e-3; }) && ring.L[0].length > 100, 'коло — одна замкнена крива: ' + ring.L.length + ' по ' + ring.L[0].length + ' точок');
+same(ring.L[0][0].join(), ring.L[0][ring.L[0].length - 1].join(), 'кінець зійшовся з початком');
+var hyp = traced('1 / x - y');
+ok(hyp.L.length === 2 && hyp.L.every(function (l) { return l.every(function (q) { return Math.abs(q[0] * q[1] - 1) < 1e-2; }); }), 'y = 1/x — дві гілки, без вертикалі на розриві: ' + hyp.L.length);
+same(traced('x * x + y * y - 25', 'y - x - 1').M, '(3; 4) (−4; −3)', 'перетин кола й прямої — точно');
+same(traced('x * x + y * y - 2', 'x + y - 2').M, '(1; 1)', 'дотик — одна точка');
+same(traced('x * x + y * y - 2', 'x + y - 9').M, '', 'не перетинаються — жодної');
+p = page("S.view2d({ fit: true }); S.build(function () { window.W = S.window(); S.point([3, 2]); S.point([-1, 0]); S.graph(Math.sin); S.implicit(function (x, y) { return x - y; }); });");
+var wide1 = p.w.W.x1 - p.w.W.x0;
+p.send({ type: 'poster' }); p.frames(50);
+ok(p.w.W.x1 - p.w.W.x0 === wide1 && wide1 < 12, 'графік через усе вікно сам вікна не розширює: ' + wide1.toFixed(1));
+
 console.log('\n• Підписи на екрані');
 p = page("S.view2d({ x: [0, 10], y: [0, 6], fit: true }); S.build(function () { for (var i = 0; i < 6; i++) S.point([5 + i * 0.15, 3], { label: 'точка ' + i }); S.label('ab', [2, 2], { at: 'c' }); });", { w: 340, h: 300 });
 same(clashes(p.boxes()).join(', '), '', 'шість точок поруч — жоден підпис не налазить');
@@ -386,6 +439,44 @@ var B2 = p.boxes()[0], spot = p.at([5, 3.4]);
 ok(!(B2[0] < spot[0] + 4 && B2[2] > spot[0] - 4 && B2[1] < spot[1] && B2[3] > spot[1]), 'сусідньої точки напис не закриває: ' + B2.slice(0, 4).map(Math.round));
 p = page("S.view3d({ camera: [10, 0, 2] }); S.build(function () { S.box([-1, -1, -1], [2, 2, 2], { opacity: 1 }); S.label('ззаду', [-1.01, 0, 0], { at: 'c', hide: true }); S.label('спереду', [1.01, 0, 0], { at: 'c', hide: true }); });");
 same(p.labels(), 'спереду', 'напис на грані, якої не видно, не просвічує');
+p = page("S.view3d({ camera: [10, 0, 1] }); S.build(function () { S.box([1, -1, -1], [2, 2, 2], { label: '$a^3$' }); S.box([-4, -1, -1], [2, 2, 2], { label: 'ззаду' }); S.box([-1, 3, -1], [1, 1, 1], { label: 'збоку' }); });");
+same(p.labels(), 'a^3 · збоку', 'напис на коробці видно, доки її не затулила інша');
+p = page("S.view3d({ camera: [0, -10, 6] }); S.build(function () { [0, 1, 2].forEach(function (k) { S.box([-1.5, -1.5, 1.1 * k], [3, 3, 1], { label: 'шар ' + k }); }); });");
+same(p.labels() + ' ' + clashes(p.boxes()).length, 'шар 0 · шар 1 · шар 2 0', 'тонкі шари стопкою: середину закрив верхній — напис стає на бічну грань');
+var SIDE = "S.view3d({ camera: [3, -10, 4], fit: true }); S.param('d', { min: 0.1, max: 4, value: 4, label: 'd' }); S.build(function (p) { S.box([-2, -2, -2], [4, 4, p.d], { label: '$abc$' }); });";
+p = page(SIDE);
+function onFace(q, P) { var b = q.boxes()[0], c = q.at(P); return Math.hypot((b[0] + b[2]) / 2 - c[0], (b[1] + b[3]) / 2 - c[1]) < 0.8; }
+ok(onFace(p, [0, -2, 0]), 'напис на коробці — посередині найбільшої видимої грані, а не на ребрі');
+p.pull(0, 150);
+ok(onFace(p, [0, 0, 2]), 'повернули — перейшов на верхню');
+p = page(SIDE, { w: 340, h: 300, state: { par: { d: 0.1 } } });
+p.pull(0, -46);                                  // погляд рівно збоку
+same(p.labels(), '', 'грань, вужча за напис, лишається без нього');
+p = page("S.view2d({ x: [0, 4], y: [0, 4], fit: true, pad: [40, 40] }); S.build(function () { S.span([0, 4], [4, 4], '$a$'); S.span([0, 0], [0, 4], '$b$'); });");
+var top0 = p.at([2, 4]), side0 = p.at([0, 2]), sp = p.boxes();
+ok(sp[0][3] <= top0[1] - 8 && Math.abs((sp[0][0] + sp[0][2]) / 2 - top0[0]) < 1 && sp[1][2] <= side0[0] - 8, 'довжина сторони — поруч зі стороною, назовні: ' + sp.map(function (b) { return b.slice(0, 4).map(Math.round).join(); }).join(' | '));
+
+p = page("S.view2d({ x: [0, 10], y: [0, 6], fit: true, pad: [0, 0] }); S.param('w', { min: 0.2, max: 8, value: 8, label: 'w' }); S.build(function (p) { S.rect(0, 0, p.w, 3, { label: '$abcde$' }); });", { w: 516, h: 354 });
+var room = p.boxes()[0];                                 // 50 px в одиниці; п'ять літер, коли шрифт 15 px, — 40 px завширшки, а 26 px — 69
+ok(Math.abs((room[0] + room[2]) / 2 - p.at([4, 1.5])[0]) < 1 && Math.abs((room[1] + room[3]) / 2 - p.at([4, 1.5])[1]) < 1, 'напис у прямокутнику — посередині');
+p.drag(0, 1);
+var tight = p.labels(), small = p.boxes()[0];
+ok(small[2] - small[0] < 50 && small[2] - small[0] >= 40, 'у вужчий вміщається дрібнішим, але не меншим за 15 px: ' + (small[2] - small[0]).toFixed(1));
+p.drag(0, 0.4);
+same(tight + '|' + p.labels(), 'abcde|', 'а в замалому його немає');
+
+p = page("S.view2d({ x: [-5, 5], y: [-4, 4], fit: true }); S.param('a', { min: -3, max: 3, value: 1, label: 'a' }); S.build(function (p) { S.coords(); S.graph(function (x) { return p.a * x * x; }, { label: '$y = ax^2$' }); S.implicit(function (x, y) { return x + y - 2; }, { label: '$x + y = 2$' }); });", { w: 500, h: 400 });
+/** Відстань від підпису до найближчої точки лінії y = f(x). */
+function offLine(q, text, f) {
+  var b = q.boxes().filter(function (b) { return b[4] === text; })[0], best = Infinity;
+  for (var x = -6; b && x <= 6; x += 0.02) { var c = q.at([x, f(x)]); best = Math.min(best, Math.hypot(Math.max(b[0] - c[0], 0, c[0] - b[2]), Math.max(b[1] - c[1], 0, c[1] - b[3]))); }
+  return best;
+}
+[1, -3, 0].forEach(function (a) {
+  p.drag(0, a);
+  var d = [offLine(p, 'y = ax^2', function (x) { return a * x * x; }), offLine(p, 'x + y = 2', function (x) { return 2 - x; })];
+  ok(d.every(function (v) { return v > 1 && v < 12; }) && !clashes(p.boxes()).length, 'a = ' + a + ': назва біля своєї лінії, але не на ній: ' + d.map(function (v) { return v.toFixed(1); }).join(', '));
+});
 
 console.log('\n• Осі до країв вікна');
 p = page("S.view2d({ x: [-5, 5], y: [-4, 4], fit: true }); S.build(function () { S.coords(); });", { w: 500, h: 400 });
@@ -394,6 +485,10 @@ var EDGE = "S.view2d({ x: [-5, 5], y: [-4, 4], fit: true }); S.param('a', { min:
 function edges(q) { var w = q.w.seen; return q.at([w.x0, w.y1]).concat(q.at([w.x1, w.y0])).map(Math.round).join(); }
 var q = page(EDGE, { w: 500, h: 400 });
 same(edges(q), '0,0,500,400', 'S.window() — саме те вікно, що на екрані: і одразу');
+same(q.at([0, q.w.seen.up])[1].toFixed(0) + ' ' + q.at([0, q.w.seen.down])[1].toFixed(0), '38 346', 'up і down — межі вільного місця: під підписом і над повзунками');
+q = page("S.view2d({ x: [-5, 5], y: [-4, 4], fit: true }); S.build(function () { var w = window.seen = S.window(); S.caption(w.sy > 42 ? 'x' : w.sy > 38.5 ? new Array(7).join('два рядки ') : new Array(13).join('три рядки ')); });", { w: 500, h: 400 });
+same(edges(q), '0,0,500,400', 'підпис виріс удруге — вікно перераховано ще раз');
+q = page(EDGE, { w: 500, h: 400 });
 q.resize(700, 300);
 same(edges(q), '0,0,700,300', 'і після зміни розміру');
 p.pull(-400, 0);

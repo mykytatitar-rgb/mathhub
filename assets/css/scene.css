@@ -8,11 +8,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff;
 /* місце підпису рахує scene-runtime.js: left і top — його лівий верхній кут */
 .sc-label { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 650; font-size: 15px; line-height: 1.25;
   text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 6px #fff; }
+.sc-label--light { text-shadow: 0 0 3px rgba(23,22,58,.45); }
 .sc-label--box { padding: 2px 8px; border-radius: 8px; background: rgba(255,255,255,.94); box-shadow: 0 1px 6px rgba(23,22,58,.18); }
 .sc-f { font-family: "Source Serif 4", "Cambria Math", Cambria, Georgia, serif; font-size: 1.1em; font-weight: 600; white-space: nowrap; }
 .sc-caption { position: absolute; left: 0; top: 0; right: 0; padding: 7px 12px 9px; pointer-events: none;
-  font-weight: 650; font-size: 16px; background: linear-gradient(rgba(255,255,255,.95) 75%, rgba(255,255,255,0)); }
+  white-space: pre-line; font-weight: 650; font-size: 16px; background: linear-gradient(rgba(255,255,255,.95) 75%, rgba(255,255,255,0)); }
 .sc-caption:empty { display: none; }
+/* формула не рветься, доки вміщається в рядок; довша за нього — переноситься між доданками */
+.sc-caption .sc-f { display: inline-block; white-space: normal; max-width: 100%; }
 .sc-panel { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap;
   gap: 4px 14px; align-items: center; padding: 5px 10px; border-radius: 12px; box-sizing: border-box;
   background: rgba(255,255,255,.92); box-shadow: 0 2px 12px rgba(23,22,58,.14); }
@@ -20,6 +23,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #fff;
 .sc-slider { display: flex; align-items: center; gap: 7px; min-width: 145px; min-height: 30px; flex: 1 1 145px; }
 .sc-slider input { flex: 1; min-width: 0; accent-color: #4B3FDB; }
 .sc-slider b { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sc-panel--tight { column-gap: 10px; }
+.sc-panel--tight .sc-slider { min-width: 94px; flex-basis: 94px; gap: 5px; }
 .sc-btn { border: 0; border-radius: 9px; padding: 5px 10px; background: #EEEDFD; color: #4B3FDB;
   font: 650 15px Manrope, "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 .sc-btn[disabled] { opacity: .4; cursor: default; }

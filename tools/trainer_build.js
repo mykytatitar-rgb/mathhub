@@ -249,7 +249,7 @@ function formulas(s) {
   J.m.forEach(function (f, i) {
     var w = whole(J.x[i], f, J.x[i + 1]), end = /^([^]*?)\s*([.,;:]?)\s*$/.exec(w.f);
     J.m[i] = '$' + spaced(end[1]) + '$' + end[2];
-    J.x[i] = w.before.replace(/([а-яіїєґ])$/i, '$1 ');
+    J.x[i] = /^\s*\^/.test(w.f) ? w.before : w.before.replace(/([а-яіїєґ])$/i, '$1 ');       // «см²» — разом
     J.x[i + 1] = w.after.replace(/^([а-яіїєґ])/i, ' $1');
   });
   return J.x.map(function (text, i) { return text + (J.m[i] || ''); }).join('').replace(/ +/g, ' ');
@@ -267,19 +267,46 @@ function lines(s) {
 }
 
 /** Умова, витягнута з PDF, → як у книжці: формули цілі, кожен пункт — зі свого рядка. */
-function clean(s) { return inOrder(lines(formulas(s))); }
+function clean(s) { return inOrder(lines(formulas(s.replace(/\\sqrt\[[012]\]/g, '\\sqrt')))); }
+
+/* Так витяг виглядає, коли рядки PDF перемішались: межа під «lim» чи «max» розсипана між літерами, корінь 64-го степеня, два індекси
+   поспіль, самотня дужка в показнику, — або умова обірвалась. */
+var MUSH = /_\{[^{}]*[[\]→][^{}]*\}|_\{[^{}]*\}_\{|\^\{\(\}|\\sqrt\[\d{2,}\]|(?::|\d\))$/;
+
+/** Умова чи відповідь, яку можна показати; '' — витяг зламаний: на екрані була б каша. */
+function sound(s, tidy) {
+  if (count(s, /\$/g) % 2 || count(s, /\{/g) !== count(s, /\}/g)) return '';
+  var c = tidy(s);
+  return MUSH.test(c.trim()) || leftover(c) ? '' : c;
+}
+
+/* Відповіді в кінці книжки: «$» там довкола слів, а не формул, тож формулою стає все, де немає кирилиці. */
+function answerOf(t) {
+  var next = new RegExp('\\s' + parseInt(t.n, 10) + '\\.\\s?\\d+\\.\\s[^]*$'), s = t.a.replace(/\$/g, '').replace(/\s+/g, ' ').replace(next, '').replace(/^(\s*1\) [^]*?)\s1\) [^]*$/, '$1');
+  s = s.replace(/(?:В|B)\s?(?:к|k)\s?(?:а|a)-?\s?зів\s?(?:к|k)(?:а|a)/g, 'Вказівка').replace(/[^А-Яа-яІіЇїЄєҐґʼ’]+/g, function (run) {
+    var m = /^((?:[\s.,;:]|\((?![^()]*\)))*)([^]*?)([\s.,;:(]*)$/.exec(run);
+    return /[A-Za-zα-ωΑ-Ω\d∞ℝ∅]/.test(m[2]) ? m[1] + '$' + m[2] + '$' + m[3] : run;
+  });
+  return sound(s, formulas).trim().replace(/\.$/, '');
+}
+/** Назва наступного розділу, що прилипла до останньої задачі пункту. */
+function ownText(p) { return p.replace(/\s*\|?\s*\$?\s*ВПРАВИ ДЛЯ ПОВТОРЕННЯ[^]*$/, ''); }
 
 /** Задача, витягнута з PDF, → задача тренажера. mark — позначка книжки: 0 — жодної (вправи для повторення). */
 function bareTask(t, off) {
   var own = t.mark === undefined || t.mark > 0;
-  return Object.assign(pick({ n: t.n, l: own ? t.mark || t.lvl : 2, home: t.home, key: t.key, rep: own ? undefined : 1, pg: t.page - off, pic: t.fig || t.table ? 1 : undefined, q: clean(t.p) },
-    ['n', 'l', 'home', 'key', 'rep', 'pg', 'pic', 'q']), { i: [t.a ? { a: formulas(t.a.replace(/\s*\n\s*/g, ' ')).trim().replace(/\.$/, '') } : {}] });
+  var pg = t.page - off, q = sound(ownText(t.p), clean);
+  return Object.assign(pick({ n: t.n, l: own ? t.mark || t.lvl : 2, home: t.home, key: t.key, rep: own ? undefined : 1, pg: pg, pic: t.fig || t.table || !q ? 1 : undefined, q: q || 'Умова — на с. ' + pg + ' книжки.' },
+    ['n', 'l', 'home', 'key', 'rep', 'pg', 'pic', 'q']), { i: [pick({ a: t.a ? answerOf(t) : '' }, ['a'])] });
 }
 
 /** Умови книжки за пунктами: { '2': [задача, …] }. Береться перший файл, що є. */
 function conditions(dirs, src) {
   var f = dirs.map(function (d) { return path.join(d, src + '.json'); }).filter(fs.existsSync)[0], by = {};
-  if (f) JSON.parse(fs.readFileSync(f, 'utf8')).tasks.forEach(function (t) { (by[t.point] = by[t.point] || []).push(t); });
+  if (f) JSON.parse(fs.readFileSync(f, 'utf8')).tasks.forEach(function (t) {
+    var n = parseInt(t.point, 10);                              // «13. Многогранники…» — це пункт 13
+    (by[n] = by[n] || []).push(t);
+  });
   return by;
 }
 

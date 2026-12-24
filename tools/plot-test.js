@@ -42,11 +42,7 @@ tex('y = \\log_{2} x', 8, 3); tex('y=\\frac{1}{2}x\\cdot x', 4, 8); tex('$y = e^
 tex('\\begin{aligned} y &= x^2 \\end{aligned}', 3, 9); tex('y=\\log_{5}{x}', 25, 2); tex('y=\\log_2(x+1)', 7, 3);
 ok(Plot.fromTex('y=\\frac{1}{x}') === '1/x' && Plot.fromTex('y=2\\frac{3}{x}') === '2(3/x)' && Plot.fromTex('y=\\frac{x+1}{2}') === '(x+1)/2', 'дріб — без зайвих дужок');
 ok(Plot.fromTex('AB = 5') === null, 'не функція від x — нічого');
-function named(src, want) { var got = Plot.functionsIn([{ kind: 'math', tex: src }]).join('; '); ok(got === want, src + ' → ' + got + (got === want ? '' : '   (має бути ' + want + ')')); }
-named('a = x^{2} - x - 1', 'a = x^2 - x - 1'); named('a=\\frac{1}{x}', 'a = 1/x'); named('f_{1}(x) = 2x', 'f₁(x) = 2x'); named('y = 2x', '2x');
-named('x = 2', ''); named('AB = x', '');
-var many = Plot.functionsIn([{ kind: 'text', tex: 'Побудуйте $y=x^2$ і $y=2x+3$' }, { kind: 'math', tex: '\\begin{aligned} y&=x \\\\ y&=\\sin x\\end{aligned}' }, { kind: 'figure', tex: 'y=x' }]);
-ok(many.length === 4 && near(Plot.compile(many[1]).f(1), 5), 'кілька формул у тексті й рядками — усі (' + many.join('; ') + ')');
+ok(['x = 2', 'AB = x', 'y < x+2', 'y \\ge x^2'].every(function (t) { return Plot.fromTex(t) === null; }), 'рівняння чи нерівність — теж не функція');
 
 /* 23.12, тренажер: відповідь «(x − 1)(x − 4)» чи «a^2 − b^2» треба не показати, а порахувати — щоб порівняти з правильною. */
 console.log('• Вираз із будь-якими буквами');

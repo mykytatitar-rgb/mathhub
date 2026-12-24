@@ -80,7 +80,6 @@
   /* ---------- Умови ---------- */
 
   var FLIP = { '=': '=', '!=': '!=', '<': '>', '<=': '>=', '>': '<', '>=': '<=' };
-  var SIGN = { '=': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥' };
   var TRUE = {
     '=': function (d) { return d === 0; }, '!=': function (d) { return d !== 0; }, '<': function (d) { return d < 0; },
     '<=': function (d) { return d <= 0; }, '>': function (d) { return d > 0; }, '>=': function (d) { return d >= 0; }
@@ -498,8 +497,7 @@
 
   /* ---------- Рядок ---------- */
 
-  R.SIGN = SIGN;
-  R.write = function (c) { return Plot.show(c.a) + ' ' + SIGN[c.op] + ' ' + Plot.show(c.b); };
+  R.write = function (c) { return Plot.show(c.a) + ' ' + Plot.sign(c.op) + ' ' + Plot.show(c.b); };
 
   /** Перелік умов — словами: «x² − 4 > 0; x ≠ ±1». */
   R.list = function (conds) {

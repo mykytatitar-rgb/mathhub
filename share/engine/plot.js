@@ -86,6 +86,9 @@
     return { n: name.n, op: same(m[4]), ex: m[5].trim() };
   };
 
+  /** Знак, як його друкують: <= → ≤; без знака — рівність. */
+  P.sign = function (op) { return { '<=': '≤', '>=': '≥', '!=': '≠' }[op] || op || '='; };
+
   /** Ланцюжок відношень: «1 < x ≤ 3» → [{ s: '1' }, { op: '<', s: 'x' }, { op: '<=', s: '3' }]. */
   P.parts = function (src) {
     var out = [{ s: '' }];
@@ -849,9 +852,12 @@
     return s;
   }
 
+  var TEX_SIGN = { leqslant: '≤', leq: '≤', le: '≤', geqslant: '≥', geq: '≥', ge: '≥', neq: '≠', ne: '≠', lt: '<', gt: '>' };
   /** Формула LaTeX → той самий запис, яким її набирають: \frac{a}{b} → ((a)/(b)), мішане 2\frac{1}{3} → (2+1/3), 0{,}5 → 0.5. */
   P.plainTex = function (tex) {
-    var s = String(tex || '').replace(/\\(begin|end)\{[^}]*\}/g, '').replace(/[$&]/g, '').replace(/\{,\}/g, '.')
+    var s = String(tex || '').replace(/\\begin\{array\}\{[^}]*\}|\\(begin|end)\{[^}]*\}|\\left\s*\\\{|\\right\s*\./g, '')      // системи й таблиці
+      .replace(/[$&]/g, '').replace(/\{,\}/g, '.')
+      .replace(/\\([a-z]+)/g, function (t, w) { return TEX_SIGN[w] || t; })
       .replace(/\\(?:(?:left|right|displaystyle|quad|qquad)(?![a-z])|[,;!:])/g, ' ')
       .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname/g, '')
       .replace(/(^|[^\d.^_])(\d+)\s*\\[dt]?frac\{(\d+)\}\{(\d+)\}/g, '$1($2+$3/$4)');
@@ -862,11 +868,24 @@
     return s.replace(/\{/g, '(').replace(/\}/g, ')').replace(/\\/g, '').replace(/[.,;]\s*$/, '').trim();
   };
 
+  /** Те саме без зайвих дужок — як набрали б руками: (1)/(x) → 1/x, x^(2) → x^2, log_(|x|) → log_|x|; кожен бік — без спільної пари. */
+  P.typed = function (tex) {
+    var s = P.plainTex(tex).replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2').replace(/_\((\d+|[a-z]|\|[a-z]\|)\)/g, '_$1');
+    return P.parts(s).map(function (p) { return (p.op ? ' ' + P.sign(p.op) + ' ' : '') + (p.s.charAt(0) === '(' && braces(p.s, 0).end === p.s.length ? p.s.slice(1, -1) : p.s); }).join('');
+  };
+
   /** Формула LaTeX (з рукопису) → запис, який читає compile, з назвою функції, якщо вона не y. null — це не функція від x. */
   P.fromTex = function (tex) {
-    var E = P.split(P.plainTex(tex)), ex = E.ex.replace(/(^|[(\/*+\-^=])\((\d+|x)\)/g, '$1$2');       // (1)/(x) → 1/x
-    if (ex.charAt(0) === '(' && braces(ex, 0).end === ex.length) ex = ex.slice(1, -1);
-    return ex.indexOf('=') < 0 && /[xх]/i.test(ex) && !P.compile(ex).err ? (E.n && E.n !== 'y' ? E.n + ' = ' : '') + ex : null;
+    var E = P.split(P.typed(tex)), ex = E.ex, ok = (!E.op || E.op === '=') && ex.indexOf('=') < 0 && /[xх]/i.test(ex) && !P.compile(ex).err;
+    return ok ? (E.n && E.n !== 'y' ? E.n + ' = ' : '') + ex : null;
+  };
+
+  /** Усі формули розпізнаного (блоки board-latex), по одній: рядки math і рівності чи нерівності посеред тексту («при кожному $a$» — не формула). */
+  P.texLines = function (blocks) {
+    return (blocks || []).reduce(function (out, b) {
+      if (b.kind === 'figure') return out;
+      return out.concat(b.kind === 'math' ? String(b.tex).split(/\\\\(?:\s*\[[^\]]*\])?/) : (String(b.tex).match(/\$[^$]+\$/g) || []).filter(function (t) { return P.parts(P.plainTex(t)).length > 1; }));
+    }, []);
   };
 
   /** Усі функції в розпізнаному рукописі (блоки board-latex): і рядками, і посеред тексту. */

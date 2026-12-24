@@ -27,7 +27,8 @@ function makeCtx(cvId) {
     createRadialGradient: function () { return { addColorStop: noop }; },
     getImageData: function () { return { data: [] }; },
     isPointInPath: function () { return false; },
-    setLineDash: noop, getLineDash: function () { return []; }
+    setLineDash: function (d) { target.dash = d.length ? d.join() : ''; }, getLineDash: function () { return []; },
+    bake: undefined                    // позначка стирача для старої копії уроку: у справжнього полотна її немає
   };
   // як у браузері: restore вертає шрифт, кольори й вирівнювання, що були до save
   var saved = [];
@@ -39,7 +40,7 @@ function makeCtx(cvId) {
   return new Proxy(target, {
     get: function (t, k) {
       if (k in t) return t[k];
-      return function () { keep(t, k); if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font, al: t.textAlign, c: t.strokeStyle }); };
+      return function () { keep(t, k); if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font, al: t.textAlign, c: t.strokeStyle, fill: t.fillStyle, w: t.lineWidth, dash: t.dash || '', alpha: t.globalAlpha }); };
     },
     set: function (t, k, v) { t[k] = v; return true; }
   });
@@ -118,14 +119,14 @@ function engine(o) {
   if (o.touch) ctx.matchMedia = function (q) { return { matches: /coarse/.test(q) }; };
   ctx.window = ctx;
   vm.createContext(ctx);
-  // noFrac — стара сторінка учня, яка про share/engine/frac.js ще не знає
-  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], 'share/engine/board.js').forEach(function (f) {
+  // noFrac, noSys — стара сторінка учня, яка про frac.js чи planesys.js ще не знає
+  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], o.plot && !o.noSys ? ['relation', 'locus', 'planesys'].map(function (f) { return 'share/engine/' + f + '.js'; }) : [], 'share/engine/board.js').forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   var changes = 0;
   var cv = makeCanvas(size);
   if (o.dom) cv.parentElement = fakeEl();
-  var b = new ctx.Board(cv, { onChange: function () { changes++; }, onTextPlace: o.onTextPlace, onCursor: o.onCursor, onMedia: o.onMedia, onPart: o.onPart });
+  var b = new ctx.Board(cv, { onChange: function () { changes++; }, onTextPlace: o.onTextPlace, onCursor: o.onCursor, onMedia: o.onMedia, onPart: o.onPart, onRoll: o.onRoll });
   if (o.imageSource) ctx.Board.imageSource = o.imageSource;
   b.setSlide({ id: 'sl1', items: [], bg: 'grid' });
   b.scale = 1; b.cam = { x: 0, y: 0 };
@@ -2305,6 +2306,173 @@ scenario('Одне значення — кілька іксів: точка по
   same(look(['x^20'], 0).wide, '', 'x²⁰ біля нуля лише здається рівним');
   s = look(['0x+2'], 1); same([s.said, s.dots, s.wide].join(' | '), '(1; 2) | 1 | -5…5', 'стала: підходить кожен x, меж немає — то й чисел немає');
   s = look(['|x|+|x-2|-x'], 3); same([s.said, s.wide].join(' | '), '(3; 1) (1; 1) | ', 'рівної ділянки на цій висоті немає');
+});
+
+/* 23.12: «робити графіки нерівностей», «щоб можна було малювати графіки такий завдань, з урахуванням одз і тд» (№19 КИМ ЕГЭ). */
+var EGE = ['(log_|x|(x^2-2x-a) - log_|x|(2|x-1|+a))/√(7x-4a) = 0', 'x^2-3x-4 <= 0'];
+/** Площина g очима учня — у її ж координатах: lines — [{ c, w, dash, alpha, pts }], fills — [{ c, polys }], dots — «●(2; −1)», said — написи. */
+function plane(b, g) {
+  var kx = (g.a[2] - g.a[0]) / (g.xb - g.xa), ky = (g.a[3] - g.a[1]) / (g.yb - g.ya), out = { lines: [], fills: [], dots: [], said: [], order: '' }, path = [], ring = null;
+  function at(p) { return [g.xa + (p[0] - g.a[0]) / kx, g.ya + (g.a[3] - p[1]) / ky]; }
+  function r2(v) { return String(Math.round(v * 100) / 100).replace('-', '−').replace(/^−0$/, '0'); }
+  b.clearSelection();
+  drawn(b).forEach(function (s) {
+    if (s.op === 'beginPath') { path = []; ring = null; }
+    if (s.op === 'moveTo') path.push([at(s.a)]);
+    if (s.op === 'lineTo') path[path.length - 1].push(at(s.a));
+    if (s.op === 'arc') ring = at(s.a);
+    if (s.op === 'stroke' && !ring) out.lines.push({ c: s.c, w: s.w, dash: s.dash, alpha: s.alpha == null ? 1 : s.alpha, pts: [].concat.apply([], path), parts: path });
+    if (s.op === 'fill' && ring) out.dots.push({ x: ring[0], y: ring[1], c: s.fill, s: (s.fill === '#fff' ? '○' : '●') + '(' + r2(ring[0]) + '; ' + r2(ring[1]) + ')' });
+    if (s.op === 'fill' && !ring) { out.fills.push({ c: s.fill, polys: path }); out.order += 'F'; }
+    if (s.op === 'stroke' && !ring) out.order += 'L';
+  });
+  out.said = words(b);
+  out.dots.sort(function (p, q) { return p.x - q.x || p.y - q.y; });
+  /** Чи зафарбовано точку (x, y) кольором c. */
+  out.covers = function (x, y, c) {
+    return out.fills.some(function (f) { return f.c === c && f.polys.some(function (P) {
+      for (var i = 0, j = P.length - 1, on = false; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) on = !on;
+      return on;
+    }); });
+  };
+  /** Лінії кольору c, що справді лежать на кривій f(x, y) = 0 (відхилення — до e). */
+  out.along = function (c, f, e) { return out.lines.filter(function (l) { return l.c === c && l.pts.length > 1 && l.pts.every(function (p) { return Math.abs(f(p[0], p[1])) <= (e || 0.03); }); }); };
+  return out;
+}
+/** Графік із рядків rows у рамці −5…5 на −3…5 (80 px на одиницю, нуль — (500, 500)); w — інші поля. */
+function graphOf(rows, w, o) {
+  var e = engine(Object.assign({ plot: true }, o)), g = e.b.addGraph(rows);
+  e.b.setGraph(g, Object.assign({ auto: 0, xa: -5, xb: 5, ya: -3, yb: 5, a: [100, 100, 900, 740], grid: 0, nums: 0, cross: 0 }, w));
+  return { e: e, b: e.b, g: g, look: function () { return plane(e.b, g); } };
+}
+var BAN = '#475467', banned = function (l) { return l.c === 'rgba(71,84,103,0.35)'; };
+var BLUE = '#1358F5', RED2 = '#E5484D', PURPLE = 'rgba(75,63,219,0.18)', PALE = 'rgba(19,88,245,0.18)';
+
+scenario('Нерівність на площині: область і межа', function () {
+  function parabola(x, y) { return y - x * x; }
+  var d = graphOf(['y > x^2']), s = d.look(), B = s.along(BLUE, parabola);
+  same([[0, 1], [0, -1], [2, 4.5], [2, 3.5], [-2, 4.5], [4, 1]].map(function (p) { return +s.covers(p[0], p[1], PALE); }).join(''), '101010', 'зафарбовано те, що над параболою, і лише те');
+  same([B.length, B[0] && B[0].dash !== ''].join(), '1,true', 'межа — один раз і пунктиром: сама вона не входить');
+  ok(s.lines.filter(function (l) { return l.c === BLUE; }).length === 1, 'суцільної параболи поверх пунктиру немає');
+  ok(s.said.indexOf('y > x²') >= 0, 'підпис — із тим самим знаком: ' + s.said.join(' | '));
+  s = graphOf(['y ≥ x^2']).look(); B = s.along(BLUE, parabola);
+  same([B.length, B[0] && B[0].dash].join(), '1,', 'нестрога — суцільна межа');
+  ok(s.lines.concat(s.fills.map(function (f) { return { pts: [].concat.apply([], f.polys) }; })).every(function (l) { return l.pts.every(function (p) { return p[0] > -5.01 && p[0] < 5.01 && p[1] > -3.01 && p[1] < 5.01; }); }), 'за рамку нічого не вилазить');
+  s = graphOf(['y > x^2'], { grid: 1 }).look();
+  ok(/^FL/.test(s.order), 'область — під сіткою: ' + s.order);
+  s = graphOf(['x > 1']).look();
+  same([[2, 0], [0, 0]].map(function (p) { return +s.covers(p[0], p[1], PALE); }).join(''), '10', 'і без y: x > 1 — уся права частина');
+  ok(s.said.indexOf('x > 1') >= 0 && s.said.indexOf('y') >= 0, 'вісь — y: ' + s.said.join(' | '));
+});
+
+scenario('Кілька нерівностей: спільна частина — фіолетова, а не разом — кожна своя', function () {
+  var d = graphOf(['y > x^2', 'y <= x+2']), s = d.look();
+  same([[0, 1], [1.5, 3], [0, 3], [2.5, 4], [-2, -1]].map(function (p) { return +s.covers(p[0], p[1], PURPLE); }).join(''), '11000', 'фіолетовим — лише там, де справджуються обидві');
+  same(s.fills.length, 1, 'і більше нічого не зафарбовано');
+  d.b.setGraph(d.g, { sys: 0 }); s = d.look();
+  same([[0, 4], [-2, -1]].map(function (p) { return +s.covers(p[0], p[1], PALE); }).join(''), '10', 'не разом: перша — своїм кольором');
+  same([[0, 4], [-2, -1]].map(function (p) { return +s.covers(p[0], p[1], 'rgba(229,72,77,0.18)'); }).join(''), '01', 'друга — своїм');
+});
+
+scenario('Рівняння з двома літерами: коло, коло й пряма', function () {
+  function round3(x, y) { return Math.hypot(x, y) - 3; }
+  var s = graphOf(['x^2+y^2 = 9']).look(), C = s.along(BLUE, round3, 0.01);
+  ok(C.length === 1 && C[0].pts.length > 40 && C[0].dash === '', 'коло радіуса 3');
+  ok(s.said.indexOf('x² + y² = 9') >= 0 && s.said.indexOf('y') >= 0, 'з підписом і літерою осі: ' + s.said.join(' | '));
+  s = graphOf(['x^2+y^2 = 9', 'y = x+3']).look();
+  same(s.dots.map(function (p) { return p.s; }).join(' '), '●(−3; 0) ●(0; 3)', 'система двох рівнянь — точки перетину');
+  same(s.said.filter(function (w) { return /;/.test(w); }).sort().join(' '), '(0; 3) (−3; 0)', 'з координатами');
+  ok(s.along(RED2, function (x, y) { return y - x - 3; }).length === 1, 'і пряма є');
+  s = graphOf(['x^2+a^2 = 4']).look();
+  ok(s.said.indexOf('a') >= 0 && s.said.indexOf('y') < 0, 'літера a — вісь a');
+});
+
+scenario('Система з параметром: крива з ОДЗ, проколи, кінці — і точні координати', function () {
+  var d = graphOf(EGE, { xa: -2, xb: 5, ya: -1.5, yb: 1.5 }), s = d.look();
+  same(s.dots.map(function (p) { return p.s; }).join(' '), '○(−0.5; −0.87) ○(0; −1) ○(0.59; −0.83) ○(1.41; −0.83) ●(2; −1) ●(4; 1)', 'порожні — чого немає, повні — що входить');
+  same(s.said.filter(function (w) { return /;/.test(w); }).sort().join(' '), ['(−0,5; −7/8)', '(0; −1)', '(2 − √2; 2 − 2√2)', '(√2; 2 − 2√2)', '(2; −1)', '(4; 1)'].sort().join(' '), 'числа — точні, як у відповіді');
+  var ok1 = s.lines.filter(function (l) { return l.c === BLUE && l.alpha === 1 && l.pts[0][1] < 1.51; });      // риски дробу в підписі — над рамкою
+  function left(x, y) { return y - (x * x - 2) / 2; }
+  function rightHalf(x, y) { return y - ((x - 2) * (x - 2) - 2) / 2; }
+  ok(ok1.length > 0 && ok1.every(function (l) { return l.pts.every(function (p) { return Math.min(Math.abs(left(p[0], p[1])), Math.abs(rightHalf(p[0], p[1]))) < 0.01 && p[0] > -0.51 && p[0] < 4.01 && !(p[0] > 0.6 && p[0] < 1.4); }); }), 'яскраво — лише розвʼязок');
+  ok(s.lines.some(function (l) { return l.c === BLUE && l.alpha < 1; }), 'решта кривої — блідо');
+  ok(s.said.indexOf('a') >= 0, 'вісь — a');
+  ok(s.lines.some(function (l) { return l.c === BAN && l.dash; }) && s.lines.some(banned), 'ОДЗ: межа — сірим пунктиром, заборонене — заштриховано');
+  d.b.setGraph(d.g, { odz: 0 }); s = d.look();
+  ok(!s.lines.some(banned), 'ОДЗ можна прибрати');
+  d.b.setGraph(d.g, { xy: 0 }); s = d.look();
+  same([s.said.filter(function (w) { return /;/.test(w); }).length, s.dots.length].join(), '0,6', 'і координати теж — самі кружки лишаються');
+});
+
+scenario('ОДЗ звичайної функції — коли попросили', function () {
+  var d = graphOf(['√(x-1)']);
+  ok(!d.look().lines.some(banned), 'сама не зʼявляється');
+  d.b.setGraph(d.g, { odz: 1 });
+  var s = d.look(), H = s.lines.filter(banned)[0];
+  ok(H && H.pts.length > 40 && H.pts.every(function (p) { return p[0] < 1.01; }), 'заштриховано все ліворуч від 1');
+  ok(s.along(BAN, function (x) { return x - 1; }).length === 1 && s.along(BAN, function (x) { return x - 1; })[0].dash === '', 'межа x = 1 — суцільна: вона дозволена');
+  ok(s.along(BLUE, function (x, y) { return y - Math.sqrt(Math.max(0, x - 1)); }).length === 1, 'а крива — як була');
+});
+
+scenario('Рівень a = …: де перетинає графік і скільки розвʼязків', function () {
+  var GREEN = '#17B26A', d = graphOf(EGE, { xa: -2, xb: 5, ya: -1.5, yb: 1.5, lev: -0.9 }), s;
+  function level() { s = d.look(); return s.said.filter(function (w) { return /розв/.test(w); }).join(); }
+  function dots() { return s.dots.filter(function (p) { return p.c === GREEN; }).map(function (p) { return Math.round(p.x * 100) / 100; }).join(' '); }
+  same([level(), dots()].join(' | '), 'a = −0,9 · 4 розв’язки | -0.45 0.45 1.55 2.45', 'чотири корені — чотири зелені точки');
+  same(['−0,45', '0,45', '1,55', '2,45'].filter(function (w) { return s.said.indexOf(w) < 0; }).join(), '', 'і чотири числа — рівень тут просто округлили, тож без коренів: ' + s.said.join(' | '));
+  ok(s.along(GREEN, function (x, y) { return y + 0.9; }).length >= 1, 'пряма a = −0,9 — через усю рамку');
+  [[-1, 'a = −1 · 1 розв’язок'], [2 - 2 * Math.SQRT2, 'a = 2 − 2√2 · 1 розв’язок'], [-0.85, 'a = −0,85 · 3 розв’язки'], [1.2, 'a = 1,2 · розв’язків немає']].forEach(function (c) { d.b.setGraph(d.g, { lev: c[0] }); same(level(), c[1], c[1]); });
+  d.b.setGraph(d.g, { lev: 3 }); same(level(), '', 'за рамкою — не видно');
+  d.b.setGraph(d.g, { lev: null }); same([level(), dots()].join(' | '), ' | ', 'вимкнули — немає');
+  d = graphOf(['x^2-2'], { lev: 2 }); same([level(), dots()].join(' | '), 'y = 2 · 2 розв’язки | -2 2', 'і на звичайному графіку');
+  d = graphOf(['|x-1|+|x+1|'], { lev: 2 }); same([level(), dots()].join(' | '), 'y = 2 · безліч розв’язків | ', 'рівна ділянка — підсвічено цілу');
+  ok(s.lines.some(function (l) { return l.c === GREEN && l.w >= 9 && Math.abs(l.pts[0][0] + 1) < 0.01 && Math.abs(l.pts[1][0] - 1) < 0.01; }), 'від −1 до 1');
+  function label(ex, lev) { d = graphOf([ex], { lev: lev }); s = d.look(); return s.said.filter(function (w) { return /^a = -?−?\d/.test(w); }).join(); }
+  same([label('2sin(x)+x = a', 0), label('2sin(x)+x = a', 0.5), label('sin(1/x) = a', 0.5)].join(' | '), 'a = 0 · 1 розв’язок | a = 0,5 · 1 розв’язок | a = 0,5', 'скільки їх, не порахувати, — про число мовчимо');
+});
+
+scenario('Рівень тягнуть: зупиняється там, де змінюється відповідь, і видно учневі', function () {
+  var sent = [], due = [], d = graphOf(EGE, { xa: -2, xb: 5, ya: -1.5, yb: 1.5, lev: 0 }, { setTimeout: function (fn) { due.push(fn); return due.length; } }), b = d.b, g = d.g;
+  function Y(a) { return 740 - (a + 1.5) * 640 / 3; }
+  function pull(a, e2) { b.setTool('select'); pid++; b._pointerDown(ev(880, Y(g.lev))); b._pointerMove(ev(880, Y(a) + 0.4, e2)); b._pointerUp(ev(880, Y(a) + 0.4, e2)); return g.lev; }
+  b.opts.onRoll = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
+  same(pull(-0.62), -0.622, 'повели пряму — рівень поїхав за мишею');
+  same(b.selection[0], g, 'і графік виділено'); same(g.a.join(), '100,100,900,740', 'а рамка на місці');
+  same(pull(-0.985), -1, 'біля −1 — рівно −1');
+  ok(Math.abs(pull(-0.84) - (2 - 2 * Math.SQRT2)) < 1e-9, 'біля 2 − 2√2 — рівно воно, хоч такого числа на осі немає');
+  ok(Math.abs(pull(-0.84, { shiftKey: true }) + 0.842) < 0.003, 'з Shift — не липне: ' + g.lev);
+  same(pull(9), 1.5, 'за рамку не вийде');
+  b.undo(); g = d.g = b.items()[0]; ok(Math.abs(g.lev + 0.842) < 0.003, 'одне перетягування — один крок назад');
+  due.splice(0).forEach(function (fn) { fn(); }); b.setSelection([g]); sent.length = 0; pull(0.5); due.splice(0).forEach(function (fn) { fn(); });
+  same(JSON.stringify(sent.map(function (m) { return [m.sl, m.id === g.id, m.p]; })), '[["sl1",true,0.5]]', 'учневі їде новий рівень');
+  var s = engine({ plot: true }); s.b.setSlide({ id: 'sl1', items: [JSON.parse(JSON.stringify(g))], bg: 'blank' });
+  s.b.showRoll({ sl: 'sl1', id: g.id, p: -1 }); ok(words(s.b).indexOf('a = −1 · 1 розв’язок') >= 0, 'і в нього пряма стає туди ж');
+  s.b.showRoll({ sl: 'sl1', id: g.id, p: 'сміття' }); same(s.b.items()[0].lev, -1, 'зіпсоване — повз');
+  b.setSelection([g]); ok(handle(b, 'flev') && Math.abs(handle(b, 'flev').y - Y(0.5)) < 0.5, 'маркер — на кінці прямої');
+});
+
+scenario('Формули над рамкою: система — стовпчиком із дужкою, довгі — новим рядком', function () {
+  function rows(d) { var p = read(drawn(d.b)).filter(function (x) { return /[=<>≤≥]/.test(x.s); }); return p.map(function (x) { return Math.round(x.y); }).filter(function (y, i, all) { return all.indexOf(y) === i; }).length; }
+  var one = graphOf(['x^2', 'x+2']), sys = graphOf(['y > x^2', 'y <= x+2']), many = graphOf(['x^2-3x+1', 'x^3-4x^2+5x-6', 'x^4-2x^3+x-1', '(x+1)^2-3x+7', '2x^2-5x+3']);
+  same([rows(one), rows(sys)].join(), '1,2', 'дві функції — в один рядок, система — кожна умова на своєму');
+  ok(rows(many) > 1, 'п’ять довгих формул — у кілька рядків: ' + rows(many));
+  one.b.setSelection([one.g]); sys.b.setSelection([sys.g]);
+  ok(sys.b.selectionFrame().y1 < one.b.selectionFrame().y1 - 10, 'панель кнопок стає вище, коли рядків більше');
+});
+
+scenario('Знак і рівняння — у самому графіку: зберігаються, їдуть учневі, лягають у стару копію', function () {
+  var d = graphOf(['y >= x^2', 'x^2+y^2 = 9', 'x+1']), G = d.e.Board.graphFns;
+  same(JSON.stringify(G(d.g)), JSON.stringify([{ ex: 'x^2', c: BLUE, op: '>=' }, { ex: 'x^2+y^2 = 9', c: RED2, rel: 1 }, { ex: 'x+1', c: '#17B26A' }]), 'знак, рівняння й функція');
+  same(JSON.stringify(G(JSON.parse(JSON.stringify(d.g)))), JSON.stringify(G(d.g)), 'після збереження — те саме');
+  d.b.setGraph(d.g, { fns: [{ ex: 'x^2', c: BLUE, op: '<' }] }); same(JSON.stringify(G(d.g)), JSON.stringify([{ ex: 'x^2', c: BLUE, op: '<' }]), 'знак можна дати й окремо');
+  d.b.setGraph(d.g, { fns: [{ ex: 'x^2', c: BLUE }] }); same(JSON.stringify(G(d.g)), JSON.stringify([{ ex: 'x^2', c: BLUE }]), 'і прибрати');
+  [['y > x^2'], EGE, ['x^2+y^2 <= 9', 'y > 0']].forEach(function (r) {
+    var q = graphOf(r, { lev: -0.5, odz: 1 }), P = q.e.Board.bakePrimitives(q.g);
+    ok(P.length > 40 && P.length < 2500 && P.every(function (p) { return (p.a || p.p).every(isFinite); }), r[0] + ' — і в старій копії уроку: ' + P.length + ' простих фігур');
+  });
+  // стара сторінка учня без planesys.js
+  var old = graphOf(['y > x^2', 'x^2+y^2 = 9'], {}, { noSys: true });
+  ok(old.look().along(BLUE, function (x, y) { return y - x * x; }).length === 1, 'без нового файлу видно хоча б межу');
 });
 
 /* 22.12 (скрин): «в мене функція це буква "а", а не "у"» — параметр у площині xOa. */

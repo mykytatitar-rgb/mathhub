@@ -36,6 +36,7 @@
       'share/engine/planesys.js',
       'share/engine/solids.js',
       'share/engine/trig.js',
+      'share/engine/turn.js',
       'share/engine/points.js',
       'share/engine/board.js',
       'assets/js/fracviz.js'              // «Дроби» у «Візуалізувати»

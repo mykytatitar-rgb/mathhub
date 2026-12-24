@@ -34,6 +34,7 @@
     link2:     '<circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="6" r="2.6"/><path d="M7.9 16.1 16.1 7.9"/>',
     ruler:     '<path d="M3 12h17M20 12l-3.2-2.4M20 12l-3.2 2.4"/><path d="M6 9.4v5.2M10 9.4v5.2M14 9.4v5.2"/>',
     refresh:   '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/>',
+    angle:     '<path d="M18 5 4 19h16"/><path d="M13.500 19a9.500 9.500 0 0 0-2.800-6.700"/>',
     plus:      '<path d="M12 5v14M5 12h14"/>',
     minus:     '<path d="M5 12h14"/>',
     check:     '<path d="M4.5 12.5 9.5 17.5 19.5 6.5"/>',

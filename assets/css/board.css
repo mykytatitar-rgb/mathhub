@@ -1260,6 +1260,17 @@
 .graph-chip.is-on { background: var(--violet-bg); border-color: transparent; color: #5B3FD6; }
 .graph-eg { margin-top: 8px; }
 .graph-new { margin-top: 12px; }
+.graph-more { align-self: flex-start; }
+.graph-row--new .graph-row__c { opacity: .45; }
+.graph-row.is-here .input { animation: graph-here .9s ease-out; }
+@keyframes graph-here { from { box-shadow: 0 0 0 5px rgba(247, 144, 9, .55); } to { box-shadow: 0 0 0 5px rgba(247, 144, 9, 0); } }
+/* «Крутити»: колір кривої, повзунок, градуси; під ними — k = tg α */
+.graph-turn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 10px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.graph-turn > i { width: 11px; height: 11px; flex: none; border-radius: 50%; }
+.graph-turn > .w-range { flex: 1; min-width: 60px; }
+.graph-turn > .input { width: 66px; padding: 6px 8px; font-size: 16px; text-align: center; }
+.graph-turn > b { flex-basis: 100%; padding-left: 19px; font-size: 15px; font-weight: 600; }
+.graph-turn > b:empty { display: none; }
 .graph-asy { margin-top: 10px; font-size: 13px; line-height: 1.5; }
 .graph-asy > div { display: flex; gap: 8px; margin-top: 4px; }
 .graph-asy i { width: 9px; height: 9px; flex: none; margin-top: 6px; border-radius: 50%; }

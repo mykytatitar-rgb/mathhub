@@ -119,8 +119,8 @@ function engine(o) {
   if (o.touch) ctx.matchMedia = function (q) { return { matches: /coarse/.test(q) }; };
   ctx.window = ctx;
   vm.createContext(ctx);
-  // noFrac, noSys — стара сторінка учня, яка про frac.js чи planesys.js ще не знає
-  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], o.plot && !o.noSys ? ['relation', 'locus', 'planesys'].map(function (f) { return 'share/engine/' + f + '.js'; }) : [], 'share/engine/board.js').forEach(function (f) {
+  // noFrac, noSys — стара сторінка учня, яка про frac.js чи planesys.js (і turn.js) ще не знає
+  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], o.plot && !o.noSys ? ['relation', 'locus', 'planesys', 'turn'].map(function (f) { return 'share/engine/' + f + '.js'; }) : [], 'share/engine/board.js').forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   var changes = 0;
@@ -2449,6 +2449,202 @@ scenario('Рівень тягнуть: зупиняється там, де зм�
   s.b.showRoll({ sl: 'sl1', id: g.id, p: -1 }); ok(words(s.b).indexOf('a = −1 · 1 розв’язок') >= 0, 'і в нього пряма стає туди ж');
   s.b.showRoll({ sl: 'sl1', id: g.id, p: 'сміття' }); same(s.b.items()[0].lev, -1, 'зіпсоване — повз');
   b.setSelection([g]); ok(handle(b, 'flev') && Math.abs(handle(b, 'flev').y - Y(0.5)) < 0.5, 'маркер — на кінці прямої');
+});
+
+/* 24.12 (скрин прямої y = x із намальованою дугою «45°»): «мати змогу крутити функцію як хочу, повернути на градуси як хочу». */
+function turnOf(rows, w, o) {
+  var d = graphOf(rows, Object.assign({ turn: 1 }, w), o), b = d.b;                   // 80 px на одиницю, нуль — (500, 500)
+  d.at = function (x, y) { return [500 + 80 * x, 500 - 80 * y]; };
+  d.take = function () { d.g = b.items().filter(function (x) { return x.t === 'f'; })[0]; b.setSelection([d.g]); return d.g; };
+  /** Узяти точку (x; y) площини й повести до (x2; y2); how — Shift чи палець. */
+  d.lead = function (x, y, x2, y2, how) {
+    b.setTool('select'); pid++;
+    var p = d.at(x, y), q = d.at(x2, y2);
+    b._pointerDown(ev(p[0], p[1])); b._pointerMove(ev((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, how)); b._pointerMove(ev(q[0], q[1], how)); b._pointerUp(ev(q[0], q[1], how));
+    return d.rows();
+  };
+  /** Маркер id — туди. */
+  d.hand = function (id, x, y, how) { d.take(); var h = handle(b, id); return d.lead((h.x - 500) / 80, (500 - h.y) / 80, x, y, how); };
+  d.rows = function () { return d.e.Board.graphFns(d.g).map(function (f) { return f.ex + (f.tu && f.tu[0] ? ' ↻' + f.tu.join() : ''); }).join(' | '); };
+  d.said = function (re) { return d.look().said.filter(function (s) { return (re || /°/).test(s); }).join(' '); };
+  return d;
+}
+function ray(cx, cy, r, deg) { return [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)]; }
+
+scenario('Пряму крутять рукою: формула, кут і підпис — одразу', function () {
+  var d = turnOf(['x+3']), p;
+  same(d.said(), '45°', 'увімкнули — біля прямої її кут нахилу');
+  p = ray(0, 3, 2.5, 60); same(d.hand('tu', p[0], p[1]), '√3·x + 3', 'повели маркер — 60°, вільний член той самий');
+  ok(d.said() === '60°' && d.look().said.join('|').indexOf('y = |3|·x + 3') >= 0, 'на площині — новий кут і нова формула (риска кореня — лінією)');
+  same(d.g.a.join(), '100,100,900,740', 'сама площина не зрушила');
+  p = ray(0, 3, 3, 37.3); same(d.hand('tu', p[0], p[1]), '0,754x + 3', 'зупиняється на цілих градусах');
+  same(d.said(), '37°', 'і пише 37°, а не 37,016°');
+  p = ray(0, 3, 3, 37.3); same(d.hand('tu', p[0], p[1], { shiftKey: true }).replace(/x.*/, ''), '0,762', 'з Shift — і десяті: 37,3°');
+  same(d.said(), '37,3°', 'десяті видно');
+  d.b.undo(); d.take(); same(d.rows(), '0,754x + 3', 'одне перетягування — один крок назад');
+  p = ray(0, 3, -2, 120); same(d.hand('tu', -p[0], 6 - p[1]).slice(0, 5), '−√3·x', 'тупий кут — пряма спадає');
+  same(d.said(), '120°', '120°');
+});
+
+scenario('Пряму беруть і за неї саму — будь-де, без маркера', function () {
+  var d = turnOf(['x+3']), p = ray(0, 3, -4, 20); d.b.clearSelection();
+  same(d.lead(-3, 0, p[0], p[1]), '0,364x + 3', 'узяли за лівий кінець — 20°, крутиться навколо (0; 3)');
+  same(d.b.selection[0] === d.g, true, 'і графік виділено');
+  same(d.lead(4, -2, 4.5, -2), '0,364x + 3', 'порожнє місце — рух площини'); same(d.g.a[0], 140, 'вона й поїхала');
+  d = turnOf(['2x']); d.lead(1, 2, 1.02, 2.01); same(d.rows(), '2x', 'клацнули, рука здригнулась — формула не змінилась');
+  d = turnOf(['x+3']); d.b.setGraph(d.g, { turn: 0 }); d.lead(-3, 0, -3, 1); same([d.rows(), d.g.a[1]].join(), 'x+3,20', 'вимкнено — за пряму рухається площина');
+  d = turnOf(['x+3'], { dot: 1, pts: 1, one: 1, p1: 1, same: 0 }); d.lead(-3, 0, -2, 1); same([d.rows(), d.g.p1].join(), 'x+3,-2', 'увімкнено ще й точку — за криву беруть її');
+  p = ray(0, 3, 3, 60); same(d.hand('tu', p[0], p[1]), '√3·x + 3', 'а крутить маркер');
+});
+
+scenario('Дуга кута — як у підручнику: від осі x до прямої', function () {
+  var d = turnOf(['x+3']), s = d.look(), arcs = function (x, y) {
+    return s.lines.filter(function (l) { return l.c === BLUE && l.pts.length > 4 && l.pts.every(function (p) { return Math.abs(Math.hypot(p[0] - x, p[1] - y) - Math.hypot(l.pts[0][0] - x, l.pts[0][1] - y)) < 0.01; }); });
+  };
+  function ends(a) { return [a.pts[0], a.pts[a.pts.length - 1]]; }
+  same(arcs(-3, 0).length, 1, 'вершина — де пряма перетинає вісь x: (−3; 0)');
+  var e = ends(arcs(-3, 0)[0]); ok(Math.abs(e[0][1]) < 1e-6 && e[0][0] > -3 && Math.abs(e[1][1] - (e[1][0] + 3)) < 1e-6 && e[1][1] > 0, 'від додатного напряму осі — до прямої вгору');
+  d = turnOf(['-x+3']); s = d.look(); e = ends(arcs(3, 0)[0]); same(d.said(), '135°', 'спадна — тупий кут');
+  ok(e[0][0] > 3 && e[1][0] < 3 && Math.abs(e[1][1] - (3 - e[1][0])) < 1e-6, 'дуга — від правого боку осі до прямої ліворуч');
+  d = turnOf(['0,1x+3']); s = d.look(); same([arcs(0, 3).length, d.said()].join(), '1,5,7°', 'перетин з віссю поза рамкою — кут біля центра (0; 3)');
+  ok(s.lines.some(function (l) { return l.c === BLUE && l.dash && Math.abs(l.pts[0][1] - 3) < 1e-6 && Math.abs(l.pts[1][1] - 3) < 1e-6; }), 'від пунктиру, рівного осі x');
+  d = turnOf(['0x+3']); s = d.look(); same([arcs(0, 3).length, d.said()].join(), '0,0°', 'горизонтальна: 0°, дуги немає');
+  d = turnOf(['x', '2x', '3x']); s = d.look(); same(d.said().split(' ').sort().join(' '), '45° 63,4° 71,6°', 'кожна пряма — зі своїм кутом');
+  d = turnOf(['x', 'x+2']); same(d.said(), '45° 45°', 'паралельні — однакові кути, підписано обидва');
+  d.b.setGraph(d.g, { turn: 0 }); same(d.said(), '', 'вимкнули — кутів немає');
+});
+
+scenario('Прямовисна: 90° — «x = 0», і далі крутиться як була', function () {
+  var d = turnOf(['x+3', '4-x'], { cross: 1 }), p = ray(0, 3, 2, 90), s;
+  same(d.hand('tu', p[0], p[1]), '3 ↻90,0,3 | 4-x', '90°');
+  s = d.look(); ok(s.said.indexOf('x = 0') >= 0 && s.said.indexOf('y = 4 − x') >= 0, 'у підписі — «x = 0», друга функція на місці: ' + s.said.filter(function (w) { return /=/.test(w); }).join(', '));
+  ok(s.lines.some(function (l) { return l.c === BLUE && !l.dash && l.pts.length > 1 && l.pts.every(function (q) { return Math.abs(q[0]) < 1e-9; }) && Math.min.apply(null, l.pts.map(function (q) { return q[1]; })) < -2.9 && Math.max.apply(null, l.pts.map(function (q) { return q[1]; })) > 4.9; }), 'лінія x = 0 — через усю рамку');
+  ok(d.said().indexOf('90°') >= 0, 'і кут 90°');
+  ok(!s.fills.some(function (f) { return f.c === PURPLE; }) && s.lines.some(function (l) { return l.c === RED2; }), 'решта графіків не стала системою');
+  same(d.said(/;/), '(0; 4)', 'перетин із другою прямою — на місці');
+  p = ray(0, 3, 2, 135); same(d.hand('tu', p[0], p[1]), '−x + 3 | 4-x', 'далі — знову функція, центр той самий');
+});
+
+scenario('Повернуті криві теж мають перетини: між собою, з прямою, з осями', function () {
+  var tu = [90, 0, 0], d = turnOf(['x^2', 'x+2'], { cross: 1 });                       // повернута на 90° парабола y = x² — це x = −y²
+  function said(rows, w) {
+    d.b.setGraph(d.g, Object.assign({ fns: rows.map(function (r, i) { return { ex: r[0], tu: r[1], c: [BLUE, RED2][i] }; }), turn: 0, zero: 0, cross: 1 }, w));
+    return d.said(/;/).split(') ').map(function (s) { return s.replace(')', ''); }).sort().join(' ');
+  }
+  same(said([['x^2', tu], ['x+2']]), '(−1; 1 (−4; −2', 'з прямою');
+  same(said([['x+2'], ['x^2', tu]]), '(−1; 1 (−4; −2', 'байдуже, хто перший');
+  same(said([['x^2', tu], ['x^2', [-90, 0, 0]]]), '(0; 0', 'дві повернуті: x = −y² і x = y² — лише торкаються');
+  same(said([['x^2-1', tu]], { cross: 0, zero: 1 }), '(0; 1 (0; −1 (1; 0', 'з осями: x = 1 − y²');
+  same(said([['3', [90, 2, 3]], ['1/x']]), '(2; 0,5', 'прямовисна x = 2 з гіперболою');
+  same(said([['1/x', [90, 0, 0]], ['x']]), '', 'гіпербола xy = −1 і y = x — розрив за перетин не береться');
+});
+
+scenario('Кут стає там, де його не перекреслює сама повернута крива', function () {
+  var d = turnOf(['x^2-1']), m, s; d.b.turnGraph(d.g, 0, -29);
+  var P = read(drawn(d.b)).filter(function (x) { return x.s === '−29°'; })[0], out = [];
+  s = plane(d.b, d.g).lines.filter(function (l) { return l.c === BLUE && !l.dash && l.pts.length > 50; })[0];
+  s.pts.forEach(function (p) { m = d.at(p[0], p[1]); if (m[0] > P.x1 && m[0] < P.x2 && Math.abs(m[1] - P.y) < 7) out.push(p); });
+  same(out.length, 0, 'напис ' + [P.x1, P.x2, P.y].map(Math.round));
+});
+
+scenario('Повернута парабола: малюнок обертається навколо центра', function () {
+  var d = turnOf(['x^2']), p, s;
+  same(d.said(), '', 'ще не повернута — кут писати нема чого');
+  p = ray(0, 0, 2, 30); same(d.hand('tu', p[0], p[1]), 'x^2 ↻30,0,0', '30° навколо початку координат');
+  s = d.look();
+  function back(x, y) { var c = Math.cos(Math.PI / 6), q = Math.sin(Math.PI / 6), X = x * c + y * q, Y = -x * q + y * c; return (Y - X * X) / (1 + 2 * Math.abs(X)); }
+  var curve = s.along(BLUE, back, 0.01).filter(function (l) { return !l.dash; });
+  ok(curve.length === 1 && curve[0].pts.length > 100, 'крива — справді повернута на 30°');
+  ok(curve[0].pts.every(function (q) { return q[0] >= -5.001 && q[0] <= 5.001 && q[1] >= -3.001 && q[1] <= 5.001; }), 'і не вилазить за рамку');
+  same(d.said(/поворот/), 'y = x², поворот на 30°', 'у підписі сказано');
+  ok(d.said().split(' ').indexOf('30°') >= 0, 'біля центра — кут');
+  ok(s.lines.some(function (l) { return l.dash && l.pts.length > 50 && l.pts.every(function (q) { return Math.abs(q[1] - q[0] * q[0]) < 0.02; }); }), 'де була — блідим пунктиром');
+  p = ray(0, 0, 2, -60); same(d.hand('tu', p[0], p[1]), 'x^2 ↻-60,0,0', 'і за годинниковою');
+  p = ray(0, 0, 2, 0); same([d.hand('tu', p[0], p[1]), d.said()].join(), 'x^2,', 'назад у нуль — парабола як була');
+});
+
+scenario('Повернуту криву беруть за неї саму; розриви лишаються розривами', function () {
+  var d = turnOf(['1/x'], { a: [100, 100, 900, 740] }), p;
+  p = ray(0, 0, 2, 45); d.hand('tu', p[0], p[1]);
+  var s = d.look(), lines = s.lines.filter(function (l) { return l.c === BLUE && !l.dash && l.pts.length > 30; });
+  // xy = 1, повернута на 45°, — y² − x² = 2: дві гілки, вгорі й унизу
+  ok(lines.length && lines.every(function (l) { return l.parts.length === 2; }), 'гіпербола — дві окремі гілки: ' + lines.map(function (l) { return l.parts.length; }));
+  ok(lines[0].pts.every(function (q) { return Math.abs(q[1] * q[1] - q[0] * q[0] - 2) < 0.02 * (1 + Math.abs(q[1])); }), 'саме y² − x² = 2');
+  var top = [0, Math.SQRT2], to = ray(0, 0, Math.SQRT2, 100);
+  same(d.lead(top[0], top[1], to[0], to[1]), '1/x ↻55,0,0', 'узяли за вершину гілки й повели на 10° — повернулась на 10°');
+});
+
+scenario('Центр повороту переносять', function () {
+  var d = turnOf(['x+1']);
+  same(d.hand('tc', 2.04, 3.03), 'x+1', 'центр прямої їде по ній — формула та сама');
+  var p = ray(2, 3, 2, 60); same(d.hand('tu', p[0], p[1]), '√3·x + 3 − 2√3', 'далі крутиться навколо (2; 3)');
+  d = turnOf(['x+1', 'x^2-1']); d.hand('tc', 1.9, 2.98); p = ray(2, 3, 2, 135); same(d.hand('tu', p[0], p[1]), '−x + 5 | x^2-1', 'липне й до перетину з іншим графіком');
+  d = turnOf(['x^2']); d.hand('tc', 1.03, 0.97); p = ray(1, 1, 2, 90); same(d.hand('tu', p[0], p[1]), 'x^2 ↻90,1,1', 'у кривої — будь-де: біля вузла сітки — рівно у вузол');
+  d.hand('tc', 1.5, 2.03, { shiftKey: true }); same(d.rows(), 'x^2 ↻90,1.5,2.03', 'з Shift — де миша');
+});
+
+scenario('Кілька графіків: крутиться той, за який узялись', function () {
+  var d = turnOf(['x+3', 'x^2', 'y > 2x']), n;
+  same(d.b.selection.length ? 1 : 0, 1, 'графік виділено');
+  d.b.setGraph(d.g, { sys: 0, fns: [{ ex: 'x+3', c: BLUE }, { ex: 'x^2', c: RED2 }] });
+  var p = ray(0, 0, Math.SQRT2, 55); d.lead(1, 1, p[0], p[1]); same(d.rows(), 'x+3 | x^2 ↻10,0,0', 'узяли параболу — повернулась вона');
+  d.take(); n = handle(d.b, 'tu'); ok(Math.abs(n.y - (500 - Math.tan(Math.PI / 18) * (n.x - 500))) < 1, 'і маркер тепер — на ній');
+  same(turnOf(['y > x^2', 'y < 4']).e.Board.turnables(d.g).length, 2, 'дві функції — обидві крутяться');
+  var sys = turnOf(['y > x^2', 'y < 4']); same([sys.e.Board.turnables(sys.g).length, sys.said()].join(), '0,', 'система нерівностей — ні');
+});
+
+scenario('Після повороту все інше на графіку працює', function () {
+  var d = turnOf(['x+3', '4-x'], { cross: 1, dot: 1, pts: 1, one: 1, p1: 1, same: 0 }), p = ray(0, 3, 2, 0);
+  ok(d.said(/;/).indexOf('(0,5; 3,5)') >= 0, 'перетин прямих: ' + d.said(/;/));
+  d.hand('tu', p[0], p[1]); ok(d.said(/;/).indexOf('(1; 3)') >= 0, 'повернули — перетин переїхав: ' + d.said(/;/));
+  d = turnOf(['x^2', 'x'], { cross: 1, zero: 1, der: 1, integ: 1, ia: 0, ib: 1, rn: 4, asy: 1, dot: 1, pts: 1, one: 1, tan: 1, p1: 1, odz: 1, lev: 1 });
+  p = ray(0, 0, 2, 40); d.g.ti = 0; d.hand('tu', p[0], p[1]);
+  same(d.said(/′|∫|S₄/), 'f ′(1) = 1', 'парабола вже не функція — її площі, похідної й сум немає; дотична — до прямої');
+  ok(d.look().said.some(function (w) { return /1 розв/.test(w); }), 'рівень рахує лише те, що лишилось функцією');
+  ['bakePrimitives', 'bakeFrames'].forEach(function (k) { d.e.Board[k](JSON.parse(JSON.stringify(d.g))); });
+  var P = d.e.Board.bakePrimitives(d.g); ok(P.length > 40 && P.every(function (q) { return (q.a || q.p).every(isFinite); }), 'і в старій копії уроку: ' + P.length);
+});
+
+scenario('Повертають — учень бачить це одразу', function () {
+  var sent = [], due = [], d = turnOf(['x+3', 'x^2'], {}, { setTimeout: function (fn) { due.push(fn); return due.length; } }), p = ray(0, 3, 2, 60);
+  d.b.opts.onRoll = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
+  due.length = 0; d.hand('tu', p[0], p[1]); due.splice(0).forEach(function (fn) { fn(); });
+  same(JSON.stringify(sent[sent.length - 1].r), '[[0,"√3·x + 3",[0,0,3]]]', 'їде сам рядок');
+  var s = turnOf(['x+3', 'x^2']); s.g.id = d.g.id;
+  s.b.showRoll(sent[sent.length - 1]); same(s.rows(), '√3·x + 3 | x^2', 'в учня — так само');
+  s.b.showRoll({ sl: 'sl1', id: d.g.id, r: [[1, 'x^2', [30, 0, 0]]] }); same(s.rows(), '√3·x + 3 | x^2 ↻30,0,0', 'і крива');
+  [[['__proto__', 'x', [1, 2, 3]]], [[7, 'x', [1, 2, 3]]], [[0, 5, [1, 2, 3]]], [[0, 'x', [1, 2]]], [[0, 'x', ['a', 2, 3]]], 'сміття', [null]].forEach(function (r) { s.b.showRoll({ sl: 'sl1', id: d.g.id, r: r }); });
+  same([s.rows(), [].ex].join(), '√3·x + 3 | x^2 ↻30,0,0,', 'зіпсоване — повз');
+});
+
+scenario('Повернути числом: на скільки завгодно градусів', function () {
+  var d = turnOf(['x+3', 'x^2']), B = d.e.Board;
+  d.b.turnGraph(d.g, 0, 12.5); same([d.rows(), d.said()].join(' · '), '0,222x + 3 | x^2 · 12,5°', '12,5°');
+  d.b.turnGraph(d.g, 0, -45); same(d.rows(), '−x + 3 | x^2', '−45° — це 135°');
+  d.b.turnGraph(d.g, 1, 200); same(d.rows(), '−x + 3 | x^2 ↻-160,0,0', 'криву — теж');
+  same(JSON.stringify(B.turnables(d.g).map(function (t) { return [t.i, t.line, Math.round(t.deg), t.note]; })), '[[0,true,135,"k = tg 135° = −1"],[1,false,-160,""]]', 'панелі — що й на скільки повернуто');
+  d.b.turnGraph(d.g, 0, 37); same(B.turnables(d.g)[0].note, 'k = tg 37° ≈ 0,754', 'нетабличний — наближено');
+  d.b.turnGraph(d.g, 0, 90); same(B.turnables(d.g)[0].note, 'tg 90° не існує', 'прямовисна');
+  // одиниці по осях різні — кут на око не той; увімкнули поворот — одиниці однакові
+  var q = graphOf(['x+3'], { xa: -5, xb: 5, ya: -30, yb: 50 }), W = B.turnStart(q.g);
+  q.b.setGraph(q.g, W); ok(Math.abs((q.g.xb - q.g.xa) / 800 - (q.g.yb - q.g.ya) / 640) < 1e-9 && q.g.turn === 1, 'однакові: ' + [q.g.xa, q.g.xb, q.g.ya, q.g.yb]);
+  q = graphOf(['x+3']); same(JSON.stringify(B.turnStart(q.g)), '{"turn":1}', 'і так однакові — вікно не чіпаємо');
+});
+
+scenario('Кольорів вистачає на десять графіків', function () {
+  var cs = engine({ plot: true }).Board.GRAPH_COLORS;
+  ok(cs.length >= 10 && cs.every(function (c, i) { return cs.indexOf(c) === i && /^#[0-9A-F]{6}$/.test(c); }), 'різних: ' + cs.length);
+  same(cs.slice(0, 6).join(), '#1358F5,#E5484D,#17B26A,#F79009,#7A5AF8,#DB2777', 'перші шість — як були');
+});
+
+scenario('Кілька графіків — на одні осі', function () {
+  var d = graphOf(['x^2', 'x+1'], { auto: 1 }), b = d.b, second = b.addGraph(['y > 2x', '1/x']), e = d.e;
+  ok(second !== d.g, 'два окремі');
+  var one = b.joinGraphs([d.g, second]);
+  same([b.items().length, one === d.g, b.selection[0] === d.g].join(), '1,true,true', 'лишився перший, він і виділений');
+  same(e.Board.graphFns(d.g).map(function (f) { return (f.op || '') + f.ex; }).join(' | '), 'x^2 | x+1 | >2x | 1/x', 'на ньому — всі функції');
+  var cs = e.Board.graphFns(d.g).map(function (f) { return f.c; }); ok(cs.every(function (c, i) { return cs.indexOf(c) === i; }), 'і кольори різні: ' + cs);
+  b.undo(); same(b.items().length, 2, 'один крок назад — знову два');
 });
 
 scenario('Формули над рамкою: система — стовпчиком із дужкою, довгі — новим рядком', function () {

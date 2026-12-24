@@ -3486,8 +3486,14 @@
           icon('target', 16) + '</button>' + nameBtn +
         strokeBtns +
         '<span class="sel-bar__sep"></span>';
+    } else if (n > 1 && e.selection.every(function (i) { return i.t === 'f'; })) {
+      extra = '<button class="sel-bar__btn" data-act="board-graph-join" title="На одні осі">' + icon('graph', 16) + '</button><span class="sel-bar__sep"></span>';
     } else if (n === 1 && e.selection[0].t === 'f') {
       extra =
+        '<button class="sel-bar__btn" data-act="board-graph-more" title="Ще графік на цих осях">' + icon('plus', 16) + '</button>' +
+        (GraphPanel.canTurn(e.selection[0])
+          ? '<button class="sel-bar__btn' + (e.selection[0].turn ? ' is-on' : '') + '" data-act="board-turn" title="Крутити рукою">' + icon('angle', 16) + '</button>'
+          : '') +
         (columnHidden('graph')
           ? '<button class="sel-bar__btn" data-act="board-graph" title="Формули: додати чи змінити">' + icon('graph', 16) + '</button>'
           : '') +
@@ -6245,6 +6251,9 @@
     'board-tg': function () { tgDialog(); },
     'board-stlog': function () { columnToggle('stlog'); },
     'board-graph': function () { columnToggle('graph'); },
+    'board-graph-more': function () { if (columnHidden('graph')) columnToggle('graph'); GraphPanel.more(); },
+    'board-graph-join': function () { cur.engine.joinGraphs(cur.engine.selection.slice()); },
+    'board-turn': function () { GraphPanel.turn(cur.engine.selection[0]); updateSelBar(); },
     'board-figure': function () { columnToggle('figure'); },
     'board-trig-panel': function () { columnToggle('trig'); },
     'board-trig': function () { addTrigCircle(); },

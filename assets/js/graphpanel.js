@@ -14,7 +14,8 @@
   var G = {};
   var item = null;              // площина, яку правимо; null — графіка ще немає
   /* [{ n — як зветься (y, a, f(x)), op — знак після назви (порожньо — «=»), src — як набрано, ex — остання справна формула, c — колір }].
-     Рівняння чи нерівність цілком («x² + y² = 9») — усе в src і ex, назва й знак їй ні до чого. */
+     Рівняння чи нерівність цілком («x² + y² = 9») — усе в src і ex, назва й знак їй ні до чого. tu — поворот (turn.js);
+     up — прямовисна: у src «x = 2», а в ex її висота. */
   var rows = [];
   var writing = false;          // зміна йде від панелі: перечитувати її не треба
 
@@ -44,11 +45,11 @@
     return { n: n, src: '', ex: '', c: freeColor() };
   }
 
-  function fnsOf() { return rows.filter(function (r) { return r.ex; }).map(function (r) { return { ex: r.ex, c: r.c, n: r.n, op: r.op }; }); }
+  function fnsOf() { return rows.filter(function (r) { return r.ex; }).map(function (r) { return { ex: r.ex, c: r.c, n: r.n, op: r.op, tu: r.tu }; }); }
 
   /** Функції рядком — порівняти, чи на дошці те саме, що в панелі. up — літера осі: так зветься функція без назви. */
   function sig(fns, up) {
-    return fns.map(function (f) { return [f.ex, f.c].concat(isWhole(f.ex) ? [] : [f.n || up, f.op || '=']).join('\n'); }).join('\n');
+    return fns.map(Board.graphRow).map(function (f) { return [f.ex, f.c].concat(f.rel ? [] : [f.n || up, f.op || '=', f.tu]).join('\n'); }).join('\n');
   }
 
   /* ---------- Вигляд ---------- */
@@ -60,6 +61,7 @@
     ['sys', 'Система', 'Усі рядки разом: видно лише спільне. Вимкнути — кожен окремо'], ['odz', 'ОДЗ', 'Заборонене — заштриховано, умови — словами'],
     ['lev', 'Пряма @ = …', 'Тягніть її вгору-вниз: видно, скільки розв’язків'], ['cnt', 'Скільки розв’язків', 'За кожного @ — таблицею'], ['xy', 'Координати', 'Координати точок на графіку'],
     ['asy', 'Асимптоти'], ['der', 'Похідна f ′'],
+    ['turn', 'Крутити', 'Візьміть пряму чи криву й ведіть: видно, на скільки градусів вона стоїть'],
     ['dot', 'Точка', 'Котиться по графіку, поруч — її координати'], ['same', 'Усі x', 'Усі x, за яких значення таке саме, як у точці'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
   // з чого почати, коли панель порожня: [як видно, що надрукувати]
@@ -71,7 +73,8 @@
     var fns = Board.graphFns(item), M = Board.system(item), curves = M.on ? 0 : fns.filter(function (f) { return !f.rel; }).length;
     var first = curves && !fns[0].rel;
     var need = { zero: curves, cross: curves > 1, asy: curves, dot: curves, tan: curves, same: curves && isOn('dot'), der: first, integ: first, rn: first,
-      sys: M.open && fns.length > 1, odz: M.all.dom.length, xy: M.open, lev: fns.length, cnt: fns.length };
+      sys: M.open && fns.length > 1, odz: M.all.dom.length, xy: M.open, lev: fns.length, cnt: fns.length,
+      turn: Board.turnables(item).length };
     return !(k in need) || !!need[k];
   }
 
@@ -87,12 +90,12 @@
 
   function rowHtml(r, i) {
     var whole = isWhole(r.src) ? ' hidden' : '';
-    return '<div class="graph-row" data-row="' + i + '">' +
+    return '<div class="graph-row' + (r.src ? '' : ' graph-row--new') + '" data-row="' + i + '">' +
       '<button class="graph-row__c" data-gcolor style="background:' + U.esc(r.c) + '" title="Інший колір"></button>' +
       '<input class="graph-row__n" data-gname value="' + U.esc(r.n) + '" size="3" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false"' +
         ' aria-label="Назва функції" title="Як зветься функція: y, a, f(x)…"' + whole + '>' +
       '<button class="graph-row__y" data-gsign title="Знак: рівність чи нерівність"' + whole + '>' + signOf(r) + '</button>' +
-      '<input class="input" data-gex value="' + U.esc(r.src) + '" placeholder="' + (i ? 'ще одна функція чи умова' : 'x^2, sin x, √x') +
+      '<input class="input" data-gex value="' + U.esc(r.src) + '" placeholder="' + (i ? 'ще один графік' : 'x^2, sin x, √x') +
         '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Формула">' +
       '<button class="icon-btn" data-gdel title="Прибрати"' + (r.src ? '' : ' hidden') + '>' + icon('x', 15) + '</button>' +
       '<div class="graph-signs" data-gsigns hidden>' + ['=', '<', '<=', '>', '>='].map(function (op) {
@@ -145,6 +148,20 @@
   }
   function levelHtml() { return isOn('lev') ? '<div class="graph-area">' + num('lev', 'Пряма ' + U.esc(Board.axisLetter(item)) + ' =') + '</div>' : ''; }
 
+  /** Кут кожного рядка: повзунок і число. У прямої — кут нахилу, у решти — поворот. */
+  function turnHtml() {
+    if (!item.turn) return '';
+    var fns = Board.graphFns(item);
+    return Board.turnables(item).map(function (t) {
+      var deg = degOf(t);
+      return '<div class="graph-turn" data-gturn="' + t.i + '"><i style="background:' + U.esc(fns[t.i].c) + '"></i>' +
+        '<input class="w-range" type="range" data-gspin min="' + (t.line ? 0 : -180) + '" max="' + (t.line ? 179 : 180) + '" value="' + deg + '" aria-label="Повернути">' +
+        '<input class="input" data-gdeg value="' + Board.num(deg, 10) + '" title="' + (t.line ? 'Кут нахилу прямої' : 'На скільки повернуто; з мінусом — за годинниковою') + '" aria-label="Градуси">°' +
+        '<b data-gnote>' + Frac.html(t.note) + '</b></div>';
+    }).join('');
+  }
+  function degOf(t) { return Math.round(t.deg * 10) / 10; }
+
   function areaHtml() {
     if (!item.integ && !(item.rn > 0)) return '';
     return '<div class="graph-area">' + num('ia', 'від', 0) + num('ib', 'до', 2) + '</div>' +
@@ -167,12 +184,12 @@
         '<button class="btn btn--soft btn--sm" data-gzoom="0.5" title="Ближче">' + icon('zoomIn', 15) + '</button>' +
         '<button class="btn btn--soft btn--sm" data-gzoom="2" title="Далі">' + icon('zoomOut', 15) + '</button>' +
         '<button class="btn btn--ghost btn--sm" data-gfit title="Повернути вигляд, де графік видно найкраще">Підібрати</button>' +
-        '<button class="btn btn--ghost btn--sm" data-act="board-plane">Точно…</button></div>' +
+        '<button class="btn btn--ghost btn--sm" data-act="board-plane">Точно…</button></div>' + turnHtml() +
       '<div class="graph-chips">' + CHIPS.filter(function (c) { return usable(c[0]); }).map(function (c) {
         return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '"' +
           (c[2] ? ' title="' + c[2].replace('@', up) + '"' : '') + '>' + c[1].replace('@', up) + '</button>';
       }).join('') + '</div>' + domHtml() + levelHtml() + countHtml() + asyHtml() + areaHtml() +
-      '<button class="btn btn--soft btn--sm graph-new" data-gnew>' + icon('plus', 14) + 'Новий графік</button>';
+      '<button class="btn btn--ghost btn--sm graph-new" data-gnew title="Поруч, на своїх осях">' + icon('graph', 14) + 'Новий графік</button>';
   }
 
   function render() {
@@ -182,6 +199,7 @@
     b.innerHTML = '<div class="board-log__head"><b>Графік</b><button class="icon-btn" data-act="board-graph" aria-label="Закрити" title="Закрити">' +
         icon('x', 16) + '</button></div>' +
       '<div class="graph-body"><div data-grows>' + rows.map(rowHtml).join('') + '</div>' +
+      (item ? '<button class="btn btn--soft btn--sm graph-more" data-gmore>' + icon('plus', 14) + 'Ще графік на цих осях</button>' : '') +
       '<div class="graph-keys">' + KEYS.map(function (k) { return '<button data-gkey="' + U.esc(k[1]) + '">' + k[0] + '</button>'; }).join('') + '</div>' +
       '<div data-gtools>' + toolsHtml() + '</div></div>';
   }
@@ -204,8 +222,13 @@
   function load(it) {
     item = it;
     var up = it && Board.axisLetter(it);
-    rows = it ? Board.graphFns(it).map(function (f) { return { n: f.n || up, op: f.op, src: f.ex, ex: f.ex, c: f.c }; }) : [];
+    rows = it ? Board.graphFns(it).map(function (f) { return taken({ n: f.n || up, op: f.op, c: f.c }, f); }) : [];
     render();
+  }
+  /** Формула й поворот рядка r — такі, як на дошці (f). */
+  function taken(r, f) {
+    var x = Board.uprightText(f);
+    return Object.assign(r, { ex: f.ex, src: x || f.ex, tu: f.tu, up: !!x });
   }
 
   function create(exs) {
@@ -216,6 +239,15 @@
   function focusRow(i) {
     var inp = box().querySelectorAll('[data-gex]')[i];
     if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+
+  /** Порожній рядок — під руку, і видно, котрий він. */
+  function showBlank() {
+    var all = box().querySelectorAll('[data-row]'), el = all[all.length - 1];
+    focusRow(all.length - 1);
+    el.classList.remove('is-here');
+    void el.offsetWidth;                                         // щоб підсвітка спалахнула й удруге
+    el.classList.add('is-here');
   }
 
   /** Функція в рядку i тепер зветься n; порожній рядок під нею — наступна. */
@@ -266,14 +298,24 @@
     redraw();
   }
 
+  /** Новий текст рядка → чого його не намалювати (порожньо — гаразд). Недописане лишає попередню криву. */
+  function rewrite(r, text) {
+    if (r.up && text === r.src) return '';                       // Enter на «x = 2»: пряма стоїть, як стояла
+    // центр повороту й прямовисне положення — від старої формули; поворот кривої лишається
+    if (text !== r.src && (r.up || !(r.tu && r.tu[0]))) r.tu = null;
+    r.up = false;
+    r.src = text;
+    var bad = text ? wrong(r) : '';
+    if (!bad) r.ex = text;
+    return bad;
+  }
+
   /** Рядок змінили. enter — людина закінчила: тоді й помилку показуємо, і графік створюємо. */
   function typed(input, enter) {
     var el = input.closest('[data-row]'), i = Number(el.getAttribute('data-row')), r = rows[i];
     takeName(el, input, i);
-    r.src = input.value.trim();
-    var bad = r.src ? wrong(r) : '', err = el.querySelector('[data-gerr]');
+    var bad = rewrite(r, input.value.trim()), err = el.querySelector('[data-gerr]');
     el.querySelector('[data-gname]').hidden = el.querySelector('[data-gsign]').hidden = isWhole(r.src);
-    if (!bad) r.ex = r.src;                                      // з недописаною формулою лишається попередня крива
     err.hidden = !enter || !bad;
     err.textContent = bad;
     el.querySelector('[data-gdel]').hidden = !r.src;
@@ -295,6 +337,19 @@
     change(v >= W.ya && v <= W.yb ? { lev: v } : { lev: v, auto: 0, ya: Math.min(W.ya, v - room), yb: Math.max(W.yb, v + room) });
   }
 
+  /** Рядок повернули числом чи повзунком (t): формула й сусідні поля — нові, а те, що під рукою, не чіпаємо. */
+  function spun(t, deg) {
+    var el = t.closest('[data-gturn]'), i = Number(el.getAttribute('data-gturn')), r = rows.filter(function (x) { return x.ex; })[i];
+    quietly(function () { engine().turnGraph(item, i, deg); });
+    taken(r, Board.graphFns(item)[i]);
+    var row = box().querySelectorAll('[data-row]')[rows.indexOf(r)], now = Board.turnables(item).filter(function (x) { return x.i === i; })[0];
+    row.querySelector('[data-gex]').value = r.src;
+    row.querySelector('[data-gname]').hidden = row.querySelector('[data-gsign]').hidden = r.up;
+    el.querySelector('[data-gnote]').innerHTML = Frac.html(now.note);
+    if (!t.hasAttribute('data-gspin')) el.querySelector('[data-gspin]').value = degOf(now);
+    if (!t.hasAttribute('data-gdeg')) el.querySelector('[data-gdeg]').value = Board.num(degOf(now), 10);
+  }
+
   /* Точка на графіку одна, її вмикають і «Точка», і «Дотична». dot — просили саме точку: тоді без дотичної вона лишається. */
   function point(patch) { return Object.assign({ pts: 1, one: 1, sec: 0, quot: 0, hlab: 0, p1: Board.dotStart(item) }, patch); }
   var CHIP_ACT = {
@@ -302,6 +357,7 @@
     tan: function (on) { return on ? point({ tan: 1 }) : { tan: 0, pts: item.dot ? 1 : 0 }; },
     integ: function (on) { return Object.assign({ integ: on ? 1 : 0 }, bounds()); },
     rn: function (on) { return Object.assign({ rn: on ? 6 : 0 }, bounds()); },
+    turn: function (on) { return on ? Board.turnStart(item) : { turn: 0 }; },
     lev: function (on) { return { lev: on ? Board.levelStart(item) : null }; }
   };
   function bounds() {
@@ -332,6 +388,7 @@
     'data-gzoom': function (v) { quietly(function () { engine().zoomGraph(item, Number(v)); }); renderTools(); },
     'data-gfit': function () { change({ auto: 1, fns: fnsOf() }); renderTools(); },
     'data-gaxes': function () { create([]); render(); focusRow(0); },
+    'data-gmore': showBlank,
     'data-gnew': function () { engine().clearSelection(); engine().render(); load(null); focusRow(0); }
   };
 
@@ -354,6 +411,9 @@
     typed(inp, false);
   }
 
+  /** Число з поля: π, 3/2, 1,5 — теж числа. */
+  function typedNum(t) { var c = Plot.compile(t.value + '+0x'); return c.f ? c.f(0) : NaN; }
+
   function onInput(e) {
     var t = e.target;
     if (t.hasAttribute('data-gex')) typed(t, false);
@@ -361,8 +421,10 @@
     else if (t.hasAttribute('data-grn')) {
       change({ rn: Number(t.value) });
       box().querySelector('[data-grnval]').textContent = t.value;
+    } else if (t.closest('[data-gturn]')) {
+      if (isFinite(typedNum(t))) spun(t, typedNum(t));
     } else if (t.hasAttribute('data-gnum')) {
-      var c = Plot.compile(t.value + '+0x'), v = c.f ? c.f(0) : NaN;         // π, 3/2, 1,5 — теж числа
+      var v = typedNum(t);
       if (!isFinite(v)) return;
       if (t.getAttribute('data-gnum') === 'lev') return levelAt(v);
       var p = {}; p[t.getAttribute('data-gnum')] = v;
@@ -386,7 +448,7 @@
 
   /* ---------- Назовні ---------- */
 
-  /** Відкрити чи закрити. Виділено площину — одразу її формули. */
+  /** Відкрити чи закрити. Одразу — формули виділеної площини, а не виділено — тієї, що перед очима: дописувати частіше, ніж починати. */
   G.toggle = function () {
     var b = box();
     if (!b || !engine()) return;
@@ -400,9 +462,21 @@
       b.addEventListener('focusout', onLeave);
       b.addEventListener('focusin', function (e) { if (e.target.hasAttribute('data-gex')) lastInput = e.target; });
     }
-    load(selected());
+    var it = selected() || engine().planeInView();
+    if (it && !selected()) { engine().setTool('select'); engine().setSelection([it]); }
+    load(it);
     focusRow(rows.length - 1);
   };
+
+  /** Кнопка «Ще графік» на панелі виділеного: порожній рядок — під руку. */
+  G.more = function () { if (isOpen()) showBlank(); };
+
+  /** Крутити чи ні — кнопкою біля самого графіка. */
+  G.turn = function (it) {
+    engine().setGraph(it, it.turn ? { turn: 0 } : Board.turnStart(it));
+    if (isOpen() && item) renderTools();
+  };
+  G.canTurn = function (it) { return Board.turnables(it).length > 0; };
 
   function selected() {
     var s = engine().selection;

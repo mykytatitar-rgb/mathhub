@@ -179,6 +179,71 @@ scenario('Масштаб осей: ближче, далі, підібрати', 
   D.click(d.graph.querySelectorAll('[data-gzoom]')[1]); d.press('Підібрати'); same(win(), was, 'підібрати — знову найкращий');
 });
 
+/* 24.12: «мати змогу крутити функцію як хочу, повернути на градуси як хочу». */
+function turning(rows) {
+  var d = desk(); rows.forEach(function (r, i) { d.write(i, r); }); d.press('Крутити');
+  function part(sel) { return function (i) { return d.graph.querySelectorAll('[data-gturn]')[i].querySelector(sel); }; }
+  d.deg = part('[data-gdeg]'); d.slide = part('[data-gspin]'); d.note = function (i) { return part('[data-gnote]')(i).textContent; };
+  d.turns = function () { return d.graph.querySelectorAll('[data-gturn]').length; };
+  return d;
+}
+scenario('«Крутити»: кут — числом чи повзунком, формула міняється сама', function () {
+  var d = turning(['x+3', 'x^2']);
+  same([d.turns(), d.deg(0).value, d.slide(0).value, d.note(0)].join(' · '), '2 · 45 · 45 · k = tg 45° = 1', 'у прямої — її кут нахилу');
+  D.type(d.deg(0), '60');
+  same([d.ex(0).value, d.slide(0).value, d.note(0), d.deg(0).value].join(' · '), '√3·x + 3 · 60 · k = tg 60° = √3 · 60', 'набрали 60 — формула, повзунок і k уже нові');
+  ok(d.w.focused() === d.deg(0), 'а курсор — там, де був');
+  D.type(d.deg(0), '12,5'); same(d.ex(0).value, '0,222x + 3', 'не ціле — теж');
+  D.type(d.deg(0), '360/8'); same(d.ex(0).value, 'x + 3', 'і вираз');
+  D.type(d.deg(0), 'сорок'); same(d.ex(0).value, 'x + 3', 'не число — нічого');
+  d.slide(0).value = '135'; d.slide(0).fire('input'); same([d.ex(0).value, d.deg(0).value].join(' · '), '−x + 3 · 135', 'повзунок — так само');
+  D.type(d.deg(1), '30'); same([d.ex(1).value, d.note(1)].join('|'), 'x^2|', 'крива: формула та сама');
+  ok(d.said().indexOf('поворот на 30°') >= 0, 'а повернуто малюнок: ' + d.said());
+  d.b.undo(); same(d.deg(1).value, '0', 'крок назад — і панель показує, що є');
+  d.press('Крутити'); same([d.turns(), d.it().turn].join(), '0,0', 'вимкнули — кутів немає');
+});
+scenario('Прямовисна в панелі — «x = 0», її можна переписати', function () {
+  var d = turning(['x+3']); D.type(d.deg(0), '90');
+  same([d.rows(), d.note(0)].join(' · '), 'x = 0 | y =  · tg 90° не існує', 'без «y =» ліворуч');
+  D.key(d.ex(0), 'Enter'); same(d.w.screen.Board.graphFns(d.it())[0].tu.join(), '90,0,3', 'Enter без змін — нічого не зіпсував');
+  d.write(1, 'x^2'); same(d.w.screen.Board.graphFns(d.it()).map(function (f) { return f.ex; }).join(), '3,x^2', 'дописали другу — перша стоїть, як стояла');
+  D.type(d.ex(0), 'y = 2x'); same([d.rows(), d.w.screen.Board.graphFns(d.it())[0].tu].join(' · '), 'y = 2x | y = x^2 | y =  · ', 'переписали — звичайна функція');
+});
+scenario('Повернуту криву дописують — поворот лишається; стала прямою — зникає', function () {
+  var d = turning(['x^2']); D.type(d.deg(0), '30');
+  function tu() { return (d.w.screen.Board.graphFns(d.it())[0].tu || []).join(); }
+  d.write(0, 'x^2+1'); same([d.it().ex, tu()].join(' '), 'x^2+1 30,0,0', 'x² + 1 — теж під 30°');
+  d.write(0, '2x'); same([d.it().ex, tu()].join(' '), '2x ', 'пряма: кут у неї — у формулі');
+  d.write(1, 'y > x'); d.write(1, 'y > x'); ok(!d.graph.querySelectorAll('.graph-chip').some(function (b) { return b.textContent === 'Крутити'; }), 'у системі крутити нічого');
+});
+
+/* 24.12: «щоб можна була більше графіків робити на одній вісі». */
+scenario('Ще графік — на ті самі осі', function () {
+  var d = desk(); d.write(0, 'x+3'); d.write(1, '-x+4');
+  d.w.V.boardActions['board-graph'](); d.b.clearSelection(); d.w.V.boardActions['board-graph']();
+  same(d.rows(), 'y = x+3 | y = -x+4 | y = ', 'панель відкрили, нічого не виділивши, — у ній графік, що перед очима');
+  same([d.w.focused() === d.ex(2), d.b.selection[0] === d.it()].join(), 'true,true', 'курсор у порожньому рядку, площину виділено');
+  d.write(2, 'x^2'); d.write(3, '2^x'); d.write(4, 'sin x'); d.write(5, '1/x'); d.write(6, 'ln x');
+  same([d.b.items().length, d.w.screen.Board.graphFns(d.it()).length].join(), '1,7', 'сім функцій — на одній площині');
+  same(d.w.screen.Board.graphFns(d.it()).map(function (f) { return f.c; }).filter(function (c, i, all) { return all.indexOf(c) === i; }).length, 7, 'усі різного кольору');
+  D.type(d.ex(0), 'x+3'); D.click(D.button(d.graph, 'Ще графік на цих осях'));
+  ok(d.w.focused() === d.ex(7), 'кнопка веде в порожній рядок'); ok(d.graph.querySelectorAll('[data-row]')[7].classList.contains('is-here'), 'і показує його');
+  d.b.cam = { x: 9000, y: 9000 }; d.w.V.boardActions['board-graph'](); d.b.clearSelection(); d.w.V.boardActions['board-graph']();
+  same(d.rows(), 'y = ', 'графіка на екрані не видно — починаємо новий');
+});
+scenario('Кнопки виділеної площини: ще графік, крутити; двох — на одні осі', function () {
+  var d = desk(); d.write(0, 'x+3'); d.w.V.boardActions['board-graph']();
+  function bar(title) { d.w.V.boardActions[D.button(d.bar, title).getAttribute('data-act')](); }
+  bar('Ще графік на цих осях');
+  same([d.graph.hidden, d.w.focused() === d.ex(1), d.rows()].join(), 'false,true,y = x+3 | y = ', 'панель відкрилась на порожньому рядку');
+  bar('Крутити рукою'); same(d.it().turn, 1, 'крутити');
+  ok(D.button(d.graph, 'Крутити').classList.contains('is-on'), 'і в панелі це видно');
+  bar('Крутити рукою'); same(d.it().turn, 0, 'ще раз — ні');
+  d.press('Новий графік'); d.write(0, 'x^2'); d.b.setSelection(d.b.items().slice());
+  bar('На одні осі');
+  same([d.b.items().length, d.w.screen.Board.graphFns(d.it()).length].join(), '1,2', 'дві площини стали однією');
+});
+
 scenario('«Новий графік» — поруч, а не замість виділеного', function () {
   var d = desk();
   d.write(0, 'x^2');
@@ -249,7 +314,7 @@ scenario('Скільки розвʼязків не порахувати точн
 
 scenario('Кнопки — лише ті, з яких є толк', function () {
   function chips(exs) { var d = desk(); exs.forEach(function (e, i) { d.write(i, e); }); return d.graph.querySelectorAll('[data-gchip]').map(function (c) { return c.textContent; }).join(', '); }
-  same(chips(['x^2']), 'Перетини з осями, Пряма y = …, Скільки розв’язків, Асимптоти, Похідна f ′, Точка, Дотична, Площа, Прямокутники, Сітка, Числа, Формули', 'функція');
+  same(chips(['x^2']), 'Перетини з осями, Пряма y = …, Скільки розв’язків, Асимптоти, Похідна f ′, Крутити, Точка, Дотична, Площа, Прямокутники, Сітка, Числа, Формули', 'функція');
   same(chips(['√(x-1)']).split(', ')[1], 'ОДЗ', 'з коренем — ще й ОДЗ');
   same(chips(['x^2+y^2 = 9']), 'Пряма y = …, Скільки розв’язків, Координати, Сітка, Числа, Формули', 'рівняння: ні похідної, ні асимптот');
   same(chips(['y > x^2', 'y <= x+2']), 'Система, Пряма y = …, Скільки розв’язків, Координати, Сітка, Числа, Формули', 'дві нерівності — разом чи окремо');

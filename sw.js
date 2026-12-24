@@ -110,6 +110,7 @@ var CODE = {
   './share/engine/planesys.js': 'bb96ac578fa4ef8a',
   './share/engine/solids.js': '032760516abac91e',
   './share/engine/trig.js': '',
+  './share/engine/turn.js': '',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/board.js': 'cb8916debbfd09d5',
   './assets/js/fracviz.js': 'd51d9572d57b064e'

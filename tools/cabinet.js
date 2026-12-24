@@ -182,7 +182,7 @@ function world() {
   ctx.window = ctx;
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/cloud.js', 'assets/js/store.js', 'assets/js/components.js', 'assets/js/forms.js', 'share/engine/frac.js', 'assets/js/mathfmt.js', 'assets/js/shapefacts.js',
-    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/relation.js', 'share/engine/locus.js', 'share/engine/planesys.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/trig.js', 'share/engine/board.js', 'share/engine/visits.js', 'share/engine/ops.js',
+    'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/relation.js', 'share/engine/locus.js', 'share/engine/planesys.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/trig.js', 'share/engine/turn.js', 'share/engine/board.js', 'share/engine/visits.js', 'share/engine/ops.js',
     'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/trigpanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/clipimage.js', 'assets/js/views-board.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });

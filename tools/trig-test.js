@@ -59,7 +59,7 @@ function look(it, scale) {
   return out;
 }
 
-var SIN = '#1358F5', COS = '#E5484D', TG = '#17B26A', CTG = '#F79009', TURN = '#7A5AF8';
+var SIN = '#1358F5', COS = '#E5484D', TG = '#17B26A', CTG = '#F79009', TURN = '#7A5AF8', FNC = { sin: SIN, cos: COS, tg: TG, ctg: CTG };
 function len(p) { return p.slice(1).reduce(function (s, q, i) { return s + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]); }, 0); }
 /** Жирні лінії кольору c: крива графіка — багато точок, відрізок у колі — дві. */
 function solid(d, c) { return d.lines.filter(function (l) { return l.c === c && !l.dash && l.w > 2.5; }); }
@@ -150,6 +150,10 @@ ok(Math.abs(Trig.drag(put(0), 'graph', 1e9, 0, { px: 1, t0: 0 })) < 1000, 'ку�
 
 console.log('• Крок стрілками');
 same([[30, 1], [30, -1], [0, -1], [345, 1], [40, 1], [40, -1], [-7, 1]].map(function (x) { return Math.round(Trig.step(x[0] * PI / 180, x[1]) * 180 / PI); }).join(' '), '45 15 -15 360 45 30 0', 'на π/12, а з проміжного кута — до найближчого');
+var walk = 0, stops = [];
+[1, -1].forEach(function (way) { for (var i = 0; i < 48; i++) { walk = Trig.step(walk, way); stops.push(Math.round(walk * 180 / PI)); } });
+ok(stops.every(function (v, i) { return v === 15 * (i < 48 ? i + 1 : 95 - i); }), 'два оберти туди й назад — кожен крок рівно на 15°');
+same(Math.round(Trig.step(0.5236, -1) * 180 / PI), 15, 'округлене π/6 — теж π/6: назад — одразу 15°');
 
 console.log('• Розкладка: один масштаб, одна висота');
 var d = look(put(120)), R = d.ring.r, axis = segment(d, TURN);
@@ -170,7 +174,7 @@ ok(len(sine[0].p) / R > 2.45 && sine[0].p.length > 20, 'гладка');
 ok(!d.lines.some(function (l) { return !l.dash && l.p.length > 3 && l.c !== TURN && l.c !== SIN && Math.max.apply(null, l.p.map(function (q) { return q[0]; })) > zero + 5; }), 'далі за точкою — нічого');
 var pale = look(put(120, { full: 1 })).lines.filter(function (l) { return l.p.length > 40 && l.c !== SIN && l.c !== TURN; })[0];
 near((pale.p[pale.p.length - 1][0] - pale.p[0][0]) / R, 2 * PI, '«Увесь графік» — блідо до 2π');
-ok(/^#[0-9a-f]{6}$/i.test(pale.c), 'блідий — кольором, а не прозорістю: ' + pale.c);
+ok(/^#[0-9a-f]{6}$/i.test(pale.c) && !pale.dash, 'суцільно й кольором, а не прозорістю: ' + pale.c);
 var back = curves(look(put(-60)), SIN)[0], far = look(put(450));
 near((back.p[back.p.length - 1][0] - back.p[0][0]) / R, PI / 3, 'відʼємний кут: крива від −π/3 до нуля');
 near(back.p[0][1] - look(put(-60)).ring.y, R * 0.8660, 'ліворуч — значення −√3/2');
@@ -199,7 +203,8 @@ same(seg(put(120, { fn: ['tg'] }), TG), '(1; 0) – (1; -1.732)', 'tg — на �
 same(seg(put(120, { fn: ['ctg'] }), CTG), '(0; 1) – (-0.577; 1)', 'ctg — на лінії y = 1');
 var all = ['sin', 'cos', 'tg', 'ctg'], many = look(put(30, { fn: all }));
 same([SIN, COS, TG, CTG].map(function (c) { return said(many, c).filter(function (s) { return !/y/.test(s); }).join('+'); }).join(' '), '1/2 √3/2 √3/3 √3', 'біля кожного — його значення, його кольору');
-same([SIN, COS, TG, CTG].map(function (c) { return said(many, c).filter(function (s) { return /y/.test(s); }).join('+'); }).join(' | '), 'y = sin t | y = cos t | y = tg t | y = ctg t', 'і назва кривої');
+same(many.said.filter(function (t) { return /^y =/.test(t.s) && t.y2 < many.ring.y - 2 * many.ring.r; }).sort(function (a, b) { return a.x - b.x; }).map(function (t) { return t.s + ' ' + (FNC[t.s.split(' ')[2]] === t.c); }).join(' | '),
+  'y = sin t true | y = cos t true | y = tg t true | y = ctg t true', 'назви кривих — рядком угорі, у тому ж порядку, що й кнопки, кожна свого кольору');
 /** Продовження променя — пунктиром кольору кута; вертикаль на графіку сюди не входить. */
 function beyond(o) {
   var p = look(o);
@@ -228,6 +233,8 @@ ok(up && Math.abs(up.p[0][0] - up.p[1][0]) < 0.01 && Math.abs(up.p[1][1] - up.p[
 ok(Trig.layout(put(0, { fn: ['tg'] })).R < Trig.layout(put(0)).R, 'з тангенсом потрібно вище — радіус менший, рамка та сама');
 same(seg(put(80, { fn: ['tg'] }), TG).replace(/[\d.]+\)$/, '…'), '(1; 0) – (1; …', 'tg 80° = 5,67 не влазить — відрізок до краю');
 ok(!links(put(80, { fn: ['tg'] }), TG), 'і до графіка вести нічого');
+function tips(o, c) { var p = look(o), s = segment(p, c); return p.lines.filter(function (l) { return l.c === c && l.p.length === 3 && Math.hypot(l.p[1][0] - s.p[1][0], l.p[1][1] - s.p[1][1]) < 0.01; }).length; }
+same([tips(put(80, { fn: ['tg'] }), TG), tips(put(60, { fn: ['tg'] }), TG)].join(), '1,0', 'на краю — стрілка: далі ще є; влазить — без неї');
 
 console.log('• Дуга кута');
 function angleArc(o) {
@@ -243,7 +250,8 @@ ok(Math.abs(plain[plain.length - 1] - plain[0]) < 0.02, 'маленький ку
 function arrowAt(o) { var a = angleArc(o); return a.p.lines.filter(function (l) { return l.c === TURN && !l.dash && l.p.some(function (q) { return Math.hypot(q[0] - a.end[0], q[1] - a.end[1]) < 0.01; }); }).length; }
 ok(arrowAt(put(120)) > 1 && arrowAt(put(-120)) > 1, 'на кінці — стрілка');
 same(angleArc(put(0)), null, 'нуль — без дуги');
-ok(Math.max.apply(null, angleArc(put(3000)).r) < 0.9, 'вісім обертів — теж у колі');
+ok(Math.max.apply(null, angleArc(put(5000)).r) < 0.9, 'чотирнадцять обертів — теж у колі');
+near(len(curves(look(put(800)), TURN).filter(function (l) { return Math.abs(Math.hypot(l.p[0][0] - d.ring.x, l.p[0][1] - d.ring.y) - R) < 0.01; })[0].p) / R, 2 * PI, 'а коло обведене раз', 0.02);
 
 console.log('• 16 точок, кути й значення на осях');
 function onRing(p) { return p.dots.filter(function (q) { return Math.abs(Math.hypot(q.x - p.ring.x, q.y - p.ring.y) - p.ring.r) < 0.01 && q.c === '#17163A'; }).map(function (q) { return Math.round(Math.atan2(p.ring.y - q.y, q.x - p.ring.x) * 180 / PI + 360) % 360; }).sort(function (a, b) { return a - b; }).join(' '); }
@@ -264,7 +272,9 @@ AX.forEach(function (x) {
   same(n.sort().join(' '), 'x y −x −y', x[0] + ' — на обох осях, з обох боків, навпроти свого місця');
 });
 ok(look(put(200)).dots.some(function (q) { var r = rel(d, [q.x, q.y]); return Math.abs(r[0] - 0.5) < 0.01 && Math.abs(r[1]) < 0.01; }), 'і крапка там є');
-same(look(put(200, { val: 0, fn: [] })).said.filter(function (t) { return /√|1\/2/.test(t.s); }).length, 0, 'вимкнули значення — немає');
+function onAxes(o) { var p = look(o); return p.dots.filter(function (q) { var r = rel(p, [q.x, q.y]); return q.c === '#17163A' && Math.hypot(r[0], r[1]) < 0.9; }).length; }
+same([onAxes(put(200, { fn: [] })), onAxes(put(200, { val: 0, fn: [] }))].join(), '12,0', 'по три крапки на кожній півосі; вимкнули значення — немає');
+same(look(put(200, { val: 0, fn: [] })).said.filter(function (t) { return /√|1\/2/.test(t.s); }).length, 0, 'і підписів теж');
 
 console.log('• Поділки графіка');
 function ticks(o) { var p = look(o), g = Trig.layout(o); return p.said.filter(function (t) { return (t.c === '#17163A' || t.c === TURN) && t.x > g.sx(g.t0) - 0.3 * g.R && /π|°|^0$/.test(t.s); }).sort(function (a, b) { return a.x - b.x; }).map(function (t) { return t.s; }).join(' '); }
@@ -275,11 +285,17 @@ same(ticks(put(720)), '2π 5π/2 3π 7π/2 4π', 'після двох оберт
 same(ticks(put(-90)), '−π/2 0 π/2 π 3π/2', 'відʼємний — ліворуч від нуля');
 var tick = look(put(120)), at0 = Trig.layout(put(120)), marks = tick.lines.filter(function (l) { return l.p.length === 2 && l.p[0][0] === l.p[1][0] && Math.abs((l.p[0][1] + l.p[1][1]) / 2 - at0.cy) < 0.01 && l.p[0][0] > at0.sx(0) + 1 && Math.abs(l.p[0][1] - l.p[1][1]) < 0.3 * at0.R; });
 same(marks.length, 12, 'дрібні поділки — через π/6');
+/** Чи стоять 1 і −1 ліворуч від графіка. */
+function ones(o) { var p = look(o), g = Trig.layout(o), x = Math.max(g.sx(g.t0), g.sx(0)); return p.said.filter(function (t) { return /^−?1$/.test(t.s) && t.x2 > p.ring.x + 1.44 * p.ring.r && t.x2 <= x; }).map(function (t) { return t.s; }).join(' '); }
+same([ones(put(120)), ones(put(720)), ones(put(720, { fn: ['tg'] })), ones(put(60, { fn: ['tg'] }))].join('; '), '1 −1; 1 −1; ; 1 −1', 'рівні 1 і −1 підписано — крім тангенса далеко від осі y: там їх нема до чого');
+var low = put(240), lowPic = look(low), foot = lowPic.said.filter(function (t) { return t.c === TURN && t.x > Trig.layout(low).sx(0); })[0], drop = Trig.layout(low).sx(low.th);
+ok(foot.s === '4π/3' && (foot.x1 > drop || foot.x2 < drop), 'пунктир униз не перекреслює підпис кута — той стає збоку');
 
 console.log('• Лише коло');
 var alone = look(put(60, { gr: 0, a: [0, 0, 420, 380] }));
 ok(alone.ring.r > 130 && Math.abs(alone.ring.x - 210) < 1, 'коло — на всю рамку, посередині: ' + Math.round(alone.ring.r));
 same([curves(alone, SIN).length, !!segment(alone, SIN), alone.said.some(function (t) { return /y =|^t$/.test(t.s); })].join(), '0,true,false', 'без графіка; відрізок синуса лишився');
+same([said(look(put(180)), SIN).join(), !!segment(look(put(180)), SIN)].join(), 'y = sin t,false', 'нульовий синус — без відрізка й без підпису');
 near(Trig.widthFor(put(60), 0) / Trig.widthFor(put(60), 1), 1.5 / 1.35 / 2.63, 'рамка лише кола — вужча', 0.02);
 
 console.log('• Написи не лежать одне на одному, на лініях і за рамкою');
@@ -308,6 +324,7 @@ for (var g = -400; g <= 820; g += 35) {
   var fn = sets[states.length % 5], fr = frames[states.length % 6];
   states.push([put(g, { fn: fn, a: fr, ang: ['rad', 'deg', ''][states.length % 3], full: states.length % 2, gr: states.length % 7 ? 1 : 0, val: states.length % 4 ? 1 : 0 }), [1, 0.4, 2.5][states.length % 3]]);
 }
+states.push([put(-350, { fn: all, a: [0, 0, 600, 228] }), 1]);
 for (g = 0; g < 360; g += 15) states.push([put(g), 1], [put(g, { fn: ['sin', 'cos'] }), 1], [put(g, { fn: all }), 1]);
 var wrong = [];
 states.forEach(function (s) { trouble(s[0], s[1]).forEach(function (t) { wrong.push(Math.round(s[0].th * 180 / PI) + '° ' + s[0].fn + ' ' + s[0].a + ': ' + t); }); });
@@ -328,6 +345,8 @@ var norm = plainLook(put(30));
   .forEach(function (x) { var o = put(30); o[x[0]] = x[1]; ok(plainLook(o) === norm, x[0] + ': ' + String(x[1])); });
 ['a', 'b'].forEach(function (x, i) { var o = put(30, { a: [[0, 0, NaN, 9], undefined][i] }); ok(look(o).ring, 'рамка зіпсована — малюнок є, а не помилка'); });
 ok(plainLook(put(30, { a: [1000, 380, 0, 0] })) === norm, 'рамку протягнуто навпаки — те саме');
+var nothing = look(put(30, { a: [5, 5, 5, 5] }));
+same(nothing.lines.length + nothing.dots.length + nothing.said.length, 0, 'рамка-крапка — нічого, а не купа в одному місці');
 same(look(put(30, { fn: [] })).said.filter(function (t) { return t.c === SIN; }).length, 0, 'усі функції вимкнено — лише коло й кут');
 same(JSON.stringify(Object.assign({ id: 'u1' }, Trig.make([0, 0, 1000, 380]))), JSON.stringify(put(30)), 'нове коло: π/6, синус із графіком');
 

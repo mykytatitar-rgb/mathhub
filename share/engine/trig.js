@@ -51,8 +51,10 @@
   /* ---------- Кут і значення словами ---------- */
 
   function close(a, b) { return Math.abs(a - b) < 1e-4; }
+  /** Чи k·π/12 — один із 16 табличних кутів (кратний π/6 чи π/4). */
+  function tabular(k) { return k % 2 === 0 || k % 3 === 0; }
   function gcd(a, b) { return b ? gcd(b, a % b) : a; }
-  function decimal(v) { return String(Math.round(v * 100) / 100 || 0).replace('.', ',').replace('-', '−'); }
+  function decimal(v) { return String(Math.round(v * 100) / 100).replace('.', ',').replace('-', '−'); }
 
   /** Кратний π/12 — точно: 13π/6, −135°; інакше — два знаки: ≈ 0,64. how: 'deg' — у градусах. */
   T.angle = function (th, how) {
@@ -77,7 +79,7 @@
   T.value = function (f, th) {
     var v = valueAt(f, th), k = Math.round(th / STEP);
     if (v === null) return 'не існує';
-    var exact = close(th, k * STEP) && !(k % 2 && k % 3) && KNOWN.filter(function (x) { return Math.abs(Math.abs(v) - x[0]) < 1e-3; })[0];
+    var exact = close(th, k * STEP) && tabular(k) && KNOWN.filter(function (x) { return Math.abs(Math.abs(v) - x[0]) < 1e-3; })[0];
     return exact ? (v < 0 && exact[0] ? '−' : '') + exact[1] : '≈ ' + decimal(v);
   };
 
@@ -192,7 +194,7 @@
     if (f === 'sin' || f === 'cos') return [[from, to]];
     var mid = f === 'tg' ? 0 : PI / 2, reach = Math.atan(top), out = [];
     for (var c = mid + PI * Math.ceil((from - mid - reach) / PI); c - reach < to; c += PI) out.push([Math.max(from, c - reach), Math.min(to, c + reach)]);
-    return out.filter(function (s) { return s[1] - s[0] > 1e-9; });
+    return out;
   }
 
   function curve(P, f, from, to, c, w, how) {
@@ -249,10 +251,8 @@
     var ys = [L.cy].concat(dots.map(function (q) { return L.sy(q.v); }));
     P.p.fn.forEach(function (f) { if (P.p.full) curve(P, f, L.t0, L.t0 + TURN, pale(T.COLORS[f]), P.line, 'pale'); });
     stroke(P, [[x, Math.min.apply(null, ys)], [x, Math.max.apply(null, ys)]], P.p.c, P.thin, 'dash');
-    if (to > from) {
-      stroke(P, [[L.sx(from), L.cy], [L.sx(to), L.cy]], P.p.c, P.bold);
-      P.p.fn.forEach(function (f) { curve(P, f, from, to, T.COLORS[f], P.bold); });
-    }
+    stroke(P, [[L.sx(from), L.cy], [L.sx(to), L.cy]], P.p.c, P.bold);
+    P.p.fn.forEach(function (f) { curve(P, f, from, to, T.COLORS[f], P.bold); });
     dot(P, [x, L.cy], P.dot * 0.7, P.p.c);
     dots.forEach(function (q) { dot(P, [x, L.sy(q.v)], P.dot * 0.85, T.COLORS[q.f], true); });
   }
@@ -405,7 +405,7 @@
     });
     p.fn.slice().reverse().forEach(function (f) {
       var rows = [];
-      [-1, 1].forEach(function (d) { for (var i = 0; i < 20; i++) rows.push([[right - i * 1.3 * P.fs, L.sy(-d * L.top)], -1, d]); });
+      [-1, 1].forEach(function (d) { for (var i = 0; i < 40; i++) rows.push([[right - i * 0.7 * P.fs, L.sy(-d * L.top)], -1, d]); });
       write(P, 'y = ' + f + ' t', rows, { c: T.COLORS[f], font: FORMULA, air: 1 });
     });
     write(P, 't', [[[right, L.cy], -1, -1.4], [[right, L.cy], -1, 1.4]], { font: LETTER });
@@ -448,7 +448,7 @@
   // Крапки: 16 точок кола й значення на осях.
   function drawDots(P) {
     var L = P.L, r = P.dot * 0.45;
-    multiples(0, TURN - STEP, STEP).forEach(function (k) { if (!(k % 2 && k % 3)) dot(P, L.at(Math.cos(k * STEP), Math.sin(k * STEP)), r, INK); });
+    multiples(0, TURN - STEP, STEP).forEach(function (k) { if (tabular(k)) dot(P, L.at(Math.cos(k * STEP), Math.sin(k * STEP)), r, INK); });
     if (P.p.val) KNOWN.slice(1, 4).forEach(function (x) {
       [[x[0], 0], [-x[0], 0], [0, x[0]], [0, -x[0]]].forEach(function (q) { dot(P, L.at(q[0], q[1]), r * 0.85, INK); });
     });

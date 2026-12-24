@@ -123,7 +123,6 @@
   }
   /** Кругле число з проміжку — туди й стає рівень, коли на нього натиснули в таблиці. W — вікно: що з проміжку видно, там і стати. */
   S.inside = function (s, W) {
-    if (s.a === s.b) return s.a;
     var a = Math.max(s.a, W.ya), b = Math.min(s.b, W.yb);
     if (a >= b) { a = isFinite(s.a) ? s.a : s.b - 2; b = isFinite(s.b) ? s.b : a + 2; }       // проміжок — поза рамкою
     for (var k = 1, mid = (a + b) / 2; k < 1e9; k *= 10) { var v = Math.round(mid * k) / k; if (v > a && v < b) return v; }
@@ -138,7 +137,7 @@
     S.counts(M).forEach(function (g) {
       g.sets.forEach(function (s) {
         var a = Math.max(s.a, W.ya), b = Math.min(s.b, W.yb);
-        if (isFinite(g.n) && g.n > best.n && a < b) best = { n: g.n, a: a, b: b };
+        if (g.n > best.n && a < b) best = { n: g.n, a: a, b: b };
       });
     });
     return S.inside(best, W);
@@ -173,7 +172,7 @@
     if (beside(A[0], B[0], W.xa, W.xb) || beside(A[1], B[1], W.ya, W.yb)) return null;
     var from = 0, to = 1, dx = B[0] - A[0], dy = B[1] - A[1];
     [[-dx, A[0] - W.xa], [dx, W.xb - A[0]], [-dy, A[1] - W.ya], [dy, W.yb - A[1]]].forEach(function (e) {
-      if (!e[0]) { if (e[1] < 0) to = -1; } else if (e[0] < 0) from = Math.max(from, e[1] / e[0]); else to = Math.min(to, e[1] / e[0]);
+      if (e[0] < 0) from = Math.max(from, e[1] / e[0]); else if (e[0]) to = Math.min(to, e[1] / e[0]);
     });
     function at(t) { return [A[0] + dx * t, A[1] + dy * t]; }
     return from > to ? null : [from ? at(from) : A, to < 1 ? at(to) : B];

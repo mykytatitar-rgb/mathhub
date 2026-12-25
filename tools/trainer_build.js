@@ -11,7 +11,10 @@
    продовжує попередній:
      @title, @pages 5-12       назва й сторінки книжки
      @lead, @think, @scene     задача-гачок на початку, запитання до неї, креслення
-     ## Назва                  картка теорії (далі текст, «> » — правило, «- » — перелік)
+     ## Назва                  аркуш теорії (рядки «:», а далі — те саме словами: «> » — правило, «- » — перелік)
+     : рядок                   рядок аркуша, у теорії чи в розвʼязанні: здебільшого сама формула; «: $=…$» продовжує попередній
+     :< умова | рядок | …      гілка: випадок і що в ньому виходить; «= …» у ній — відповідь у рамці. Гілки поспіль — поруч
+     :! рядок                  головне — у рамці
      @say …                    одним реченням, своїми словами
      %% 2                      приклад із книжки, номер
      == 1.12 2 дім ключ        задача: номер, рівень 1–4 (° • •• *), домашня, ключова
@@ -28,7 +31,7 @@ function pick(o, keys) {
   keys.forEach(function (k) { if (o[k] !== undefined && o[k] !== '') out[k] = o[k]; });
   return out;
 }
-function tidyItem(it) { return pick(it, ['q', 'h', 's', 'a', 'fig', 'note', 'v', 'ck']); }
+function tidyItem(it) { return pick(it, ['q', 'h', 'z', 's', 'a', 'fig', 'note', 'v', 'ck']); }
 function tidyTask(t) { return Object.assign(pick(t, ['n', 'l', 'home', 'key', 'q', 'fig', 'h']), { i: t.i.map(tidyItem) }); }
 
 /** Дописати рядок до поля: { get, add } — так працюють і рядки-продовження. */
@@ -41,6 +44,16 @@ function slot(list) { var i = list.length; list.push(''); return function (s) { 
 function newItem(S, own) { S.it = { s: [], own: own }; S.t.i.push(S.it); return S.it; }
 function item(S) { return S.it || newItem(S); }
 
+/* Рядок аркуша: просто рядок, { r: у рамці } або { f: [[умова, рядок, …], …] } — гілки поруч. */
+var ROW = {
+  '': function (z, s) { z.push(s); },
+  '!': function (z, s) { z.push({ r: s }); },
+  '<': function (z, s) {
+    if (!(z[z.length - 1] || {}).f) z.push({ f: [] });
+    z[z.length - 1].f.push(s.split(' | '));
+  }
+};
+
 var MARKS = [
   [/^@title\s+(.+)/, function (S, m) { S.P.t = m[1]; }],
   [/^@pages\s+(\d+)-(\d+)$/, function (S, m) { S.P.pg = [+m[1], +m[2]]; }],
@@ -48,6 +61,7 @@ var MARKS = [
   [/^@think\s+(.+)/, function (S, m) { var add = slot(S.P.lead.think); add(m[1]); return add; }],
   [/^@scene\s+(.+)$/, function (S, m) { (S.card || S.P.lead).v = m[1]; }],
   [/^@say\s+(.+)/, function (S, m) { S.card.say = m[1]; return field(S.card, 'say'); }],
+  [/^:([<!]?)\s+(.+)/, function (S, m) { var o = S.card || (S.t && item(S)); if (!o) throw new Error('аркуш — у картці чи в задачі'); ROW[m[1]](o.z = o.z || [], m[2]); return S.card && paragraphs(field(S.card, 'b')); }],
   [/^##\s+(.+)/, function (S, m) { S.t = S.it = null; S.card = { h: m[1] }; S.P.th.push(S.card); return paragraphs(field(S.card, 'b')); }],
   [/^%%\s+(\S+)$/, function (S, m) { S.card = S.it = null; S.t = { n: m[1], i: [] }; S.P.ex.push(S.t); return field(S.t, 'q'); }],
   [/^==\s+(\d+\.\d+)\s+([1-4])((?:\s+(?:дім|ключ))*)$/, function (S, m) {
@@ -103,7 +117,7 @@ function parse(text) {
     var gap = !line && !(S.more && S.more.gaps);
     if (!gap && !apply(MARKS, S, line) && !(S.t && apply(IN_TASK, S, line))) goOn(S, line);
   });
-  S.P.th = S.P.th.map(function (c) { c.b = (c.b || '').trim(); return pick(c, ['h', 'b', 'say', 'v']); });
+  S.P.th = S.P.th.map(function (c) { c.b = (c.b || '').trim(); return pick(c, ['h', 'z', 'b', 'say', 'v']); });
   S.P.ex = S.P.ex.map(tidyTask);
   S.P.ts = S.P.ts.map(tidyTask);
   return S.P;
@@ -334,12 +348,14 @@ function leftover(s) {
   return m ? m[0] : /undefined/.test(html) ? 'undefined' : '';
 }
 
-/** Усе, що бачить читач: [де, текст]. Картка вміє жирне, правило й перелік — їхні знаки не рахуються. */
+/** Знаки запису, яких читач не бачить: у картці — жирне, правило й перелік, на аркуші — жирне. */
+var UNSEEN = { b: /^(> |- )/gm, z: '', f: '', r: '' };
+/** Усе, що бачить читач: [де, текст]. */
 function shown(P) {
   var out = [];
   (function walk(o, at, key) {
     if (typeof o === 'string') {
-      if (!/^(n|v|ck)$/.test(key)) out.push([at, key === 'b' ? o.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/^(> |- )/gm, '') : o]);
+      if (!/^(n|v|ck)$/.test(key)) out.push([at, key in UNSEEN ? o.replace(/\*\*([^*]+)\*\*/g, '$1').replace(UNSEEN[key], '') : o]);
     } else if (o && typeof o === 'object') {
       Object.keys(o).forEach(function (k) { walk(o[k], o.n || o.h || at, Array.isArray(o) ? key : k); });
     }
@@ -405,7 +421,7 @@ function save(f, o) {
 /** Написаний пункт: рядки перевірки читачеві не потрібні, а рисунки — вже самим SVG. */
 function forReader(P) {
   var drawn = function (o) { return o.fig ? Object.assign({}, o, { fig: fig(o.fig) }) : o; };
-  var clean = function (t) { return Object.assign({}, drawn(t), { i: t.i.map(function (it) { return pick(drawn(it), ['q', 'h', 's', 'a', 'fig', 'note', 'v']); }) }); };
+  var clean = function (t) { return Object.assign({}, drawn(t), { i: t.i.map(function (it) { return pick(drawn(it), ['q', 'h', 'z', 's', 'a', 'fig', 'note', 'v']); }) }); };
   return Object.assign(pick(P, ['t', 'pg']), P.lead ? { lead: P.lead } : {}, { th: P.th, ex: P.ex.map(clean), ts: P.ts.map(clean) });
 }
 

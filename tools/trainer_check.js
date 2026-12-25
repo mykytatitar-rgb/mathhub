@@ -413,17 +413,53 @@ function checkSteps(it, S, say) {
   });
 }
 
+/** Чому тут дорівнює y: права частина останнього «y = …»; інакше — was. */
+function valueOfY(s, was) { return facts(s).reduce(function (y, f) { return lone(f) === 'y' && f.op === '=' ? f.b : y; }, was); }
+/** Кінець останньої формули рядка — з нього починається наступний рядок «= …». */
+function tail(s, was) { var m = math(s).pop(); return m ? split(split(m.tex, '=').pop(), ',;')[0] : was; }
+/** Рядки аркуша → [{ t, only: умови гілки, y: чому досі дорівнював y (null — у кожній гілці свій) }]; на початку перед очима — умова q. */
+function onSheet(z, q) {
+  var out = [], S = { end: tail(q, ''), y: /\\begin\{cases\}/.test(q) ? null : valueOfY(q) };          // у функції зі шматків у кожній гілці свій «y» — перший там і є означенням
+  function add(t, only) {
+    var full = t.replace(/^\$=/, function () { return '$' + S.end + '='; });
+    out.push({ t: full, only: only, y: S.y });
+    S = { end: tail(full, S.end), y: valueOfY(full, S.y) };
+  }
+  z.forEach(function (row) {
+    var from = S;
+    if (!row.f) add(row.r || row, []);
+    else row.f.forEach(function (way) {
+      var only = facts(way[0]).filter(function (f) { return f.op; });
+      S = from;
+      way.slice(1).forEach(function (t) { add(t, only); });
+    });
+  });
+  return out;
+}
+/** Те, що на аркуші: «y = …» має бути тим самим, що й y перед цим. */
+function checkSheet(z, q, S, say) {
+  onSheet(z, q).forEach(function (row) {
+    var here = Object.assign({}, S, { only: S.only.concat(row.only) });
+    facts(row.t).forEach(function (f) {
+      var isY = lone(f) === 'y' && f.op === '=', w = isY && row.y === null ? '' : stepWrong(isY && row.y ? Object.assign({}, f, { a: row.y }) : f, here);
+      if (w) say('на аркуші: ' + w);
+    });
+  });
+}
+
 function checkItem(task, it) {
   var q = (task.q || '') + ' ' + (it.q || ''), R = reading(q), N = notes(it.ck), ask = Trainer.wants(task, it), want = R.none ? { k: 'none' } : ask, bad = [];
   var say = function (m) { bad.push(m); };
   // явна перевірка кодом замінює здогад, про що питали: «якою цифрою закінчується» — не «чому дорівнює»
   var seen = N.js.length ? [byCode(N, say)] : [byRoots, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); });
   judged(ask, it.a, say);
-  checkSteps(it, {
+  var S = {
     only: N.only, free: N.seen, envs: grounds(R, want, N, it.a),
     none: [want].concat(N.par.map(function (p) { return p.want; })).some(function (w) { return w && w.k === 'none'; }),
     known: R.eqs.concat(R.exprs).reduce(function (l, f) { return l.concat(vars(f)); }, [])
-  }, say);
+  };
+  checkSteps(it, S, say);
+  checkSheet(it.z || [], q, S, say);
   return { bad: bad, ok: seen.some(Boolean), hand: N.seen };
 }
 

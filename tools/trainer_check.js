@@ -15,6 +15,7 @@
      &! every(1, 50, n => (n**3n - n) % 6n === 0n)      перевірка кодом
      &! finds(-50, 50, n => n * n < 9n)                 цілі, що підходять, — саме ті, що у відповіді
      &! is([...'око'])   &! yes(1 === 2)                відповідь — ці елементи; відповідь — «так» чи «ні» (∈ чи ∉)
+     &! more(240, 285)         кого більше: «перших більше», «порівну», «других більше»
      &- звірено з книжкою      людина глянула сама
    Нічого не вдалось — задача потрапляє в «глянути самому». */
 'use strict';
@@ -403,11 +404,12 @@ function byValue(R, want, N, say, answer) {
   if (h === false) say('відповідь не дорівнює виразу умови');
   return h !== null;
 }
-/** Те, що звіряє код із самою відповіддю want: елементи множини й вибір із двох. */
+/** Те, що звіряє код із самою відповіддю want: елементи множини й вибір із кількох. */
 function answered(want) {
   function is(list) { return Trainer.check(want, '{' + Array.from(list, String).join('; ') + '}').r === 'ok'; }
   return {
     is: is, yes: function (b) { return want.v === want.of[b ? 0 : 1]; },
+    more: function (a, b) { return want.v === want.of[a > b ? 0 : a < b ? 2 : 1]; },
     finds: function (a, b, fn) { var out = []; TOOLS.every(a, b, function (n) { if (fn(n)) out.push(n); return true; }); return is(out); }
   };
 }

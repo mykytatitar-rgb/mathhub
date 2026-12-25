@@ -99,6 +99,8 @@ same(['$\\varnothing,\\ \\{1\\},\\ \\{2\\},\\ \\{1, 2\\}$', '$B\\subset C\\subse
 says('необхідно', 'Необхідно', 'ok'); says('необхідно', 'достатньо', 'no'); says('достатньо', 'достатньо', 'ok'); says('достатньо', '5', 'bad'); says('необхідно й достатньо', 'необхідно', 'сам');
 says('$B$', 'B', 'ok'); says('$B$', 'в', 'ok'); says('$B$', 'A', 'no'); says('$A$', 'А', 'ok'); says('$B$', 'так', 'bad');
 same(['необхідно', '$B$'].map(function (a) { return T.choices(T.expect(a)); }), [['необхідно', 'достатньо'], ['A', 'B']], 'і тут — кнопки');
+console.log('• Кого більше');
+['перших більше', 'порівну', 'других більше'].forEach(function (a, i, all) { same(T.choices(T.expect(a)), all, 'три кнопки: ' + a); says(a, a, 'ok'); says(a, all[(i + 1) % 3], 'no'); });
 ['C, A, B, D', 'CABD', 'C ⊃ A ⊃ B ⊃ D', 'c a b d', 'С А В D', 'D ⊂ B ⊂ A ⊂ C', 'C \\supset A \\supset B \\supset D'].forEach(function (s) { says('$C\\supset A\\supset B\\supset D$', s, 'ok'); });
 says('$C\\supset A\\supset B\\supset D$', 'D, B, A, C', 'no'); says('$C\\supset A\\supset B\\supset D$', 'C ⊂ A ⊂ B ⊂ D', 'no'); says('$C\\supset A\\supset B\\supset D$', 'C, A', 'bad');
 ok(/C ⊃ A/.test(T.check(T.expect('$C\\supset A\\supset B\\supset D$'), '5').say), 'не прочитав порядок — показує, як записати');

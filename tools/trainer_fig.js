@@ -123,13 +123,19 @@ function graphs(line) {
 
 /* ---------- Фігури ---------- */
 
-/* Знак і числа: o x y r [ry] — круг чи еліпс, △ — три вершини, — і • — виділений відрізок і точка; решта — напис у точці. */
+/* Знак і числа: o x y r [ry] — круг чи еліпс, △ — три вершини, — і • — виділений відрізок і точка, → — стрілка; решта — напис у точці. */
 var BLUE = '#1D6BF3', HOT = '#E5484D', FILL = { 'fill-opacity': 0.13, 'stroke-width': 2.4, 'stroke-linejoin': 'round' };
 var SHAPE = {
   o: { n: [3, 4], draw: function (p, v, c) { p.under += el('ellipse', Object.assign({ cx: p.X(v[0]), cy: p.Y(v[1]), rx: r1(v[2] * p.o.ux), ry: r1((v[3] || v[2]) * p.o.uy), fill: c, stroke: c }, FILL)); },
     ends: function (v) { return [[v[0] - v[2], v[1] - (v[3] || v[2])], [v[0] + v[2], v[1] + (v[3] || v[2])]]; } },
   '△': { n: [6], draw: function (p, v, c) { p.under += el('polygon', Object.assign({ points: pairs(v).map(function (q) { return p.X(q[0]) + ',' + p.Y(q[1]); }).join(' '), fill: c, stroke: c }, FILL)); } },
   '—': { n: [4], draw: function (p, v) { p.line(pairs(v), { stroke: HOT, 'stroke-width': 4.5 }); } },
+  '→': { n: [4], draw: function (p, v) {
+    var x = p.X(v[2]), y = p.Y(v[3]), a = Math.atan2(y - p.Y(v[1]), x - p.X(v[0]));
+    function back(t) { return r1(-11 * Math.cos(a + t)) + ' ' + r1(-11 * Math.sin(a + t)); }
+    p.line(pairs(v), { stroke: AXIS, 'stroke-width': 2 });
+    p.over += el('path', { d: 'M' + x + ' ' + y + 'l' + back(0.42) + 'L' + r1(x - 11 * Math.cos(a - 0.42)) + ' ' + r1(y - 11 * Math.sin(a - 0.42)) + 'z', fill: AXIS });
+  } },
   '•': { n: [2], draw: function (p, v) { p.dot(v[0], v[1], false, HOT); } }
 };
 function pairs(v) { return v.reduce(function (L, x, i) { return i % 2 ? L : L.concat([[x, v[i + 1]]]); }, []); }
@@ -223,7 +229,7 @@ var NAMED = {
 };
 
 function fig(line) {
-  if (/^[o△—•]\s/.test(line)) return figures(line);
+  if (/^[o△—→•]\s/.test(line)) return figures(line);
   var name = /^@(\w+)$/.exec(line), P = !name && box.Trainer.pieces(line);
   if (name && !NAMED[name[1]]) throw new Error('немає рисунка «' + line + '»');
   if (P && P.err) throw new Error('рисунок «' + line + '»: ' + P.err);

@@ -1,7 +1,7 @@
 /* Рисунки до задач тренажера: рядок запису → SVG, що лягає просто в умову чи у відповідь.
 
      fig('x-3: x>=0; -2x-3: x<0 | -4..6, -4..5')   функція зі шматків (запис — Trainer.pieces); «|» — вікно
-     fig('y=0.5x; y=x-3 | -5..5, -4..4')           звичайні графіки
+     fig('y=0.5x [a]; x=3; x=|y|; (4;-1) | -5..5, -4..4')   графіки, прямі «x = …», точки; у дужках — назва лінії
      fig('@avtobus')                               рисунок з книжки, див. NAMED
 
    Складає їх tools/trainer_build.js: рядок «^ …» — рисунок умови, «^= …» — рисунок відповіді. */
@@ -14,7 +14,7 @@ vm.createContext(box);
 ['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), box, { filename: f });
 });
-var INK = '#17163A', AXIS = '#5B6380', GRID = '#D9E1F2', CURVE = '#4B3FDB', MORE = ['#0B8A4F', '#C2410C'];
+var INK = '#17163A', AXIS = '#5B6380', GRID = '#D9E1F2', CURVE = '#4B3FDB', MORE = ['#0B8A4F', '#C2410C', '#BE185D'];
 
 function r1(v) { return Math.round(v * 10) / 10; }
 function shown(v) { return String(Math.round(v * 100) / 100).replace('.', ',').replace('-', '−'); }
@@ -96,14 +96,28 @@ function pieces(P) {
   P.dots.filter(function (d) { return d.x > P.x[0] && d.x < P.x[1] && d.y >= P.y[0] && d.y <= P.y[1]; }).forEach(function (d) { p.dot(d.x, d.y, d.o); });
   return p.svg('Графік функції');
 }
+/** Назва біля лінії: там, де вона виходить із вікна вгорі чи праворуч. */
+function named(p, P, name, color) {
+  var o = p.o, seen = P.filter(function (q) { return q[0] > o.x[0] + 0.5 && q[0] < o.x[1] - 0.9 && q[1] > o.y[0] + 0.7 && q[1] < o.y[1] - 0.9; });
+  var at = seen.reduce(function (a, b) { return b[0] + b[1] > a[0] + a[1] + 1e-9 ? b : a; });
+  p.text(name, at[0], at[1], 12, P[240][1] > P[0][1] ? 14 : -8, 'middle', { fill: color, 'font-style': 'italic', 'font-size': 18, 'font-weight': 700 });
+}
+/** Один запис — «y = …», «x = …» чи точка (x; y) — на площину. */
+function put(p, s, color) {
+  var dot = /^\(([^;]+);([^;]+)\)$/.exec(s), m = /^(?:([xy])\s*=)?(.*?)(?:\s*\[(.)\])?$/.exec(s), side = m[1] === 'x', E = dot ? [box.Plot.expr(dot[1]), box.Plot.expr(dot[2])] : [box.Plot.expr(m[2])];
+  E.forEach(function (e) { if (e.err || !e.f) throw new Error('рисунок: не розбираю «' + s + '»' + (e.err ? ' — ' + e.err : '')); });
+  if (dot) return p.dot(E[0].f({}), E[1].f({}), false, '#E5484D');
+  for (var P = [], W = side ? p.o.y : p.o.x, i = 0; i <= 240; i++) { var t = W[0] + (W[1] - W[0]) * i / 240, v = Math.max(-1e4, Math.min(1e4, E[0].f({ x: t, y: t }))); P.push(side ? [v, t] : [t, v]); }
+  p.line(P, { stroke: color });
+  if (m[3]) named(p, P, m[3], color);
+  return p;
+}
+/** Поділити на «;», що не в дужках: точка (4; −1) — одна. */
+function entries(s) { return s.match(/(?:\([^()]*\)|[^;])+/g).map(function (x) { return x.trim(); }).filter(Boolean); }
 function graphs(line) {
   var m = /^(.*)\|([^|]+)$/.exec(line), W = m && box.Trainer.pieces('0: x>0 |' + m[2]);
   if (!W || W.err) throw new Error('рисунок «' + line + '»: після «|» потрібне вікно «-5..5, -4..4»');
-  return m[1].split(';').reduce(function (p, s, i) {
-    var E = box.Plot.expr(s.replace(/^\s*y\s*=/, ''));
-    if (E.err) throw new Error('рисунок «' + line + '»: ' + E.err);
-    return p.graph(function (x) { return E.f({ x: x }); }, W.x[0], W.x[1], i ? MORE[(i - 1) % 2] : CURVE);
-  }, planeFor(W.x, W.y)).svg('Графіки функцій');
+  return entries(m[1]).reduce(function (p, s, i) { return put(p, s, i ? MORE[(i - 1) % MORE.length] : CURVE); }, planeFor(W.x, W.y)).svg('Графіки функцій');
 }
 
 /* ---------- Рисунки з книжки ---------- */

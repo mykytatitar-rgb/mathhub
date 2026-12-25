@@ -55,6 +55,17 @@
     return out.length && !out.some(function (p) { return p.some(isNaN); }) ? out : null;
   }
 
+  /** Названі числа: a = 3, b = −2 → { a: 3, b: −2 }; null — десь не «літера = число» чи літера двічі. */
+  var LATIN = { а: 'a', в: 'b', с: 'c', х: 'x', у: 'y', к: 'k', м: 'm' };
+  function values(s) {
+    var out = {}, bad = false;
+    s.split(/;|,\s|\s(?:і|й|та|and)\s/i).forEach(function (part) {
+      var m = /^\s*([A-Za-zа-я])\s*=(.+)$/i.exec(part), n = m && (LATIN[m[1].toLowerCase()] || m[1]), v = m ? num(m[2]) : NaN;
+      if (isNaN(v) || n in out) bad = true; else out[n] = v;
+    });
+    return bad ? null : out;
+  }
+
   /** Порівняння двох чисел чи виразів; «x > 1», «1 < x ≤ 7» — проміжок, а не порівняння. */
   function sign(s) {
     var m = /^([^<>]*)([<>])([^<>]*)$/.exec(s);
@@ -62,7 +73,7 @@
   }
 
   /**
-   * Відповідь із книжки → { k, v }: set — числа, pts — точки, none, all, sign — «більше чи менше», expr — вираз.
+   * Відповідь із книжки → { k, v }: set — числа, pts — точки, vals — названі числа, none, all, sign — «більше чи менше», expr — вираз.
    * null — порівнювати нічого (доведення, відповідь словами): тут людина судить сама.
    * o.factor — просили розкласти на множники: рівного мало, має бути добуток.
    * o.look — просили саме такий запис (сума квадратів, дріб): рівне ще треба звірити очима.
@@ -72,7 +83,8 @@
     if (!s || /якщо|при /i.test(s)) return null;
     if (NONE.test(s)) return { k: 'none' };
     if (ALL.test(s)) return { k: 'all' };
-    if (words || named(s) > 1) return null;
+    if (words) return null;
+    if (named(s) > 1) return values(s) ? { k: 'vals', v: values(s) } : null;
     var p = points(s), n = p ? null : list(s);
     if (p) return { k: 'pts', v: p };
     if (n) return { k: 'set', v: n, look: o && o.look ? 1 : 0 };
@@ -124,7 +136,7 @@
   var OK = { r: 'ok', say: 'Правильно' }, NO = { r: 'no', say: 'Не збігається' };
   function not(r, say) { return { r: r, say: say }; }
 
-  function unread() { return not('bad', 'Не можу прочитати — запишіть, наприклад: 3/4, −2; 5, (x−1)(x+4)'); }
+  function unread(like) { return not('bad', 'Не можу прочитати — запишіть, наприклад: ' + (like || '3/4, −2; 5, (x−1)(x+4)')); }
 
   /** Два переліки: hit(очікуване, набране) — чи це воно. */
   function matchAll(want, got, hit) {
@@ -144,8 +156,13 @@
         ? not('near', 'Близько — а потрібна точна відповідь') : R;
     },
     pts: function (c, s) {
-      var got = points(s) || points('(' + s + ')');
-      return got ? matchAll(c.v, got, function (w, g) { return w.length === g.length && w.every(function (x, i) { return close(x, g[i], 1e-9); }); }) : unread();
+      var got = points(s) || points('(' + s.replace(/,\s/g, ';') + ')');
+      return got ? matchAll(c.v, got, function (w, g) { return w.length === g.length && w.every(function (x, i) { return close(x, g[i], 1e-9); }); }) : unread('(3; −2)');
+    },
+    vals: function (c, s) {
+      var names = Object.keys(c.v), plain = /=/.test(s) ? null : list(s), got = values(s);
+      if (plain && plain.length === names.length) { got = {}; names.forEach(function (n, i) { got[n] = plain[i]; }); }       // самі числа — у тому порядку, як питали
+      return got ? matchAll(names, Object.keys(got), function (w, g) { return w === g && close(c.v[w], got[g], 1e-9); }) : unread('a = 3, b = −2');
     },
     sign: function (c, s) {
       var got = sign(s) || (/менш/i.test(s) ? '<' : /більш/i.test(s) ? '>' : '');

@@ -309,6 +309,52 @@ function byRoots(R, want, N, say) {
   if (m) say(m);
   return true;
 }
+/* ---------- Дві невідомі: пари ---------- */
+
+/** Невідомі рівнянь умови, за абеткою. */
+function unknowns(R) { return Array.from(new Set(R.eqs.reduce(function (l, f) { return l.concat(vars(f)); }, []))).sort(); }
+function pairEnv(names, p) { var e = {}; names.forEach(function (n, i) { e[n] = p[i]; }); return e; }
+/** Найнижча точка поверхні g поблизу p (Нелдер — Мід): без похідних, тож і модулі не заважають. */
+function lowest(g, p) {
+  var T = [p, [p[0] + 1.3, p[1]], [p[0], p[1] + 1.7]].map(function (q) { return { p: q, v: g(q) }; });
+  function toward(k) { var q = [0, 1].map(function (i) { var m = (T[0].p[i] + T[1].p[i]) / 2; return m + k * (T[2].p[i] - m); }); return { p: q, v: g(q) }; }
+  for (var n = 0; n < 260; n++) {
+    T.sort(function (a, b) { return a.v - b.v; });
+    if (T[2].v - T[0].v < 1e-16) break;
+    var r = toward(-1), next = r.v < T[0].v ? toward(-2) : r.v < T[1].v ? r : toward(0.5);
+    if (r.v < T[0].v && r.v < next.v) next = r;
+    if (next.v < T[2].v) T[2] = next;
+    else T = T.map(function (t) { var q = [(t.p[0] + T[0].p[0]) / 2, (t.p[1] + T[0].p[1]) / 2]; return { p: q, v: g(q) }; });
+  }
+  return T[0];
+}
+/** Пари, що справджують усі рівняння: шукаємо з сітки по всій площині. */
+function meets(eqs, names) {
+  var g = function (p) { var e = pairEnv(names, p); return eqs.reduce(function (s, f) { var d = f.a.f(e) - f.b.f(e); return s + (isNaN(d) ? 1e9 : d * d); }, 0); }, out = [];
+  for (var x = -24; x <= 24; x += 8) for (var y = -24; y <= 24; y += 8) {
+    var t = lowest(g, [x + 0.31, y - 0.17]);
+    if (t.v < 1e-10) out.push(t.p);
+  }
+  return out;
+}
+function byPairs(R, want, N, say) {
+  var names = unknowns(R), pts = want && (want.k === 'none' ? [] : want.k === 'pts' ? want.v : null);
+  if (!R.solve || !pts || names.length !== 2) return false;
+  pts.forEach(function (p) { if (R.eqs.some(function (f) { return holds(f, pairEnv(names, p)) !== true; })) say('пара не підходить: ' + p.join('; ')); });
+  var lost = meets(R.eqs, names).filter(function (q) { return !pts.some(function (p) { return Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05; }); });
+  if (lost.length) say('загублено пару ' + lost[0].map(function (v) { return v.toFixed(3); }).join('; '));
+  return true;
+}
+
+/** «a = 3, b = −2,5» — ті самі числа, що на рядках «&»; чи справджують вони умову, скаже byNumbers. */
+function byNames(R, want, N, say) {
+  if (!want || want.k !== 'vals') return false;
+  N.env.map(floats).forEach(function (env) {
+    Object.keys(want.v).forEach(function (n) { if (n in env && !close(env[n], want.v[n], 1e-9)) say('відповідь не та: ' + n + ' — це ' + env[n]); });
+  });
+  return false;
+}
+
 /** Числа відповіді: самі корені або вираз, порахований на числах умови; null — відповідь не така. */
 function numbersOf(want, envs) {
   if (want.k === 'set') return want.v;
@@ -323,7 +369,7 @@ function byNumbers(R, want, N, say) {
   N.env.forEach(function (env) {
     R.eqs.forEach(function (f) { if (holds(f, env) !== true) say('числа не справджують «' + f.src + '»'); });
   });
-  if (!want) return R.eqs.length > 0;
+  if (!want || want.k === 'vals') return R.eqs.length > 0;
   if (!list || !ask) return false;
   var got = N.env.map(function (env) { return ask.a.f(floats(env)); }), miss = missing(got, list);
   if (miss.length) say('відповідь не та: виходить ' + miss.join('; '));
@@ -393,11 +439,12 @@ function letter(R, answer) {
   var said = facts(answer).map(lone).filter(Boolean)[0];
   return said || (R.eqs.length ? unknown(R.eqs[R.eqs.length - 1]) : '');
 }
-/** Числа, на яких мають триматися кроки: корені, рядки «&», випадки параметра з їхніми коренями. */
+function pairsOf(R, want) { return want && want.k === 'pts' ? want.v.map(function (p) { return pairEnv(unknowns(R), p); }) : want && want.k === 'vals' ? [want.v] : []; }
+/** Числа, на яких мають триматися кроки: корені, пари, рядки «&», випадки параметра з їхніми коренями. */
 function grounds(R, want, N, answer) {
   var name = letter(R, answer), eq = R.eqs[R.eqs.length - 1];
   var atRoots = function (env, w, v) { return w && w.k === 'set' && v ? w.v.map(function (x) { return plus(env, v, x); }) : []; };
-  return N.par.reduce(function (l, p) { return l.concat([p.env], eq ? atRoots(p.env, p.want, unknown(withPar(eq, p.env))) : []); }, atRoots({}, want, name).concat(N.env, N.not));
+  return N.par.reduce(function (l, p) { return l.concat([p.env], eq ? atRoots(p.env, p.want, unknown(withPar(eq, p.env))) : []); }, atRoots({}, want, name).concat(pairsOf(R, want), N.env, N.not));
 }
 
 /** Чи прийме суддя на сторінці саме ту відповідь, що в книжці. */
@@ -451,7 +498,7 @@ function checkItem(task, it) {
   var q = (task.q || '') + ' ' + (it.q || ''), R = reading(q), N = notes(it.ck), ask = Trainer.wants(task, it), want = R.none ? { k: 'none' } : ask, bad = [];
   var say = function (m) { bad.push(m); };
   // явна перевірка кодом замінює здогад, про що питали: «якою цифрою закінчується» — не «чому дорівнює»
-  var seen = N.js.length ? [byCode(N, say)] : [byRoots, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); });
+  var seen = N.js.length ? [byCode(N, say)] : [byRoots, byPairs, byNames, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); });
   judged(ask, it.a, say);
   var S = {
     only: N.only, free: N.seen, envs: grounds(R, want, N, it.a),

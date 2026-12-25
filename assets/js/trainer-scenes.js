@@ -215,8 +215,8 @@
     return { rows: text.filter(function (t) { return t !== '0'; }).concat(equal ? [] : whole), fit: equal ? [whole] : [] };
   }
 
-  /** Рядок → що креслити: { rows: [текст], fit: [текст], vars: [літери] }; помилка — { err }. */
-  function rowsOf(line) {
+  /** Рядок → що креслити (поруч із y «x = −5» — вертикальна пряма, а не дві сторони): { rows: [текст], fit: [текст], vars: [літери] }; помилка — { err }. */
+  function rowsOf(line, _, lines) {
     var name = window.Plot.split(line), P = window.Plot.parts(name.n && name.op === '=' ? name.ex : line);
     var E = P.map(function (p) { return window.Plot.expr(p.s); }), bad = E.filter(function (e) { return e.err; })[0];
     if (bad) return { err: bad.err };
@@ -224,7 +224,7 @@
     if (!L.length && P.length > 1) return { err: 'немає літери' };
     var text = E.map(function (e) { return write(e, one); });
     var whole = text.map(function (t, i) { return (P[i].op ? ' ' + window.Plot.sign(P[i].op) + ' ' : '') + t; }).join('');
-    var D = P.length === 2 && !has(L, 'y') ? sides(text, whole, P[1].op === '=') : { rows: [whole], fit: [] };
+    var D = P.length === 2 && !/y/.test(lines.join()) ? sides(text, whole, P[1].op === '=') : { rows: [whole], fit: [] };
     D.vars = L.filter(function (v) { return !has(['x', 'y', one], v); });
     return D;
   }

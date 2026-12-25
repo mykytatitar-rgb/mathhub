@@ -1387,6 +1387,26 @@
     return m;
   };
 
+  /** Коло — точками, проти годинникової стрілки. */
+  S.circlePoints = function (c, r) { return ring(c, r, 0).slice(0, 96).map(function (p) { return [p.x, p.y]; }); };
+
+  /** Спільна частина опуклих многокутників P і Q (обидва — проти годинникової стрілки): вершини без зайвих; дві — відрізок, одна — точка. */
+  S.clip = function (P, Q) {
+    function side(a, b, p) { return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]); }
+    var near = 1e-7;
+    var K = Q.reduce(function (L, a, i) {
+      var b = Q[(i + 1) % Q.length], out = [];
+      L.forEach(function (p, k) {
+        var q = L[(k + 1) % L.length], u = side(a, b, p), v = side(a, b, q), t = u / (u - v);
+        if (u >= -near) out.push(p);
+        if ((u > near && v < -near) || (u < -near && v > near)) out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+      });
+      return out;
+    }, P);
+    K = K.filter(function (p, i) { return !K.slice(0, i).some(function (q) { return Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6; }); });
+    return K.length < 3 ? K : K.filter(function (p, i) { return Math.abs(side(K[(i || K.length) - 1], K[(i + 1) % K.length], p)) > 1e-6; });
+  };
+
   /** Прямокутник від кута (x, y). label — напис у ньому, такий великий, як вміщається. */
   S.rect = function (x, y, w, h, o) {
     o = o || {};

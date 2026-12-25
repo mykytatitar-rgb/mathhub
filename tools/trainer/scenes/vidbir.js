@@ -1,6 +1,6 @@
 // Умова відбирає числа
-// «|x|<3» чи «x<=15; x⋮7, n=1»: перебираємо цілі (n=1 — натуральні) зліва направо й беремо ті, що підходять.
-var C = S.colors, RULES = String(ARGS._ || '|x|<3').split(';').map(rule), LO = ARGS.n ? 1 : -5, HI = ARGS.n ? 16 : 5;
+// «|x|<3» чи «x<=15; x⋮7, n=1»: перебираємо цілі (n=1 — натуральні, m — до якого) зліва направо й беремо ті, що підходять.
+var C = S.colors, RULES = String(ARGS._ || '|x|<3').split(';').map(rule), LO = ARGS.n ? 1 : -5, HI = ARGS.m || (ARGS.n ? 16 : 5);
 var HOLDS = { '=': function (d) { return !d; }, '≠': function (d) { return !!d; }, '<': function (d) { return d < 0; }, '>': function (d) { return d > 0; }, '≤': function (d) { return d <= 0; }, '≥': function (d) { return d >= 0; } };
 /** Одна умова → { ok(v) — чи виконується, say(v) — вона ж із числом замість x }. */
 function rule(s) {

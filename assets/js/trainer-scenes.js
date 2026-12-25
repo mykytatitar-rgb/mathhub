@@ -72,6 +72,9 @@
     });
     return bad;
   }
+  /** Круги один в одному: до пʼяти вглиб або двоє поруч; «A&D(…)» — перекрились. */
+  var KOLA = /^.(?:&.(?=\())?(?:\(.(?:\(.(?:\(.(?:\(.\))?\))?\))?\)|\(. .\))?$/;
+  function pieces(s) { return s.split(/\s+/).filter(Boolean); }
   function natural(v) { return v >= 0 && v % 1 === 0; }
 
   /* Чого потребує сцена: перевірка параметрів → що не так; порожньо — усе гаразд. */
@@ -86,7 +89,14 @@
     },
     sproby: function (o) { return single(o._, 'Таблиця', 'n(n+1)(n+2)(n+3) + 1'); },
     umova: function (o) { return o._ ? umova(o._) : ''; },
-    vidbir: function (o) { return vidbir(o._); }
+    vidbir: function (o) { return vidbir(o._); },
+    eiler: function (o) {
+      var L = (o._ || '|').split('|');
+      if (L.length !== 2) return 'Дві множини розділяємо рискою: «@eiler 1 2 3 | 2 3 4»';
+      return L.some(function (s) { return pieces(s).length > 8; }) ? 'У крузі вистачить місця до восьми елементів' : '';
+    },
+    kola: function (o) { return !o._ || KOLA.test(o._) ? '' : 'Круги пишемо так: «@kola A(B)», «@kola A(C B)», «@kola A&D(C(B))» — що в чому лежить'; },
+    pidmnozhyny: function (o) { return pieces(o._ || '').length > 4 ? 'Підмножини показую для множин до чотирьох елементів' : ''; }
   };
   /** Решті сцен — лише числа з назвами. */
   function named(o) {

@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v303';
+var VERSION = 'vektor-v304';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -37,11 +37,11 @@ var CODE = {
   './assets/js/sharejump.js': '63ddf99ffa872f53',
   './assets/css/app.css': '2149f901bfe23fd3',
   './assets/css/board.css': '134f98f45fa723ac',
-  './assets/css/trainer.css': '522ef84f16bc2b13',
+  './assets/css/trainer.css': '53b4868d9b5e7d6d',
   './assets/js/icons.js': '46012ba3d961359d',
   './assets/js/utils.js': 'a432bc24b6db66e3',
   './assets/js/disk.js': '2fdfde91b94ed824',
-  './assets/js/store.js': '10767555b6d25a93',
+  './assets/js/store.js': '148b65ffa21c60b9',
   './assets/js/vault.js': '90da68c317442696',
   './assets/js/cloudconfig.js': 'c9c0a21ed9ee9aff',
   './assets/js/serverswitch.js': '798fd70df26a5dc4',
@@ -79,7 +79,7 @@ var CODE = {
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': '5cb008a5d40ed146',
+  './assets/js/views-board.js': '4e4ac1d86d95797f',
   './assets/js/views-tg.js': '1281fc18243d19ea',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
   './assets/js/olymp.js': '5883e59f840108af',
@@ -89,7 +89,7 @@ var CODE = {
   './assets/js/mathmap-data.js': '700790e87ccf377f',
   './assets/js/mathmap-extras.js': 'ca128826134cc8bf',
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
-  './assets/js/app.js': 'a977de106fe0a32b',
+  './assets/js/app.js': 'd79cfef2030b878f',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -118,9 +118,9 @@ var CODE = {
   './share/engine/points.js': 'c055739719858412',
   './share/engine/board.js': 'ee7399bcb80d5f9e',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
-  './assets/js/trainer.js': '115942d7e4710c7e',
-  './assets/js/trainer-scenes.js': 'b4c530138e7e319a',
-  './assets/js/views-trainer.js': '50e312b4eb101008'
+  './assets/js/trainer.js': '656f049561971830',
+  './assets/js/trainer-scenes.js': '268ce43da74df19d',
+  './assets/js/views-trainer.js': '816ff9f09b5b548a'
 };
 
 /* Ці зберігаються, коли вперше знадобляться: великі або зрідка потрібні. */

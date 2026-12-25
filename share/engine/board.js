@@ -2905,10 +2905,19 @@
     try { drawItemBody(ctx, it, scale); } finally { ctx.restore(); }
   }
 
+  /* Креслення: його лінії мають бути видні з будь-якої відстані. Написане пером — ні: воно, як папір, меншає цілим. */
+  var DRAWN = { g: 1, r: 1, e: 1, l: 1, a: 1, q: 1, c: 1, d: 1, s: 1 };
+
+  /** Товщина лінії w на дошці: на екрані — не менше за 2,4 px, та в маленької фігури — не більше за сорокову її частину (мініатюра слайда). */
+  function lineW(it, w, scale) {
+    var least = 2.4 / (scale || 1), b = w < least && DRAWN[it.t] && itemBounds(it);
+    return b ? Math.max(w, Math.min(least, Math.max(b.x2 - b.x1, b.y2 - b.y1) / 40)) : w;
+  }
+
   function drawItemBody(ctx, it, scale) {
     ctx.strokeStyle = it.c || '#0D2149';
     ctx.fillStyle = it.c || '#0D2149';
-    ctx.lineWidth = it.w || 3;
+    ctx.lineWidth = lineW(it, it.w || 3, scale);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -2928,7 +2937,7 @@
       var g = prims.get(it);
       if (!g) return;
       var k = 1 / (scale || 1);          // позначки однакові на будь-якому масштабі
-      ctx.lineWidth = it.w || 2;
+      var dw = ctx.lineWidth = lineW(it, it.w || 2, scale);
       ctx.setLineDash(it.dash ? [7 * k, 5 * k] : []);
       g.segs.forEach(function (s) {
         ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[2], s[3]); ctx.stroke();
@@ -2952,7 +2961,7 @@
         var p1 = [r.at[0] + r.d1[0] * m, r.at[1] + r.d1[1] * m];
         var p2 = [r.at[0] + r.d2[0] * m, r.at[1] + r.d2[1] * m];
         var p3 = [p1[0] + r.d2[0] * m, p1[1] + r.d2[1] * m];
-        ctx.lineWidth = Math.max(1, (it.w || 2) * 0.7);
+        ctx.lineWidth = Math.max(1, dw * 0.7);
         ctx.beginPath();
         ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p3[0], p3[1]); ctx.lineTo(p2[0], p2[1]);
         ctx.stroke();
@@ -2960,7 +2969,7 @@
 
       // рисочки рівних відрізків
       var tl = 7 * k;
-      ctx.lineWidth = Math.max(1, (it.w || 2) * 0.9);
+      ctx.lineWidth = Math.max(1, dw * 0.9);
       g.ticks.forEach(function (t) {
         ctx.beginPath();
         ctx.moveTo(t[0] - t[2] * tl, t[1] - t[3] * tl);
@@ -3030,7 +3039,7 @@
       var frame = solidFrame(it);
       if (!frame) return;
 
-      var sw = Math.max(1.5, (it.w || 2));
+      var own = Math.max(1.5, it.w || 2), sw = lineW(it, own, scale), far = sw / own;      // far — у скільки разів потовщали здалеку: стільки ж і штрихам пунктиру
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -3044,7 +3053,7 @@
            каркаса плутанину: очей не розрізняє, що спереду, а що ззаду. */
         ctx.save();
         ctx.lineWidth = Math.max(1, sw * 0.62);
-        ctx.setLineDash([7, 5]);
+        ctx.setLineDash([7 * far, 5 * far]);
         ctx.globalAlpha = 0.75;
         ctx.beginPath();
         frame.hidden.forEach(function (e) { ctx.moveTo(e[0], e[1]); ctx.lineTo(e[2], e[3]); });
@@ -3076,7 +3085,7 @@
         frame.cons.forEach(function (c) {
           // висота — суцільна й помітна, решта тонша: інакше каркас губиться
           ctx.strokeStyle = c.k === 'height' ? '#F79009' : '#17B26A';
-          ctx.setLineDash(c.k === 'height' ? [] : [6, 4]);
+          ctx.setLineDash(c.k === 'height' ? [] : [6 * far, 4 * far]);
           ctx.beginPath();
           c.segs.forEach(function (e) { ctx.moveTo(e[0], e[1]); ctx.lineTo(e[2], e[3]); });
           ctx.stroke();
@@ -3281,7 +3290,7 @@
       var kd = it.k || 'seg';
       var ends = linkEnds(A, B2, kd);
 
-      var wasDash = it.dash ? [7, 5] : [];
+      var far1 = ctx.lineWidth / (it.w || 3), wasDash = it.dash ? [7 * far1, 5 * far1] : [];
       ctx.save();
       ctx.setLineDash(wasDash);
       ctx.beginPath();

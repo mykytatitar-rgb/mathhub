@@ -3380,6 +3380,25 @@ function words(b) { return read(drawn(b)).map(function (x) { return x.s; }); }
 function handle(b, id) { return b._handles().filter(function (h) { return h.id === id; })[0]; }
 function right(id, a) { return { id: id || 'T', t: 'g', sh: 'tri-right', c: '#000', w: 3, a: a || [100, 100, 300, 200] }; }
 
+/* 25.12, скрин Микити: дошку віддалено, літери вершин на місці, а сторони завтовшки піксель — «ледве видно». */
+scenario('Креслення на віддаленій дошці видно: лінії не тонші за 2,4 px на екрані', function () {
+  var frame = [200, 200, 1400, 1100], pts = [{ id: 'A', t: 'o', p: [300, 300] }, { id: 'B', t: 'o', p: [1300, 900] }];
+  var LINES = [right('T', frame), { id: 'r', t: 'r', w: 3, a: frame }, { id: 'e', t: 'e', w: 3, a: frame }, { id: 'l', t: 'l', w: 3, a: frame }, { id: 'a', t: 'a', w: 3, a: frame },
+    { id: 'q', t: 'q', w: 3, o: [800, 600], r: 400, a0: 0, s: 90 }, { id: 'c', t: 'c', w: 3, a1: 'A', a2: 'B' }, { id: 's', t: 's', k: 'cube', w: 2, a: frame }];
+  function line(it, scale) {                     // найтовща лінія предмета — на екрані, у пікселях
+    var b = engine({ solids: true }).b; b.scale = scale; pts.concat([it]).forEach(function (x) { b.items().push(x); });
+    return Math.max.apply(null, drawn(b).filter(function (p) { return p.op === 'stroke'; }).map(function (p) { return Math.round(p.w * scale * 100) / 100; }));
+  }
+  same(LINES.map(function (it) { return line(it, 0.3); }).join(), LINES.map(function () { return 2.4; }).join(), 'віддалили втричі — кожна лінія завтовшки 2,4 px');
+  same([line(LINES[0], 1), line(LINES[0], 2)].join(), '3,6', 'зблизька — як намальовано');
+  var b = engine().b, T = right('T', frame); b.scale = 0.3; b.items().push(T, { id: 'h', t: 'd', k: 'height', pid: 'T', v: 1, w: 2, c: '#111' });
+  same(Math.max.apply(null, drawn(b).filter(function (p) { return p.op === 'stroke' && p.c === '#111'; }).map(function (p) { return Math.round(p.w * 30) / 100; })), 2.4, 'висота — теж');
+  function dash(it) { var x = engine({ solids: true }).b; x.scale = 0.3; pts.concat([it]).forEach(function (i) { x.items().push(i); }); return drawn(x).map(function (p) { return p.dash; }).filter(Boolean)[0]; }
+  same([{ id: 'c', t: 'c', w: 3, dash: 1, a1: 'A', a2: 'B' }, LINES[7]].map(function (it) { return dash(it).split(',').map(Math.round).join('+'); }).join(' '), '19+13 28+20', 'пунктир росте разом із лінією, а не зливається');
+  same(line(right('t', [0, 0, 100, 100]), 0.3), 0.9, 'маленьку фігуру товсті сторони не заливають');
+  same(line({ id: 'p', t: 'p', w: 3, d: [100, 100, 300, 300, 500, 100] }, 0.3), 0.9, 'написане пером масштабується, як і було');
+});
+
 scenario('Перевернути фігуру: зліва направо й згори донизу; повернути на чверть', function () {
   var e = engine(), b = e.b, t = right();
   b.items().push(t); b.setSelection([t]);

@@ -95,7 +95,7 @@
   function unit(u) { return [cond(fn('abs', u), '<=', ONE)]; }
   var LOGS = { ln: E, lg: tree(10), log: tree(10), log10: tree(10), log2: tree(2), log3: tree(3) };
   var NEED = {
-    sqrt: function (u) { return [cond(u, '>=')]; }, tan: cosine, tg: cosine, ctg: sine, cot: sine,
+    sqrt: function (u) { return [cond(u, '>=')]; }, tan: cosine, tg: cosine, ctg: sine, cot: sine, sec: cosine, cosec: sine, csc: sine,
     asin: unit, acos: unit, arcsin: unit, arccos: unit
   };
   Object.keys(LOGS).forEach(function (k) { NEED[k] = positive; });
@@ -405,11 +405,11 @@
 
   /** Чи прямує вираз до нескінченності біля якоїсь точки x: знаменник, логарифм, тангенс. */
   function soars(n) {
-    var pole = n.op === '/' ? has(n.b, 'x') : n.op === '^' ? value(n.b) < 0 : n.op === 'log' || (n.op === 'fn' && (n.v in LOGS || /^(tg|tan|ctg|cot)$/.test(n.v)));
+    var pole = n.op === '/' ? has(n.b, 'x') : n.op === '^' ? value(n.b) < 0 : n.op === 'log' || (n.op === 'fn' && (n.v in LOGS || /^(tg|tan|ctg|cot|sec|cosec|csc)$/.test(n.v)));
     return (pole && has(n, 'x')) || kids(n).some(soars);
   }
   /** Хвилі, що згущуються біля точки: sin(1/x), cos(ln x). Коренів там без кінця, і жодна проба їх не перелічить. */
-  R.wild = function (n) { return (n.op === 'fn' && /^(sin|cos|tg|tan|ctg|cot)$/.test(n.v) && soars(n.a)) || kids(n).some(R.wild); };
+  R.wild = function (n) { return (n.op === 'fn' && /^(sin|cos|tg|tan|ctg|cot|sec|cosec|csc)$/.test(n.v) && soars(n.a)) || kids(n).some(R.wild); };
 
   /** Рівняння → «a = …», якщо параметр p виражається через решту (а не стоїть уже сам); інакше порожньо. */
   R.solved = function (q, p) {

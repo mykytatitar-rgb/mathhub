@@ -26,7 +26,7 @@
 
   var GREEK = 'alpha|beta|gamma|delta|(?:var)?epsilon|zeta|eta|(?:var)?theta|iota|kappa|lambda|mu|nu|xi|pi|(?:var)?rho|sigma|tau|upsilon|' +
     '(?:var)?phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|ell|hbar|infty|partial|nabla|angle|triangle';
-  var TRIG = '(?:arc)?(?:sin|cos|tg|ctg|tan|cot|sec|csc)|cis';
+  var TRIG = 'cosec|sinh|cosh|tanh|(?:arc)?(?:sin|cos|tg|ctg|tan|cot|sec|csc)|cis';
 
   var READ = [
     // адреса сайту чи код малюнка всередині речення — одним шматком, без розбору
@@ -319,7 +319,7 @@
     [/√(?:\(([^()]*)\)|(\d+(?:[.,]\d+)?|\\?[a-zA-Z]))/g, function (m, all, one) { return '\\sqrt{' + (all || one) + '}'; }],
     [/[⁰¹²³⁴-⁹⁺⁻ⁿˣ]+/g, function (m) { return '^{' + low(m) + '}'; }],
     [/[₀-₉₊₋ₙₐₖₘₓᵢⱼ]+/g, function (m) { return '_{' + low(m) + '}'; }],
-    [/(?:arcsin|arccos|arcctg|arctg|sin|cos|ctg|tg|ln|lg|log)(?![a-zA-Z])/g, '\\$&'],
+    [/(?:arcsin|arccos|arcctg|arctg|sin|cos|ctg|tg|ln|lg|log|cosec|sec|sinh|cosh|tanh)(?![a-zA-Z])/g, '\\$&'],
     [/[А-Яа-яІіЇїЄєҐґʼ]+(?: +[А-Яа-яІіЇїЄєҐґʼ]+)*/g, '\\text{$&}']
   ];
   function low(m) { return m.normalize('NFKD').replace('−', '-'); }

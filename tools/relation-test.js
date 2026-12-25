@@ -18,7 +18,7 @@ console.log('• ОДЗ');
 function dom(src, want) { var r = Relation.read(src); same(r.err || Relation.say(r.dom), want, src); }
 dom(TASK, 'x² − 2x − a > 0; x ≠ 0; x ≠ ±1; 2|x − 1| + a > 0; 7x − 4a > 0');
 dom('y = ln(x^2-4)/√(x+3)', 'x² − 4 > 0; x > −3'); dom('1/(x-2) = a', 'x ≠ 2'); dom('√(x+a) = x-1', 'x + a ≥ 0'); dom('log_x(x-1) = 2', 'x > 1'); dom('√(4-x^2) > 0', '4 − x² ≥ 0'); dom('√(4/x) = a', 'x > 0'); dom('√((-4)/x) = a', 'x < 0'); dom('ln(4/x) = a', 'x > 0'); dom('ln((-4)/x) = a', 'x < 0');
-dom('tg x = a', 'cos x ≠ 0'); dom('ctg x = a', 'sin x ≠ 0'); dom('x^(1/2) + x^(-2) = 3', 'x > 0'); dom('(x-2)^2/(x(x+1)) = 0', 'x ≠ 0; x ≠ −1'); dom('lg(x+a) = lg(2x)', 'x + a > 0; x > 0');
+dom('tg x = a', 'cos x ≠ 0'); dom('ctg x = a', 'sin x ≠ 0'); dom('sec x = a', 'cos x ≠ 0'); dom('cosec x = a', 'sin x ≠ 0'); dom('csc x = a', 'sin x ≠ 0'); dom('x^(1/2) + x^(-2) = 3', 'x > 0'); dom('(x-2)^2/(x(x+1)) = 0', 'x ≠ 0; x ≠ −1'); dom('lg(x+a) = lg(2x)', 'x + a > 0; x > 0');
 dom('x^2+y^2 <= 9', ''); dom('arcsin(x-1) = a', '|x − 1| ≤ 1'); dom('√x·√(x-2) = a', 'x ≥ 2'); dom('log_2 x > log_2 a', 'x > 0; a > 0'); dom('log_(x-1)(x+6) = 2', 'x > 1; x ≠ 2');
 dom('1/(x^2-4) = a', 'x ≠ ±2'); dom('1/(x^2+1) = a', ''); dom('1/(2x-1) > 0', 'x ≠ 1/2'); dom('1/(x-a) = 2', 'x ≠ a'); dom('√(3-x) = a', 'x ≤ 3'); dom('√|x| = a', ''); dom('1/√(x-1) = a', 'x > 1'); dom('1/(|x-1|-1) = a', 'x ≠ 2; x ≠ 0');
 dom('2^x = a', ''); dom('x^a = 2', 'x > 0'); dom('ln((x-1)^2) = a', 'x ≠ 1'); dom('1/2^x = a', ''); dom('√(-2) = x', 'не існує'); dom('1/ln x = a', 'x > 0; x ≠ 1'); dom('1/(3x) = a', 'x ≠ 0'); dom('√(x^2-2) = a', 'x² − 2 ≥ 0'); dom('1/(x^2-2) = a', 'x ≠ ±√2');

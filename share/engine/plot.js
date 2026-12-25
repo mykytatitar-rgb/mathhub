@@ -22,6 +22,7 @@
     asin: Math.asin, acos: Math.acos, atan: Math.atan,
     // як у школі
     tg: Math.tan, ctg: function (v) { return 1 / Math.tan(v); }, cot: function (v) { return 1 / Math.tan(v); },
+    sec: function (v) { return 1 / Math.cos(v); }, cosec: function (v) { return 1 / Math.sin(v); }, csc: function (v) { return 1 / Math.sin(v); },
     arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan, arctg: Math.atan,
     arcctg: function (v) { return Math.PI / 2 - Math.atan(v); },
     sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp,
@@ -779,7 +780,7 @@
    * гілки — кадр ширший; крива високо чи крута — одиниці по y стають дрібнішими.
    */
   P.autoWindow = function (fs, src) {
-    var X = /sin|cos|tg|tan/i.test(src || '') ? 7 : 5, N = 200;
+    var X = /(?:sin|cos)(?!h)|sec|tg|tan/i.test(src || '') ? 7 : 5, N = 200;
     function values(X) {
       var ys = [];
       fs.forEach(function (f) {
@@ -866,7 +867,7 @@
       .replace(/[$&]/g, '').replace(/\{,\}/g, '.')
       .replace(/\\([a-z]+)/g, function (t, w) { return TEX_SIGN[w] || t; })
       .replace(/\\(?:(?:left|right|displaystyle|quad|qquad)(?![a-z])|[,;!:])/g, ' ')
-      .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname/g, '')
+      .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname\s*\{([^{}]*)\}/g, '\\$1 ')
       .replace(/(^|[^\d.^_])(\d+)\s*\\[dt]?frac\{(\d+)\}\{(\d+)\}/g, '$1($2+$3/$4)');
     s = unfold(s, /\\[dt]?frac()/, 2, function (_, a, b) { return '((' + a + ')/(' + b + '))'; });
     s = unfold(s, /\\sqrt\s*\[([^\]]*)\]/, 1, function (n, a) { return n.trim() === '3' ? 'cbrt(' + a + ')' : '((' + a + ')^(1/(' + n + ')))'; });

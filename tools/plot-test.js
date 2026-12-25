@@ -23,6 +23,9 @@ val('tg x', 1, Math.tan(1)); val('ctg(x)', 1, 1 / Math.tan(1)); val('arctg x', 1
 val('|x|', -3, 3); val('|x-2|+1', 0, 3); val('2|x|', -3, 6); val('xsin(x)', 2, 2 * Math.sin(2)); val('ln x', 2, Math.log(2));
 val('log2(x)', 8, 3); val('log10(x)', 100, 2); val('sin x / x', 2, Math.sin(2) / 2); val('e^x', 1, Math.E); val('-x^2', 3, -9);
 val('2^3^2', 0, 512); val('1,5x', 2, 3);
+// 25.12: «додати ще секант, косекант, інверсивні тригонометричні функції а також sinh cosh»
+val('sec x', 1, 1 / Math.cos(1)); val('y = cosec 2x', 1, 1 / Math.sin(2)); val('csc(x)', 2, 1 / Math.sin(2)); val('a = sec^2 x - tg^2 x', 1, 1); val('2sec x cos x', 1, 2);
+val('sinh x', 1, Math.sinh(1)); val('cosh^2 x - sinh^2 x', 1, 1); val('tanh(x)', 1, Math.tanh(1)); val('arccos x', 0.5, Math.acos(0.5)); val('arcctg x', -1, 3 * Math.PI / 4);
 err('x2', 'x^2'); err('', 'порожня'); err('x^', 'обірвалася'); err('qx', 'q'); err('|x', '|'); err('constructor', 'Невідоме');
 
 /* 22.12 (скрин): «в мене функція це буква а, а не у» — задачі з параметром малюють у площині xOa. */
@@ -37,7 +40,7 @@ err('x = 3', '=');
 console.log('• Формула з рукопису (LaTeX розпізнавача)');
 function tex(src, x, want) { var ex = Plot.fromTex(src), r = ex && Plot.compile(ex); ok(r && r.f && near(r.f(x), want), src + ' → ' + ex + (r && r.err ? '   («' + r.err + '»)' : '')); }
 tex('y = x^{2} - 3x + 1', 2, -1); tex('f(x)=\\frac{x+1}{x-1}', 3, 2); tex('y=\\sqrt{x+1}', 8, 3); tex('y=\\sqrt[3]{x}', 27, 3);
-tex('y = 2\\sin\\left(x\\right)', 1, 2 * Math.sin(1)); tex('y=\\tg x', 1, Math.tan(1)); tex('y = |x-1|', -1, 2); tex('y=\\left|x\\right|', -1, 1);
+tex('y = 2\\sin\\left(x\\right)', 1, 2 * Math.sin(1)); tex('y=\\tg x', 1, Math.tan(1)); tex('y=\\sec x', 1, 1 / Math.cos(1)); tex('y=2\\cosh x', 1, 2 * Math.cosh(1)); tex('y=\\operatorname{cosec} x', 1, 1 / Math.sin(1)); tex('y = |x-1|', -1, 2); tex('y=\\left|x\\right|', -1, 1);
 tex('y = \\log_{2} x', 8, 3); tex('y=\\frac{1}{2}x\\cdot x', 4, 8); tex('$y = e^{-x}$', 1, 1 / Math.E); tex('y=\\dfrac{\\sin x}{x}', 2, Math.sin(2) / 2);
 tex('\\begin{aligned} y &= x^2 \\end{aligned}', 3, 9); tex('y=\\log_{5}{x}', 25, 2); tex('y=\\log_2(x+1)', 7, 3);
 ok(Plot.fromTex('y=\\frac{1}{x}') === '1/x' && Plot.fromTex('y=2\\frac{3}{x}') === '2(3/x)' && Plot.fromTex('y=\\frac{x+1}{2}') === '(x+1)/2', 'дріб — без зайвих дужок');
@@ -88,7 +91,7 @@ show('π x', 'πx'); show('e^x', 'e^{x}'); show('|x||a|', '|x|·|a|'); show('(x-
 show('log2(x)', 'log_{2} x'); show('log_2^2 x', 'log_{2}² x'); show('exp(x)', 'e^{x}'); show('tg^2 x', 'tg² x'); show('sin(x)*a', 'sin x·a'); show('sin^2(x)*a', 'sin² x·a'); show('x*b', 'xb'); show('x^0.5', 'x^{0,5}'); show('√x*a', '√x·a'); show('2√x', '2√x'); show('sin(x)^x', '(sin x)^{x}'); show('|x|^2', '|x|²');
 show('l*n*x', 'l·nx'); show('p*i*x', 'p·ix'); show('a-(b+x)', 'a − (b + x)'); show('a-b+x', 'a − b + x'); show('a/(b/x)', 'a/(b/x)'); show('a/b/x', '(a/b)/x'); show('-(a+b)', '−(a + b)'); show('-x/2', '−x/2'); show('(x^2)^3', '(x²)³'); show('(-2)^2', '(−2)²'); show('-2x', '−2x');
 show('a*(b*x)', 'abx'); show('(x+1)*sin(x)', '(x + 1) sin x'); show('√(x^2)', '√(x²)'); show('√(2x)', '√(2x)'); show('e^(-x/2)', 'e^{−x/2}'); show('||x|-1|', '||x| − 1|'); show('x-(-a)', 'x − (−a)'); show('-(-x)', '−(−x)'); show('floor(x/2)', 'floor(x/2)');
-show('a*sin(x)', 'a·sin x'); show('c*tg(x)', 'c·tg x'); show('a sin x', 'a·sin x'); show('2a cos x', '2a·cos x'); show('asin x', 'asin x'); show('arc sin x', 'arcsin x');       // 24.12: «a sin x» читалось арксинусом
+show('a*sin(x)', 'a·sin x'); show('c*tg(x)', 'c·tg x'); show('a sin x', 'a·sin x'); show('2a cos x', '2a·cos x'); show('asin x', 'asin x'); show('2 sec x', '2 sec x'); show('a cosh x', 'a·cosh x'); show('arc sin x', 'arcsin x');       // 24.12: «a sin x» читалось арксинусом
 show('-√3*x+1', '−√3·x + 1'); show('√3*x+3', '√3·x + 3'); show('-sin(x)*a', '−sin x·a'); show('a*(-√3)*x', 'a·(−√3)·x');       // мінус перед коренем множника під корінь не затягує
 ok(Plot.show(Plot.expr('x_1+x_2^2').tree) === 'x₁ + x₂²', 'номер літери — унизу: ' + Plot.show(Plot.expr('x_1+x_2^2').tree));
 

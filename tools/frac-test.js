@@ -76,7 +76,7 @@ scenario('Функція: аргумент чи все разом', function () 
     ['a/\\sin A = b/\\sin B', '[a|\\sin A] = [b|\\sin B]'], ['2\\sin^2 x/\\cos 2x', '[2\\sin^2 x|\\cos 2x]'], ['\\log_a b / \\log_a c + 1', '[\\log_a b|\\log_a c] + 1']
   ]);
   text([
-    ['sin x / x', '[sin x|x]'], ['sin α/2', 'sin [α|2]'], ['log_a b = log_c b / log_c a', 'log_a b = [log_c b|log_c a]'], ['a/sinA = b/sinB', '[a|sinA] = [b|sinB]']
+    ['sin x / x', '[sin x|x]'], ['sinh x / x', '[sinh x|x]'], ['x/cosec x', '[x|cosec x]'], ['sec π/3', 'sec [π|3]'], ['cosh 2x/x', '[cosh 2x|x]'], ['sin α/2', 'sin [α|2]'], ['log_a b = log_c b / log_c a', 'log_a b = [log_c b|log_c a]'], ['a/sinA = b/sinB', '[a|sinA] = [b|sinB]']
   ]);
 });
 
@@ -132,6 +132,7 @@ scenario('Набірник: дріб і дужки на всю його висо
   same(shortHtml(MathFmt.text('Відповідь: 1/2 або $x/3$')).replace(/<\/?(?:i|span)[^>]*>/g, ''), 'Відповідь: [1|2] або [x|3]', 'у реченні — і у формулі, і поза нею');
   ok(/mf-root/.test(MathFmt.text('(-1+\\sqrt{7})/2')) && MathFmt.text('(-1+\\sqrt{7})/2').indexOf('/') < 0 || !/\\sqrt/.test(MathFmt.text('(-1+\\sqrt{7})/2')), 'відповідь без доларів — теж формула');
   same(MathFmt.text('Швидкість 60 км/год\nЧас'), 'Швидкість 60 км/год<br>Час', 'одиниці й рядки — як були');
+  ok(!/\\\\/.test(MathFmt.text('$\\cosec x + \\sinh x + \\cosh x + \\tanh x$')), 'косеканс і гіперболічні — назвами, без зворотної риски');
 });
 
 /* Полотно: пишемо, що й куди намальовано. Кожен знак — пів висоти шрифту завширшки. */
@@ -197,7 +198,7 @@ scenario('Речення для MathJax і файлу .tex: дріб стає ф
     ['√(1/2) та ∛(1/8)', '$\\sqrt{\\frac{1}{2}}$ та $\\sqrt[3]{\\frac{1}{8}}$'],
     ['(1/2)² = [1/4]', '$\\left(\\frac{1}{2}\\right)^{2}$ = $\\left[\\frac{1}{4}\\right]$'],
     ['aₙ₊₁/x²ⁿ', '$\\frac{a_{n+1}}{x^{2n}}$'],
-    ['sin x/cos x, (cosec x)/2, (1 + arcsin x)/2', '$\\frac{\\sin x}{\\cos x}$, $\\frac{cosec x}{2}$, $\\frac{1 + \\arcsin x}{2}$'],
+    ['sin x/cos x, (cosec x)/2, (1 + arcsin x)/2', '$\\frac{\\sin x}{\\cos x}$, $\\frac{\\cosec x}{2}$, $\\frac{1 + \\arcsin x}{2}$'],
     ['x⁻¹/2, a^(−1)/2, x^10/b_12', '$\\frac{x^{-1}}{2}$, $\\frac{a^{-1}}{2}$, $\\frac{x^{10}}{b_{12}}$'],
     ['2^(1/2), log_(1/2) x', '2$^{\\frac{1}{2}}$, log$_{\\frac{1}{2}}$ x'],
     ['[x²/2]_0^1', '$\\left[\\frac{x^{2}}{2}\\right]^{1}_{0}$'],

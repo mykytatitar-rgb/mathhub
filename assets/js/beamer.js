@@ -371,6 +371,7 @@
       '\\providecommand{\\ctg}{\\operatorname{ctg}}',
       '\\providecommand{\\arctg}{\\operatorname{arctg}}',
       '\\providecommand{\\arcctg}{\\operatorname{arcctg}}',
+      '\\providecommand{\\cosec}{\\operatorname{cosec}}',
       '',
       '\\begin{document}',
       ''

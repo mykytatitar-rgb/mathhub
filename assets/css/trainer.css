@@ -88,7 +88,7 @@ p.tr-text { margin: 0 0 16px; }
 .tr-point { display: grid; grid-template-columns: minmax(0, 1fr) 172px; align-items: center; border-top: 1px solid var(--line); }
 .tr-point__a { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 14px; border-radius: var(--r-sm); }
 @media (hover: hover) { .tr-point__a:hover { background: var(--brand-50); } }
-.tr-point__n { flex: 0 0 30px; font-size: 17px; font-weight: 750; color: var(--brand-700); text-align: right; }
+.tr-point__n { flex: 0 0 64px; font-size: 16px; font-weight: 750; color: var(--brand-700); white-space: nowrap; }
 .tr-point__b { flex: 1; min-width: 0; }
 .tr-point__t { display: block; font-size: 16px; font-weight: 600; line-height: 1.4; }
 .tr-point__m { font-size: 15px; font-weight: 500; color: var(--ink-2); }

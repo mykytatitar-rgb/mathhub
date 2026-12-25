@@ -112,7 +112,7 @@
   }
 
   function goTo(G) { return G.end ? '#/trainer/' + G.W.b.id : url(G.W, G.n); }
-  function goName(G) { return G.end ? '' : G.n || 'п. ' + G.W.p.n; }
+  function goName(G) { return G.end ? '' : G.n || 'тема ' + G.W.p.n; }
 
   function keyOf(x) { return x.id + '|' + x.n; }
 
@@ -469,7 +469,7 @@
     return C.empty('alert', why[0], why[1], btn('tr-retry', '', 'Спробувати ще', { cls: 'btn--primary' }));
   }
   function nowhere() {
-    return '<div class="card">' + C.empty('compass', 'Такої сторінки немає', 'У книжці немає пункту чи задачі з такою адресою.', '<a class="btn btn--primary" href="#/desk">До полиці</a>') + '</div>';
+    return '<div class="card">' + C.empty('compass', 'Такої сторінки немає', 'У книжці немає теми чи задачі з такою адресою.', '<a class="btn btn--primary" href="#/desk">До полиці</a>') + '</div>';
   }
 
   /* ---------- Полиця ---------- */
@@ -503,7 +503,7 @@
 
   function pointRow(b, p) {
     var id = b.id + '.' + p.n, r = rec(id), s = Trainer.stat(r);
-    return '<div class="tr-point"><a class="tr-point__a" href="' + url({ b: b, p: p }) + '"><b class="tr-point__n">' + U.esc(p.n) + '</b> ' +
+    return '<div class="tr-point"><a class="tr-point__a" href="' + url({ b: b, p: p }) + '"><b class="tr-point__n">Тема ' + U.esc(p.n) + '</b> ' +
       '<span class="tr-point__b"><span class="tr-point__t">' + text(p.t) + '</span> <span class="tr-point__m">' + pages(p) + ' · ' + whatInside(p) + '</span></span> ' +
       '<span class="tr-point__p">' + (p.k ? s.ok + s.hint + ' з ' + p.k + bar(part(p, r)) : r.th ? 'прочитано' : '') + '</span></a>' +
       (p.full ? '' : wantButton(id, 'Хочу наступним')) + '</div>';
@@ -511,7 +511,7 @@
 
   function bookMain() {
     var b = book(page.book), pr = progress(b), f = findPdf(b);
-    return '<div class="tr-sum"><span>Пройдено ' + pr.done + ' з ' + U.pl(pr.all, 'пункту', 'пунктів', 'пунктів') + '</span>' + bar(pr.share) +
+    return '<div class="tr-sum"><span>Пройдено ' + pr.done + ' з ' + U.pl(pr.all, 'теми', 'тем', 'тем') + '</span>' + bar(pr.share) +
         '<span class="tr-file">' + (f ? icon('file', 15) + '<span>' + U.esc(f.name) + '</span>' : '') + btn('tr-file', b.id, f ? 'Інший файл' : 'Вказати книжку') + '</span></div>' +
       b.sec.map(function (s) {
         return '<section class="card tr-sec"><h2 class="tr-sec__t">§ ' + U.esc(s.n) + '. ' + text(s.t) + '</h2>' + s.p.map(function (p) { return pointRow(b, p); }).join('') + '</section>';
@@ -521,7 +521,7 @@
   /* ---------- Пункт ---------- */
 
   function tabsHtml(W) {
-    return '<nav class="tabs tr-tabs" aria-label="Пункт">' + TABS.slice(W.p.full ? 0 : 2).map(function (t) {
+    return '<nav class="tabs tr-tabs" aria-label="Тема">' + TABS.slice(W.p.full ? 0 : 2).map(function (t) {
       var on = tab(W) === t[0];
       return '<a class="tab' + (on ? ' is-active' : '') + '" href="' + url(W, t[0]) + '"' + (on ? ' aria-current="page"' : '') + '>' + t[1] + '</a>';
     }).join('') + '</nav>';
@@ -548,7 +548,7 @@
 
   /** Умов ще немає, лише сторінки книжки: їх можна прочитати й позначити. */
   function pageOnly(W) {
-    return '<section class="card tr-card"><p class="tr-text">Умов і пояснень цього пункту тут ще немає — лише сторінки книжки.</p><div class="tr-row">' + pdfButton(W, 0, 'btn--primary') +
+    return '<section class="card tr-card"><p class="tr-text">Умов і пояснень цієї теми тут ще немає — лише сторінки книжки.</p><div class="tr-row">' + pdfButton(W, 0, 'btn--primary') +
       btn('tr-done', W.id, 'Прочитано', { cls: 'btn--soft', on: rec(W.id).th || 0 }) + wantButton(W.id, 'Хочу наступним') + '</div></section>';
   }
 
@@ -668,7 +668,7 @@
     return hero(bookName(b), [b.sub, b.by, b.y].filter(Boolean).join(' · '), '#/desk', 'Моє',
       known && !G.end ? [{ label: (G.fresh ? 'Почати: ' : 'Продовжити: ') + goName(G), act: 'nav', arg: goTo(G), solid: true }] : []);
   }
-  function pointHero(to, label) { var W = here(); return hero(W.p.n + '. ' + W.p.t, bookName(W.b) + ' · ' + pages(W.p), to, label); }
+  function pointHero(to, label) { var W = here(); return hero('Тема ' + W.p.n + '. ' + W.p.t, bookName(W.b) + ' · ' + pages(W.p), to, label); }
   function yes() { return true; }
 
   /* real — чи є така сторінка (покажчик книжок уже прочитано); hero — шапка; main — вміст */

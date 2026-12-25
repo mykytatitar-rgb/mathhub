@@ -138,7 +138,7 @@ scenario('Полиця: з чого почати, де продовжити, щ�
   ok(/Мерзляк, поглиблений рівень/.test(t.text('[data-tr-shelf]')) && t.all('.tr-book').length === 3, 'книжки на полиці');
   ok(/Тут порожньо/.test(t.text()), 'власні справи — нижче, як були');
   same([t.see('Продовжити'), /Повторити/.test(t.text('[data-tr-shelf]'))], [null, false], 'ще не починали — ні «Продовжити», ні «Повторити»');
-  await t.press('Почати Алгебра 8 · п. 1');
+  await t.press('Почати Алгебра 8 · тема 1');
   same(t.win.location.hash, '#/trainer/a8/1', '«Почати» — з пункту, де є пояснення, а не з першої-ліпшої книжки');
   t.S.trainerMark('a8.1', '1.1', 'ok'); t.S.trainerMark('a8.1', '1.2', 'no');
   await t.open('#/desk');
@@ -149,12 +149,12 @@ scenario('Полиця: з чого почати, де продовжити, щ�
   same(t.win.location.hash, '#/trainer/due', 'що не вийшло вчора — сьогодні повторити');
   POINT.ts.forEach(function (x) { t.S.trainerMark('a8.1', x.n, 'ok'); });
   await t.open('#/desk');
-  await t.press('Продовжити Алгебра 8 · п. 2');
+  await t.press('Продовжити Алгебра 8 · тема 2');
   same(t.win.location.hash, '#/trainer/a8/2', 'усе розвʼязано — далі наступний пункт');
   t.w.wait(cab.MINUTE);
   t.S.trainerRead('a8.3', true);
   await t.open('#/desk');
-  ok(t.see('Продовжити Алгебра 8 · п. 2'), 'дочитали до кінця, а другий пункт минули — до нього й веде');
+  ok(t.see('Продовжити Алгебра 8 · тема 2'), 'дочитали до кінця, а другий пункт минули — до нього й веде');
   BARE.ts.forEach(function (x) { t.S.trainerMark('a8.2', x.n, 'ok'); });
   await t.open('#/desk');
   ok(t.see('Продовжити Алгебра 8'), 'книжку пройдено — просто книжка');
@@ -182,15 +182,16 @@ scenario('Книжка: пункти, що в них є, скільки прой
   POINT.ts.slice(0, 6).forEach(function (x) { t.S.trainerMark('a8.1', x.n, 'ok'); });
   await t.open('#/trainer/a8');
   var rows = t.all('.tr-point').map(function (r) { return r.textContent.replace(/\s+/g, ' ').trim(); });
-  ok(/^1 Лінійне рівняння с. 5–12 · пояснення й розвʼязання/.test(rows[0]) && /6 з 12/.test(rows[0]), rows[0]);
+  ok(/^Тема 1 Лінійне рівняння с. 5–12 · пояснення й розвʼязання/.test(rows[0]) && /6 з 12/.test(rows[0]), rows[0]);
   ok(/лише умови/.test(rows[1]) && /лише сторінка книжки/.test(rows[2]) && /прочитано/.test(rows[2]), 'інші — лише умови, лише сторінка');
   ok(!/\$|frac/.test(rows[1]) && t.all('.mf-frac').length === 1, 'формула в назві набрана, дріб — з рискою');
-  ok(/Пройдено 1 з 3 пунктів/.test(t.text()), 'пройдено той, що прочитаний: у ньому задач немає; пункт, розвʼязаний наполовину, — ще ні');
+  ok(/Пройдено 1 з 3 тем/.test(t.text()), 'пройдено той, що прочитаний: у ньому задач немає; пункт, розвʼязаний наполовину, — ще ні');
   same(t.all('[data-act="tr-want"]').map(function (b) { return b.getAttribute('aria-pressed'); }), ['false', 'false'], '«Хочу наступним» — лише на неписаних, і чути, що це вмикач');
   await t.press(t.all('[data-act="tr-want"]')[0]);
   same([t.S.trainerRec('a8.2').want, t.all('[data-act="tr-want"]')[0].getAttribute('aria-pressed')], [1, 'true'], 'побажання записано');
   await t.press(t.all('[data-act="tr-want"]')[0]);
   same(t.S.trainerRec('a8.2'), null, 'ще раз — зняли');
+  ok(!/пункт|п\. \d/i.test(t.text()), '25.12: «пункт» плутали з параграфом — лишились § і теми');
   await t.press('Продовжити: 1.7');
   same(t.win.location.hash, '#/trainer/a8/1/1.7', 'продовжити — у цій книжці');
 });
@@ -635,6 +636,7 @@ scenario('Показ: формула — кресленням дошки, з п�
 
 scenario('Неписаний пункт і пункт без умов', async function () {
   var t = await start().open('#/trainer/a8/2');
+  ok(/Тема 2\. /.test(t.text()) && !/пункт/i.test(t.text()), 'заголовок — «Тема 2. …»');
   same(t.all('.tab').map(function (a) { return a.textContent.trim(); }), ['Задачі', 'Перевір себе'], 'теорії й прикладів немає — і вкладок немає');
   await t.press('2.1, рівень 1, не бралась');
   await t.answer(0, '5');

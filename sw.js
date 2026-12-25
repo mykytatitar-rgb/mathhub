@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v299';
+var VERSION = 'vektor-v300';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -36,7 +36,7 @@ var CODE = {
   './assets/js/bootguard.js': 'e63adaa97ec9f5fd',
   './assets/js/sharejump.js': '63ddf99ffa872f53',
   './assets/css/app.css': '2149f901bfe23fd3',
-  './assets/css/board.css': 'f2fc4bbabae0b528',
+  './assets/css/board.css': '134f98f45fa723ac',
   './assets/css/trainer.css': '8d1f8ee02b3894aa',
   './assets/js/icons.js': '46012ba3d961359d',
   './assets/js/utils.js': 'a432bc24b6db66e3',
@@ -79,7 +79,7 @@ var CODE = {
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': '756e4fdd78c58246',
+  './assets/js/views-board.js': '5cb008a5d40ed146',
   './assets/js/views-tg.js': '1281fc18243d19ea',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
   './assets/js/olymp.js': '5883e59f840108af',
@@ -89,7 +89,7 @@ var CODE = {
   './assets/js/mathmap-data.js': '700790e87ccf377f',
   './assets/js/mathmap-extras.js': 'ca128826134cc8bf',
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
-  './assets/js/app.js': 'e2f2b82228e32e06',
+  './assets/js/app.js': '5f49edc8ed6a90b0',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -106,7 +106,7 @@ var CODE = {
   './assets/js/formulas-en-space.js': '53f656fe91dbcbe1',
   './assets/js/shapefacts.js': '93702f06fa4dd1f0',
   './share/engine/constructions.js': '4d6db35f05769086',
-  './share/engine/plot.js': '075dc00aa6d36c24',
+  './share/engine/plot.js': '1e40d6d0e2d5aa31',
   './share/engine/relation.js': '085f4c5f8e378a62',
   './share/engine/locus.js': 'be2310070f7e9fe0',
   './share/engine/planesys.js': '763e4c09ce2086e5',

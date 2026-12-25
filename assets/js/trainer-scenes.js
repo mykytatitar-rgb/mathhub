@@ -60,6 +60,18 @@
     if (bad) return 'Не розібрав умову «' + s + '»: ' + bad.err;
     return letters.length === 2 ? '' : 'Показую умови з двома літерами' + sample + ', а тут їх ' + letters.length;
   }
+  /** Умова на x для відбору чисел: рівність, нерівність чи «x⋮3». */
+  function vidbir(s) {
+    var sample = ', наприклад «@vidbir |x|<3» чи «@vidbir x<=15; x⋮7, n=1»', bad = '';
+    (s || '').split(';').forEach(function (r) {
+      if (/^\s*x\s*⋮\s*\d+\s*$/.test(r)) return;
+      var side = r.split(/<=|>=|!=|[=≠<>≤≥]/), E = side.map(window.Plot.expr), err = E.filter(function (e) { return e.err; })[0];
+      if (side.length < 2) bad = 'Умову пишемо знаком =, <, > або ⋮' + sample;
+      else if (err) bad = 'Не розібрав умову «' + r.trim() + '»: ' + err.err;
+      else if (lettersOf(E).join() !== 'x') bad = 'В умові може бути лише x' + sample;
+    });
+    return bad;
+  }
   function natural(v) { return v >= 0 && v % 1 === 0; }
 
   /* Чого потребує сцена: перевірка параметрів → що не так; порожньо — усе гаразд. */
@@ -73,7 +85,8 @@
       return bad || (o._ && !only(window.Plot.expr(o._).tree, ['num', 'x', 'v', '+', '-', '*', '^', 'neg']) ? 'Коли є ділення чи корінь, остання цифра не ходить по колу: потрібні лише +, −, · і степені' : '');
     },
     sproby: function (o) { return single(o._, 'Таблиця', 'n(n+1)(n+2)(n+3) + 1'); },
-    umova: function (o) { return o._ ? umova(o._) : ''; }
+    umova: function (o) { return o._ ? umova(o._) : ''; },
+    vidbir: function (o) { return vidbir(o._); }
   };
   /** Решті сцен — лише числа з назвами. */
   function named(o) {

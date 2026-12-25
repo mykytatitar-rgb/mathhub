@@ -2190,6 +2190,100 @@
     }
   }
 
+  /* ---------- Числа, які поставили на пряму: it.nums = [{ x — де, s — як записано }] ---------- */
+
+  var NUM_INK = '#C2570C', NUM_FAR = 1e9;
+
+  /** Розміри осі: кінці, px на одиницю, шрифт, поділка. */
+  function numAxis(it, scale) {
+    var x1 = Math.min(it.a[0], it.a[2]), x2 = Math.max(it.a[0], it.a[2]), w = it.w || 3, head = Math.max(9, w * 3.2), from = numFrom(it), to = numTo(it);
+    return { x1: x1, x2: x2, y: it.a[1], head: head, from: from, to: to, step: numStep(it), px: (x2 - x1 - head) / (to - from),
+      fs: Math.max(11, w * 4.2, Math.min(14 / (scale || 1), (x2 - x1) / 16)),                     // на екрані — не дрібніше за 14 px (як planeFont)
+      tick: Math.max(5, w * 2.2) };
+  }
+
+  function numsOf(it) {
+    return (Array.isArray(it.nums) ? it.nums : []).filter(function (n) { return n && typeof n.s === 'string' && isFinite(n.x) && typeof n.x === 'number'; });
+  }
+  Board.numsOf = numsOf;
+  function numFont(px) { return '650 ' + px + 'px "Source Serif 4", Georgia, serif'; }
+
+  /** Де підпис кожного числа: над своєю точкою, а як там уже зайнято — вище. x — точка, y — рядок. */
+  function numLabels(it, A) {
+    if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+    measureCtx.font = numFont(100);
+    var k = A.fs * 1.15 / 100, floor = A.y - A.tick - A.fs * (it.showSigns !== 0 && (it.signs || []).length ? 2.1 : 0.5), done = [];
+    numsOf(it).filter(function (n) { return n.x >= A.from - 1e-9 && n.x <= A.to + 1e-9; }).sort(function (a, b) { return a.x - b.x; }).forEach(function (n) {
+      var b = Text.size(measureCtx, n.s, LIKE_PLOT), x = A.x1 + (n.x - A.from) * A.px, w = b.w * k, h = (b.up + b.down) * k;
+      var L = { s: n.s, x: x, x1: x - w / 2 - 4, x2: x + w / 2 + 4, y1: floor - h, y2: floor }, hit;
+      while ((hit = done.filter(function (p) { return overlaps(p, L); })[0])) { L.y2 = hit.y1 - 3; L.y1 = L.y2 - h; }
+      L.y = L.y2 - b.down * k;
+      L.up = L.y2 < floor;
+      done.push(L);
+    });
+    return done;
+  }
+
+  function drawNumbers(ctx, it, scale) {
+    var A = numAxis(it, scale), all = numLabels(it, A);
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = NUM_INK;
+    all.forEach(function (L) {
+      ctx.beginPath(); ctx.arc(L.x, A.y, Math.max(4.5, (it.w || 3) * 1.9), 0, Math.PI * 2); ctx.fill();
+      if (!L.up) return;                                          // піднятий підпис — ниткою до своєї точки
+      ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(L.x, A.y); ctx.lineTo(L.x, L.y2); ctx.stroke();
+    });
+    ctx.font = numFont(A.fs * 1.15); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = A.fs * 0.3;
+    all.forEach(function (L) { Text.put(ctx, L.s, L.x, L.y, { halo: 1, strict: 1 }); });
+    ctx.restore();
+  }
+
+  /** Набране → { x — число, s — як його записати } або { err — чому ні }. */
+  Board.readNumber = function (src) {
+    var s = String(src || '').trim(), mix = /^([-−]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(s);           // 1 1/2 — мішане число, а не 11/2
+    if (!s) return { err: 'Напишіть число чи вираз' };
+    var r = Plot.expr(mix ? mix[1] + '(' + mix[2] + '+' + mix[3] + '/' + mix[4] + ')' : s);
+    if (r.err) return { err: r.err };
+    if (r.vars.length) return { err: 'Тут літера ' + r.vars[0] + ', а на пряму стає лише число' };
+    var x = r.f({});
+    if (isNaN(x)) return { err: 'Такого числа не існує' };
+    if (Math.abs(x) > NUM_FAR) return { err: 'Це задалеко: ' + num2(x) };
+    return { x: x, s: mix ? (mix[1] && '−') + mix[2] + ' ' + mix[3] + '/' + mix[4] : Plot.show(r.tree) };
+  };
+
+  /** Дотягти вісь до числа x — цілим кроком; поділок стало б забагато — крок більший. */
+  function reachTo(it, x) {
+    var from = numFrom(it), to = numTo(it), step = numStep(it);
+    function steps(d) { return Math.max(0, Math.ceil(d / step - 1e-9)) * step; }
+    from -= steps(from - x); to += steps(x - to);
+    if ((to - from) / step > 400) {
+      step = niceStep(to - from);
+      from = Math.floor(from / step) * step; to = Math.ceil(to / step) * step;
+    }
+    it.from = from; it.to = to; it.step = step;
+  }
+
+  /** Поставити на вісь число чи вираз; кілька — через крапку з комою. Повертає, що не так, або порожньо. */
+  Board.prototype.addNumbers = function (it, src) {
+    var got = String(src || '').split(';').filter(function (s, i, all) { return s.trim() || all.length === 1; }).map(Board.readNumber);
+    var bad = got.filter(function (n) { return n.err; })[0], have = numsOf(it);
+    if (bad) return bad.err;
+    var fresh = got.filter(function (n, i) { return !have.concat(got.slice(0, i)).some(function (m) { return m.s === n.s; }); });
+    if (!fresh.length) return '';
+    this.snapshot();
+    it.nums = have.concat(fresh);
+    fresh.forEach(function (n) { if (n.x < numFrom(it) || n.x > numTo(it)) reachTo(it, n.x); });
+    this.changed();
+    return '';
+  };
+
+  Board.prototype.dropNumber = function (it, i) {
+    this.snapshot();
+    it.nums = numsOf(it).filter(function (n, k) { return k !== i; });
+    this.changed();
+  };
+
   /**
    * Метод інтервалів на числовій прямій.
    *
@@ -3259,13 +3353,9 @@
        під кожним, а через стільки, скільки влізає — інакше на дрібному
        кроці числа наповзають одне на одне й не читаються. */
     if (it.t === 'n') {
-      var x1 = Math.min(it.a[0], it.a[2]), x2 = Math.max(it.a[0], it.a[2]);
-      var y = it.a[1];
-      var from = numFrom(it), to = numTo(it), step = numStep(it);
-      var span = to - from;
+      var A = numAxis(it, scale), x1 = A.x1, x2 = A.x2, y = A.y, from = A.from, to = A.to, step = A.step;
+      var span = to - from, head = A.head, px = A.px, fs = A.fs, tick = A.tick;
       if (!(span > 0) || x2 - x1 < 4) return;
-
-      var head = Math.max(9, (it.w || 3) * 3.2);
 
       ctx.beginPath();
       ctx.moveTo(x1, y);
@@ -3280,7 +3370,6 @@
       ctx.lineTo(x2 - head * 0.9, y + head * 0.42);
       ctx.stroke();
 
-      var px = (x2 - x1 - head) / span;             // пікселів на одиницю
       var count = Math.round(span / step);
       if (count > 400) return;                      // безглуздо дрібний крок
 
@@ -3290,8 +3379,6 @@
          крок треба поправити. */
       if (count < 1) { count = 1; step = span; }
 
-      var fs = Math.max(11, (it.w || 3) * 4.2, Math.min(14 / (scale || 1), (x2 - x1) / 16));      // на екрані — не дрібніше за 14 px (як planeFont)
-      var tick = Math.max(5, (it.w || 3) * 2.2);
       var mode = numFmt(it);
 
       ctx.textAlign = 'center';
@@ -3329,6 +3416,7 @@
       }
 
       drawIneq(ctx, it, x1, x2 - head, y, from, to, fs, tick, top + deepest);
+      drawNumbers(ctx, it, scale);
       return;
     }
 
@@ -4161,6 +4249,10 @@
       var m = planeMap(it), fsz = planeFont(it, m, self.scale);
       return self.toScreen(m.x1, m.y1 - fsz * legendRise(it, m, fsz)).y;
     }));
+    // над віссю — підписи поставлених чисел
+    this.selection.filter(function (it) { return it.t === 'n'; }).forEach(function (it) {
+      ys = ys.concat(numLabels(it, numAxis(it, self.scale)).map(function (L) { return self.toScreen(L.x, L.y1).y; }));
+    });
     return { x1: Math.min.apply(null, xs), y1: Math.min.apply(null, ys), x2: Math.max.apply(null, xs), y2: Math.max.apply(null, ys) };
   };
 
@@ -6847,8 +6939,8 @@
       }
       this.draft = null;
       /* Намальовану фігуру — одразу в рамку: далі її підписують і тягнуть, а
-         не малюють другу таку саму. Лише там, де дотик до сторони щось дає. */
-      if (keep && d.t === 'g' && this.opts.onPart) { this.setTool('select'); this.setSelection([d]); }
+         не малюють другу таку саму. Вісь — теж: далі на неї ставлять числа. Лише там, де дотик до сторони щось дає. */
+      if (keep && (d.t === 'g' || d.t === 'n') && this.opts.onPart) { this.setTool('select'); this.setSelection([d]); }
       this.changed();
     }
   };

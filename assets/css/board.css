@@ -600,6 +600,12 @@
   padding: 5px 6px;
 }
 .sel-bar[hidden] { display: none; }
+/* вісь: поле для числа й поставлені числа */
+.sel-bar__num { width: 150px; padding: 6px 9px; font-size: 16px; }
+.sel-bar__nums { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 340px; }
+.sel-bar__nums:empty { display: none; }
+.sel-bar__err { font-size: 15px; color: var(--red-ink); }
+.sel-bar__err[hidden] { display: none; }
 /* Вузьке полотно: панель не ширша за нього й переноситься рядками —
    жодна кнопка не ховається за краєм (див. updateSelBar). */
 .sel-bar--narrow { flex-wrap: wrap; max-width: calc(100% - 16px); row-gap: 2px; }

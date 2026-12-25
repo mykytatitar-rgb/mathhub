@@ -3446,6 +3446,34 @@
     return out && out + '<span class="sel-bar__sep"></span>';
   }
 
+  /* Числа на осі: поле просто в панелі виділеного, поставлені — кнопками поруч (дотик прибирає). */
+  function numberField(it) {
+    return '<input class="input sel-bar__num" data-num aria-label="Число на прямій" placeholder="Число чи вираз" autocomplete="off" spellcheck="false">' +
+      '<button class="sel-bar__btn" data-act="board-num-add" title="Поставити на пряму (Enter)">' + icon('plus', 16) + '</button>' +
+      '<span class="sel-bar__nums"><span class="sel-bar__err" data-num-err role="status" hidden></span>' +
+      window.Board.numsOf(it).map(function (n, i) {
+        return '<button class="graph-chip" data-act="board-num-del" data-arg="' + i + '" title="≈ ' + U.esc(window.Board.num(n.x)) + ' · прибрати з прямої">' + Frac.html(n.s, { strict: 1 }) + ' ×</button>';
+      }).join('') + '</span>';
+  }
+  function putNumber() {
+    var it = cur && cur.engine.selection[0], bar = document.querySelector('[data-sel-bar]'), f = bar.querySelector('[data-num]');
+    if (!it || it.t !== 'n' || !f) return;
+    var bad = cur.engine.addNumbers(it, f.value);
+    if (!bad) f.value = '';
+    updateSelBar();
+    f = bar.querySelector('[data-num]');
+    var e = bar.querySelector('[data-num-err]');
+    e.textContent = bad; e.hidden = !bad;
+    updateSelBar();                                              // панель стала вищою — над підписами, а не на них
+    f.focus();
+  }
+  function onNumKey(e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-num')) return;
+    e.stopPropagation();                                          // літери — у поле, а не гарячими клавішами дошки
+    if (e.key === 'Enter') { e.preventDefault(); putNumber(); }
+    if (e.key === 'Escape') e.target.blur();
+  }
+
   function updateSelBar() {
     if (!cur) return;
     var bar = document.querySelector('[data-sel-bar]');
@@ -3518,7 +3546,7 @@
         '<button class="sel-bar__btn" data-act="board-numline" title="Діапазон і крок осі">' +
           icon('target', 16) + '</button>' +
         '<button class="sel-bar__btn" data-act="board-ineq" title="Нерівність: точки та інтервали">' +
-          icon('sigma', 16) + '</button>' +
+          icon('sigma', 16) + '</button>' + numberField(e.selection[0]) +
         '<span class="sel-bar__sep"></span>';
     } else if (e.selection.every(function (i) { return i.t === 'c'; })) {
       /* Що саме проводили — відрізок, промінь чи пряму — видно аж на
@@ -3697,6 +3725,7 @@
     /* Той самий вміст — кнопки не перебудовуємо. На живому уроці чуже
        приходить щосекунди, і кнопка, підмінена між натисканням і
        відпусканням, «ковтала» дотик: «Видалити» не спрацьовувало. */
+    if (!bar._numKey) { bar._numKey = 1; bar.addEventListener('keydown', onNumKey); }
     if (bar._html !== barHtml) {
       bar.innerHTML = barHtml;
       bar._html = barHtml;
@@ -6263,6 +6292,8 @@
     'board-figure': function () { columnToggle('figure'); },
     'board-trig-panel': function () { columnToggle('trig'); },
     'board-trig': function () { addTrigCircle(); },
+    'board-num-add': function () { putNumber(); },
+    'board-num-del': function (arg) { cur.engine.dropNumber(cur.engine.selection[0], Number(arg)); },
     'board-iv-panel': function () { columnToggle('iv'); },
     'board-iv': function () { addIntervals('(x + 2)²(x − 1)/(x − 3) ≥ 0'); IntervalPanel.edit(); },
     'board-graph-iv': function () { addIntervals(GraphPanel.oneLetter()); },

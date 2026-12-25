@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v305';
+var VERSION = 'vektor-v306';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -36,7 +36,7 @@ var CODE = {
   './assets/js/bootguard.js': 'e63adaa97ec9f5fd',
   './assets/js/sharejump.js': '63ddf99ffa872f53',
   './assets/css/app.css': '2149f901bfe23fd3',
-  './assets/css/board.css': '134f98f45fa723ac',
+  './assets/css/board.css': 'e889e6d5dbfea7f8',
   './assets/css/trainer.css': 'd92b6a2ba448c583',
   './assets/js/icons.js': '46012ba3d961359d',
   './assets/js/utils.js': 'a432bc24b6db66e3',
@@ -53,8 +53,8 @@ var CODE = {
   './assets/js/ics.js': 'c575b2ef635e6b67',
   './assets/js/gcal.js': '0e15fe69f79641ae',
   './assets/js/tginbox.js': '6264272d5fe4fd8e',
-  './share/engine/frac.js': '12aff369f3a7baf5',
-  './assets/js/mathfmt.js': '5026b04c6e100db2',
+  './share/engine/frac.js': 'ff79c69680d7afbc',
+  './assets/js/mathfmt.js': '550d8bc3b99f9349',
   './assets/js/sheets-data.js': 'f9cc81e09e4c0eb3',
   './assets/js/imagestore.js': 'bab35e8ed4553f8b',
   './assets/js/imgrestore.js': 'c9a72caf1b1f8371',
@@ -73,13 +73,13 @@ var CODE = {
   './assets/js/views-schedule.js': '3276c2d0a745c7ed',
   './assets/js/views-student.js': '2c3fff3214998ad4',
   './assets/js/graphpanel.js': 'becdae4be7e247c6',
-  './assets/js/trigpanel.js': '33841519a8a9c124',
+  './assets/js/trigpanel.js': '8ac132ae2d8efe42',
   './assets/js/intervalpanel.js': 'f11c4c17999b64ff',
   './assets/js/figures.js': 'eb8e526923e1b6be',
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': '4e4ac1d86d95797f',
+  './assets/js/views-board.js': '7eccd18548e9e2f4',
   './assets/js/views-tg.js': '1281fc18243d19ea',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
   './assets/js/olymp.js': '5883e59f840108af',
@@ -89,7 +89,7 @@ var CODE = {
   './assets/js/mathmap-data.js': '700790e87ccf377f',
   './assets/js/mathmap-extras.js': 'ca128826134cc8bf',
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
-  './assets/js/app.js': '5d7adec68dc72fd2',
+  './assets/js/app.js': '7a2b43f2e809da86',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -106,26 +106,26 @@ var CODE = {
   './assets/js/formulas-en-space.js': '53f656fe91dbcbe1',
   './assets/js/shapefacts.js': '93702f06fa4dd1f0',
   './share/engine/constructions.js': '4d6db35f05769086',
-  './share/engine/plot.js': '1e40d6d0e2d5aa31',
-  './share/engine/relation.js': '085f4c5f8e378a62',
+  './share/engine/plot.js': '2178c359f70d0986',
+  './share/engine/relation.js': 'e4687414b2173b37',
   './share/engine/locus.js': 'be2310070f7e9fe0',
   './share/engine/planesys.js': '763e4c09ce2086e5',
   './share/engine/solids.js': '032760516abac91e',
   './share/engine/factors.js': '99829a7e46f5a812',
   './share/engine/intervals.js': '08d93acc35927778',
-  './share/engine/trig.js': '99f091027dcb36f5',
+  './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
-  './share/engine/board.js': 'ee7399bcb80d5f9e',
+  './share/engine/board.js': 'a20dac81c2a229ff',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
-  './assets/js/trainer.js': '9f320ceb1154f363',
-  './assets/js/trainer-scenes.js': 'e6ea18b0c6e420f0',
-  './assets/js/views-trainer.js': 'af84ddecb5d642ea'
+  './assets/js/trainer.js': '6f20de5fcf24eee2',
+  './assets/js/trainer-scenes.js': 'b65e3c2b63ab9b3f',
+  './assets/js/views-trainer.js': 'eac228164773b148'
 };
 
 /* Ці зберігаються, коли вперше знадобляться: великі або зрідка потрібні. */
 var LATER = {
-  './assets/js/beamer.js': 'eee013aaa94aa370',
+  './assets/js/beamer.js': '9803d7f40030475a',
   './assets/js/pdfpages.js': '644d79c32999ed38',
   './assets/vendor/mathjax/tex-svg-full.js': 'a4354ff94fd868ae',
   './assets/vendor/pdfjs/pdf.min.js': '5b5799e6f8c68066',

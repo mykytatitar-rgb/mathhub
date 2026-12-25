@@ -2,6 +2,7 @@
 
      fig('x-3: x>=0; -2x-3: x<0 | -4..6, -4..5')   функція зі шматків (запис — Trainer.pieces); «|» — вікно
      fig('y=0.5x [a]; x=3; x=|y|; (4;-1) | -5..5, -4..4')   графіки, прямі «x = …», точки; у дужках — назва лінії
+     fig('o 0 0 2; o 1 0 1 0.5; A -1 1 / △ 0 0 4 0 0 3')   фігури: див. SHAPE; « / » — кілька малюнків у ряд
      fig('@avtobus')                               рисунок з книжки, див. NAMED
 
    Складає їх tools/trainer_build.js: рядок «^ …» — рисунок умови, «^= …» — рисунок відповіді. */
@@ -120,6 +121,34 @@ function graphs(line) {
   return entries(m[1]).reduce(function (p, s, i) { return put(p, s, i ? MORE[(i - 1) % MORE.length] : CURVE); }, planeFor(W.x, W.y)).svg('Графіки функцій');
 }
 
+/* ---------- Фігури ---------- */
+
+/* Знак і числа: o x y r [ry] — круг чи еліпс, △ — три вершини, — і • — виділений відрізок і точка; решта — напис у точці. */
+var BLUE = '#1D6BF3', HOT = '#E5484D', FILL = { 'fill-opacity': 0.13, 'stroke-width': 2.4, 'stroke-linejoin': 'round' };
+var SHAPE = {
+  o: { n: [3, 4], draw: function (p, v, c) { p.under += el('ellipse', Object.assign({ cx: p.X(v[0]), cy: p.Y(v[1]), rx: r1(v[2] * p.o.ux), ry: r1((v[3] || v[2]) * p.o.uy), fill: c, stroke: c }, FILL)); },
+    ends: function (v) { return [[v[0] - v[2], v[1] - (v[3] || v[2])], [v[0] + v[2], v[1] + (v[3] || v[2])]]; } },
+  '△': { n: [6], draw: function (p, v, c) { p.under += el('polygon', Object.assign({ points: pairs(v).map(function (q) { return p.X(q[0]) + ',' + p.Y(q[1]); }).join(' '), fill: c, stroke: c }, FILL)); } },
+  '—': { n: [4], draw: function (p, v) { p.line(pairs(v), { stroke: HOT, 'stroke-width': 4.5 }); } },
+  '•': { n: [2], draw: function (p, v) { p.dot(v[0], v[1], false, HOT); } }
+};
+function pairs(v) { return v.reduce(function (L, x, i) { return i % 2 ? L : L.concat([[x, v[i + 1]]]); }, []); }
+function shape(s) {
+  var w = s.split(/\s+/), v = w.slice(1).map(Number), S = SHAPE[w[0]] || { n: [2], draw: function (p, q) { p.text(w[0], q[0], q[1], 0, 6, 'middle', { 'font-style': 'italic', 'font-size': 19 }); } };
+  if (S.n.indexOf(v.length) < 0 || v.some(isNaN)) throw new Error('рисунок: не розбираю «' + s + '»');
+  return { v: v, draw: S.draw, ends: (S.ends || pairs)(v), body: w[0] === 'o' || w[0] === '△' };
+}
+/** Один малюнок із фігур: вікно — по них, з полем у пів одиниці. */
+function shapes(line) {
+  var L = entries(line).map(shape), P = [].concat.apply([], L.map(function (s) { return s.ends; })), n = 0;
+  function span(i) { var c = P.map(function (q) { return q[i]; }); return [Math.min.apply(null, c) - 0.5, Math.max.apply(null, c) + 0.5]; }
+  return L.reduce(function (p, s) { s.draw(p, s.v, [CURVE, BLUE].concat(MORE)[n % 5]); if (s.body) n++; return p; }, new Plane({ x: span(0), y: span(1), ux: 30, grid: false }));
+}
+function figures(line) {
+  var L = line.split(' / ').map(shapes);
+  return L.length > 1 ? row(L) : L[0].svg('Рисунок');
+}
+
 /* ---------- Рисунки з книжки ---------- */
 
 /** Плавна крива через точки без зайвих горбів. */
@@ -194,6 +223,7 @@ var NAMED = {
 };
 
 function fig(line) {
+  if (/^[o△—•]\s/.test(line)) return figures(line);
   var name = /^@(\w+)$/.exec(line), P = !name && box.Trainer.pieces(line);
   if (name && !NAMED[name[1]]) throw new Error('немає рисунка «' + line + '»');
   if (P && P.err) throw new Error('рисунок «' + line + '»: ' + P.err);

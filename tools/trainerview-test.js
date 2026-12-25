@@ -290,7 +290,8 @@ scenario('Формули — з повітрям: дія відбита пром
     ['(a-3)x=a-3', '(a − 3)x = a − 3'], ['-x=-5', '−x = −5'], ['x = 3', 'x = 3'], ['|x|-3\\ne -|x|', '|x| − 3 ≠ −|x|'], ['2|-3|', '2|−3|'],
     ['\\left|x-1\\right|=-2', '|x − 1| = −2'], ['x=\\pm 2', 'x = ±2'], ['x\\cdot 0=0', 'x · 0 = 0'], ['(-2)\\cdot(-3)', '(−2) · (−3)'], ['6;\\ -4', '6; −4'],
     ['2^{n-1}+1', '2n−1 + 1'], ['\\frac{-a-1}{2}', '−a − 12'], ['12:4<=5', '12 : 4 ≤ 5'], ['\\ast-3a', '∗ − 3a'], ['1{,}5-x>-1', '1,5 − x > −1'],
-    ['\\begin{cases}-x+y=1\\\\-y=2\\end{cases}', '−x + y = 1−y = 2'], ['\\text{не-число}', 'не-число'], ['x_1-x_2=', 'x1 − x2 =']
+    ['\\begin{cases}-x+y=1\\\\-y=2\\end{cases}', '−x + y = 1−y = 2'], ['\\text{не-число}', 'не-число'], ['x_1-x_2=', 'x1 − x2 ='],
+    ['A\\cap B=\\varnothing', 'A ∩ B = ∅'], ['A\\cup B\\supset A', 'A ∪ B ⊃ A'], ['\\mathbb{Z}\\setminus\\mathbb{N}\\subset\\mathbb{Z}', 'ℤ ∖ ℕ ⊂ ℤ']
   ];
   var card = { h: 'Знаки', b: list.map(function (p) { return '- $' + p[0] + '$'; }).join('\n') };
   var t = await start({ bank: { 'a8/1': Object.assign({}, POINT, { lead: null, th: [card] }) } }).open('#/trainer/a8/1');

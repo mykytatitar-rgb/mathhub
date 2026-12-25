@@ -117,7 +117,7 @@ function split(s, seps) {
 
 /** «A = B < C» → [{ a, op, b }, …]; саме «A» → { a }. Не прочитати — { junk }. */
 var VALUE = /(?:^|[^A-Za-z\\])(?:[fgh]\s*(?:\\left)?\(|[A-Z]\(x\))/;      // f(3), S(x) — значення функції, а не добуток: рахувати нічого
-var SETS = /\\(?:varnothing|mathbb|mid|[{}]|(?:not)?in(?![a-z]))|^\s*[A-Z]\s*=\s*[A-Z]\s*$/;                  // A = B, x ∈ ℕ, {1, 2} — про множини, а не про числа
+var SETS = /\\(?:varnothing|mathbb|mid|cap|cup|setminus|[{}]|(?:sub|sup)set|(?:not)?in(?![a-z]))|^\s*[A-Z]\s*=\s*[A-Z]\s*$/;                  // A = B, x ∈ ℕ, {1, 2} — про множини, а не про числа
 function chain(src) {
   if (VALUE.test(src) || SETS.test(src)) return [{ junk: src }];
   var read = function (p) { return Plot.expr(Plot.plainTex(p.replace(/_([0-9a-z])/gi, '_{$1}'))); };      // у TeX номер без дужок — один знак

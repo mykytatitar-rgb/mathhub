@@ -95,6 +95,11 @@
       if (L.length !== 2) return 'Дві множини розділяємо рискою: «@eiler 1 2 3 | 2 3 4»';
       return L.some(function (s) { return pieces(s).length > 8; }) ? 'У крузі вистачить місця до восьми елементів' : '';
     },
+    pary: function (o) {
+      var L = (o._ || '|').split('|');
+      if (L.length !== 2) return 'Хто з ким у парі: дві множини розділяємо рискою, «@pary 1 2 3 | a b c»';
+      return L.some(function (s) { return pieces(s).length > 7; }) ? 'Показую до семи рядків; решту замінить «…»' : '';
+    },
     kola: function (o) { return !o._ || KOLA.test(o._) ? '' : 'Круги пишемо так: «@kola A(B)», «@kola A(C B)», «@kola A&D(C(B))» — що в чому лежить'; },
     pidmnozhyny: function (o) { return pieces(o._ || '').length > 4 ? 'Підмножини показую для множин до чотирьох елементів' : ''; }
   };

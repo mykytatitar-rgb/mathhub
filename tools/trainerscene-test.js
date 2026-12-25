@@ -265,6 +265,35 @@ refuse('@pidmnozhyny 1 2 3 4 5', 'чотирьох');
 });
 same(show('@vidbir x<19; x>11, n=1, m=20').caption().split('\n')[1], 'підходять: {12, 13, 14, 15, 16, 17, 18}', 'свій край перебору');
 
+console.log('\n• Скільки елементів');
+p = show('@kilkist', 'Скільки в обʼєднанні');
+same(p.caption(), 'n(A ∪ B) = 5 + 4 − 2 = 7\nспільні пораховано двічі, тож раз віднімаємо', 'без чисел'); same(p.labels().split(' · ').sort().join(' '), '2 2 3 A B', 'у кожній частині — своє');
+p.drag(2, 0); same(p.caption(), 'n(A ∪ B) = 5 + 4 = 9\nспільних немає — просто додаємо', 'окремо');
+p.drag(2, 4); same(p.caption().split('\n')[1], 'B ⊂ A: спільні — уся менша', 'менша в більшій');
+p = show('@kilkist a=20, b=18, u=32');
+same(p.caption(), '20 + 18 − 0 = 38, а має бути 32\nзабагато: 6 пораховано двічі', 'шукаємо спільних'); p.drag(0, 6);
+same(p.caption(), '20 + 18 − 6 = 32 — сходиться\nспільних — 6', 'знайшли'); p.drag(0, 7); same(p.caption().split('\n')[1], 'замало: зайве відняли', 'перебрали');
+p = show('@kilkist a=18, b=14, c=10, all=30');
+same(p.caption(), 'n(A ∪ B) = 18 + 14 − 10 = 22\nпоза обома: 30 − 22 = 8', 'решта'); ok(p.labels().split(' · ').indexOf('8') >= 0, 'решта — і на кресленні');
+p = show('@vkliuchennia', 'Три множини: додаємо й віднімаємо');
+same(p.labels().split(' · ').filter(function (s) { return /\d/.test(s); }).sort().join(''), '1112223', 'склали: спільне — двічі й тричі');
+same(p.caption(), 'n(A) + n(B) + n(C)\nспільне двох пораховано двічі, трьох — тричі', 'перший крок'); p.drag(0, 1);
+same(p.labels().split(' · ').filter(function (s) { return /\d/.test(s); }).sort().join(''), '0111111', 'відняли попарні — середину втрачено');
+same(p.caption(), '− n(A ∩ B) − n(B ∩ C) − n(C ∩ A)\nспільне для трьох зникло зовсім', 'другий крок'); p.drag(0, 2);
+same(p.labels().split(' · ').filter(function (s) { return /\d/.test(s); }).sort().join(''), '1111111', 'повернули середину'); same(p.caption(), '+ n(A ∩ B ∩ C)\nтепер кожного пораховано рівно раз', 'третій крок');
+p = show('@pary', 'Пари: кожному — рівно один');
+same(p.caption(), 'усі в парах\nn(A) = n(B)', 'порівну'); p.drag(0, 2); same(p.caption(), 'склали пари: 2\nбез пари: 1 і 1', 'посередині'); p.drag(0, 0); same(p.caption().split('\n')[0], 'склали пари: 0', 'ще жодної');
+p = show('@pary 10 11 12 … 99 | 101 111 121 … 991'); same([p.caption(), p.labels().split(' · ').length].join(' '), 'усі в парах\nn(A) = n(B) 12', 'довгий ряд із пропуском');
+p = show('@pary a b | 1 2 3 4'); same(p.caption(), 'без пари в B: 3, 4\nn(A) &lt; n(B)', 'лишились у B'); p = show('@pary 1 2 3 | 1 2'); same(p.caption(), 'без пари в A: 3\nn(A) &gt; n(B)', 'лишились в A');
+show('@pary 1 2 … 6 | 1/7 2/7 … 6/7'); show('@pary 1+498+498 2+497+498 … 332+332+333 | 2+499+499 3+498+499 … 333+333+334');
+refuse('@pary 1 2 3', 'риск'); refuse('@pary 1 2 3 4 5 6 7 8 | 1', 'семи');
+p = show('@diahonali', 'Чотири вершини — одна точка');
+same(p.caption(), '4 вершини → 2 діагоналі → 1 точка\nчотирикутників 5, точок теж 5', 'пʼятикутник'); same([4, 5, 6, 7].map(function (n) { p.drag(0, n); return p.caption().split('\n')[1]; }).join(' | '), 'чотирикутників 1, точок теж 1 | чотирикутників 5, точок теж 5 | чотирикутників 15, точок теж 15 | чотирикутників 35, точок теж 35', 'скільки їх'); p.drag(1, 34); ok(!wrong(p, [360, 420]).length, 'остання четвірка');
+p = show('@tochkykola', 'Цілі точки: x² + y² = n і 2n');
+same(p.caption(), '(2; 1) → (1; 3)\nx^2 + y^2 = 5: 8 пар, x^2 + y^2 = 10: 8 пар', 'пара → пара');
+same([show('@tochkykola n=25').caption().split('\n')[1], show('@tochkykola n=3').caption(), show('@tochkykola n=1').caption().split('\n')[1], show('@tochkykola n=2').caption()].join(' | '),
+  'x^2 + y^2 = 25: 12 пар, x^2 + y^2 = 50: 12 пар | x^2 + y^2 = 3: пар немає\nx^2 + y^2 = 6: теж немає | x^2 + y^2 = 1: 4 пари, x^2 + y^2 = 2: 4 пари | (1; 1) → (0; 2)\nx^2 + y^2 = 2: 4 пари, x^2 + y^2 = 4: 4 пари', 'інші n');
+
 console.log('\n• Назва сцени');
 same(T.sceneFor('terezy', lib).t + ' | ' + T.sceneFor('Терези', lib).t + ' | ' + T.sceneFor('  @ terezy ', lib).t, 'Рівняння — це терези | Рівняння — це терези | Рівняння — це терези', 'і без «@», і українською');
 refuse('@nema', 'nema');

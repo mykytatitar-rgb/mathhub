@@ -196,6 +196,15 @@ function noRoom() {
   });
 }
 
+/* 25.12 trigarc.js доданий до дошки, а до списку sw.js — ні: без мережі дошка не відкрилась би, і check-live його не звіряв. */
+function nothingForgotten() {
+  console.log('\n• Кожен файл сторінки й дошки є у списку офлайн-копії');
+  var lazy = /var LAZY = \{[\s\S]*?\n  \};/.exec(published('/assets/js/app.js'))[0].match(/(?:assets|share)\/[^'"]+\.js/g);
+  var page = published('/index.html').match(/(?:assets|share)\/[^"?]+\.(?:js|css)(?=\?v=)/g), sw = published('/sw.js');
+  var lost = lazy.concat(page).filter(function (f) { return sw.indexOf("'./" + f + "'") < 0; });
+  ok(lazy.length > 30 && page.length > 50 && !lost.length, 'жодного не забуто (забуто: ' + (lost.join(', ') || 'нічого') + ')');
+}
+
 /* Перевірка після викладки бачить те саме, що й браузер: кожен файл, а не лише номери. */
 function liveCheck() {
   console.log('\n• check-live.js: «Гаразд» — лише коли на місці кожен файл');
@@ -221,7 +230,7 @@ function liveCheck() {
   });
 }
 
-freshlyPublished().then(allInPlace).then(neverUpdated).then(otherFiles).then(noRoom).then(liveCheck).then(function () {
+freshlyPublished().then(allInPlace).then(neverUpdated).then(otherFiles).then(noRoom).then(nothingForgotten).then(liveCheck).then(function () {
   console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
   process.exit(fails ? 1 : 0);
 }, function (e) { console.log('  ✗ ' + (e && e.stack)); process.exit(1); });

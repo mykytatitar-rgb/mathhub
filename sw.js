@@ -114,6 +114,7 @@ var CODE = {
   './share/engine/factors.js': '99829a7e46f5a812',
   './share/engine/intervals.js': '08d93acc35927778',
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
+  './share/engine/trigarc.js': '',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/board.js': '57b39f5939ab2bba',

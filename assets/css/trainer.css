@@ -76,6 +76,49 @@ p.tr-text { margin: 0 0 16px; }
 .tr-think { margin: 14px 0 0; padding-left: 24px; font-size: 17px; line-height: 1.6; }
 .tr-think li { margin-bottom: 6px; }
 
+/* ---------- Аркуш: папір у клітинку, рядки формул, гілки, рамка ---------- */
+
+.tr-sheet { --mark: #D92D3A; background-color: #fff; background-image: linear-gradient(#ECEDF5 1px, transparent 1px), linear-gradient(90deg, #ECEDF5 1px, transparent 1px); background-size: 32px 32px; background-position: -1px -1px; }
+.tr-sheet, .tr-sheet .mf { color: var(--ink); }
+.tr-ln { padding: 5px 0; font-size: 18px; font-weight: 600; line-height: 1.5; }
+.tr-ln .mf, .tr-sheet .tr-answer .mf { font-size: 1.2em; }
+.tr-ln b, .tr-ln b .mf, .tr-way__c, .tr-way__c .mf { color: var(--mark); font-weight: 700; }
+/* Рамка — наче від руки: кути трохи різні. */
+.tr-box { display: inline-block; max-width: 100%; padding: 4px 14px; border: 2.5px solid var(--mark); border-radius: 9px 12px 8px 13px; background: #fff; }
+.tr-box--key { margin-top: 8px; padding: 8px 16px; }
+.tr-fork { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.tr-way { min-width: min(118px, 100%); }
+.tr-way:nth-last-child(n+3), .tr-way:nth-last-child(n+3) ~ .tr-way { min-width: 88px; }
+.tr-way__a { display: block; margin: 0 0 2px 6px; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tr-way__c { font-size: 17px; }
+.tr-way__c .mf { font-size: 1.15em; }
+
+.tr-leaf { position: relative; scroll-margin: 72px 0 96px; min-height: 380px; padding: 28px 32px 52px; }
+.tr-leaf .tr-card__t { margin-bottom: 16px; font-size: 27px; font-weight: 800; letter-spacing: -.4px; }
+.tr-leaf .tr-lead { font-size: 21px; line-height: 1.55; }
+.tr-leaf .tr-think { font-size: 18px; }
+.tr-leaf__n { position: absolute; right: 22px; bottom: 16px; font-size: 15px; font-weight: 700; color: var(--brand-600); }
+.tr-cols:has(.tr-scene) .tr-leaf [data-act="tr-scene"] { display: none; }
+.tr-nav--leaf { align-items: center; }
+.tr-pips { display: flex; flex: 0 1 auto; min-width: 0; }
+.tr-pip { flex: 0 1 24px; width: 24px; min-width: 0; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; }
+.tr-pip::before { content: ''; display: block; width: 9px; height: 9px; margin: auto; border-radius: 50%; background: var(--brand-300); opacity: .55; }
+.tr-pip[aria-current]::before { background: var(--brand-600); opacity: 1; transform: scale(1.3); }
+
+.tr-item .tr-sheet { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 12px; padding: 14px 20px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.tr-sheet__l { flex: 1 1 260px; min-width: 0; }
+.tr-sheet .tr-fig { max-width: 100%; }
+.tr-sheet .tr-steps { margin: 0; padding: 0; list-style: none; }
+.tr-sheet .tr-steps li { margin: 0; }
+.tr-sheet .tr-answer { margin-top: 8px; font-size: 18px; font-weight: 600; }
+.tr-more { margin-top: 12px; }
+.tr-more .btn { background: #fff; }
+.tr-leaf > .tr-more, .tr-leaf > .tr-row { display: inline-flex; margin: 16px 10px 0 0; }
+.tr-words { margin-top: 12px; }
+.tr-words ol { margin: 0; padding-left: 26px; font-size: 17px; font-weight: 500; line-height: 1.65; }
+.tr-words li { margin-bottom: 8px; }
+.tr-leaf .tr-words { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; }
+
 /* ---------- Книжка ---------- */
 
 .tr-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; font-size: 15px; font-weight: 650; }
@@ -214,6 +257,11 @@ p.tr-text { margin: 0 0 16px; }
 .tr-lines:empty, .tr-wishes:empty { display: none; }
 
 @media (max-width: 640px) {
+  .tr-leaf { min-height: 320px; padding: 20px 18px 48px; }
+  .tr-leaf .tr-card__t { font-size: 23px; }
+  .tr-fork { gap: 4px 16px; }
+  .tr-nav--leaf .btn { min-width: 0; }
+  .tr-item .tr-sheet { padding: 10px 14px 14px; }
   .tr-shelf__go { margin-left: 0; width: 100%; }
   .tr-shelf__go .btn { flex: 1 1 auto; }
   .tr-books { margin: 0 -16px; padding: 2px 16px; }

@@ -31,7 +31,7 @@
           cosec: '\\operatorname{cosec}'
         }
       },
-      svg: { fontCache: 'none' },
+      svg: { fontCache: 'none', mtextFont: "Georgia, 'Times New Roman', 'Noto Serif', serif" },      // кирилиці у шрифті MathJax немає: \text — словом, а не розрідженими літерами
       startup: { typeset: false }
     };
   }
@@ -47,12 +47,14 @@
      той самий шрифт із засічками). Картинку набирає пристрій репетитора,
      тож учень бачить те саме незалежно від своїх шрифтів. */
   var HAND = "'Segoe Print', 'Segoe Script', 'Bradley Hand', 'Noteworthy', Georgia, serif";
-  var FONT = SERIF;
+  var FONT = SERIF, WEIGHT = '';
+  /* Умова задачі з тренажера: слова — рівним шрифтом кабінету (Manrope картинці недоступний, Segoe UI є на Windows). */
+  var SANS = "'Segoe UI', Roboto, 'Noto Sans', sans-serif";
 
   var measureCtx = null;
   function textWidth(s, size, italic) {
     if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
-    measureCtx.font = (italic ? 'italic ' : '') + size + 'px ' + FONT;
+    measureCtx.font = (italic ? 'italic ' : '') + WEIGHT + ' ' + size + 'px ' + FONT;
     return measureCtx.measureText(s).width;
   }
 
@@ -143,7 +145,7 @@
       ln.forEach(function (t) {
         if (t.m) svg += '<g color="' + color + '">' + placeMath(t.m, t.x, base - t.m.asc) + '</g>';
         else svg += '<text x="' + t.x.toFixed(1) + '" y="' + base.toFixed(1) + '" font-size="' + size +
-          '" font-family="' + esc(FONT) + '"' + (italic ? ' font-style="italic"' : '') +
+          '" font-family="' + esc(FONT) + '"' + (WEIGHT ? ' font-weight="' + WEIGHT + '"' : '') + (italic ? ' font-style="italic"' : '') +
           ' fill="' + color + '">' + esc(t.word) + '</text>';
       });
       y += h;
@@ -249,12 +251,13 @@
      Той самий зміст, що й для слайда, але без кадру: прозоре тло, колір
      рукопису, рядки зліва, як були написані, — і лягає на місце
      написаного. Ширина — за найширшим рядком. */
-  function inkSvg(slide, color) {
-    FONT = HAND;
+  function inkSvg(slide, color, font, title) {
+    FONT = font;
     try {
       var size = FS, maxX = 1600, PADI = 8, y = PADI + 4, body = '', right = 0;
-      var parts = (slide.title ? [{ kind: 'text', tex: slide.title }] : []).concat(slide.blocks || []);
+      var parts = (slide.title ? [{ kind: 'text', tex: slide.title, bold: title }] : []).concat(slide.blocks || []);
       parts.forEach(function (b) {
+        WEIGHT = b.bold || '';
         if (b.kind === 'figure') return;                       // малюнок лишається рукописом
         var src = b.kind === 'math' ? null : (b.kind === 'item' ? '• ' + b.tex : b.tex);
         if (b.kind === 'math') {
@@ -280,6 +283,7 @@
           '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + body + '</svg>'
       };
     } finally {
+      WEIGHT = '';
       FONT = SERIF;
     }
   }
@@ -292,9 +296,13 @@
   }
 
   /** Рукопис → розбірливий напис: PNG із прозорим тлом, { blob, w, h }. */
-  B.renderInk = function (slide, color) {
+  B.renderInk = function (slide, color) { return inkPng(slide, color || '#17163A', HAND); };
+  /** Умова задачі: жирний заголовок і рядки з формулами, так само { blob, w, h }. */
+  B.renderCond = function (slide) { return inkPng(slide, '#17163A', SANS, 700); };
+
+  function inkPng(slide, color, font, title) {
     return B.ready().then(function () {
-      var fr = inkSvg(slide, color || '#17163A');
+      var fr = inkSvg(slide, color, font, title);
       return new Promise(function (resolve, reject) {
         var url = URL.createObjectURL(new Blob([fr.svg], { type: 'image/svg+xml' }));
         var img = new Image();

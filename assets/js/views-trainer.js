@@ -182,6 +182,25 @@
     return blocks.map(function (b) { return b.kind ? BLOCK[b.kind](b.rows) : ''; }).join('');
   }
 
+  /* ---------- Аркуш: короткі рядки, гілки, рамка (запис — у tools/trainer_build.js) ---------- */
+
+  function lineHtml(s) {
+    var end = /^= /.test(s), h = bold(s.replace(/^= /, ''));
+    return '<div class="tr-ln">' + (end ? '<span class="tr-box">' + h + '</span>' : h) + '</div>';
+  }
+  /** Стрілка до гілки: перша — ліворуч униз, остання — праворуч униз, між ними — прямо. */
+  function arrow(k, n) {
+    var to = k === 0 && n > 1 ? 'M30 3Q22 14 9 24M10 14L8 25L19 22' : k && k === n - 1 ? 'M10 3Q18 14 31 24M30 14L32 25L21 22' : 'M20 3V25M14 18L20 26L26 18';
+    return '<svg class="tr-way__a" width="40" height="29" viewBox="0 0 40 29" aria-hidden="true"><path d="' + to + '"/></svg>';
+  }
+  function rowHtml(row) {
+    if (row.r) return '<div class="tr-ln"><span class="tr-box tr-box--key">' + bold(row.r) + '</span></div>';
+    if (!row.f) return lineHtml(row);
+    return '<div class="tr-fork">' + row.f.map(function (way, k) {
+      return '<div class="tr-way">' + arrow(k, row.f.length) + '<div class="tr-way__c">' + bold(way[0]) + '</div>' + way.slice(1).map(lineHtml).join('') + '</div>';
+    }).join('') + '</div>';
+  }
+
   /** «1 1/2» для Plot — одинадцять других: мішане число дописуємо плюсом. */
   function mixed(s) { return s.replace(/(\d+)\s+(\d+)\s*\/\s*(\d+)/g, '($1+$2/$3)'); }
   /** Клавіші «±» немає — пишуть «+-» чи «+/-». Лише на початку числа: усередині виразу це плюс і мінус. */
@@ -319,9 +338,14 @@
      Задача: умова, пункти, підказка, кроки, позначка
      ============================================================ */
 
-  function steps(it) { return it.s || []; }
+  /** Що відкривається по одному: рядки аркуша, а де їх ще не написано — кроки словами. */
+  function steps(it) { return it.z || it.s || []; }
+  /** Відповідь уже стоїть у гілках — окремим рядком її не повторюємо. */
+  function boxed(it) { return steps(it).some(function (row) { return row.f && row.f.some(function (way) { return way.some(function (s) { return /^= /.test(s); }); }); }); }
   /** Скільки ще можна відкрити: кроки, а за ними — відповідь. */
   function hidden(it, x) { return steps(it).length - x.s + (it.a && !x.a ? 1 : 0); }
+  /** Кнопка довшого пояснення, у рядку аркуша; відкрите — під нею. */
+  function moreHtml(arg, on, html) { return '<div class="tr-more">' + btn('tr-words', arg, 'Докладніше', { on: on }) + '</div>' + (on ? '<div class="tr-words">' + html + '</div>' : ''); }
   function wants(Q, it) { return Q.ex ? null : Trainer.wants(Q.task, it); }
   function right(x) { return !!x.v && x.v.r === 'ok'; }
 
@@ -343,7 +367,7 @@
 
   /** Кнопки допомоги: підказка, далі по кроку; відповідь — окремо, після кроків. */
   function helpHtml(Q, it, x, arg) {
-    var left = hidden(it, x), own = (hintOf(Q, it) && !x.h ? btn('tr-hint', arg, 'Підказка') : '') +
+    var left = hidden(it, x), own = (hintOf(Q, it) && !x.h && (left || !x.s) ? btn('tr-hint', arg, 'Підказка') : '') +
       (left ? btn('tr-step', arg, stepName(Q, it, x), { cls: Q.ex ? 'btn--primary' : 'btn--ghost', title: 'Пробіл' }) : '') +
       (left > 1 ? btn('tr-all', arg, allName(Q, it)) : '');
     return own && '<span class="tr-help">' + own + '</span>';
@@ -352,16 +376,27 @@
   /** Рисунок — SVG, який склав tools/trainer_fig.js. */
   function figHtml(svg) { return svg ? '<div class="tr-fig">' + svg + '</div>' : ''; }
 
-  function solutionHtml(Q, it, x) {
+  function wordsHtml(it, x, arg) {
+    return it.z && (it.s || []).length && !hidden(it, x) ? moreHtml(arg, x.w || 0, '<ol>' + it.s.map(function (s) { return '<li>' + text(s) + '</li>'; }).join('') + '</ol>') : '';
+  }
+
+  /** Аркуш розвʼязання: відкриті рядки, відповідь у рамці, рисунок. */
+  function sheetHtml(it, x) {
+    var rows = steps(it), answer = x.a && (!boxed(it) || x.s < rows.length);
+    if (!x.s && !x.a) return '';
+    return '<div class="tr-sheet"><div class="tr-sheet__l">' + (x.s ? '<ol class="tr-steps">' + rows.slice(0, x.s).map(function (s) { return '<li>' + rowHtml(s) + '</li>'; }).join('') + '</ol>' : '') +
+      (answer ? '<div class="tr-answer"><b class="sr-only">Відповідь</b> <span class="tr-box">' + text(it.a) + '</span></div>' : '') + '</div>' + (x.a ? figHtml(it.fig) : '') + '</div>';
+  }
+
+  function solutionHtml(Q, it, x, arg) {
     return (x.h ? '<div class="tr-hint"><b>Підказка.</b> ' + hintOf(Q, it) + '</div>' : '') +
-      (x.s ? '<ol class="tr-steps">' + steps(it).slice(0, x.s).map(function (s) { return '<li>' + text(s) + '</li>'; }).join('') + '</ol>' : '') +
-      (x.a ? '<div class="tr-answer"><b>Відповідь</b> ' + text(it.a) + '</div>' + figHtml(it.fig) : '') +
+      sheetHtml(it, x) + wordsHtml(it, x, arg) +
       (it.note && (right(x) || !hidden(it, x)) ? '<div class="tr-note"><b>Варто знати.</b> ' + text(it.note) + '</div>' : '');
   }
 
   /** Пункт задачі. Є поле — допомога поруч із ним, а кроки нижче; поля немає — кнопки йдуть слідом за кроками, як читають. */
   function itemHtml(Q, it, k) {
-    var x = Q.st.i[k], arg = Q.task.n + ':' + k, field = wants(Q, it), open = solutionHtml(Q, it, x), help = helpHtml(Q, it, x, arg);
+    var x = Q.st.i[k], arg = Q.task.n + ':' + k, field = wants(Q, it), open = solutionHtml(Q, it, x, arg), help = helpHtml(Q, it, x, arg);
     return '<div class="tr-item' + (Q.st.on === k ? ' is-on' : '') + (field ? '' : ' tr-item--open') + '" data-tr-i="' + arg + '" tabindex="-1">' +
       (it.q ? '<div class="tr-item__q">' + (Q.task.i.length > 1 ? '<b>' + (k + 1) + ')</b> ' : '') + '<div>' + text(it.q) + '</div></div>' : '') +
       (field ? answerHtml(x, arg, help) + open : open + help) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
@@ -443,6 +478,7 @@
     take(at);
     if (all || x.s === n) x.a = at.it.a ? 1 : 0;
     x.s = all ? n : Math.min(n, x.s + 1);
+    if (boxed(at.it) && x.s === n) x.a = 1;
     repaint();
     lookAt(arg, 'li, .tr-answer, .tr-note, .tr-help');
   }
@@ -535,16 +571,59 @@
     return Trainer.sceneFor ? '<div class="tr-row">' + btn('tr-scene', slot, 'Показати', { cls: 'btn--soft', icon: 'eye' }) + '</div><div data-tr-slot="' + slot + '"></div>' : '';
   }
 
-  function leadHtml(L) {
-    return '<section class="card tr-card tr-lead"><div class="tr-q">' + text(L.q) + '</div><ul class="tr-think">' + (L.think || []).map(function (q) { return '<li>' + text(q) + '</li>'; }).join('') + '</ul>' +
-      (L.v ? showButton('lead') : '') + '</section>';
+  /* Теорія — аркуші: один перед очима, решту гортають. */
+  var leaf = {}, told = {};            // на якому аркуші стоїмо в темі; де відкрито «Докладніше»
+
+  /** Аркуші теми: { t — назва для крапки, slot — місце сцени, v, html }. */
+  function leaves(P) {
+    var L = P.lead;
+    return (L ? [{ t: 'Початок', slot: 'lead', v: L.v, html: function () {
+      return '<div class="tr-q tr-lead">' + text(L.q) + '</div><ul class="tr-think">' + (L.think || []).map(function (q) { return '<li>' + text(q) + '</li>'; }).join('') + '</ul>';
+    } }] : []).concat(P.th.map(function (c, i) { return { t: c.h, slot: 'th' + i, v: c.v, html: function (at) { return cardHtml(c, at); } }; }));
+  }
+
+  function cardHtml(c, at) {
+    var words = (c.b ? '<div class="tr-text">' + rich(c.b) + '</div>' : '') + (c.say ? '<div class="tr-one"><b>Одним реченням.</b> ' + text(c.say) + '</div>' : '');
+    return '<h2 class="tr-card__t">' + text(c.h) + '</h2>' + (c.z ? c.z.map(rowHtml).join('') + (words && moreHtml(at, told[at] || 0, words)) : words);
+  }
+
+  function leafAt(W, P) { return leaf[W.id] || 0; }
+
+  function pipsHtml(L, k) {
+    return '<span class="tr-pips">' + L.map(function (x, i) {
+      var name = U.esc((i + 1) + '. ' + plain(x.t));
+      return '<button class="tr-pip" data-act="tr-leaf" data-arg="' + i + '" data-tr-k="leaf' + i + '" title="' + name + '" aria-label="' + name + '"' + (i === k ? ' aria-current="true"' : '') + '></button>';
+    }).join('') + '</span>';
   }
 
   function theoryHtml(W, P) {
-    return (P.lead ? leadHtml(P.lead) : '') + P.th.map(function (c, i) {
-      return '<section class="card tr-card"><h2 class="tr-card__t">' + text(c.h) + '</h2><div class="tr-text">' + rich(c.b) + '</div>' +
-        (c.say ? '<div class="tr-one"><b>Одним реченням.</b> ' + text(c.say) + '</div>' : '') + (c.v ? showButton('th' + i) : '') + '</section>';
-    }).join('') + btn('tr-read', W.id, 'Прочитано, до задач', { cls: 'btn--primary tr-wide' });
+    var L = leaves(P), k = leafAt(W, P), x = L[k];
+    return '<section class="card tr-card tr-sheet tr-leaf" data-tr-leaf>' + x.html(W.id + ':' + k) + (x.v ? showButton(x.slot) : '') + '<span class="tr-leaf__n">' + (k + 1) + ' / ' + L.length + '</span></section>' +
+      '<nav class="tr-nav tr-nav--leaf" aria-label="Аркуші">' + (k ? btn('tr-leaf', k - 1, 'Назад', { icon: 'arrowLeft', title: '←' }) : '<span></span>') + pipsHtml(L, k) +
+      (k < L.length - 1 ? btn('tr-leaf', k + 1, 'Далі', { cls: 'btn--primary', after: 'arrowRight', title: '→' }) : btn('tr-read', W.id, 'Прочитано, до задач', { cls: 'btn--primary' })) + '</nav>';
+  }
+
+  /** Гортаємо теорію: сцена й колонка збоку — вже нового аркуша. */
+  function turnLeaf(k) {
+    leaf[here().id] = k;
+    scene = null;
+    placeScene();
+    repaint();
+    showLeaf();
+    var box = $('[data-tr-leaf]');
+    box.scrollIntoView({ block: box.offsetHeight + 170 > window.innerHeight ? 'start' : 'nearest', behavior: 'smooth' });      // не вміщається — хай видно початок
+  }
+  /** Сусідній аркуш; тут не теорія чи далі нікуди — false. */
+  function leafBy(side) {
+    var W = page.kind === 'point' && tab(here()) === '' && here(), P = W && W.p.k && have(W.file), k = P ? leafAt(W, P) + side : -1;
+    var can = k >= 0 && k < leaves(P).length;
+    if (can) turnLeaf(k);
+    return can;
+  }
+  /** Де є місце збоку, креслення аркуша стоїть там одразу; гачок показує своє завжди. */
+  function showLeaf() {
+    var box = $('[data-tr-leaf]'), b = box && box.querySelector('[data-act="tr-scene"]'), slot = b && b.getAttribute('data-arg');
+    if (slot && (slot === 'lead' || beside())) showCard(slot);
   }
 
   var POINT = { '': theoryHtml, examples: function () { return questions().map(taskHtml).join(''); }, tasks: gridHtml, check: checkHtml };
@@ -821,9 +900,13 @@
 
   /** Місце сцени: колонки поруч — збоку, інакше під карткою, з якої її відкрили. */
   function slotFor(name) {
-    var side = $('[data-tr-side]'), own = $('[data-tr-slot="' + name + '"]');
-    var wide = side && side.getBoundingClientRect().left > $('[data-tr-main]').getBoundingClientRect().left;
-    return own && !wide ? own : $('[data-tr-slot="side"]');
+    var own = $('[data-tr-slot="' + name + '"]');
+    return own && !beside() ? own : $('[data-tr-slot="side"]');
+  }
+  /** Чи стоїть колонка показу поруч із текстом, а не під ним. */
+  function beside() {
+    var side = $('[data-tr-side]');
+    return !!side && side.getBoundingClientRect().left > $('[data-tr-main]').getBoundingClientRect().left;
   }
 
   function placeScene() {
@@ -973,26 +1056,56 @@
       im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     });
   }
+  /** Картинка w × h на слайд, лівим краєм — з умовою. */
+  function putPic(s, blob, y, w, h) {
+    return ImgStore.ingest(blob).then(function (m) {
+      s.items.push({ id: U.uid('it'), t: 'i', k: m.key, r: m.w / m.h, a: [80, y, 80 + Math.round(w || m.w / 2), y + Math.round(h || m.h / 2)] });
+    });
+  }
   /** Рисунок — під умовою. */
   function putFig(s, svg) {
-    return figPng(svg).then(function (b) { return ImgStore.ingest(b); }).then(function (m) {
-      var y = 110 + 28 * s.items[0].v.split('\n').length;
-      s.items.push({ id: U.uid('it'), t: 'i', k: m.key, r: m.w / m.h, a: [80, y, 80 + Math.round(m.w / 2), y + Math.round(m.h / 2)] });
-    }).catch(function () { U.toast('Рисунок на дошку не ліг — він є в самій задачі', 'err'); });
+    var q = s.items[0], y = q.t === 'i' ? q.a[3] + 20 : 110 + 28 * q.v.split('\n').length;
+    return figPng(svg).then(function (b) { return putPic(s, b, y); }).catch(function () { U.toast('Рисунок на дошку не ліг — він є в самій задачі', 'err'); });
   }
 
+  /** Умова для набору: коротке завдання — жирним заголовком, довге — звичайним текстом під номером. */
+  function condition(T) {
+    var asks = T.i.filter(function (it) { return it.q; }), short = T.q.length <= 80 && T.q.indexOf('cases') < 0;
+    var rows = (short ? [] : T.q.split('\n')).concat(asks.map(function (it, k) { return (T.i.length > 1 ? k + 1 + ') ' : '') + it.q; }));
+    return { title: T.n + (short ? '. ' + T.q : ''), blocks: rows.map(function (r) { return { kind: 'text', tex: r }; }) };
+  }
+  /** Набрана умова — картинкою (кегль 34 у ній — це 24 на дошці); набрати не вийшло — звичайним написом. */
+  function putCondition(s, T) {
+    return App.need('beamer').then(function () { return Beamer.renderCond(condition(T)); })
+      .then(function (r) { return putPic(s, r.blob, 80, r.w * 24 / 34, r.h * 24 / 34); })
+      .catch(function () { s.items.push({ id: U.uid('it'), t: 'x', c: '#17163A', s: 22, p: [80, 80], v: boardText(T) }); });
+  }
+
+  /** Перший погляд на слайд: умова вгорі ліворуч, правіше від знарядь і панелі пера, а нижче — вільне місце. */
+  function openAt(items) {
+    var w = 0, bottom = 0, s;
+    items.forEach(function (it) { w = Math.max(w, it.a[2] - 80); bottom = it.a[3]; });
+    s = Math.min(1.25, (window.innerWidth - 350) / w, (window.innerHeight - 380) / (bottom - 80));
+    return { x: 80 - 280 / s, y: 80 - 40 / s, s: s };
+  }
+
+  var laying = false;            // умову саме набирають: перший раз — секунду-дві, доки вантажиться набір формул
   function toBoard(Q) {
-    var T = Q.task, d = bookDesk(Q.W.b), board = S.ensureBoard(d.id), first = board.slides[0], s = find(board.slides, 'title', T.n);
-    if (!s) {
+    if (laying) return;
+    laying = true;
+    layOut(Q).then(function (id) { laying = false; App.go('#/board/' + id); }, function (e) { laying = false; throw e; });
+  }
+  /** Слайд задачі на дошці книжки → id справи. */
+  function layOut(Q) {
+    var T = Q.task, d = bookDesk(Q.W.b), board = S.ensureBoard(d.id), first = board.slides[0], s = find(board.slides, 'title', T.n), fresh = !s;
+    if (fresh) {
       s = board.slides.length === 1 && !first.items.length && !first.title ? first : S.newSlide();       // порожній слайд нової дошки — під першу задачу
       if (s !== first) board.slides.push(s);
       s.title = T.n;
-      s.items.push({ id: U.uid('it'), t: 'x', c: '#17163A', s: 22, p: [80, 80], v: boardText(T) });
-      S.saveBoard(board);
-      if (T.fig) { putFig(s, T.fig).then(function () { S.saveBoard(board); open(); }); return; }
     }
-    open();
-    function open() { S.rememberSlide(d.id, s.id); App.go('#/board/' + d.id); }
+    return (fresh ? putCondition(s, T).then(function () { return T.fig && putFig(s, T.fig); })
+      .then(function () { if (s.items[0].a) s.view = openAt(s.items); S.saveBoard(board); }) : Promise.resolve())
+      .then(function () { S.rememberSlide(d.id, s.id); return d.id; });
   }
 
   /* ============================================================
@@ -1047,6 +1160,7 @@
 
   /** «Далі»: сусідня задача, наступна в перевірці чи в повторенні. Місце в історії — те саме, тож «Назад» веде до списку. Нікуди — false. */
   function forward() {
+    if (leafBy(1)) return true;
     if (page.kind === 'task') return goNear(1);
     var more = !!$('[data-act="tr-next"]');
     if (more) (page.kind === 'due' ? nextDue : nextRound)();
@@ -1055,6 +1169,12 @@
 
   var ACTS = {
     'tr-retry': function () { forgive(); App.render(); },
+    'tr-leaf': function (k) { turnLeaf(+k); },
+    'tr-words': function (arg) {
+      if ($('[data-tr-leaf]')) told[arg] = !told[arg];
+      else { var x = itemOf(arg).x; x.w = !x.w; }
+      repaint();
+    },
     'tr-read': function (id) { S.trainerRead(id, true); App.go(url(place(id), 'tasks')); },
     'tr-done': function (id) {
       var on = !rec(id).th;
@@ -1135,7 +1255,7 @@
   /* Кожна каже, чи було що робити: ні — клавіша лишається браузерові (пробіл гортає теорію). */
   var KEYS = {
     ArrowRight: forward,
-    ArrowLeft: function () { return goNear(-1); },
+    ArrowLeft: function () { return leafBy(-1) || goNear(-1); },
     ' ': function () { var arg = nextHidden(); if (arg) reveal(arg); return !!arg; }
   };
 
@@ -1161,6 +1281,17 @@
     if (KEYS[e.key]()) e.preventDefault();
   }
 
+  /* Аркуш теорії гортають і пальцем: убік, а не вниз. */
+  var from = null;
+  function onTouch(e) { var p = e.touches[0]; from = e.touches.length === 1 && e.target.closest('[data-tr-leaf]') ? [p.clientX, p.clientY] : null; }
+  function onLift(e) {
+    var p = e.changedTouches[0], dx = from ? p.clientX - from[0] : 0, dy = from ? p.clientY - from[1] : 0;
+    from = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) leafBy(dx < 0 ? 1 : -1);
+  }
+
+  document.addEventListener('touchstart', onTouch, { passive: true });
+  document.addEventListener('touchend', onLift);
   document.addEventListener('input', onInput);
   document.addEventListener('wheel', onWheel, true);
   document.addEventListener('focusin', onFocus);
@@ -1170,9 +1301,9 @@
   /** Сторінку вперше видно цілою: сцена гачка — одразу, курсор — у першому полі без відповіді, але сторінка стоїть угорі: спершу
       читають умову. На дотик курсора не ставимо: виїхала б клавіатура. */
   function arrive() {
-    var Q = questions()[0], L = $('[data-act="tr-scene"]'), f = Q && !Q.ex && !C.touchy() && field(Q, openItem(Q, 0));
+    var Q = questions()[0], f = Q && !Q.ex && !C.touchy() && field(Q, openItem(Q, 0));
     seen = page.at;
-    if (L && L.getAttribute('data-arg') === 'lead') showCard('lead');
+    showLeaf();
     if (f) f.focus({ preventScroll: true });
   }
 

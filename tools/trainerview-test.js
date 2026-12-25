@@ -87,6 +87,8 @@ function start(o) {
     }
   };
   ['assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'].forEach(function (f) { vm.runInContext(cab.src(f), win, { filename: f }); });
+  // набір умови для дошки (MathJax) — лише там, де сценарій його дає
+  win.App.need = function (what) { return t.tex && what === 'beamer' ? Promise.resolve() : Promise.reject(new Error('немає звʼязку')); };
   if (o.scenes) win.Trainer.sceneFor = function (line, lib) {
     var m = /^@(\w+)/.exec(line), s = m && lib[m[1]];
     if (!m && /=/.test(line)) return { t: 'Обидва боки', code: 'S.графік() // ' + line };
@@ -123,6 +125,11 @@ function start(o) {
   };
   t.answer = async function (i, s) { t.type(i, s); await t.key('Enter'); };
   t.focused = w.focused;
+  /* Провести пальцем по елементу. */
+  t.swipe = function (sel, dx, dy) {
+    var el = t.all(sel)[0], point = function (x, y) { return [{ clientX: x, clientY: y }]; };
+    [['touchstart', { touches: point(200, 200) }], ['touchend', { changedTouches: point(200 + dx, 200 + dy) }]].forEach(function (e) { (on[e[0]] || []).forEach(function (fn) { fn(Object.assign({ target: el }, e[1])); }); });
+  };
   t.steps = function () { return t.all('li').filter(function (l) { return l.closest('.tr-steps'); }); };
   t.message = function (from, data) { (on.message || []).forEach(function (fn) { fn({ source: from, data: data }); }); };
   t.marks = function (id) { return (t.S.trainerRec(id) || {}).t || {}; };
@@ -198,13 +205,84 @@ scenario('Книжка: пункти, що в них є, скільки прой
 
 scenario('Теорія: правила, перелік, жирне; прочитано — до задач', async function () {
   var t = await start().open('#/trainer/a8/1');
+  ok(/Скільки важить коробка\?.*Що можна зняти/.test(t.text()) && !/Корінь/.test(t.text()), 'спершу — гачок із запитаннями, і лише він');
+  await t.press('Далі');
   same(t.all('.tr-rule').map(function (r) { return r.textContent; }), ['Міняємо знак.Не на нуль.'], 'рядки правила — в одній рамці');
   same([t.all('li').filter(function (l) { return /додати|відняти/.test(l.textContent); }).length, t.all('b').some(function (b) { return b.textContent === 'Корінь'; }), /\*\*|\$/.test(t.text())], [2, true, false], 'перелік, жирне, і жодного сліду розмітки');
   ok(/Корінь — число x/.test(t.text()), 'проміжки довкола жирного цілі');
-  ok(/Скільки важить коробка\?.*Що можна зняти/.test(t.text()) && /Одне й те саме з обох боків\./.test(t.text('.tr-one')), 'гачок із запитаннями й «Одним реченням»');
-  ok(t.see('Показати'), 'біля картки з кресленням — кнопка показу');
+  ok(/Одне й те саме з обох боків\./.test(t.text('.tr-one')) && t.see('Показати') && !t.see('Прочитано, до задач'), '«Одним реченням» і кнопка показу');
+  await t.press('Далі');
   await t.press('Прочитано, до задач');
   same([t.win.location.hash, t.S.trainerRec('a8.1').th], ['#/trainer/a8/1/tasks', 356], 'позначено й перейшли');
+});
+
+/* Пункт, записаний аркушами: рядки, гілки, рамка, а те саме словами — за кнопкою. */
+function sheeted() {
+  var P = JSON.parse(JSON.stringify(POINT));
+  P.th = [{ h: 'Модуль', z: ['$|x|$', { f: [['$x\\ge 0$', '$x$'], ['$x<0$', '$-x$']] }, { r: '**Два** випадки' }], b: 'Довше про відстань.', say: 'Кроки до нуля.', v: 'modul' }, { h: 'Далі', z: ['$x=1$'] }];
+  P.th.push({ h: 'Три шляхи', z: [{ f: [['$a$', '1'], ['$b$', '2'], ['$c$', '3']] }] });
+  P.ts[0].i = [{ q: '$|x|-x$', fig: '<svg class="намальовано"></svg>', z: [{ f: [['$x\\ge 0$', '= $0$'], ['$x<0$', '= $-2x$']] }], s: ['Довше про гілки.'], a: '$0$ або $-2x$' }, { q: '$x+1=2$', z: ['$x=2-1$', '$x=1$'], s: ['Переносимо одиницю.'], a: '$x=1$' }];
+  return { 'a8/1': P };
+}
+
+scenario('Теорія аркушами: одна думка на аркуш, гортають стрілками й пальцем, довше — за кнопкою', async function () {
+  var t = await start({ bank: sheeted() }).open('#/trainer/a8/1');
+  function at() { return [t.text('.tr-card__t'), t.text('.tr-leaf__n')]; }
+  same([await t.key('ArrowLeft'), t.text('.tr-leaf__n')], [false, '1 / 4'], 'перший — ліворуч нікуди');
+  await t.key('ArrowRight');
+  same(at(), ['Модуль', '2 / 4'], '→ — наступний аркуш');
+  same(t.all('.tr-pip').map(function (p) { return p.getAttribute('aria-current'); }), [null, 'true', null, null], 'на якому стоїмо — видно з крапок');
+  await t.key('ArrowLeft'); same(at()[1], '1 / 4', '← — назад'); await t.key('ArrowRight');
+  same([t.all('.tr-way').map(function (w) { return w.textContent.replace(/\s+/g, ' ').trim(); }), t.text('.tr-box'), t.all('.tr-box b').length], [['x ≥ 0x', 'x < 0−x'], 'Два випадки', 1], 'гілки поруч, головне — у рамці');
+  ok(!/Довше про відстань|Кроки до нуля/.test(t.text()), 'довге пояснення не заважає');
+  await t.press('Докладніше');
+  ok(/Довше про відстань/.test(t.text()) && /Кроки до нуля/.test(t.text()), 'і відкривається кнопкою');
+  await t.press('Докладніше');
+  ok(!/Довше про відстань/.test(t.text()), 'ще раз — сховати');
+  t.swipe('[data-tr-leaf]', -120, 10);
+  same([at(), t.see('Докладніше')], [['Далі', '3 / 4'], null], 'пальцем ліворуч — далі; словами тут нічого немає — і кнопки теж');
+  t.swipe('[data-tr-leaf]', 90, 200); t.swipe('[data-tr-leaf]', 20, 0); t.swipe('.tr-tabs', -120, 0);
+  same(at()[1], '3 / 4', 'униз, ледь-ледь чи повз аркуш — то не гортання');
+  t.swipe('[data-tr-leaf]', -120, 10); t.swipe('[data-tr-leaf]', -120, 10);
+  same(at()[1], '4 / 4', 'за останнім — нічого');
+  var arrows = t.all('.tr-way__a').map(function (a) { return a.innerHTML; });
+  same(arrows.filter(function (d, i) { return arrows.indexOf(d) === i; }).length, 3, 'три гілки — три різні стрілки: ліворуч, униз, праворуч');
+  t.swipe('[data-tr-leaf]', 120, 0);
+  same(at()[1], '3 / 4', 'праворуч — назад');
+  await t.press('Далі'); await t.press('Прочитано, до задач');
+  same(t.win.location.hash, '#/trainer/a8/1/tasks', 'з останнього — до задач');
+  await t.open('#/trainer/a8/1');
+  same(at()[1], '4 / 4', 'повернулись — на тому самому аркуші');
+  await t.press('1. Початок');
+  same(at()[1], '1 / 4', 'крапки під аркушем — на будь-який');
+});
+
+scenario('Креслення аркуша: гачка — завжди, решти — де є місце збоку', async function () {
+  var t = await start({ scenes: true, bank: sheeted() }).open('#/trainer/a8/1');
+  same(t.text('.tr-scene__t'), 'Терези', 'гачок показує своє одразу');
+  await t.press('Далі');
+  same([!!t.see('Показати'), t.text('.tr-scene__t')], [true, null], 'колонка під текстом — креслення чекає на кнопку');
+  var proto = Object.getPrototypeOf(t.all('.tr-leaf')[0]);
+  proto.getBoundingClientRect = function () { return { left: this.getAttribute('data-tr-side') === null ? 0 : 900, top: 0, width: 300, height: 300 }; };
+  await t.press('Назад'); await t.press('Далі');
+  same(t.text('.tr-scene__t'), 'Модуль', 'колонка поруч — креслення вже там');
+});
+
+scenario('Розвʼязання аркушем: рядок за рядком, відповідь у рамці, словами — за кнопкою', async function () {
+  var t = await start({ bank: sheeted() }).open('#/trainer/a8/1/1.1');
+  same(t.all('.tr-sheet').length, 0, 'нічого не відкрито — порожнього аркуша немає');
+  await t.press(t.all('[data-act="tr-step"]')[0]);
+  same(t.all('.tr-sheet').map(function (s) { return /<svg class="намальовано"/.test(s.innerHTML); }), [true], 'а рисунок до відповіді — на ній');
+  same(t.all('[data-tr-i="1.1:0"]')[0].querySelectorAll('button').filter(function (b) { return /Підказка/.test(b.textContent); }).length, 0, 'розвʼязання перед очима — підказка вже ні до чого');
+  same([t.all('.tr-box').map(function (b) { return b.textContent; }), t.all('.tr-answer').length], [['0', '−2x'], 0], 'відповідь уже стоїть у гілках — удруге її не пишемо');
+  same([t.see('Докладніше') !== null, /Довше про гілки/.test(t.text())], [true, false], 'словами — лише коли попросять');
+  await t.press('Докладніше');
+  ok(/Довше про гілки/.test(t.text()), 'попросили');
+  await t.press('Докладніше'); ok(!/Довше про гілки/.test(t.text()), 'і сховали'); await t.press('Докладніше');
+  await t.press(t.all('[data-act="tr-step"]')[0]);
+  same([t.steps().length, t.all('[data-act="tr-words"]').length], [2, 1], 'другий пункт: лише перший рядок, і «докладніше» ще не пропонуємо — там відповідь');
+  await t.press(t.all('[data-act="tr-all"]')[0]);
+  same([t.all('.tr-answer').length, t.all('[data-act="tr-words"]').length], [1, 2], 'відкрито все');
 });
 
 scenario('Формули — з повітрям: дія відбита проміжками, знак числа — ні, мінус — мінус, а не дефіс', async function () {
@@ -401,7 +479,7 @@ scenario('Клавіші', async function () {
   await t.open('#/trainer/a8/1/1.1'); await t.key('ArrowLeft');
   same(t.win.location.hash, '#/trainer/a8/1/1.1', 'перша — далі нікуди');
   await t.open('#/trainer/a8/1');
-  same([await t.key(' '), await t.key('ArrowRight'), await t.key('ArrowLeft')], [false, false, false], 'у теорії відкривати нема чого — пробіл гортає сторінку, як завжди');
+  same(await t.key(' '), false, 'у теорії відкривати нема чого — пробіл гортає сторінку, як завжди');
   await t.open('#/trainer/a8/1/check'); await t.press('Почати');
   same([await t.key('ArrowRight'), /1\.2/.test(t.text('.tr-task__h'))], [true, true], 'у перевірці → — «Далі»');
 });
@@ -543,6 +621,49 @@ scenario('Рисунок умови — на картці й на дошці, р
   same([t.S.getBoard(t.S.deskItems()[0].id).slides[0].items.length, /^#\/board\//.test(t.win.location.hash)], [1, true], 'рисунок не склався — умова все одно на дошці');
 });
 
+scenario('На дошку: умова набрана — жирний заголовок, формули й рисунок; решта слайда вільна', async function () {
+  var P = JSON.parse(JSON.stringify(POINT)), made = [];
+  P.ts[2].fig = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"></svg>';
+  P.ts[4] = { n: '1.5', l: 2, q: 'Дано $f=\\begin{cases}1\\\\2\\end{cases}$', i: [{ q: '$f(1)$', a: '1' }] };
+  P.ts[3].q = 'Дано довгу умову, у якій багато слів, тож заголовком вона бути не може: $x=1$. Знайдіть усе інше.';
+  var t = start({ bank: { 'a8/1': P } });
+  t.tex = 1;
+  t.win.Beamer = { renderCond: function (c) { made.push(c); return t.broken ? Promise.reject(new Error('ні')) : Promise.resolve({ blob: { cond: 1 }, w: 680, h: 170 }); } };
+  t.win.ImgStore.ingest = function (b) { return Promise.resolve(b.cond ? { key: 'умова', w: 1360, h: 340 } : { key: 'рисунок', w: 400, h: 200 }); };
+  t.win.Image = function () { var im = this; Object.defineProperty(im, 'src', { set: function () { setTimeout(function () { im.onload(); }); } }); };
+  var real = t.win.document.createElement;
+  t.win.document.createElement = function (n) { return n !== 'canvas' ? real.call(this, n) : { getContext: function () { return { fillRect: function () {}, drawImage: function () {} }; }, toBlob: function (cb) { cb({ png: 1 }); } }; };
+  t.win.innerWidth = 1300; t.win.innerHeight = 900;
+  function sheet(n) { return t.S.getBoard(t.S.deskItems()[0].id).slides.filter(function (s) { return s.title === n; })[0]; }
+  function slide(n) { return sheet(n).items; }
+  function view(n) { return sheet(n).view; }
+  await t.open('#/trainer/a8/1/1.1'); await t.press('На дошку'); await t.rest();
+  same(made[0], { title: '1.1. Розвʼяжіть рівняння:', blocks: [{ kind: 'text', tex: '1) $x-1=2$' }, { kind: 'text', tex: '2) $|x-1|=5$' }] }, 'завдання — заголовком, пункти — рядками');
+  same(slide('1.1').map(function (it) { return [it.t, it.k, it.r, it.a]; }), [['i', 'умова', 4, [80, 80, 560, 200]]], 'на слайді — набрана умова, у розмір письма');
+  var v = view('1.1');
+  same([(80 - v.x) * v.s, Math.round((80 - v.y) * v.s), v.s], [280, 40, 1.25], 'слайд відкривається з умовою вгорі ліворуч, правіше від знарядь, — нижче вільно');
+  await t.open('#/trainer/a8/1/1.3'); await t.press('На дошку'); await t.rest();
+  same(slide('1.3').map(function (it) { return [it.k, it.a]; }), [['умова', [80, 80, 560, 200]], ['рисунок', [80, 220, 280, 320]]], 'рисунок — одразу під нею');
+  function went() { return t.went.filter(function (g) { return /^#\/board/.test(g[0]); }).length; }
+  await t.open('#/trainer/a8/1/1.2'); var before = went(); t.press('На дошку'); await t.press('На дошку'); await t.rest();
+  same([slide('1.2').length, made.filter(function (c) { return /^1\.2/.test(c.title); }).length], [1, 1], 'натиснули двічі, поки набирається, — умова одна');
+  same(went() - before, 1, 'і дошка відкривається раз — коли умова вже на ній');
+  made = made.filter(function (c) { return !/^1\.2/.test(c.title); });
+  t.win.innerWidth = 830;
+  await t.open('#/trainer/a8/1/1.4'); await t.press('На дошку'); await t.rest();
+  same(view('1.4').s, 1, 'вміщається й у вужче вікно');
+  same([made[2].title, made[2].blocks.length], ['1.4', 1], 'довга умова — не заголовок: жирним лише номер');
+  await t.open('#/trainer/a8/1/1.5'); await t.press('На дошку'); await t.rest();
+  same(made[3], { title: '1.5', blocks: [{ kind: 'text', tex: P.ts[4].q }, { kind: 'text', tex: '$f(1)$' }] }, 'функція зі шматків — теж не заголовок; один пункт — без номера');
+  t.win.innerWidth = 1300; t.win.innerHeight = 500;
+  await t.open('#/trainer/a8/1/1.6'); await t.press('На дошку'); await t.rest();
+  same(view('1.6').s, 1, 'і в нижче вікно теж');
+  t.broken = 1;
+  await t.open('#/trainer/a8/1/1.9'); await t.press('На дошку'); await t.rest();
+  same([slide('1.9')[0].t, /^1\.9\./.test(slide('1.9')[0].v)], ['x', true], 'не набралось — умова звичайним написом, як раніше');
+  same(view('1.9'), undefined, 'тоді й вигляд — як завжди, на весь зміст');
+});
+
 scenario('Книжка на потрібній сторінці', async function () {
   var t = start();
   t.S.addDeskItem({ title: 'Книжки', files: [{ key: 'k1', name: 'алгебра поглиблене 2016а г мерзляк (1).PDF' }, { key: 'k2', name: 'Геометрія 8 клас Мерзляк профільний.pdf' }, { key: 'k3', name: 'Алгебра 8 Істер.pdf' }] });
@@ -610,7 +731,7 @@ scenario('Показ: чого не вміємо — з дробом як слі
   D.type(t.all('.tr-show__f')[0], 'тор'); await t.key('Enter');
   await t.press('Запамʼятати побажання');
   same(t.S.trainerRec('a8.1').w[1].n, '1.3', 'а в задачі — з її номером');
-  await t.open('#/trainer/a8/1');
+  await t.open('#/trainer/a8/1'); await t.press('Далі');
   same(await shows('th0'), 'S.терези() // @terezy', 'картка теорії — готова сцена за назвою');
 });
 

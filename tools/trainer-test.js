@@ -49,6 +49,19 @@ ok(/\(3; −2\)/.test(T.check(T.expect('$(3;\\ -2)$'), 'x').say) && /a = 3, b = 
 ok(/ще не всі/.test(T.check(T.expect('$-4;\\ 4$'), '4').say) && /добуток/.test(T.check(T.expect('$(x-1)(x-4)$', F), 'x^2-5x+4').say) && /далі/.test(T.check(T.expect('$(x-1)(x+3)(x^2+2x+3)$', F), '(x^2+2x-3)(x^2+2x+3)').say) &&
   /точн/.test(T.check(T.expect('$x=\\frac{19}{34}$'), '0,56').say) && /коротше/.test(T.check(T.expect('$5x$'), '2x+3x+x-x').say), 'і каже, що саме не так');
 
+console.log('• Множини');
+['{0, 1}', '0; 1', '{1; 0}', '{0,1}', '0,1', 'A = {0, 1}', '{0, 1, 1}', '{0, 2/2}'].forEach(function (s) { says('$\\{0, 1\\}$', s, 'ok'); });
+says('$\\{0, 1\\}$', '{0}', 'part'); says('$\\{0, 1\\}$', '{0, 2}', 'no'); says('$\\{0, 1\\}$', '∅', 'no'); says('$\\{0, 1\\}$', 'щось', 'bad'); says('$A=\\{\\frac{1}{7}, \\frac{2}{7}\\}$', '{2/7, 1/7}', 'ok'); says('$\\{1{,}5\\}$', '{1,5}', 'ok');
+says('$0;\\ 1$', '{0; 1}', 'ok'); says('$0;\\ 1$', '0,1', 'no');
+says('$\\varnothing$', '∅', 'ok'); says('$\\varnothing$', '{}', 'ok'); says('$\\varnothing$', 'порожня множина', 'ok'); says('$\\varnothing$', '{∅}', 'no'); says('$\\varnothing$', '{0}', 'no'); says('коренів немає', '{}', 'ok');
+says('$\\{$м, а, т, е, и, к$\\}$', '{к, и, е, т, а, м}', 'ok'); says('$\\{$м, а, т$\\}$', 'М А Т', 'ok'); says('$\\{$м, а, т$\\}$', '{м, a, т, а}', 'ok'); says('$\\{$м, а, т$\\}$', '{м, а}', 'part'); says('$\\{$м, а, т$\\}$', '{м, а, х}', 'no'); says('$\\{$м, а, т$\\}$', 'мат', 'no');
+ok(/\{1, 2, 3\}/.test(T.check(T.expect('$\\{0, 1\\}$'), 'щось').say), 'не прочитав множину — показує, як її записати');
+console.log('• Вибір із двох');
+says('так', 'так', 'ok'); says('так', 'Ні', 'no'); says('ні', 'ні', 'ok'); says('ні', 'так', 'no'); says('так', '5', 'bad');
+says('$5\\in\\mathbb{N}$', '∈', 'ok'); says('$5\\in\\mathbb{N}$', '∉', 'no'); says('$0\\notin\\mathbb{N}$', '∉', 'ok'); says('$0\\notin\\mathbb{N}$', '∈', 'no'); says('$0\\notin E(f)$', 'не належить', 'ok'); says('$3\\in D(f)$', 'належить', 'ok');
+same([T.choices(T.expect('так')), T.choices(T.expect('$0\\notin\\mathbb{N}$')), T.choices(T.expect('$x=3$')), T.choices(null)], [['так', 'ні'], ['∈', '∉'], null, null], 'де вибір із двох — сторінка дає кнопки');
+says('$x\\in(1;3)$', '∈', 'сам'); says('$x\\in[1;3)$', '∈', 'сам');
+
 console.log('• Коли повторити');
 var D = '2026-12-23', r = {};
 function mark(n, how, day) { r = T.mark(r, n, how, day || D); return r; }
@@ -74,6 +87,8 @@ same([T.next(P, { t: r }), T.next(P, null), T.next({ ts: [{ n: '1.1' }] }, { t: 
 same(['1.1', '1.2', '1.3', '1.4', '1.5'].map(function (n) { return T.twin(P, n); }), ['1.2', '1.1', null, '1.5', '1.4'], 'схожа задача: класна й домашня — пара');
 
 same(['$x>1$', '$1<x\\le 7$', '$-3<x<1$', '$x\\ge 2$'].map(function (a) { return T.expect(a); }), [null, null, null, null], 'проміжок — не «більше чи менше»: судить людина');
+same(['$\\{\\{1\\},\\ 2\\}$', '$\\{(1;0)\\}$'].map(function (a) { return T.expect(a); }), [null, null], 'множина в множині чи з точок — не перелік букв: судить людина');
+same(['{{1}}', '{1}', '{0, {1}}', '1'].map(function (s) { return T.check(T.expect('$\\{1\\}$'), s).r; }), ['no', 'ok', 'no', 'ok'], '{1} і {{1}} — різні множини');
 same(T.expect('$2^{5}<3^{4}$').k, 'sign', 'порівняння двох чисел — так');
 
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');

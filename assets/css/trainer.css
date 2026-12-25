@@ -197,6 +197,12 @@ p.tr-text { margin: 0 0 16px; }
 .tr-ans__f { max-width: 330px; }
 .tr-ans__f.is-ok { border-color: var(--green); background: var(--green-bg); }
 
+.tr-picks { display: inline-flex; gap: 8px; }
+.tr-pick { min-width: 64px; min-height: 42px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: var(--r-sm); background: #fff; color: var(--ink); font-size: 18px; font-weight: 650; cursor: pointer; }
+@media (hover: hover) { .tr-pick:hover { border-color: var(--brand-300); } }
+.tr-pick.is-ok { border-color: var(--green); background: var(--green-bg); color: var(--green-ink); }
+.tr-pick.is-no { border-color: var(--red); background: var(--red-bg); color: var(--red-ink); }
+
 /* Рядок під полем стоїть завжди: набране зʼявляється набраним, поруч — вирок, і нижче нічого не стрибає. */
 .tr-back { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 38px; margin-top: 4px; padding-left: 2px; font-size: 16px; }
 .tr-echo:empty { display: none; }
@@ -264,7 +270,7 @@ p.tr-text { margin: 0 0 16px; }
   .tr-leaf { min-height: 320px; padding: 20px 18px 48px; }
   .tr-leaf .tr-card__t { font-size: 23px; }
   .tr-fork { gap: 4px 16px; }
-  .tr-nav--leaf .btn { min-width: 0; }
+  .tr-nav--leaf .btn { flex: none; min-width: 0; }      /* вужчають крапки, а не напис на кнопці */
   .tr-item .tr-sheet { padding: 10px 14px 14px; }
   .tr-shelf__go { margin-left: 0; width: 100%; }
   .tr-shelf__go .btn { flex: 1 1 auto; }

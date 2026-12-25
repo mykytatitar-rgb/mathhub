@@ -134,9 +134,9 @@
   /* Проміжки довкола знаків у TeX ставить сам набірник, а MathFmt показує записане як є: «a-3=0» злипалось би.
      PIECE — шматки формули; показник чи індекс — одним шматком, у ньому проміжків не ставлять. */
   var PIECE = /\\(?:text|mathrm|textrm|mbox|operatorname|begin|end)\{[^{}]*\}|\\(?:left|right)\s*(?:\\[a-z]+|.)|\\[a-zA-Z]+|\\.|[\^_]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|\\[a-zA-Z]+|.)|<=|>=|!=|=>|->|\s+|./g;
-  var RELATION = /^(?:<=|>=|!=|=>|->|[=<>≤≥≠≈:]|\\(?:neq?|leq?|geq?|approx|equiv|in|notin|to|Rightarrow|Leftrightarrow|vdots))$/;
+  var RELATION = /^(?:<=|>=|!=|=>|->|[=<>≤≥≠≈:]|\\(?:neq?|leq?|geq?|approx|equiv|in|notin|mid|to|Rightarrow|Leftrightarrow|vdots))$/;
   var SIGN = /^(?:[-+−±·]|\\(?:cdot|pm|mp|times|div))$/;
-  var AHEAD = /^(?:[([{,;\/&|]|\\(?:begin|left).*|\\[ ,;:!\\]|\\q?quad)$/;                 // значення ще попереду: мінус далі — знак числа, а не дія
+  var AHEAD = /^(?:[([{,;\/&|]|\\\{|\\(?:begin|left).*|\\[ ,;:!\\]|\\q?quad)$/;                 // значення ще попереду: мінус далі — знак числа, а не дія
 
   /** Формула з повітрям: дія й рівність — із проміжками, знак числа — впритул, мінус — мінусом, а не дефісом. */
   function airy(tex) {
@@ -208,10 +208,10 @@
 
   /** Набране — набраним, щоб видно було, як його зрозуміли. Перелік — частинами: Plot читає лише один вираз. */
   function echo(typed) {
-    typed = both(typed);
+    typed = both(typed).replace(/(\/\s*\d+),(?=\S)/g, '$1, ');                              // 1/7,2/7 — два дроби: у знаменнику коми не буває
     if (!/[\/^*()√±]|sqrt/.test(typed)) return '';
-    return typed.split(/(;|,\s|[=<>≤≥]|\s(?:або|і|й|та)\s)/).map(function (s, i) {
-      if (i % 2) return /[;,]/.test(s) ? s.trim() + ' ' : ' ' + U.esc(s.trim()) + ' ';
+    return typed.split(/(;|,\s|[=<>≤≥{}]|\s(?:або|і|й|та)\s)/).map(function (s, i) {
+      if (i % 2) return /[{}]/.test(s) ? s : /[;,]/.test(s) ? s.trim() + ' ' : ' ' + U.esc(s.trim()) + ' ';
       var e = mixed(s) === s ? Plot.expr(Plot.plainTex(s)) : {};
       return e.f ? text('$' + Plot.show(e.tree) + '$') : Frac.html(s.trim());
     }).join('');
@@ -352,10 +352,19 @@
   var SAY = { ok: 'check', no: 'x', look: 'eye' };
   function sayHtml(v) { return v ? '<span class="tr-verdict is-' + v.r + '">' + icon(SAY[v.r] || 'info', 16) + U.esc(v.say) + '</span>' : ''; }
 
-  function answerHtml(x, arg, help) {
-    return '<div class="tr-ans"><input class="input tr-ans__f' + (right(x) ? ' is-ok' : '') + '" type="text" data-tr-f="' + arg + '" data-tr-k="f' + arg + '" value="' + U.esc(x.t) + '" placeholder="Відповідь" aria-label="Відповідь" ' +
-        'title="Наприклад: 3/4; −2, (x−1)(x+4), немає" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' +
-      btn('tr-check', arg, 'Перевірити', { cls: 'btn--soft', title: 'Enter' }) + help + '</div>' +
+  /** Одне з двох — кнопками: ∈ з клавіатури не набрати. Перша — ще й «поле», куди стає фокус. */
+  function picksHtml(of, x, arg) {
+    return '<span class="tr-picks" role="group" aria-label="Відповідь">' + of.map(function (s, i) {
+      var on = x.t === s;
+      return '<button class="tr-pick' + (on && x.v ? ' is-' + x.v.r : '') + '" data-act="tr-say" data-arg="' + arg + ':' + i + '"' + (i ? '' : ' data-tr-f="' + arg + '"') + ' data-tr-k="s' + arg + ':' + i + '" aria-pressed="' + on + '">' + s + '</button>';
+    }).join('') + '</span>';
+  }
+  function inputHtml(x, arg) {
+    return '<input class="input tr-ans__f' + (right(x) ? ' is-ok' : '') + '" type="text" data-tr-f="' + arg + '" data-tr-k="f' + arg + '" value="' + U.esc(x.t) + '" placeholder="Відповідь" aria-label="Відповідь" ' +
+        'title="Наприклад: 3/4; −2, (x−1)(x+4), немає" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' + btn('tr-check', arg, 'Перевірити', { cls: 'btn--soft', title: 'Enter' });
+  }
+  function answerHtml(x, arg, help, of) {
+    return '<div class="tr-ans">' + (of ? picksHtml(of, x, arg) : inputHtml(x, arg)) + help + '</div>' +
       '<div class="tr-back"><span class="tr-echo">' + echo(x.t) + '</span><span class="tr-say" role="status">' + sayHtml(x.v) + '</span></div>';      // як зрозуміли набране і що про нього скажемо
   }
 
@@ -399,7 +408,7 @@
     var x = Q.st.i[k], arg = Q.task.n + ':' + k, field = wants(Q, it), open = solutionHtml(Q, it, x, arg), help = helpHtml(Q, it, x, arg);
     return '<div class="tr-item' + (Q.st.on === k ? ' is-on' : '') + (field ? '' : ' tr-item--open') + '" data-tr-i="' + arg + '" tabindex="-1">' +
       (it.q ? '<div class="tr-item__q">' + (Q.task.i.length > 1 ? '<b>' + (k + 1) + ')</b> ' : '') + '<div>' + text(it.q) + '</div></div>' : '') +
-      (field ? answerHtml(x, arg, help) + open : open + help) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
+      (field ? answerHtml(x, arg, help, Trainer.choices(field)) + open : open + help) + (Q.ex && it.v ? showButton('ex' + Q.task.n) : '') + '</div>';
   }
 
   var HOW = [['ok', 'Сам', 'check'], ['hint', 'З підказкою', 'info'], ['no', 'Не вийшло', 'x']];
@@ -455,6 +464,14 @@
     repaint();
     lookAt(arg, x.v.r === 'look' ? '.tr-answer' : '.tr-back');
     if (right(x)) toField(Q, openItem(Q, at.k));
+  }
+
+  /** Обрали одне з двох: '1.1:0:1' — другу кнопку першого пункту. Схибили — друга вже не своя. */
+  function sayOne(at) {
+    var i = at.lastIndexOf(':'), arg = at.slice(0, i), p = itemOf(arg);
+    if (!right(p.x)) p.x.t = Trainer.choices(wants(p.Q, p.it))[at.slice(i + 1)];
+    check(arg);
+    if (p.x.v.r === 'no') p.Q.st.help = 1;
   }
 
   function field(Q, k) { return $('[data-tr-f="' + Q.task.n + ':' + k + '"]'); }
@@ -1196,6 +1213,7 @@
       if (route) { page.q = route.query; repaint(); }
     },
     'tr-check': check,
+    'tr-say': sayOne,
     'tr-hint': function (arg) { var at = itemOf(arg); at.Q.st.help = at.x.h = 1; take(at); repaint(); lookAt(arg, '.tr-hint'); },
     'tr-step': function (arg) { reveal(arg); },
     'tr-all': function (arg) { reveal(arg, true); },

@@ -18,7 +18,7 @@
      Відповідь із книжки → що порівнювати
      ============================================================ */
 
-  var NONE = /нема|не має|∅|жодн|не існує/i, ALL = /будь-?\s?як|усі|всі|довільн/i;
+  var NONE = /нема|не має|∅|varnothing|порожн|жодн|не існує/i, ALL = /будь-?\s?як|усі|всі|довільн/i;
   var PAIR = /\(([^();]+(?:;[^();]+)+)\)/g;
 
   /** Чистий рядок: без доларів і тонких проміжків, мінус звичайний. */
@@ -56,7 +56,7 @@
   }
 
   /** Названі числа: a = 3, b = −2 → { a: 3, b: −2 }; null — десь не «літера = число» чи літера двічі. */
-  var LATIN = { а: 'a', в: 'b', с: 'c', х: 'x', у: 'y', к: 'k', м: 'm' };
+  var LATIN = { а: 'a', в: 'b', с: 'c', х: 'x', у: 'y', к: 'k', м: 'm', е: 'e', о: 'o', р: 'p', т: 't', н: 'h', і: 'i' };
   function values(s) {
     var out = {}, bad = false;
     s.split(/;|,\s|\s(?:і|й|та|and)\s/i).forEach(function (part) {
@@ -72,26 +72,64 @@
     return m && !/\\[lg]e|[≤≥]/.test(s) && !/^\s*[a-z]\s*$/i.test(m[1]) ? m[2] : null;
   }
 
+  /** Множина в дужках: «A = {0, 1}» → «0, 1»; дужок немає — null. */
+  function inside(s) { var m = /^(?:[A-ZА-Я]\s*=\s*)?\\?\{(.*)\}$/.exec(s); return m ? m[1].replace(/\\$/, '').trim() : null; }
+  /** Множина в множині: {1} і {{1}} — різне, хоч число всередині те саме. */
+  var NESTED = /\\\{|(?:^|[;,])\s*\{/;
+  /** «Немає», ∅ і {} — порожня множина; а {∅} — ні: у ній один елемент. */
+  function isNone(s) { var set = inside(s); return set === null ? NONE.test(s) : !set; }
+  /** Відповідь одним словом: «немає» → none, «будь-яке» → all; інакше порожньо. */
+  function word(s) { return isNone(s) ? 'none' : ALL.test(s) ? 'all' : ''; }
+  /** Елементи-букви: байдуже, великі чи малі, українською чи латинкою. */
+  function letters(s) { return s.toLowerCase().split(/[;,\s]+/).filter(Boolean).map(function (w) { return w.replace(/./g, function (c) { return LATIN[c] || c; }); }); }
+
+  /** Вибір із двох: «так» чи «ні», ∈ чи ∉. */
+  function pick(s) {
+    var m = /^(?:так|ні)$/i.exec(s), n = /^[^а-яіїєґ]*\\(not)?in\s*(?:\\mathbb|[A-Z])/i.exec(s);
+    if (m) return { k: 'choice', v: s.toLowerCase(), of: ['так', 'ні'] };
+    return n ? { k: 'choice', v: n[1] ? '∉' : '∈', of: ['∈', '∉'] } : undefined;
+  }
+  /** Котре з двох набрали; '' — не прочитати. */
+  function picked(s) {
+    if (/∉|\\notin|^не\s*належ/i.test(s)) return '∉';
+    return /∈|\\in|^належ/i.test(s) ? '∈' : s.toLowerCase();
+  }
+
+  /* Як прочитати відповідь, по черзі: undefined — це не про неї, далі; null — порівнювати нічого. */
+  var READ = [
+    function (s) { return !s || /якщо|при /i.test(s) ? null : undefined; },
+    pick,
+    function (s) { return word(s) ? { k: word(s) } : undefined; },
+    function (s) { return /[а-яіїєґ]{3}/i.test(s.replace(/або/g, '')) || /\\in\s*[([]/.test(s) ? null : undefined; },
+    function (s) {
+      var set = inside(s), n = set && list(set);
+      return !set ? undefined : NESTED.test(set) ? null : n ? { k: 'set', v: n, b: 1 } : /[\\{}()]/.test(set) ? null : { k: 'items', v: letters(set) };
+    },
+    function (s) { var v = named(s) > 1 && values(s); return v ? { k: 'vals', v: v } : v === null ? null : undefined; },
+    function (s) { var p = points(s); return p ? { k: 'pts', v: p } : undefined; },
+    function (s, o) { var n = list(s); return n ? { k: 'set', v: n, look: o.look ? 1 : 0 } : undefined; },
+    function (s) { return sign(s) ? { k: 'sign', v: sign(s) } : undefined; },
+    function (s, o) {
+      var src = window.Plot.plainTex(bare(s));
+      return window.Plot.expr(src).f ? { k: 'expr', v: src, f: o.factor ? 1 : 0, look: o.look ? 1 : 0 } : null;
+    }
+  ];
+
   /**
-   * Відповідь із книжки → { k, v }: set — числа, pts — точки, vals — названі числа, none, all, sign — «більше чи менше», expr — вираз.
+   * Відповідь із книжки → { k, v }: set — числа (b — записані множиною), items — букви, pts — точки, vals — названі числа,
+   * choice — одне з двох (of), none, all, sign — «більше чи менше», expr — вираз.
    * null — порівнювати нічого (доведення, відповідь словами): тут людина судить сама.
    * o.factor — просили розкласти на множники: рівного мало, має бути добуток.
    * o.look — просили саме такий запис (сума квадратів, дріб): рівне ще треба звірити очима.
    */
   T.expect = function (answer, o) {
-    var s = flat(answer), words = /[а-яіїєґ]{3}/i.test(s.replace(/або/g, ''));
-    if (!s || /якщо|при /i.test(s)) return null;
-    if (NONE.test(s)) return { k: 'none' };
-    if (ALL.test(s)) return { k: 'all' };
-    if (words) return null;
-    if (named(s) > 1) return values(s) ? { k: 'vals', v: values(s) } : null;
-    var p = points(s), n = p ? null : list(s);
-    if (p) return { k: 'pts', v: p };
-    if (n) return { k: 'set', v: n, look: o && o.look ? 1 : 0 };
-    if (sign(s)) return { k: 'sign', v: sign(s) };
-    var e = window.Plot.expr(window.Plot.plainTex(bare(s)));
-    return e.f ? { k: 'expr', v: window.Plot.plainTex(bare(s)), f: o && o.factor ? 1 : 0, look: o && o.look ? 1 : 0 } : null;
+    var s = flat(answer), r;
+    READ.some(function (read) { r = read(s, o || {}); return r !== undefined; });
+    return r;
   };
+
+  /** Між чим вибирати, коли відповідь — одне з двох; інакше null. */
+  T.choices = function (c) { return (c && c.of) || null; };
 
   /** Чого чекати від цього пункту задачі: число, добуток чи саме такий запис. */
   T.wants = function (task, it) {
@@ -145,16 +183,28 @@
     return wrong ? NO : left ? not('part', 'Правильно, але це ще не всі') : OK;
   }
 
+  /** Перелік чисел, набраний так. */
+  function numbers(c, s) {
+    var got = list(s);
+    if (!got) return unread(c.b && '{1, 2, 3}');
+    var R = matchAll(c.v, got, function (w, g) { return close(w, g, 1e-9); });
+    return R === NO && matchAll(c.v, got, function (w, g) { return close(w, g, 6e-3); }) === OK
+      ? not('near', 'Близько — а потрібна точна відповідь') : R;
+  }
+  var RANK = ['bad', 'no', 'near', 'part', 'ok'];
+
   var JUDGE = {
     none: function () { return NO; },
     all: function () { return NO; },
+    choice: function (c, s) { var got = picked(s); return got === c.v ? OK : c.of.indexOf(got) >= 0 ? NO : unread(c.of.join(' або ')); },
+    /* У множині «0,1» — чи то 0,1, чи то 0 і 1: беремо те читання, що ближче до правди. */
     set: function (c, s) {
-      var got = list(s);
-      if (!got) return unread();
-      var R = matchAll(c.v, got, function (w, g) { return close(w, g, 1e-9); });
-      return R === NO && matchAll(c.v, got, function (w, g) { return close(w, g, 6e-3); }) === OK
-        ? not('near', 'Близько — а потрібна точна відповідь') : R;
+      var t = inside(s) || s;
+      if (NESTED.test(t)) return NO;
+      var R = numbers(c, t), split = c.b ? numbers(c, t.replace(/,(?=\S)/g, ';')) : R;
+      return RANK.indexOf(split.r) > RANK.indexOf(R.r) ? split : R;
     },
+    items: function (c, s) { return matchAll(c.v, letters(inside(s) || s), function (w, g) { return w === g; }); },
     pts: function (c, s) {
       var got = points(s) || points('(' + s.replace(/,\s/g, ';') + ')');
       return got ? matchAll(c.v, got, function (w, g) { return w.length === g.length && w.every(function (x, i) { return close(x, g[i], 1e-9); }); }) : unread('(3; −2)');
@@ -182,8 +232,8 @@
   T.check = function (c, typed) {
     var s = flat(typed);
     if (!s) return unread();
-    var none = NONE.test(s), all = !none && ALL.test(s);
-    if (none || all) return c.k === (none ? 'none' : 'all') ? OK : NO;
+    var w = word(s);
+    if (w) return c.k === w ? OK : NO;
     var R = JUDGE[c.k](c, s);
     return c.look && (R === OK || R.r === 'form') ? not('look', 'Рівне. Чи саме такий запис просили — звірте з відповіддю') : R;
   };

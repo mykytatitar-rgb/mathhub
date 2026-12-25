@@ -373,6 +373,31 @@ scenario('Задача: правильно, частково, неправиль
   same([t.win.location.hash, t.went.slice(-1)[0][1]], ['#/trainer/a8/1/1.2', true], 'ще раз Enter — до наступної, і «Назад» поверне до списку, а не по всіх задачах');
 });
 
+scenario('Відповідь — одне з двох: кнопки замість поля', async function () {
+  var P = Object.assign({}, POINT, { ts: [{ n: '1.1', l: 1, q: 'Чи правильно?', i: [{ q: '$5\\ast\\mathbb{N}$, $\\{x\\mid x>1\\}$, $\\{-2, -1\\}$', s: ['Натуральне.'], a: '$5\\in\\mathbb{N}$' }, { q: '$2<1$', s: ['Ні.'], a: 'ні' }, { q: '$x-1=2$', a: '$x=3$' }] }, num('1.2', 1, '7')] });
+  function picks(k) { return t.all('[data-tr-i]')[k].querySelectorAll('.tr-pick').map(function (b) { return b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '!' : ''); }); }
+  var t = await start({ bank: { 'a8/1': P } }).open('#/trainer/a8/1/1.1');
+  ok(/5 ?∗ ?ℕ, \{x ∣ x > 1\}, \{−2, −1\}/.test(t.text('.tr-item__q')), 'умова набрана, риска «такі, що» — з проміжками: ' + t.text('.tr-item__q'));
+  same([picks(0), picks(1), t.all('.tr-ans__f').length, t.see('Перевірити') && t.all('[data-act="tr-check"]').length], [['∈', '∉'], ['так', 'ні'], 1, 1], 'знак ∈ з клавіатури не набрати — його обирають; поле лише там, де відповідь пишуть');
+  ok(t.focused() === t.all('.tr-pick')[0], 'фокус — на першій кнопці');
+  await t.press('∈');
+  ok(/Правильно/.test(t.all('.tr-say')[0].textContent) && picks(0)[0] === '∈!' && t.focused() === t.all('.tr-pick')[2], 'натиснули — одразу вирок, фокус у наступному пункті');
+  await t.press('ні');
+  ok(t.focused() === t.field(0), 'далі — поле');
+  t.type(0, '{1/7,2/7, 1,5}');
+  same([t.all('.tr-echo')[2].querySelectorAll('.mf-frac').length, t.all('.tr-echo')[2].textContent.replace(/\s+/g, ' ').trim()], [2, '{17, 27, 1,5}'], 'множина з дробів через кому без проміжків — окремі дроби, а не вежа з одного');
+  t.type(0, '{√2, -1/2, x^2}');
+  same(t.all('.tr-echo')[2].textContent.replace(/\s+/g, ' ').trim(), '{√2, −12, x²}', 'корінь і степінь біля самої дужки — теж набрані');
+  await t.press('∉');
+  await t.answer(0, '3');
+  same([t.how(), picks(0)], ['Сам', ['∈!', '∉']], 'усе з першого разу — «сам»; правильне вже не перебити');
+  t = await start({ bank: { 'a8/1': P } }).open('#/trainer/a8/1/1.1');
+  await t.press('∉');
+  ok(/Не збігається/.test(t.all('.tr-say')[0].textContent) && picks(0)[1] === '∉!' && t.all('.tr-pick.is-no').length === 1, 'не те — видно, що обрали, і червоне лише воно');
+  await t.press('∈'); await t.press('ні'); await t.answer(0, '3');
+  same(t.how(), 'З підказкою', 'з двох помилились — друга вже не вгадана самим');
+});
+
 scenario('Дивились підказку чи крок — «з підказкою»; людина вирішує сама', async function () {
   var t = await start().open('#/trainer/a8/1/1.3');
   await t.press('Підказка');

@@ -13,6 +13,8 @@
      & a=0 → немає             рівняння з параметром: корені при a = 0
      & x=4 → не корінь         у кроках про нього мова, але він сторонній
      &! every(1, 50, n => (n**3n - n) % 6n === 0n)      перевірка кодом
+     &! finds(-50, 50, n => n * n < 9n)                 цілі, що підходять, — саме ті, що у відповіді
+     &! is([...'око'])   &! yes(1 === 2)                відповідь — ці елементи; відповідь — «так» чи «ні» (∈ чи ∉)
      &- звірено з книжкою      людина глянула сама
    Нічого не вдалось — задача потрапляє в «глянути самому». */
 'use strict';
@@ -115,8 +117,9 @@ function split(s, seps) {
 
 /** «A = B < C» → [{ a, op, b }, …]; саме «A» → { a }. Не прочитати — { junk }. */
 var VALUE = /(?:^|[^A-Za-z\\])(?:[fgh]\s*(?:\\left)?\(|[A-Z]\(x\))/;      // f(3), S(x) — значення функції, а не добуток: рахувати нічого
+var SETS = /\\(?:varnothing|mathbb|mid|[{}]|(?:not)?in(?![a-z]))|^\s*[A-Z]\s*=\s*[A-Z]\s*$/;                  // A = B, x ∈ ℕ, {1, 2} — про множини, а не про числа
 function chain(src) {
-  if (VALUE.test(src)) return [{ junk: src }];
+  if (VALUE.test(src) || SETS.test(src)) return [{ junk: src }];
   var read = function (p) { return Plot.expr(Plot.plainTex(p.replace(/_([0-9a-z])/gi, '_{$1}'))); };      // у TeX номер без дужок — один знак
   var ops = src.match(/[=<>≤≥≠≈]/g) || [], parts = src.split(/[=<>≤≥≠≈]/).map(read);
   if (parts.some(function (p) { return !p.f; })) return [{ junk: src }];
@@ -400,10 +403,19 @@ function byValue(R, want, N, say, answer) {
   if (h === false) say('відповідь не дорівнює виразу умови');
   return h !== null;
 }
-function byCode(N, say) {
+/** Те, що звіряє код із самою відповіддю want: елементи множини й вибір із двох. */
+function answered(want) {
+  function is(list) { return Trainer.check(want, '{' + Array.from(list, String).join('; ') + '}').r === 'ok'; }
+  return {
+    is: is, yes: function (b) { return want.v === want.of[b ? 0 : 1]; },
+    finds: function (a, b, fn) { var out = []; TOOLS.every(a, b, function (n) { if (fn(n)) out.push(n); return true; }); return is(out); }
+  };
+}
+function byCode(N, want, say) {
+  var tools = Object.assign({}, TOOLS, answered(want));
   N.js.forEach(function (code) {
     var r;
-    try { r = vm.runInNewContext(code, TOOLS); } catch (e) { r = e.message; }
+    try { r = vm.runInNewContext(code, tools); } catch (e) { r = e.message; }
     if (r !== true) say('перевірка кодом: ' + code + ' → ' + r);
   });
   return N.js.length > 0;
@@ -498,7 +510,7 @@ function checkItem(task, it) {
   var q = (task.q || '') + ' ' + (it.q || ''), R = reading(q), N = notes(it.ck), ask = Trainer.wants(task, it), want = R.none ? { k: 'none' } : ask, bad = [];
   var say = function (m) { bad.push(m); };
   // явна перевірка кодом замінює здогад, про що питали: «якою цифрою закінчується» — не «чому дорівнює»
-  var seen = N.js.length ? [byCode(N, say)] : [byRoots, byPairs, byNames, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); });
+  var seen = N.js.length ? [byCode(N, want, say)] : [byRoots, byPairs, byNames, byNumbers, byIdentity, bySign, byValue].map(function (by) { return by(R, want, N, say, it.a); });
   judged(ask, it.a, say);
   var S = {
     only: N.only, free: N.seen, envs: grounds(R, want, N, it.a),

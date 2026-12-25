@@ -428,6 +428,7 @@
 
     if (window.Board) window.Board.imageSource = cabinetImageSource;
     var lessonId = S.boardOf(visitId);
+    S.sortBook(lessonId);
     var board = S.ensureBoard(lessonId);
     var engine = new window.Board(canvas, {
       onChange: function () { markDirty(); refreshUndo(); refreshEmpty(); scheduleThumb(); updateSelBar(); stLogSoon(); syncPanels(); },

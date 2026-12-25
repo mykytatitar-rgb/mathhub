@@ -297,6 +297,24 @@ scenario('Формули — з повітрям: дія відбита пром
   same(t.all('li').map(function (l) { return l.textContent; }), list.map(function (p) { return p[1]; }), 'кожна — як у підручнику');
 });
 
+/* 25.12: «якщо якась задача на дошці, то щоб було тут це підмічено синім кольором». */
+scenario('Задачі: що вже на дошці — видно в сітці', async function () {
+  var t = start();
+  t.S.trainerMark('a8.1', '1.2', 'ok');
+  function blue() { return t.all('.tr-cell.on-desk').map(function (c) { return c.getAttribute('aria-label'); }); }
+  await t.open('#/trainer/a8/1/tasks');
+  same([blue(), t.S.deskItems().length, /на дошці/.test(t.text('.tr-legend'))], [[], 0, false], 'дошки книжки ще немає — нічого не підмічено, і нової справи від цього не зʼявилось');
+  await t.open('#/trainer/a8/1/1.1'); await t.press('На дошку');
+  await t.open('#/trainer/a8/1/1.2'); await t.press('На дошку');
+  await t.open('#/trainer/a8/1/tasks');
+  same(blue(), ['1.1, рівень 1, на дошці, не бралась', '1.2, рівень 1, на дошці, сам'], 'обидві підмічено, і «сам» лишилось');
+  ok(/на дошці 2/.test(t.text('.tr-legend')), 'і під сіткою: ' + t.text('.tr-legend'));
+  var b = t.S.getBoard(t.S.deskItems()[0].id);
+  b.slides.shift();
+  await t.open('#/trainer/a8/1/tasks');
+  same(blue().length, 1, 'слайд видалили — позначка зникла');
+});
+
 scenario('Приклади: кроки по одному', async function () {
   var t = await start().open('#/trainer/a8/1/examples');
   same(t.steps().length, 0, 'спершу — лише умова');

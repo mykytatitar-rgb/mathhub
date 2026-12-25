@@ -163,7 +163,11 @@ p.tr-text { margin: 0 0 16px; }
 .tr-cell.is-ok { background: var(--green-bg); border-color: var(--green-bg); }
 .tr-cell.is-hint { background: var(--amber-bg); border-color: var(--amber-bg); }
 .tr-cell.is-no { background: var(--red-bg); border-color: var(--red-bg); }
-@media (hover: hover) { .tr-cell:hover { border-color: var(--brand-300); } }
+/* вже на дошці книжки — синє; «сам / з підказкою / не вийшло» лишає свій фон */
+.tr-cell.on-desk { border: 2px solid #2563EB; padding: 5px 9px; }
+.tr-cell.on-desk.is-new { background: #DBE8FE; }
+.on-desk .tr-cell__n, .tr-legend .on-desk { color: #1D4ED8; }
+@media (hover: hover) { .tr-cell:not(.on-desk):hover { border-color: var(--brand-300); } }
 .tr-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 16px; font-size: 14px; }
 .tr-legend span { display: inline-flex; align-items: center; gap: 6px; }
 

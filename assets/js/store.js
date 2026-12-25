@@ -2511,6 +2511,29 @@
     });
   };
 
+  /** «1.10», «1.10 — копія» → [1, 10]; null — слайд не задачі. */
+  function taskNo(title) { var m = /^(\d+)\.(\d+)(?!\d)/.exec(title || ''); return m && [Number(m[1]), Number(m[2])]; }
+  function byTaskNo(a, b) { return a.no[0] - b.no[0] || a.no[1] - b.no[1]; }
+  /** Слайди за номерами задач, урок і домашнє — кожен у своєму рядку. Слайд без номера йде слідом за тим, після якого стоїть. */
+  S.inTaskOrder = function (slides) {
+    var row = {};
+    slides.forEach(function (s) {
+      var kind = S.slideKind(s), list = row[kind] = row[kind] || [], no = taskNo(s.title);
+      if (no || !list.length) list.push({ no: no || [0, 0], s: [] });
+      list[list.length - 1].s.push(s);
+    });
+    Object.keys(row).forEach(function (k) { row[k] = [].concat.apply([], row[k].sort(byTaskNo).map(function (g) { return g.s; })); });
+    return slides.map(function (s) { return row[S.slideKind(s)].shift(); });
+  };
+
+  /** Дошку книжки з тренажера — за номерами задач; дошки уроків і свої справи не чіпаємо. */
+  S.sortBook = function (id) {
+    var d = S.get('desk', id), b = d && d.book && S.getBoard(id), next = b && S.inTaskOrder(b.slides);
+    if (!b || next.every(function (s, i) { return s === b.slides[i]; })) return;
+    b.slides = next;
+    S.saveBoard(b);
+  };
+
   /** Дошка справи разом із самою справою — щоб не лишалося сиріт. */
   S.removeDeskItem = function (id) {
     var b = db.boards.filter(function (x) { return x.lessonId === id; })[0];

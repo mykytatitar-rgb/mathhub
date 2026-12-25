@@ -210,6 +210,17 @@ scenario('Дві вкладки й інший пристрій', async function 
   same([A.S.trainerRec('a8.1'), srv['trainer/a8.1'].deleted], [null, true], 'зняте там — зникло й тут');
 });
 
+scenario('Слайди книжки — за номерами задач', async function () {
+  var S = tab({}).S;
+  function sl(t, kind) { return { title: t, kind: kind || 'lesson' }; }
+  function order(list) { return S.inTaskOrder(list).map(function (s) { return s.title; }); }
+  var three = [sl('1.10'), sl('1.1'), sl('1.84'), sl('1.9')];
+  same([order(three), three[0].title], [['1.1', '1.9', '1.10', '1.84'], '1.10'], 'номер, а не рядок: 1.9 перед 1.10; сам список не чіпаємо');
+  same(order([sl('10.1'), sl('2.5'), sl('2.5 — копія'), sl('2.4')]), ['2.4', '2.5', '2.5 — копія', '10.1'], 'теми теж за номером, копія — за своєю задачею');
+  same(order([sl('Вступ'), sl('1.7'), sl('чернетка'), sl(''), sl('1.2')]), ['Вступ', '1.2', '1.7', 'чернетка', ''], 'свої слайди йдуть слідом за задачею, біля якої стоять');
+  same(order([sl('1.7'), sl('1.9', 'hw'), sl('1.2'), sl('1.3', 'hw')]), ['1.2', '1.3', '1.7', '1.9'], 'урок і домашнє — кожен у своєму рядку');
+});
+
 list.reduce(function (p, s) {
   return p.then(function () { console.log('\n• ' + s.name); return s.fn(); }).catch(function (e) { fails++; console.log('  ✗ впало: ' + (e && e.stack || e)); });
 }, Promise.resolve()).then(function () {

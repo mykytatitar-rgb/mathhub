@@ -382,4 +382,33 @@ scenario('Подивились і поправили давню дошку — �
   w.leave();
 });
 
+/* 25.12: «щоб тут було автоматичне сортування за номерами завдань» — задачі
+   з тренажера лягають слайдами в тому порядку, як їх брали. */
+scenario('Дошка книжки: слайди — за номерами задач, на кожному пристрої', async function () {
+  var w = world(), book = w.S.add('desk', { title: 'Мерзляк. Алгебра 8', book: 'a8' }).id, own = w.S.add('desk', { title: 'Своє' }).id;
+  function lay(id) {
+    var b = w.S.ensureBoard(id);
+    b.slides = ['1.10', '1.1', '1.84'].map(function (t) { var s = w.S.newSlide(t); s.items = [{ id: 'it' + t, t: 'x', p: [1, 1], v: t }]; return s; });
+    w.S.saveBoard(b);
+    return b.slides[2].id;
+  }
+  function titles(id) { return w.S.getBoard(id).slides.map(function (s) { return s.title; }).join(' '); }
+  var last = lay(book); lay(own);
+  w.S.rememberSlide(book, last);
+  w.open(book);
+  same(titles(book), '1.1 1.10 1.84', 'відкрили — уже за номерами');
+  same(w.S.getBoard(book).slides[w.S.boardStart(book)].id, last, 'і на тому слайді, де були');
+  await w.wait(MINUTE);
+  same(titles(book), '1.1 1.10 1.84', 'обмін із сервером порядку не повертає');
+  w.leave();
+  var at = w.S.getBoard(book).updatedAt;
+  await w.wait(MINUTE);
+  w.open(book);
+  same(w.S.getBoard(book).updatedAt, at, 'вже впорядковане вдруге не переписуємо');
+  w.leave();
+  w.open(own);
+  same(titles(own), '1.10 1.1 1.84', 'своя справа — не книжка: порядок ваш');
+  w.leave();
+});
+
 T.run();

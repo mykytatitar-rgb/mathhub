@@ -643,8 +643,15 @@
 
   var STATE = { ok: 'сам', hint: 'з підказкою', no: 'не вийшло', '': 'не бралась' };
 
-  function cellHtml(W, x, how) {
-    return '<a class="tr-cell is-' + (how || 'new') + '" href="' + url(W, x.n) + '" aria-label="' + [x.n, 'рівень ' + x.l].concat(x.key ? 'ключова' : [], STATE[how]).join(', ') + '">' +
+  /** Задачі книжки, що вже на її дошці: { номер: слайд }. */
+  function laid(b) {
+    var d = find(S.deskItems(), 'book', b.id), board = d && S.getBoard(d.id), out = {};
+    if (board) board.slides.forEach(function (s) { if (s.title) out[s.title] = s; });
+    return out;
+  }
+
+  function cellHtml(W, x, how, on) {
+    return '<a class="tr-cell is-' + (how || 'new') + (on ? ' on-desk' : '') + '" href="' + url(W, x.n) + '" aria-label="' + [x.n, 'рівень ' + x.l].concat(x.key ? 'ключова' : [], on ? 'на дошці' : [], STATE[how]).join(', ') + '">' +
       '<span class="tr-cell__n">' + U.esc(x.n) + '</span>' + level(x.l) + (x.key ? icon('key', 13) : '') + (how ? '<span class="tr-cell__s">' + icon(find(HOW, 0, how)[2], 12) + '</span>' : '') + '</a>';
   }
 
@@ -663,10 +670,10 @@
   }
 
   function gridHtml(W, P) {
-    var t = marks(W.id), st = Trainer.stat({ t: t }), list = P.ts.filter(function (x) { return fits(x, t); });
+    var t = marks(W.id), st = Trainer.stat({ t: t }), list = P.ts.filter(function (x) { return fits(x, t); }), on = laid(W.b), put = P.ts.filter(function (x) { return on[x.n]; }).length;
     return '<section class="card tr-card">' + chipsHtml(P, st.no) +
-      (list.length ? '<div class="tr-grid">' + list.map(function (x) { return cellHtml(W, x, howOf(t, x.n)); }).join('') + '</div>' : '<p class="tr-text">Таких задач немає.</p>') +
-      '<div class="tr-legend">' + HOW.map(function (h) { return '<span class="is-' + h[0] + '">' + icon(h[2], 13) + STATE[h[0]] + ' ' + st[h[0]] + '</span>'; }).join('') + '<span>не бралась ' + (P.ts.length - st.seen) + '</span></div></section>' +
+      (list.length ? '<div class="tr-grid">' + list.map(function (x) { return cellHtml(W, x, howOf(t, x.n), on[x.n]); }).join('') + '</div>' : '<p class="tr-text">Таких задач немає.</p>') +
+      '<div class="tr-legend">' + HOW.map(function (h) { return '<span class="is-' + h[0] + '">' + icon(h[2], 13) + STATE[h[0]] + ' ' + st[h[0]] + '</span>'; }).join('') + '<span>не бралась ' + (P.ts.length - st.seen) + '</span>' + (put ? '<span class="on-desk">' + icon('board', 14) + 'на дошці ' + put + '</span>' : '') + '</div></section>' +
       (W.p.full ? '' : wantButton(W.id, 'Напиши пояснення до цього'));
   }
 

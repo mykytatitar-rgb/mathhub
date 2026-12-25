@@ -5554,15 +5554,6 @@
       return;
     }
 
-    if (this.tool === 'plane') {
-      this.snapshot();
-      this.draft = { t: 'f', id: uid('pl'), c: this.color, w: this.width,
-                     ex: 'x^2', xa: -3, xb: 5, ya: -2, yb: 8,
-                     p1: 0.5, p2: 2, sec: 1, tan: 0, hlab: 1, quot: 1,
-                     a: [round(w.x), round(w.y), round(w.x), round(w.y)] };
-      return;
-    }
-
     if (this.tool === 'numline') {
       this.snapshot();
       this.draft = { t: 'n', id: uid('nl'), c: this.color, w: this.width,

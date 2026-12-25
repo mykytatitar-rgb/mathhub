@@ -32,7 +32,6 @@
     { id: 'arrow',   icon: 'arrowRight', label: 'Стрілка (A)',      opts: 'stroke', group: 'geo' },
     { id: 'solid',   icon: 'cube3d',     label: 'Стереометрія (J)', opts: 'solid', group: 'geo' },
 
-    { id: 'plane',   icon: 'axes',       label: 'Координатна площина (K)', opts: 'stroke', group: 'alg' },
     { id: 'numline', icon: 'ruler',      label: 'Числова вісь (N)', opts: 'stroke', group: 'alg' },
 
     // показати, а не написати: точка з хвостиком, що згасає; учень бачить її в себе
@@ -42,7 +41,7 @@
 
   var GROUPS = [
     { id: 'geo', icon: 'shapes', label: 'Геометрія' },
-    { id: 'alg', icon: 'axes',   label: 'Алгебра' }
+    { id: 'alg', icon: 'trig',   label: 'Алгебра' }
   ];
 
   function toolsOf(gid) {
@@ -5352,10 +5351,10 @@
     if (e.altKey) return;
 
     var map = { v: 'select', p: 'pen', e: 'eraser', t: 'text', s: 'shape',
-                l: 'line', a: 'arrow', n: 'numline', k: 'plane', j: 'solid', o: 'point', c: 'link', h: 'hand',
+                l: 'line', a: 'arrow', n: 'numline', j: 'solid', o: 'point', c: 'link', h: 'hand',
                 u: 'arc', z: 'laser' };
     var kk = letterOf(e);
-    if (kk === 'g') { e.preventDefault(); columnToggle('graph'); return; }
+    if (kk === 'g' || kk === 'k') { e.preventDefault(); columnToggle('graph'); return; }      // K — колишня «Координатна площина»
     if (kk === 'f') { e.preventDefault(); columnToggle('figure'); return; }
     if (map[kk]) { e.preventDefault(); setTool(map[kk]); return; }
     if (kk === 'r') { e.preventDefault(); eng.setShape('rect'); renderOpts(); return; }

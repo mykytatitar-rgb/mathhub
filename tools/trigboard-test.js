@@ -279,6 +279,16 @@ scenario('Сторінка без модуля — порожнє місце, а
   same([d.b.addTrig(), Math.round(it.a[0]) > 60, d.w.screen.Board.bakePrimitives(it).length].join(), ',true,0', 'малюнок лише переноситься');
 });
 
+/* 25.12: «координатна площина тут себе задублювоє, ось цю прибери». */
+scenario('Координатна площина в інструментах одна — «Графік»', function () {
+  var w = T.world(), les = w.lesson(w.student('Мусаед'), '2026-12-13T19:00:00', {}), html = w.V.board(les);
+  same([/data-act="board-graph"/.test(html), /data-tool="plane"|Координатна площина/.test(html)].join(), 'true,false', '«Графік» є, другої площини немає');
+  same(['numline', 'board-trig', 'board-iv'].map(function (x) { return html.indexOf('"' + x + '"') >= 0; }).join(), 'true,true,true', 'решта «Алгебри» на місці');
+  var d = desk(), was = d.graph.hidden;
+  d.w.key('KeyK', 'л');
+  same([d.b.tool === 'plane', was, d.graph.hidden].join(), 'false,true,false', 'клавіша K відкриває те саме, що й G');
+});
+
 scenario('Панель: функції, графік, підписи — кнопками', async function () {
   var d = desk(), it = d.put(), a = it.a.slice();
   same(d.on(), 'sin Графік Кути π Значення', 'ввімкнено — те, що на дошці');

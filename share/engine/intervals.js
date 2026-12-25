@@ -66,14 +66,19 @@
 
   function ordered(xs) { return xs.filter(isFinite).sort(function (a, b) { return a - b; }).filter(function (x, i, all) { return !i || !near(all[i - 1], x); }); }
 
+  // де пробувати на проміжку: рівномірно, а біля країв — ще й зовсім поруч (8√(x + 3) = 1 — за 1/64 від краю)
+  var TRIES = [0.001, 0.003, 0.01];
+  for (var i = 1; i < 40; i++) TRIES.push(i / 40);
+  TRIES.push(0.99, 0.997, 0.999);
+
   /** Перевірка пробами: де між a і b стан усе-таки міняється (|x| − x: далі самі нулі), — точки. */
   function missed(state, a, b) {
     var out = [], was = null;
-    for (var i = 1; i < 40; i++) {
-      var x = inner(a, b, i / 40), now = state(x);
+    TRIES.forEach(function (t) {
+      var x = inner(a, b, t), now = state(x);
       if (was && was.s !== now) out.push(border(state, was.x, x, was.s));
       was = { x: x, s: now };
-    }
+    });
     return out;
   }
   function inner(a, b, t) {

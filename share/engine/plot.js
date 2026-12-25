@@ -118,6 +118,9 @@
   // основа логарифма без дужок: log₂x, log_2 x, log_0,5(x), log_a b, log_|x|(…)
   var BASE = /log\s*(?:([₀-₉]+)|_\s*(\d+(?:[.,]\d+)?|[a-zα-ω]|\|[^|]*\|))/gi;
 
+  // основа впритул і далі аргумент: log5(x), log7 x; а log5x — це lg 5x. 2, 3 і 10 — готові функції
+  var BASE_NEAR = /log(?!(?:2|3|10)\D)(\d+(?:[.,]\d+)?)(?=\s*\(|\s+[\da-zα-ω√])/gi;
+
   /** Формула однаковими знаками: крапка в числі, «*», «/», «-», показники — «^», основа логарифма — в дужках. */
   function clean(src, any) {
     var s = src.replace(/[хХ]/g, 'x').replace(/[уУ]/g, 'y');      // українська розкладка
@@ -126,6 +129,7 @@
       .replace(/\{/g, '(').replace(/\}/g, ')')
       // поки пропуски ще є: «log_2 x» без них — «log_2x»
       .replace(/(^|[^a-z])([ac])\s+(?=sin|cos|tan|tg)/gi, '$1$2*')         // «a sin x» — добуток, а не asin
+      .replace(BASE_NEAR, 'log_($1)').replace(/[º˚]/g, '°')
       .replace(BASE, function (_, low, b) { return 'log_(' + (low ? plainDigits(low) : b) + ')'; })
       .replace(/[⁰¹²³⁴-⁹ⁿ⁻⁺]+/g, raised).replace(/√/g, 'sqrt').replace(/∛/g, 'cbrt')
       .replace(/,/g, '.')          // кома як десяткова крапка
@@ -138,6 +142,7 @@
   function readNumber(s, i) {
     var m = /^[0-9.]+/.exec(s.slice(i));
     if (m && !isFinite(Number(m[0]))) throw new Error('Незрозуміле число «' + m[0] + '»');
+    if (m && s.charAt(i + m[0].length) === '°') return { n: m[0].length + 1, tok: { t: 'num', v: Number(m[0]) * Math.PI / 180, s: m[0].replace('.', ',') + '°' } };
     return m && { n: m[0].length, tok: { t: 'num', v: Number(m[0]) } };
   }
 
@@ -325,7 +330,7 @@
   /** Назва з аргументом: sin 2x, а sin(x + 1) — у дужках. up — показник: sin² x. */
   function applied(w, arg, up) {
     var s = P.show(arg);
-    return w + (up || '') + (/^[\dA-Za-zα-ω,₀-₉⁰¹²³⁴-⁹⁻]+$/.test(s) ? ' ' + s : '(' + s + ')');
+    return w + (up || '') + (/^[\dA-Za-zα-ω,°₀-₉⁰¹²³⁴-⁹⁻]+$/.test(s) ? ' ' + s : '(' + s + ')');
   }
 
   /** Чи закінчується аргументом без дужок: далі множник пишуть через крапку, інакше він теж став би аргументом. */

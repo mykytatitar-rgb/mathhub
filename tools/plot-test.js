@@ -149,6 +149,11 @@ ok(Math.abs(pi - Math.PI / 2) < 1e-10 && Math.abs(tg - Math.PI / 2) < 1e-10, 'і
 var t0 = Date.now(); for (var w0 = 0; w0 < 20; w0++) Plot.asymptotes(Plot.compile('tg x + 1/(x-1)').f, -7 - w0, 7);
 ok((Date.now() - t0) / 20 < 60, 'швидко: ' + Math.round((Date.now() - t0) / 20) + ' мс на функцію');
 
+console.log('• Основа одразу після log і градуси');
+val('log5(x)', 25, 2); val('log0,5(x)', 8, -3); val('log7 x', 49, 2); val('log(5x)', 20, 2); val('log 5x', 20, 2); val('log5x', 20, 2); val('log2(x)', 8, 3); val('log 5 (x)', 20, 2);
+val('sin 30°', 0, 0.5); val('x·cos(60°)', 4, 2); val('tg 45º', 0, 1); val('sin(x + 90°)', 0, 1);
+show('log5(x)', 'log_{5} x'); show('sin 30°', 'sin 30°'); show('sin(22,5°)', 'sin 22,5°'); show('2sin 30°*3', '2 sin 30°·3');
+
 console.log('• Сума прямокутників');
 function rs(k) { return Plot.riemann(Plot.compile('x^2').f, 0, 2, 4, k); }
 ok(near(rs('l').sum, 1.75) && near(rs('r').sum, 3.75) && near(rs('m').sum, 2.625), 'x² від 0 до 2, чотири: ліві 1,75, праві 3,75, середні 2,625');

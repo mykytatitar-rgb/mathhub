@@ -68,5 +68,8 @@ var P = { ts: [{ n: '1.1' }, { n: '1.2', home: 1 }, { n: '1.3' }, { n: '1.4' }, 
 same([T.next(P, { t: r }), T.next(P, null), T.next({ ts: [{ n: '1.1' }] }, { t: r })], ['1.4', '1.1', null], 'далі — перша, якої ще не брали');
 same(['1.1', '1.2', '1.3', '1.4', '1.5'].map(function (n) { return T.twin(P, n); }), ['1.2', '1.1', null, '1.5', '1.4'], 'схожа задача: класна й домашня — пара');
 
+same(['$x>1$', '$1<x\\le 7$', '$-3<x<1$', '$x\\ge 2$'].map(function (a) { return T.expect(a); }), [null, null, null, null], 'проміжок — не «більше чи менше»: судить людина');
+same(T.expect('$2^{5}<3^{4}$').k, 'sign', 'порівняння двох чисел — так');
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

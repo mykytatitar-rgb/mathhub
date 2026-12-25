@@ -55,7 +55,11 @@
     return out.length && !out.some(function (p) { return p.some(isNaN); }) ? out : null;
   }
 
-  function sign(s) { var m = /^[^<>]*([<>])[^<>]*$/.exec(s); return m && m[1]; }
+  /** Порівняння двох чисел чи виразів; «x > 1», «1 < x ≤ 7» — проміжок, а не порівняння. */
+  function sign(s) {
+    var m = /^([^<>]*)([<>])([^<>]*)$/.exec(s);
+    return m && !/\\[lg]e|[≤≥]/.test(s) && !/^\s*[a-z]\s*$/i.test(m[1]) ? m[2] : null;
+  }
 
   /**
    * Відповідь із книжки → { k, v }: set — числа, pts — точки, none, all, sign — «більше чи менше», expr — вираз.

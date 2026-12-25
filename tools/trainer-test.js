@@ -87,7 +87,21 @@ same([T.next(P, { t: r }), T.next(P, null), T.next({ ts: [{ n: '1.1' }] }, { t: 
 same(['1.1', '1.2', '1.3', '1.4', '1.5'].map(function (n) { return T.twin(P, n); }), ['1.2', '1.1', null, '1.5', '1.4'], 'схожа задача: класна й домашня — пара');
 
 same(['$x>1$', '$1<x\\le 7$', '$-3<x<1$', '$x\\ge 2$'].map(function (a) { return T.expect(a); }), [null, null, null, null], 'проміжок — не «більше чи менше»: судить людина');
-same(['$\\{\\{1\\},\\ 2\\}$', '$\\{(1;0)\\}$'].map(function (a) { return T.expect(a); }), [null, null], 'множина в множині чи з точок — не перелік букв: судить людина');
+same(T.expect('$\\{\\{1\\},\\ 2\\}$'), null, 'множина в множині — не перелік букв: судить людина');
+console.log('• Слово серед інших — ще не відповідь');
+same(['усі непарні числа й число 2', 'усі натуральні числа, крім 1', 'множина всіх квадратів', 'промінь, відрізок, точка або порожня множина', 'область значень — усі цілі числа', 'ні, таких значень не існує'].map(function (a) { return T.expect(a); }), [null, null, null, null, null, null], '«усі» чи «немає» всередині довшої відповіді: судить людина');
+same(['$b$ — будь-яке число', 'усі числа', 'довільне', 'коренів немає', 'Границі не існує', 'порожня множина', 'жодної'].map(function (a) { var c = T.expect(a); return c && c.k; }), ['all', 'all', 'all', 'none', 'none', 'none', 'none'], 'а коли це і є відповідь — звіряємо');
+console.log('• Дії з множинами');
+says('$A\\cap B=\\{11, 31\\}$', '{31; 11}', 'ok'); says('$\\{11, 31\\}$', 'A ∩ B = {11, 31}', 'ok'); says('$\\{11, 31\\}$', 'A \\cap B = {11}', 'part'); says('$A\\setminus B=\\{1\\}$', 'A∖B={2}', 'no');
+says('$A\\cap B=\\varnothing$', '∅', 'ok'); says('$\\varnothing$', 'A ∩ B = ∅', 'ok'); says('$A\\cap B=\\varnothing$', '{1}', 'no'); says('$A\\cup B=\\{1, 2\\}$', '∅', 'no');
+says('$\\{(2;\\ 3)\\}$', '(2; 3)', 'ok'); says('$\\{(2;\\ 3)\\}$', '{(2; 3)}', 'ok'); says('$\\{(2;\\ 3)\\}$', 'x=2, y=3', 'ok'); says('$\\{(2;\\ 3)\\}$', '{(3; 2)}', 'no');
+same(['$\\varnothing,\\ \\{1\\},\\ \\{2\\},\\ \\{1, 2\\}$', '$B\\subset C\\subset A$, $B\\subset C\\subset D$', '$\\{(x;y)\\mid y=x\\}$', '$\\{x\\mid x=12n,\\ n\\in\\mathbb{N}\\}$', '$A=\\{x\\mid x\\in\\mathbb{N}\\}$'].map(function (a) { return T.expect(a); }), [null, null, null, null, null], 'перелік підмножин, два ланцюжки, множина за ознакою — судить людина');
+says('необхідно', 'Необхідно', 'ok'); says('необхідно', 'достатньо', 'no'); says('достатньо', 'достатньо', 'ok'); says('достатньо', '5', 'bad'); says('необхідно й достатньо', 'необхідно', 'сам');
+says('$B$', 'B', 'ok'); says('$B$', 'в', 'ok'); says('$B$', 'A', 'no'); says('$A$', 'А', 'ok'); says('$B$', 'так', 'bad');
+same(['необхідно', '$B$'].map(function (a) { return T.choices(T.expect(a)); }), [['необхідно', 'достатньо'], ['A', 'B']], 'і тут — кнопки');
+['C, A, B, D', 'CABD', 'C ⊃ A ⊃ B ⊃ D', 'c a b d', 'С А В D', 'D ⊂ B ⊂ A ⊂ C', 'C \\supset A \\supset B \\supset D'].forEach(function (s) { says('$C\\supset A\\supset B\\supset D$', s, 'ok'); });
+says('$C\\supset A\\supset B\\supset D$', 'D, B, A, C', 'no'); says('$C\\supset A\\supset B\\supset D$', 'C ⊂ A ⊂ B ⊂ D', 'no'); says('$C\\supset A\\supset B\\supset D$', 'C, A', 'bad');
+ok(/C ⊃ A/.test(T.check(T.expect('$C\\supset A\\supset B\\supset D$'), '5').say), 'не прочитав порядок — показує, як записати');
 same(['{{1}}', '{1}', '{0, {1}}', '1'].map(function (s) { return T.check(T.expect('$\\{1\\}$'), s).r; }), ['no', 'ok', 'no', 'ok'], '{1} і {{1}} — різні множини');
 same(T.expect('$2^{5}<3^{4}$').k, 'sign', 'порівняння двох чисел — так');
 

@@ -23,6 +23,7 @@ same(P.ts[1], { n: '1.2', l: 3, home: 1, key: 1, q: 'Доведіть, що $a^2
 same(B.parse('@title Т\n## Одна\nПерший абзац\n\nДругий\n@say Коротко\n\n@scene terezy\n\n## Друга\nТекст\n\n== 1.1 1\n\nУмова\n\n= $1$').th,
   [{ h: 'Одна', b: 'Перший абзац\n\nДругий', say: 'Коротко', v: 'terezy' }, { h: 'Друга', b: 'Текст' }], 'порожні рядки: у тексті картки — абзац, деінде нічого не значать');
 ok(/рядок 2/.test(thrown('@title Т\n== 1.1\nумова')) && /рядок 1/.test(thrown('- крок нізвідки')), 'незрозумілий рядок — помилка з номером: ' + thrown('@title Т\n== 1.1\nумова'));
+same(B.parse('@title Т\n== 1.1 1\nУмова\n^ @priama\n1) пункт\n- крок\n= відповідь\n^= x: x>0; 1: x<0').ts[0], { n: '1.1', l: 1, q: 'Умова', fig: '@priama', i: [{ q: 'пункт', s: ['крок'], a: 'відповідь', fig: 'x: x>0; 1: x<0' }] }, 'рисунок умови й рисунок відповіді');
 function thrown(s) { try { B.parse(s); return ''; } catch (e) { return e.message; } }
 
 console.log('• Перевірка розвʼязань');
@@ -97,6 +98,21 @@ console.log('• Умова, витягнута з PDF: формули цілі,
   ['$\\begin{cases}x = 1,\\\\y = 2\\end{cases} ; z = 3$', '$\\begin{cases}x = 1,\\\\y = 2\\end{cases}; z = 3$', 'розділовий знак після системи — без проміжку']
 ].forEach(function (c) { same(B.clean(c[0]), c[1], c[2]); });
 
+same(one('Точка $A(x_0;y_0)$ належить графіку функції $y=f(x)$.', '- Тоді $f(c)=c$, а $S(x)=40-x$ і $h(1)=0$.\n&! true').bad, [], 'f(c), S(x) — значення функції, а не добуток');
+same(one('Спростіть $a(b+c)$.', '- $a(b+c)=ab+c$\n&! true').bad.length, 1, 'а звичайні дужки читаємо, як і читали');
+
+console.log('• Рисунки');
+var fig = require('./trainer_fig.js').fig;
+function count(s, re) { return (s.match(re) || []).length; }
+function figErr(l) { try { fig(l); return ''; } catch (e) { return e.message; } }
+var F = fig('4x-2: x<=2; 3: x>2 | -4..6, -8..7');
+same([count(F, /<polyline/g), count(F, /<circle[^>]*fill="#4B3FDB"/g), count(F, /<circle[^>]*fill="#fff"/g)], [2, 1, 1], 'два шматки, повна точка й порожня');
+same([count(fig('y=2x-5; y=x-9 | -8..5, -15..4'), /<polyline/g), count(fig('2-x: 1..9 | -1..10, -8..3'), /<circle/g)], [2, 9], 'два графіки на одній площині; окремі точки');
+same(['avtobus', 'priama', 'spad', 'zalezhnosti', 'kola', 'chytaty', 'smuzhka', 'korobka'].filter(function (n) { return !/^<svg .*<\/svg>$/.test(fig('@' + n)) || /NaN|undefined/.test(fig('@' + n)); }), [], 'усі рисунки з книжки складаються');
+ok(/немає рисунка/.test(figErr('@nema')) && /вікно/.test(figErr('y=x')) && /двокрапка/.test(figErr('x: x>0; 2')), 'чого бракує — сказано');
+
+ok(+/height="(\d+)"/.exec(fig('x: x>0; 1: x<0 | -2..2, -50..50'))[1] <= 420, 'високе вікно стискаємо, щоб рисунок уміщався');
+
 console.log('• Складання: вигаданий міні-підручник');
 var fs = require('fs'), os = require('os'), path = require('path'), run = require('child_process').spawnSync;
 var TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'trainer-')), made = [];
@@ -121,13 +137,15 @@ put('src/a5/_toc.txt', TOC); put('src/a5/01.txt', POINT); put('raw/vyg.json', JS
 put('scenes/terezy.js', '// Терези\nscene.draw(1);\n');
 var O = { src: at('src'), raw: [at('src/raw'), at('raw')], scenes: at('scenes'), out: at('out') };
 function build(o) { return B.build(Object.assign({}, O, o)); }
+POINT = POINT.replace('Обчисліть $2+3$.', 'Обчисліть $2+3$.\n^ @priama');
+put('src/a5/01.txt', POINT);
 var R1 = build();
 ok(R1.ok, 'усе складено: ' + R1.lines.join(' | '));
 same(got('index.json'), { v: 1, books: [{ id: 'a5', c: 5, s: 'alg', t: 'Алгебра', sub: '5 клас · вигадане вивчення', by: 'Вигаданий, Уявний', y: 2030, src: 'vyg', files: ['Вигадана книжка.pdf'], off: 2, sec: [
   { n: '1', t: 'Початок', p: [{ n: '1', t: 'Лічба', pg: [5, 8], k: 2, full: 1 }, { n: '2', t: 'Рівняння $x+a=b$', pg: [8, 12], k: 3 }] },
   { n: '2', t: 'Кінець', p: [{ n: '3', t: 'Що далі', pg: [13, 20], k: 0 }] }] }] }, 'зміст книжок');
 same(got('a5/1.json'), { t: 'Лічба', pg: [5, 8], lead: { q: 'Скільки буде $2+3$?', think: ['А навпаки?'], v: 'terezy' }, th: [{ h: 'Додавання', b: 'Від місця **нічого** не залежить.\n\n> $a+b=b+a$' }], ex: [],
-  ts: [{ n: '1.1', l: 1, q: 'Обчисліть $2+3$.', i: [{ s: ['$2+3=5$'], a: '$5$', v: '@terezy a=2' }] }, { n: '1.2', l: 2, home: 1, q: 'Доведіть, що це так.', i: [{ s: ['Так і є'] }] }] }, 'написаний пункт — без рядків перевірки');
+  ts: [{ n: '1.1', l: 1, q: 'Обчисліть $2+3$.', fig: fig('@priama'), i: [{ s: ['$2+3=5$'], a: '$5$', v: '@terezy a=2' }] }, { n: '1.2', l: 2, home: 1, q: 'Доведіть, що це так.', i: [{ s: ['Так і є'] }] }] }, 'написаний пункт — без рядків перевірки');
 same(got('a5/2.json'), { t: 'Рівняння $x+a=b$', pg: [8, 12], bare: 1, ts: [{ n: '2.1', l: 1, key: 1, pg: 9, q: 'Розвʼяжіть рівняння $x + 1 = 3$.', i: [{ a: '1) $(−1; 2) ∪ (2; 3)$; 2) $2$' }] },
   { n: '2.2', l: 4, home: 1, pg: 10, q: 'Доведіть, що $x = x$.', i: [{}] }, { n: '2.3', l: 2, rep: 1, pg: 12, pic: 1, q: 'Що на рисунку 2.1?', i: [{}] }] }, 'не написаний — самі умови з книжки: рівень з позначки, друкована сторінка, «дивись у книжці»');
 ok(!there('a5/3.json'), 'немає умов — немає файлу');
@@ -156,6 +174,8 @@ broken('Доведіть, що це так.', 'Доведіть, що це **т�
 broken('~ @terezy a=2', '~ @vaga a=2', /a5\/01.*vaga/, 'креслення, якого немає в бібліотеці');
 broken('@title Лічба', '@title Лічення', /a5\/01.*Лічення/, 'назва не та, що в змісті');
 broken('== 1.1 1', '== 1.1', /a5\/01.*рядок 10/, 'запис, якого не прочитати');
+broken('^ @priama', '^ @nema', /немає рисунка/, 'рисунок, якого немає');
+with_({ 'src/a5/01.txt': POINT.replace('^ @priama', '^ x^2: x>0; 1: x<0 | -2..2, -1..4') }, { out: at('pow') }, function (R) { ok(R.ok, 'степінь у рядку рисунка — не залишок запису'); });
 with_({ 'src/a5/01.txt': POINT.replace('= $5$', '= $6$') }, { out: at('new') }, function (R) {
   var I = JSON.parse(fs.readFileSync(at('new/index.json'), 'utf8')).books[0].sec[0].p;
   same([R.ok, I[0].k, I[0].full, I[1].k, fs.existsSync(at('new/a5/1.json'))], [false, 0, undefined, 3, false], 'хибний пункт на чистому місці: у змісті він порожній, решта — на місці');

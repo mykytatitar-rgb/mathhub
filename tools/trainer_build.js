@@ -16,10 +16,11 @@
      %% 2                      приклад із книжки, номер
      == 1.12 2 дім ключ        задача: номер, рівень 1–4 (° • •• *), домашня, ключова
      ? підказка   1) пункт   - крок   = відповідь   ! варто знати   ~ що показати
+     ^ рисунок                 рисунок до умови;  ^= рисунок — до відповіді (див. trainer_fig.js)
      & …                       чим перевірити (див. trainer_check.js) */
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
-var checker = require('./trainer_check.js');
+var checker = require('./trainer_check.js'), fig = require('./trainer_fig.js').fig;
 
 /** Лише непорожні поля, у сталому порядку — щоб незмінений пункт давав той самий файл. */
 function pick(o, keys) {
@@ -27,8 +28,8 @@ function pick(o, keys) {
   keys.forEach(function (k) { if (o[k] !== undefined && o[k] !== '') out[k] = o[k]; });
   return out;
 }
-function tidyItem(it) { return pick(it, ['q', 'h', 's', 'a', 'note', 'v', 'ck']); }
-function tidyTask(t) { return Object.assign(pick(t, ['n', 'l', 'home', 'key', 'q', 'h']), { i: t.i.map(tidyItem) }); }
+function tidyItem(it) { return pick(it, ['q', 'h', 's', 'a', 'fig', 'note', 'v', 'ck']); }
+function tidyTask(t) { return Object.assign(pick(t, ['n', 'l', 'home', 'key', 'q', 'fig', 'h']), { i: t.i.map(tidyItem) }); }
 
 /** Дописати рядок до поля: { get, add } — так працюють і рядки-продовження. */
 function field(o, k) { return function (s) { o[k] = o[k] ? o[k] + '\n' + s : s; }; }
@@ -45,7 +46,7 @@ var MARKS = [
   [/^@pages\s+(\d+)-(\d+)$/, function (S, m) { S.P.pg = [+m[1], +m[2]]; }],
   [/^@lead\s+(.+)/, function (S, m) { S.P.lead = { q: m[1], think: [] }; return field(S.P.lead, 'q'); }],
   [/^@think\s+(.+)/, function (S, m) { var add = slot(S.P.lead.think); add(m[1]); return add; }],
-  [/^@scene\s+(\S+)$/, function (S, m) { (S.card || S.P.lead).v = m[1]; }],
+  [/^@scene\s+(.+)$/, function (S, m) { (S.card || S.P.lead).v = m[1]; }],
   [/^@say\s+(.+)/, function (S, m) { S.card.say = m[1]; return field(S.card, 'say'); }],
   [/^##\s+(.+)/, function (S, m) { S.t = S.it = null; S.card = { h: m[1] }; S.P.th.push(S.card); return paragraphs(field(S.card, 'b')); }],
   [/^%%\s+(\S+)$/, function (S, m) { S.card = S.it = null; S.t = { n: m[1], i: [] }; S.P.ex.push(S.t); return field(S.t, 'q'); }],
@@ -64,6 +65,7 @@ var IN_TASK = [
   [/^=\s+(.+)/, function (S, m) { var add = field(item(S), 'a'); add(m[1]); return add; }],
   [/^!\s+(.+)/, function (S, m) { var add = field(item(S), 'note'); add(m[1]); return add; }],
   [/^~\s+(.+)/, function (S, m) { var add = field(item(S), 'v'); add(m[1]); return add; }],
+  [/^\^(=)?\s*(.+)/, function (S, m) { (m[1] ? item(S) : S.t).fig = m[2]; }],
   [/^&(!|-)?\s*(.*)/, function (S, m) { var it = item(S); it.ck = (it.ck || []).concat((m[1] || '') + m[2]); }]
 ];
 
@@ -347,11 +349,16 @@ function shown(P) {
 
 /** Креслення, на які посилається пункт. */
 function scenesOf(P) {
-  var cards = [P.lead].concat(P.th).map(function (c) { return c && c.v; }).filter(Boolean);
+  var cards = [P.lead].concat(P.th).map(function (c) { return c && c.v; }).filter(function (v) { return /^\w+$/.test(v || ''); });      // рядок із формулою бібліотеки не потребує
   P.ex.concat(P.ts).forEach(function (t) {
     t.i.forEach(function (it) { (it.v || '').replace(/^@(\S+)/gm, function (_, name) { cards.push(name); }); });
   });
   return cards;
+}
+
+/** Рисунки пункту — рядками запису. */
+function drawings(P) {
+  return P.ex.concat(P.ts).reduce(function (l, t) { return l.concat(t.fig, t.i.map(function (it) { return it.fig; })); }, []).filter(Boolean);
 }
 
 /** Написаний пункт: що хибне, чого ніхто не підтвердив. n рахує підтверджене. */
@@ -365,6 +372,7 @@ function faults(P, p, lib, n) {
     n[r.hand.length ? 'hand' : 'sure']++;
   });
   shown(P).forEach(function (x) { var l = leftover(x[1]); if (l) out.push(x[0] + ': на екрані лишиться «' + l + '»'); });
+  drawings(P).forEach(function (f) { try { fig(f); } catch (e) { out.push(e.message); } });
   if (Object.keys(lib).length) scenesOf(P).filter(function (s) { return !lib[s]; }).forEach(function (s) { out.push('немає креслення «' + s + '»'); });
   return out;
 }
@@ -394,9 +402,10 @@ function save(f, o) {
   fs.writeFileSync(f, s);
 }
 
-/** Написаний пункт: рядки перевірки читачеві не потрібні. */
+/** Написаний пункт: рядки перевірки читачеві не потрібні, а рисунки — вже самим SVG. */
 function forReader(P) {
-  var clean = function (t) { return Object.assign({}, t, { i: t.i.map(function (it) { return pick(it, ['q', 'h', 's', 'a', 'note', 'v']); }) }); };
+  var drawn = function (o) { return o.fig ? Object.assign({}, o, { fig: fig(o.fig) }) : o; };
+  var clean = function (t) { return Object.assign({}, drawn(t), { i: t.i.map(function (it) { return pick(drawn(it), ['q', 'h', 's', 'a', 'fig', 'note', 'v']); }) }); };
   return Object.assign(pick(P, ['t', 'pg']), P.lead ? { lead: P.lead } : {}, { th: P.th, ex: P.ex.map(clean), ts: P.ts.map(clean) });
 }
 

@@ -114,7 +114,9 @@ function split(s, seps) {
 }
 
 /** «A = B < C» → [{ a, op, b }, …]; саме «A» → { a }. Не прочитати — { junk }. */
+var VALUE = /(?:^|[^A-Za-z\\])(?:[fgh]\s*(?:\\left)?\(|[A-Z]\(x\))/;      // f(3), S(x) — значення функції, а не добуток: рахувати нічого
 function chain(src) {
+  if (VALUE.test(src)) return [{ junk: src }];
   var read = function (p) { return Plot.expr(Plot.plainTex(p.replace(/_([0-9a-z])/gi, '_{$1}'))); };      // у TeX номер без дужок — один знак
   var ops = src.match(/[=<>≤≥≠≈]/g) || [], parts = src.split(/[=<>≤≥≠≈]/).map(read);
   if (parts.some(function (p) { return !p.f; })) return [{ junk: src }];

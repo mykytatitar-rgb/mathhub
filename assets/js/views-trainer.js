@@ -349,10 +349,13 @@
     return own && '<span class="tr-help">' + own + '</span>';
   }
 
+  /** Рисунок — SVG, який склав tools/trainer_fig.js. */
+  function figHtml(svg) { return svg ? '<div class="tr-fig">' + svg + '</div>' : ''; }
+
   function solutionHtml(Q, it, x) {
     return (x.h ? '<div class="tr-hint"><b>Підказка.</b> ' + hintOf(Q, it) + '</div>' : '') +
       (x.s ? '<ol class="tr-steps">' + steps(it).slice(0, x.s).map(function (s) { return '<li>' + text(s) + '</li>'; }).join('') + '</ol>' : '') +
-      (x.a ? '<div class="tr-answer"><b>Відповідь</b> ' + text(it.a) + '</div>' : '') +
+      (x.a ? '<div class="tr-answer"><b>Відповідь</b> ' + text(it.a) + '</div>' + figHtml(it.fig) : '') +
       (it.note && (right(x) || !hidden(it, x)) ? '<div class="tr-note"><b>Варто знати.</b> ' + text(it.note) + '</div>' : '');
   }
 
@@ -385,7 +388,7 @@
 
   function taskHtml(Q) {
     var T = Q.task;
-    return '<article class="card tr-task">' + headHtml(Q) + '<div class="tr-q">' + text(T.q) + '</div>' +
+    return '<article class="card tr-task">' + headHtml(Q) + '<div class="tr-q">' + text(T.q) + '</div>' + figHtml(T.fig) +
       (T.pic ? '<p class="tr-pic">Тут умова неповна — дивіться в книжці.</p>' : '') +
       T.i.map(function (it, k) { return itemHtml(Q, it, k); }).join('') + (Q.ex ? '' : marksHtml(Q)) + '</article>';
   }
@@ -942,7 +945,7 @@
   }
   /** Речення для напису на дошці: формула — знаками й нерозривна. */
   function plain(s) {
-    return MathFmt.plain(String(s).replace(/\$([^$]+)\$/g, function (_, f) { return lifted(airy(f)).replace(/ /g, '\u00A0'); }));
+    return MathFmt.plain(String(s).replace(/\$([^$]+)\$/g, function (_, f) { return lifted(airy(f)).replace(/(\\\\)|\\ /g, function (m, br) { return br || ' '; }).replace(/ /g, '\u00A0'); })).replace(/\s*\n\s*/g, '\n');
   }
 
   function boardText(T) {
@@ -954,6 +957,30 @@
     return find(S.deskItems(), 'book', b.id) || S.add('desk', { title: 'Мерзляк. ' + bookName(b), note: '', tag: 'Мерзляк', status: 'open', links: [], files: [], book: b.id });
   }
 
+  /** Рисунок задачі — PNG удвічі більшим за свій розмір, щоб на дошці був чіткий. */
+  function figPng(svg) {
+    return new Promise(function (done, fail) {
+      var im = new Image();
+      im.onload = function () {
+        var c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = im.width * 2; c.height = im.height * 2;
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(im, 0, 0, c.width, c.height);
+        c.toBlob(done, 'image/png');
+      };
+      im.onerror = fail;
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  /** Рисунок — під умовою. */
+  function putFig(s, svg) {
+    return figPng(svg).then(function (b) { return ImgStore.ingest(b); }).then(function (m) {
+      var y = 110 + 28 * s.items[0].v.split('\n').length;
+      s.items.push({ id: U.uid('it'), t: 'i', k: m.key, r: m.w / m.h, a: [80, y, 80 + Math.round(m.w / 2), y + Math.round(m.h / 2)] });
+    }).catch(function () { U.toast('Рисунок на дошку не ліг — він є в самій задачі', 'err'); });
+  }
+
   function toBoard(Q) {
     var T = Q.task, d = bookDesk(Q.W.b), board = S.ensureBoard(d.id), first = board.slides[0], s = find(board.slides, 'title', T.n);
     if (!s) {
@@ -962,9 +989,10 @@
       s.title = T.n;
       s.items.push({ id: U.uid('it'), t: 'x', c: '#17163A', s: 22, p: [80, 80], v: boardText(T) });
       S.saveBoard(board);
+      if (T.fig) { putFig(s, T.fig).then(function () { S.saveBoard(board); open(); }); return; }
     }
-    S.rememberSlide(d.id, s.id);
-    App.go('#/board/' + d.id);
+    open();
+    function open() { S.rememberSlide(d.id, s.id); App.go('#/board/' + d.id); }
   }
 
   /* ============================================================

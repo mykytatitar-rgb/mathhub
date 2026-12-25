@@ -520,6 +520,29 @@ scenario('На дошку: справа на книжку, слайд на за�
   same([t.S.deskItems().length, t.S.deskItems()[0].id === d[0].id], [1, false], 'справу видалили — буде нова, а не дошка-привид');
 });
 
+scenario('Рисунок умови — на картці й на дошці, рисунок відповіді — лише з відповіддю', async function () {
+  var P = JSON.parse(JSON.stringify(POINT)), svg = function (k) { return '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><text>' + k + '</text></svg>'; };
+  P.ts[2].fig = svg('умова'); P.ts[2].i[0].fig = svg('графік');
+  P.ts[2].q = 'Дано $f(x)=\\begin{cases}x-3,\\ \\text{якщо}\\ x\\ge 0 \\\\ 8,\\ \\text{якщо}\\ x<0\\end{cases}$ Знайдіть:';
+  var t = start({ bank: { 'a8/1': P } }), size = [], put = [];
+  t.win.Image = function () { var im = this; Object.defineProperty(im, 'src', { set: function (v) { im.url = v; setTimeout(function () { if (t.bad) im.onerror(); else im.onload(); }); } }); };
+  var real = t.win.document.createElement;
+  t.win.document.createElement = function (n) { return n !== 'canvas' ? real.call(this, n) : { getContext: function () { return { fillRect: function () {}, drawImage: function (im) { size.push(this.w, /%3Csvg/.test(im.url)); } }; }, toBlob: function (cb) { cb({ png: 1 }); } }; };
+  t.win.ImgStore.ingest = function (b) { put.push(b); return Promise.resolve({ key: 'k9', w: 400, h: 200 }); };
+  await t.open('#/trainer/a8/1/1.3');
+  same(t.all('.tr-fig').map(function (f) { return f.textContent; }), ['умова'], 'поки відповіді не видно, її рисунка теж немає');
+  await t.press('Усе розвʼязання');
+  same(t.all('.tr-fig').map(function (f) { return f.textContent; }), ['умова', 'графік'], 'відповідь — і її рисунок');
+  await t.press('На дошку'); await settle(); await settle();
+  var b = t.S.getBoard(t.S.deskItems()[0].id), im = b.slides[0].items[1];
+  same(b.slides[0].items[0].v.replace(/\u00A0/g, ' ').split('\n').slice(0, 4), ['1.3. Дано f(x) =', 'x − 3, якщо x ≥ 0', '8, якщо x < 0', 'Знайдіть:'], 'функція зі шматків — рядками, без зайвих знаків');
+  same([b.slides[0].items.length, im.t, im.k, im.r, im.a[2] - im.a[0], im.a[1]], [2, 'i', 'k9', 2, 200, 110 + 28 * b.slides[0].items[0].v.split('\n').length], 'на дошці — умова, а під нею рисунок, у своєму розмірі');
+  t.bad = 1;
+  t.S.removeDeskItem(t.S.deskItems()[0].id);
+  await t.open('#/trainer/a8/1/1.3'); await t.press('На дошку'); await settle(); await settle();
+  same([t.S.getBoard(t.S.deskItems()[0].id).slides[0].items.length, /^#\/board\//.test(t.win.location.hash)], [1, true], 'рисунок не склався — умова все одно на дошці');
+});
+
 scenario('Книжка на потрібній сторінці', async function () {
   var t = start();
   t.S.addDeskItem({ title: 'Книжки', files: [{ key: 'k1', name: 'алгебра поглиблене 2016а г мерзляк (1).PDF' }, { key: 'k2', name: 'Геометрія 8 клас Мерзляк профільний.pdf' }, { key: 'k3', name: 'Алгебра 8 Істер.pdf' }] });

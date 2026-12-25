@@ -136,6 +136,8 @@ p.tr-text { margin: 0 0 16px; }
 .tr-key { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; }
 .tr-task__a { display: flex; gap: 8px; margin-left: auto; }
 .tr-q { font-size: 18px; }
+.tr-fig { margin: 14px 0 4px; }
+.tr-fig svg { display: block; max-width: 100%; height: auto; }
 .tr-pic { margin: 10px 0 0; font-size: 16px; font-weight: 600; }
 .tr-hint, .tr-note { margin-top: 14px; padding: 12px 16px; border-radius: var(--r-sm); background: var(--amber-bg); font-size: 16px; line-height: 1.6; }
 .tr-note { background: var(--brand-50); }

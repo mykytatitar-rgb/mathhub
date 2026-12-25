@@ -192,5 +192,29 @@ refuse('x^2 +', 'обірвалася');
 refuse('2 = 2', 'немає літери');
 refuse('   ', 'Напишіть, що показати');
 
+console.log('\n• Функція зі шматків');
+function shape(line) { var P = T.pieces(line); return !P ? 'ні' : P.err || P.dots.map(function (d) { return '(' + d.x + '; ' + d.y + (d.o ? ') порожня' : ')'); }).join(' '); }
+same(shape('4x-2: x<=2; 3: x>2'), '(2; 6) (2; 3) порожня', 'стрибок: де графік є — повна, де немає — порожня');
+same(shape('x-3: x>=0; -2x-3: x<0'), '', 'шматки зійшлись — кружечків немає');
+same(shape('-1: x≠−1; 1: x=-1'), '(-1; -1) порожня (-1; 1)', 'дірка й точка');
+same(shape('x-3, якщо x>=0; 5, якщо x<0'), '(0; -3) (0; 5) порожня', '«якщо» — те саме, що двокрапка');
+same(shape('x: -3<=x<=1; 2x-1: 1<x<2; x^2-2: 2<=x<=3'), '(-3; -3) (2; 3) порожня (2; 2) (3; 7)', 'краї — повні, у точці 1 графік суцільний');
+c = T.pieces('-1: парні; 1: непарні');
+same([1, 2, 7, 8, 2.5].map(function (x) { return c.list.map(function (q) { return c.holds(q, x) ? 1 : 0; }).join(''); }).join(' '), '01 10 01 10 00', 'котрий шматок діє — за парністю');
+same(shape('2-x: 1..4'), '(1; 1) (2; 0) (3; -1) (4; -2)', 'лише кілька чисел — окремі точки');
+same(T.pieces('-1: парні; 1: непарні').dots.slice(0, 2).map(function (d) { return d.x + ':' + d.y; }).join(' '), '2:-1 4:-1', 'парні');
+same(T.pieces('1: цілі; -1: нецілі').dots.filter(function (d) { return d.x === 3; }).map(function (d) { return d.y + (d.o ? ' порожня' : ''); }).join(', '), '1, -1 порожня', 'цілі й нецілі');
+same(shape('y = x^2') + ' ' + shape('x^2 + y^2 = 25; x + y = 5') + ' ' + shape('|x-1| = 5'), 'ні ні ні', 'звичайні рядки — не шматки');
+ok(/двокрапка/.test(shape('x^2: x>0; 5')) && /лише x/.test(shape('ax: x>0; 5: x<0')), 'чого бракує — сказано');
+p = show('@shmatky -2x+3: x<=-2; x^2: -2<x<4; 8: x>=4 | -5..7, -2..17', 'Функція зі шматків');
+show('y = 1: цілі; -1: нецілі');
+show('2-x: 1..9 | -1..10, -8..3');
+refuse('x^2: x>0; 5', 'двокрапка');
+
+console.log('\n• Функції й графіки (8 клас, тема 2)');
+same(['@vertykal v=2', '@vertykal v=4', '@vertykal'].map(function (l) { return T.sceneFor(l, lib).t; }).join(' | '), 'Лінія б: перевірка прямою | Лінія г: перевірка прямою | Графік функції: перевірка прямою', 'та сама сцена про іншу лінію — з іншою назвою');
+['@pravylo', '@vertykal v=1', '@vertykal v=2', '@vertykal v=3', '@vertykal v=4', '@tsila', '@pryama', '@pryama k=-6, b=8', '@pryama k=0, b=-5', '@pryama k=1.5, b=-3', '@zsuv a=5', '@zsuv b=-3', '@zsuv k=2', '@zsuv m=1/2',
+  '@chytaty', '@avtobus', '@korobka', '@smuzhka', '@osi v=1', '@osi v=2'].forEach(function (l) { show(l); });
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

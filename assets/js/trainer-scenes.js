@@ -8,6 +8,7 @@
                                  | { say: 'чому не показую', ask: 1 }
 
      Trainer.rowsAt(rows, vars) → ті самі рядки з числами замість літер.
+     Trainer.pieces(line) → функція зі шматків: «x − 3: x ≥ 0; −2x − 3: x < 0» (нею ж креслить tools/trainer_fig.js).
 
    line — «@modul c=1, r=5» (сцена бібліотеки), «y = x² − 2x», «|x − 1| = 5», «куб»…
    lib — scenes.json: { "terezy": { t, code }, … } із tools/trainer/scenes. */
@@ -80,12 +81,19 @@
     return bad ? 'Цій сцені потрібні числа з назвами, наприклад «@modul c=1, r=5», а тут «' + o[bad] + '»' : '';
   }
 
+  /** Назва сцени: рядок «// v=2: Лінія б» у коді — назва для самого цього параметра. */
+  function titleOf(s, args) {
+    var own = /^\/\/ (\w+)=(\d+): (.+)$/gm, m;
+    while ((m = own.exec(s.code))) if (args[m[1]] === +m[2]) return m[3].trim();
+    return s.t;
+  }
+
   /** Сцена name з параметрами. Рядок «// = інша параметри» в коді — та сама сцена, що й інша. */
   function fromLibrary(lib, name, args) {
     var twin = /^\s*\/\/ = (\S+) *(.*)$/m.exec(lib[name].code), bad = (NEEDS[name] || named)(args);
     if (bad) return ask(bad);
     var code = twin ? lib[twin[1]].code : lib[name].code;
-    return { t: lib[name].t, code: 'var ARGS = ' + JSON.stringify(Object.assign(twin ? argsOf(twin[2]) : {}, args)) + ';\n' + code };
+    return { t: titleOf(lib[name], args), code: 'var ARGS = ' + JSON.stringify(Object.assign(twin ? argsOf(twin[2]) : {}, args)) + ';\n' + code };
   }
 
   /** Сцена, яку назвали: «@modul c=1», «terezy», «Терези»; рядок не про неї — null. */
@@ -94,6 +102,91 @@
     if (m) return lib[m[1]] ? fromLibrary(lib, m[1], argsOf(m[2])) : ask('Сцени «' + m[1] + '» немає. Є, наприклад, «@terezy» чи «@modul c=1, r=5»');
     var name = said.length > 3 && Object.keys(lib).filter(function (k) { return k === said || lib[k].t.toLowerCase().indexOf(said) >= 0; })[0];
     return name ? fromLibrary(lib, name, {}) : null;
+  }
+
+  /* ---------- Функція зі шматків ----------
+     «x − 3: x ≥ 0; −2x − 3: x < 0» — формула, двокрапка (чи «якщо»), де вона діє. Де — нерівність з x, «x = 1», «x ≠ 1», «1..9»
+     або слово: цілі, нецілі, парні, непарні, натуральні. Після «|» — вікно: «| −5..7, −2..16». */
+
+  var ENDLESS = null, FAR = 40;                      // стільки цілих в обидва боки — більше у вікно не влізе
+  var WHERE = [
+    [/^x\s*=\s*(\S+)$/, function (m) { return { only: value(m[1]) }; }],
+    [/^x\s*(?:≠|!=)\s*(\S+)$/, function (m) { return { lo: ENDLESS, hi: ENDLESS, not: value(m[1]) }; }],
+    [/^x\s*(<=?|≤|>=?|≥)\s*(\S+)$/, function (m) {
+      var v = value(m[2]), shut = m[1].length > 1 || /[≤≥]/.test(m[1]);
+      return /[<≤]/.test(m[1]) ? { lo: ENDLESS, hi: v, hs: shut } : { lo: v, hi: ENDLESS, ls: shut };
+    }],
+    [/^(\S+)\s*(<=?|≤)\s*x\s*(<=?|≤)\s*(\S+)$/, function (m) { return { lo: value(m[1]), hi: value(m[4]), ls: m[2] !== '<', hs: m[3] !== '<' }; }],
+    [/^(-?\d+)\s*\.\.\s*(-?\d+)$/, function (m) { return { from: +m[1], to: +m[2], by: 1 }; }],
+    [/^натуральні$/, function () { return { from: 1, to: FAR, by: 1 }; }],
+    [/^цілі$/, function () { return { from: -FAR, to: FAR, by: 1 }; }],
+    [/^парні$/, function () { return { from: 2, to: FAR, by: 2 }; }],
+    [/^непарні$/, function () { return { from: 1, to: FAR, by: 2 }; }],
+    [/^нецілі$/, function () { return { lo: ENDLESS, hi: ENDLESS, but: 1 }; }]
+  ];
+  function numeric(o) { return ['lo', 'hi', 'not', 'only'].every(function (k) { return o[k] == null || typeof o[k] === 'number'; }); }
+  /** Де діє шматок; null — не схоже на умову. */
+  function where(s) {
+    s = s.trim().replace(/[−–]/g, '-');
+    for (var i = 0; i < WHERE.length; i++) { var m = WHERE[i][0].exec(s); if (m) { var o = WHERE[i][1](m); return numeric(o) ? o : null; } }
+    return null;
+  }
+  function whole(v) { return Math.abs(v - Math.round(v)) < 1e-9; }
+  /** Окремі точки, а не лінія. */
+  function lone(p) { return p.by != null || p.only != null; }
+  function past(lo, closed, x) { return lo === ENDLESS || x > lo || (!!closed && x === lo); }
+  function short(hi, closed, x) { return hi === ENDLESS || x < hi || (!!closed && x === hi); }
+  /** Чи діє шматок саме при x. */
+  function holds(p, x) {
+    if (p.only != null) return x === p.only;
+    if (p.by) return x >= p.from && x <= p.to && whole((x - p.from) / p.by);
+    return past(p.lo, p.ls, x) && short(p.hi, p.hs, x) && x !== p.not && !(p.but && whole(x));
+  }
+  /** Чи підходить графік шматка впритул до точки (x, y). */
+  function reaches(p, x, y) {
+    return !lone(p) && past(p.lo, true, x) && short(p.hi, true, x) && Math.abs(p.at(x) - y) < 1e-9;
+  }
+  /** Кружечки: де графік починається, уривається чи має дірку. o — порожній. Гладке місце кружечка не має. */
+  function dotsOf(L) {
+    var out = [];
+    function put(p, x, open) {
+      var y = p.at(x), taken = L.some(function (q) { return holds(q, x) && Math.abs(q.at(x) - y) < 1e-9; });
+      if (open && taken) return;
+      if (!open && !lone(p) && L.some(function (q) { return q !== p && reaches(q, x, y); })) return;
+      if (!out.some(function (d) { return d.x === x && d.y === y; })) out.push({ x: x, y: y, o: open ? 1 : 0 });
+    }
+    L.forEach(function (p) {
+      if (p.only != null) put(p, p.only, false);
+      for (var x = p.by ? p.from : FAR + 1; x <= Math.min(FAR, p.to); x += p.by) put(p, x, false);
+      if (typeof p.lo === 'number') put(p, p.lo, !p.ls);
+      if (typeof p.hi === 'number') put(p, p.hi, !p.hs);
+      if (typeof p.not === 'number') put(p, p.not, true);
+      for (var k = -FAR; p.but && k <= FAR; k++) put(p, k, true);
+    });
+    return out;
+  }
+  function span(s) { var m = /^\s*(\S+)\s*\.\.\s*(\S+)\s*$/.exec(s || ''); return m && [value(m[1]), value(m[2])]; }
+
+  /** → { list: [шматок: f — формула, at — вона ж функцією, де діє, t — умова], dots, x, y — вікно, holds(шматок, x) }; не про шматки — null; помилка — { err }. */
+  T.pieces = function (line) {
+    var side = line.replace(/,?\s*якщо\s+/g, ': ').split('|'), size = /\.\./.test(side[side.length - 1]) && !/:/.test(side[side.length - 1]) ? side.pop().split(',') : [];
+    var parts = side.join('|').replace(/^\s*(?:y|f\(x\))\s*=\s*/, '').split(';').map(function (s) { var i = s.lastIndexOf(':'); return i < 0 ? [s] : [s.slice(0, i), s.slice(i + 1)]; });
+    if (!parts.some(function (p) { return p[1] && where(p[1]); })) return null;
+    var bad = '', L = parts.map(function (p) {
+      var o = p[1] && where(p[1]), E = window.Plot.expr(p[0]);
+      if (!o) bad = bad || 'після формули «' + p[0].trim() + '» має бути двокрапка й умова: «x ≥ 0», «x = 1», «цілі»';
+      else if (E.err || E.vars.some(function (v) { return v !== 'x'; })) bad = bad || 'формула «' + p[0].trim() + '»: ' + (E.err || 'тут може бути лише x');
+      return Object.assign({ f: E.err ? '' : window.Plot.show(E.tree), src: p[0].trim(), at: function (x) { return E.f({ x: x }); }, t: (p[1] || '').trim() }, o);
+    });
+    return bad ? { err: bad } : { list: L, dots: dotsOf(L), x: span(size[0]) || [-6, 6], y: span(size[1]) || [-5, 7], holds: holds };
+  };
+
+  /** Сцена зі шматків; рядок не про них — null. */
+  function byPieces(line, lib) {
+    var P = lib.shmatky && T.pieces(line.replace(/^\s*@\s*shmatky\s+/, ''));
+    if (!P) return null;
+    if (P.err) return ask('Не розібрав «' + line + '»: ' + P.err);
+    return { t: lib.shmatky.t, code: 'var ARGS = ' + JSON.stringify(P) + ';\n' + lib.shmatky.code };
   }
 
   /* ---------- Креслення рушієм дошки ---------- */
@@ -164,6 +257,6 @@
 
   T.sceneFor = function (line, lib) {
     if (!line.trim()) return ask('Напишіть, що показати: «y = x²», «трикутник 3 4 5», «конус»');
-    return byName(line, lib) || drawn(line);
+    return byPieces(line, lib) || byName(line, lib) || drawn(line);
   };
 })();

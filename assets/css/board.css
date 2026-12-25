@@ -1320,7 +1320,7 @@
 .trig-fn.is-on { background: #fff; border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); color: var(--ink); }
 /* рядок — висоти дробу: поки точку ведуть, кнопки під числами не стрибають */
 .trig-vals { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 39px; column-gap: 12px; font-size: 16px; line-height: 39px; color: var(--ink); white-space: nowrap; }
-.trig-vals > :first-child { grid-column: 1 / -1; }
+.trig-vals > :first-child, .trig-vals > .trig-wide { grid-column: 1 / -1; }
 .trig-vals i { margin-right: 2px; }
 .graph-keys.trig-go button { flex-basis: 0; min-width: max-content; min-height: 40px; font-size: 15px; color: var(--ink); }
 .trig-go .mf-frac { margin: 0; }

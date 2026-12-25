@@ -6,8 +6,11 @@
    однакової довжини, і видно, що коло «розмотується» на вісь; тому вони й одного кольору.
 
    { t: 'u', a — рамка, c — колір кута, w — товщина, th — кут у радіанах (розгорнутий: буває і −3π/4, і 13π/6),
-     fn: ['sin', 'cos', 'tg', 'ctg'], gr — графік поруч, ang: 'rad' | 'deg' | '' — підписи точок кола, val — значення на осях,
+     fn: ['sin', 'cos', 'tg', 'ctg', 'sec', 'cosec'], gr — графік поруч, ang: 'rad' | 'deg' | '' — підписи точок кола, val — значення на осях,
      full — уся крива наперед, блідо }
+
+   Функції бувають трьох родів (T.GROUPS): на колі — від кута; обернені й гіперболічні — у trigarc.js. На одному малюнку — один
+   рід: у кожного свій аргумент, і лежить він у тому самому полі th — кут, число x чи t гіперболи.
 
    board.js лише кличе: draw — намалювати, grab — за що взяли, drag — куди повели. Полотном буває й записувач старої копії
    уроку (Board.bakePrimitives): він знає тільки ламані, цілі кола й написи. Тому дуги тут — ламаними, а бліде — змішаним
@@ -19,22 +22,33 @@
   var PI = Math.PI, TURN = 2 * PI, STEP = PI / 12;
   var FAR = 40 * PI;                                           // 20 обертів: зіпсоване число не має завісити дошку
   var INK = '#17163A', PALE = '#B9BBD3', HALO = { halo: 1 };
-  var FNS = ['sin', 'cos', 'tg', 'ctg'];
-  T.COLORS = { sin: '#1358F5', cos: '#E5484D', tg: '#17B26A', ctg: '#F79009' };
+  var FNS = ['sin', 'cos', 'tg', 'ctg', 'sec', 'cosec'];
+  var KIN = Object.create(null);                                // функція → її рід
+  T.GROUPS = [];
+  T.COLORS = { sin: '#1358F5', cos: '#E5484D', tg: '#17B26A', ctg: '#F79009', sec: '#C026D3', cosec: '#0891B2' };
   T.SIZE = [1000, 380];                                        // нова рамка: вистачає і на sin, і на tg
 
   /* ---------- Обʼєкт: порожнє чи зіпсоване поле — типове ---------- */
 
   function number(v, dflt, most) { return typeof v === 'number' && Math.abs(v) <= most ? v : dflt; }
 
+  /** Рід малюнка — за першою відомою функцією. */
+  function kin(v) { return KIN[(Array.isArray(v) ? v : []).filter(function (f) { return KIN[f]; })[0] || 'sin']; }
+
   function fnsOf(v) {
-    var known = FNS.filter(function (f) { return Array.isArray(v) && v.indexOf(f) >= 0; });
+    var known = kin(v).fns.filter(function (f) { return Array.isArray(v) && v.indexOf(f) >= 0; });
     return known.length || (Array.isArray(v) && !v.length) ? known : ['sin'];
   }
 
+  /** Новий рід функцій: { fns, start — початковий аргумент, letter — його літера, go — кнопки табличних значень, clean(th, fn) — у
+      межах видимого, arg(th, how) — аргумент словами, value(f, th, how), step(th, dir, fn), layout, grab, drag, draw }. */
+  T.group = function (g) { T.GROUPS.push(g); g.fns.forEach(function (f) { KIN[f] = g; }); };
+  T.kin = kin;
+
   T.of = function (it) {
+    var g = kin(it.fn), fn = fnsOf(it.fn);
     return {
-      c: /^#[0-9a-f]{6}$/i.test(it.c) ? it.c : '#7A5AF8', w: it.w > 0 ? number(it.w, 3, 60) : 3, th: number(it.th, PI / 6, FAR), fn: fnsOf(it.fn),
+      c: /^#[0-9a-f]{6}$/i.test(it.c) ? it.c : '#7A5AF8', w: it.w > 0 ? number(it.w, 3, 60) : 3, th: g.clean(number(it.th, g.start, FAR), fn), fn: fn,
       gr: it.gr !== 0, ang: it.ang === 'deg' || it.ang === '' ? it.ang : 'rad', val: it.val !== 0, full: it.full === 1
     };
   };
@@ -64,24 +78,37 @@
     return k ? (k < 0 ? '−' : '') + (n === 1 ? '' : n) + 'π' + (g === 12 ? '' : '/' + 12 / g) : '0';
   };
 
-  /** Число або null там, де функції немає: tg π/2, ctg 0. */
+  /* Розриви: середина гілки й далеко звідти до краю ±top. */
+  var BRANCH = {
+    tg: { mid: 0, reach: function (top) { return Math.atan(top); } }, ctg: { mid: PI / 2, reach: function (top) { return Math.atan(top); } },
+    sec: { mid: 0, reach: function (top) { return Math.acos(1 / top); } }, cosec: { mid: PI / 2, reach: function (top) { return Math.acos(1 / top); } }
+  };
+
+  /** Число або null там, де функції немає: tg π/2, ctg 0, sec π/2, cosec 0. */
   function valueAt(f, th) {
     var s = Math.sin(th), c = Math.cos(th);
     if (f === 'sin') return s;
     if (f === 'cos') return c;
-    if (close(f === 'tg' ? c : s, 0)) return null;
-    return f === 'tg' ? s / c : c / s;
+    if (close(BRANCH[f].mid ? s : c, 0)) return null;
+    return { tg: s / c, ctg: c / s, sec: 1 / c, cosec: 1 / s }[f];
   }
 
-  var KNOWN = [[0, '0'], [1 / 2, '1/2'], [Math.SQRT1_2, '√2/2'], [Math.sqrt(3) / 2, '√3/2'], [1, '1'], [Math.sqrt(3) / 3, '√3/3'], [Math.sqrt(3), '√3']];
+  var KNOWN = [[0, '0'], [1 / 2, '1/2'], [Math.SQRT1_2, '√2/2'], [Math.sqrt(3) / 2, '√3/2'], [1, '1'], [Math.sqrt(3) / 3, '√3/3'], [Math.sqrt(3), '√3'], [2, '2'], [Math.SQRT2, '√2'], [2 / Math.sqrt(3), '2√3/3']];
 
   /** Табличний кут — точне значення, решта — ≈; синус 30,1° ще не 1/2. */
-  T.value = function (f, th) {
+  function ringValue(f, th) {
     var v = valueAt(f, th), k = Math.round(th / STEP);
     if (v === null) return 'не існує';
     var exact = close(th, k * STEP) && tabular(k) && KNOWN.filter(function (x) { return Math.abs(Math.abs(v) - x[0]) < 1e-3; })[0];
     return exact ? (v < 0 && exact[0] ? '−' : '') + exact[1] : '≈ ' + decimal(v);
-  };
+  }
+
+  // Що й як — питають малюнок, а відповідає його рід.
+  T.value = function (f, th, how) { return KIN[f].value(f, th, how); };
+  T.layout = function (it) { return kin(it.fn).layout(T.of(it), frameOf(it)); };
+  T.grab = function (it, x, y, reach) { return kin(it.fn).grab(T.of(it), T.layout(it), x, y, reach); };
+  T.drag = function (it, how, x, y, o) { return kin(it.fn).drag(T.of(it), T.layout(it), how, x, y, o); };
+  T.step = function (th, dir, fn) { return kin(fn).step(th, dir, fn); };
 
   /* ---------- Розкладка. Усе — у радіусах кола, і лише R переводить у одиниці дошки ---------- */
 
@@ -90,8 +117,8 @@
   /** Від якого кута починається вікно графіка: вийшли за [0; 2π] — воно їде слідом. */
   T.windowOf = function (th) { return Math.min(th, Math.max(0, th - TURN)); };
 
-  T.layout = function (it) {
-    var p = T.of(it), f = frameOf(it), half = on(p, 'ctg') ? 2.4 : 1.5, top = on(p, 'tg') || on(p, 'ctg') ? 2.4 : 1.35;
+  function ringLayout(p, f) {
+    var half = on(p, 'ctg') || on(p, 'sec') ? 2.4 : 1.5, top = p.fn.some(function (f) { return BRANCH[f]; }) ? 2.4 : 1.35;
     var wide = 2 * half + (p.gr ? 0.3 + TURN + 0.45 : 0), R = Math.min((f.x2 - f.x1) / wide, (f.y2 - f.y1) / (2 * top));
     var cx = (f.x1 + f.x2 - wide * R) / 2 + half * R, cy = (f.y1 + f.y2) / 2, t0 = T.windowOf(p.th);
     return {
@@ -100,7 +127,7 @@
       sy: function (v) { return cy - v * R; },
       at: function (x, y) { return [cx + x * R, cy - y * R]; }          // точка кола
     };
-  };
+  }
 
   /** Пропорції рамки (ширина до висоти), за яких довкола немає порожнього місця: з графіком чи лише з колом. */
   T.aspect = function (it) {
@@ -115,11 +142,11 @@
   /* ---------- Рука ---------- */
 
   /** За що взяли в (x; y): 'circle' — коло, 'graph' — точка графіка чи вертикаль під нею, '' — весь малюнок. */
-  T.grab = function (it, x, y, reach) {
-    var p = T.of(it), L = T.layout(it), ys = [L.cy].concat(seen(p, L).map(function (q) { return L.sy(q.v); }));
+  function ringGrab(p, L, x, y, reach) {
+    var ys = [L.cy].concat(seen(p, L).map(function (q) { return L.sy(q.v); }));
     if (Math.abs(Math.hypot(x - L.cx, y - L.cy) - L.R) <= reach) return 'circle';
     return p.gr && Math.abs(x - L.sx(p.th)) <= reach && y >= Math.min.apply(null, ys) - reach && y <= Math.max.apply(null, ys) + reach ? 'graph' : '';
-  };
+  }
 
   function held(th) { return Math.max(-FAR, Math.min(FAR, th)); }
 
@@ -132,17 +159,17 @@
 
   /** Новий кут, коли точку ведуть до (x; y). how — за що взяли; o: px — піксель екрана в одиницях дошки, free — без
       прилипання, t0 — вікно графіка на початку руху: воно їде слідом за точкою, а рука має йти рівно; first — щойно торкнулись. */
-  T.drag = function (it, how, x, y, o) {
-    var L = T.layout(it), th = T.of(it).th, ring = how === 'circle';
+  function ringDrag(p, L, how, x, y, o) {
+    var th = p.th, ring = how === 'circle';
     var to = ring ? around(L, th, x, y) : o.t0 + (x - L.sx(L.t0)) / L.R, k = Math.round(to / STEP) * STEP;
     if (!o.free && Math.abs(to - k) * L.R <= Math.min(6 * o.px, 0.4 * STEP * L.R)) to = k;
     // торкнулись кола далеко від точки — вона стає туди, як там підписано: від 0 до 2π
     if (o.first && ring && Math.abs(to - th) > PI / 4) to -= TURN * Math.floor(to / TURN + 1e-9);
     return held(to);
-  };
+  }
 
   /** Сусідній кратний π/12: dir 1 — далі, −1 — назад. */
-  T.step = function (th, dir) { return held(dir * (Math.floor(dir * th / STEP + 1e-3) + 1) * STEP); };
+  function ringStep(th, dir) { return held(dir * (Math.floor(dir * th / STEP + 1e-3) + 1) * STEP); }
 
   /* ---------- Малюнок ----------
      P — усе, що треба малюванню; P.hard — лінії, яких напис не торкається, P.soft — пунктир і бліде: краще повз, але можна й
@@ -193,10 +220,10 @@
 
   function polar(P, a, b, r) { return trace(P, a, b, function (t) { return P.L.at(r(t) * Math.cos(t), r(t) * Math.sin(t)); }); }
 
-  /** Проміжки [a; b], на яких крива не виходить за ±top: гілки tg і ctg нарізно, через розрив їх не зʼєднуємо. */
+  /** Проміжки [a; b], на яких крива не виходить за ±top: гілки нарізно, через розрив їх не зʼєднуємо. */
   function spans(f, from, to, top) {
-    if (f === 'sin' || f === 'cos') return [[from, to]];
-    var mid = f === 'tg' ? 0 : PI / 2, reach = Math.atan(top), out = [];
+    if (!BRANCH[f]) return [[from, to]];
+    var mid = BRANCH[f].mid, reach = BRANCH[f].reach(top), out = [];
     for (var c = mid + PI * Math.ceil((from - mid - reach) / PI); c - reach < to; c += PI) out.push([Math.max(from, c - reach), Math.min(to, c + reach)]);
     return out;
   }
@@ -219,25 +246,29 @@
     return out;
   }
 
-  // Коло: осі, лінії тангенсів і котангенсів, саме коло.
+  // Коло (і для обернених функцій): осі, лінії тангенсів і котангенсів, саме коло.
   function drawCircle(P) {
     var L = P.L, ctx = P.ctx;
     axis(P, L.at(-L.half, 0), L.at(L.half, 0));
     axis(P, L.at(0, -L.top), L.at(0, L.top));
-    if (on(P.p, 'tg')) stroke(P, [L.at(1, -L.top), L.at(1, L.top)], pale(T.COLORS.tg), P.line, 'pale');
-    if (on(P.p, 'ctg')) stroke(P, [L.at(-L.half, 1), L.at(L.half, 1)], pale(T.COLORS.ctg), P.line, 'pale');
+    if (on(P.p, 'tg') || on(P.p, 'arctg')) stroke(P, [L.at(1, -L.top), L.at(1, L.top)], pale(T.COLORS.tg), P.line, 'pale');
+    if (on(P.p, 'ctg') || on(P.p, 'arcctg')) stroke(P, [L.at(-L.half, 1), L.at(L.half, 1)], pale(T.COLORS.ctg), P.line, 'pale');
     ctx.strokeStyle = INK; ctx.lineWidth = P.line; ctx.setLineDash([]);
     ctx.beginPath(); ctx.arc(L.cx, L.cy, L.R, 0, TURN); ctx.stroke();
     block(P.hard, polar(P, 0, TURN, function () { return 1; }), P.line);
   }
 
+  var LEVEL = { sin: 1, cos: 1, sec: 1, cosec: 1 };            // рівні ±1 — межа значень
+
   // Сітка графіка: осі, поділки, рівні ±1, асимптоти.
   function drawAxes(P) {
     var L = P.L, a = L.t0, b = a + TURN, left = L.sx(a) - 0.12 * L.R;
     P.p.fn.forEach(function (f) {
-      if (f === 'sin' || f === 'cos') [1, -1].forEach(function (v) { stroke(P, [[left, L.sy(v)], [L.sx(b), L.sy(v)]], PALE, P.thin, 'dash'); });
-      else multiples(a - (f === 'tg' ? PI / 2 : 0), b - (f === 'tg' ? PI / 2 : 0), PI).forEach(function (k) {
-        var x = L.sx(k * PI + (f === 'tg' ? PI / 2 : 0));
+      if (LEVEL[f]) [1, -1].forEach(function (v) { stroke(P, [[left, L.sy(v)], [L.sx(b), L.sy(v)]], PALE, P.thin, 'dash'); });
+      if (!BRANCH[f]) return;
+      var gap = PI / 2 - BRANCH[f].mid;                        // перший розрив
+      multiples(a - gap, b - gap, PI).forEach(function (k) {
+        var x = L.sx(k * PI + gap);
         stroke(P, [[x, L.sy(-L.top)], [x, L.sy(L.top)]], pale(T.COLORS[f]), P.thin, 'dash');
       });
     });
@@ -267,7 +298,9 @@
     sin: function (c, s) { return { seg: [[c, 0], [c, s]], from: [c, s] }; },
     cos: function (c) { return { seg: [[0, 0], [c, 0]], turn: true }; },
     tg: function (c, s, v) { return { seg: [[1, 0], [1, v]], from: [1, v] }; },
-    ctg: function (c, s, v) { return { seg: [[0, 1], [v, 1]], drop: true, turn: true }; }
+    ctg: function (c, s, v) { return { seg: [[0, 1], [v, 1]], drop: true, turn: true }; },
+    sec: function (c, s, v) { return { seg: [[0, 0], [v, 0]], turn: true }; },
+    cosec: function (c, s, v) { return { seg: [[0, 0], [0, v]], from: [0, v] }; }
   };
 
   function drawLink(P, f, v, way) {
@@ -278,12 +311,18 @@
   }
 
   /** Значення, обрізане краєм малюнка: tg 80° = 5,67 на лінію не влазить. */
-  function cutAt(P, f, v) { var most = f === 'ctg' ? P.L.half : P.L.top; return Math.max(-most, Math.min(most, v)); }
+  function cutAt(P, f, v) { var most = f === 'ctg' || f === 'sec' ? P.L.half : P.L.top; return Math.max(-most, Math.min(most, v)); }
 
   function drawValue(P, f) {
-    var L = P.L, th = P.p.th, v = valueAt(f, th);
+    var th = P.p.th, v = valueAt(f, th);
     if (v === null) return;
-    var cut = cutAt(P, f, v), way = PLACE[f](Math.cos(th), Math.sin(th), cut), c = T.COLORS[f];
+    var cut = cutAt(P, f, v);
+    drawSegment(P, f, v, cut, PLACE[f](Math.cos(th), Math.sin(th), cut));
+  }
+
+  /** Відрізок значення v (cut — скільки з нього влазить) і пунктир від нього до графіка. */
+  function drawSegment(P, f, v, cut, way) {
+    var L = P.L, c = T.COLORS[f];
     var a = L.at(way.seg[0][0], way.seg[0][1]), b = L.at(way.seg[1][0], way.seg[1][1]);
     if (P.p.gr && cut === v) drawLink(P, f, v, way);
     if (Math.abs(v) > 1e-9) stroke(P, [a, b], c, P.bold);
@@ -303,6 +342,19 @@
     piece(Math.min.apply(null, ends), 0);
     piece(1, Math.max.apply(null, ends));
     stroke(P, [L.at(0, 0), L.at(c, s)], P.p.c, P.line);
+  }
+
+  /* Дотична до кола в точці: вісь x вона перетинає в (sec t; 0), вісь y — у (0; cosec t). Немає значення — на всю рамку:
+     видно, що вона паралельна осі. */
+  function drawTangent(P) {
+    var L = P.L, c = Math.cos(P.p.th), s = Math.sin(P.p.th), ks = [0];
+    function edge(from, along, most) { return Math.abs(along) < 1e-9 ? Infinity : ((along < 0 ? -most : most) - from) / along; }
+    var fore = Math.min(edge(c, -s, L.half), edge(s, c, L.top)), back = -Math.min(edge(c, s, L.half), edge(s, -c, L.top));
+    [['sec', c, -s], ['cosec', s, c]].forEach(function (q) {
+      if (on(P.p, q[0])) ks = ks.concat(close(q[1], 0) ? [back, fore] : Math.max(back, Math.min(fore, q[2] / q[1])));
+    });
+    var a = Math.min.apply(null, ks), b = Math.max.apply(null, ks);
+    if (b - a > 1e-6) stroke(P, [L.at(c - a * s, s + a * c), L.at(c - b * s, s + b * c)], P.p.c, P.thin, 'dash');
   }
 
   // Пройдена дуга на самому колі й кут біля центра — спіраллю зі стрілкою: де другий оберт, там він і зовні.
@@ -364,13 +416,13 @@
     Frac.put(ctx, s, best.x, best.y + (size.up - size.down) / 2, HALO);
   }
 
-  /** Кут — біля дуги: посередині між сторонами, а як тісно — трохи далі чи вбік. */
-  function sayAngle(P) {
-    var th = P.p.th, mid = Math.abs(th) > TURN ? th - (th < 0 ? -0.6 : 0.6) : th / 2, spots = [];
+  /** Кут th — біля його дуги радіуса r0: посередині між сторонами, а як тісно — трохи далі чи вбік. */
+  function sayAngle(P, th, r0, c) {
+    var mid = Math.abs(th) > TURN ? th - (th < 0 ? -0.6 : 0.6) : th / 2, spots = [];
     [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3].forEach(function (turn) {
-      [1.2, 1.7, 2.3, 3].forEach(function (d) { var r = P.angle + d * P.fs / P.L.R, a = mid + turn; spots.push([r * Math.cos(a), r * Math.sin(a), 0, 0]); });
+      [1.2, 1.7, 2.3, 3].forEach(function (d) { var r = r0 + d * P.fs / P.L.R, a = mid + turn; spots.push([r * Math.cos(a), r * Math.sin(a), 0, 0]); });
     });
-    write(P, T.angle(th, P.p.ang), spots, { c: P.p.c });
+    write(P, T.angle(th, P.p.ang), spots, { c: c });
   }
 
   /** Місця для напису біля відрізка seg (прямовисного чи горизонтального): посередині з боку side, далі — навпроти, ближче до
@@ -399,6 +451,15 @@
     return [[0, -1], [-1, -1], [1, -1], [0, 1], [-1, 1], [1, 1]].map(function (d) { return [[P.L.sx(t), P.L.cy - d[1] * P.tick], d[0], d[1]]; });
   }
 
+  /** Назви кривих — рядком від right ліворуч: угорі (y1), а як тісно — унизу (y2). */
+  function sayNames(P, letter, right, y1, y2) {
+    P.p.fn.slice().reverse().forEach(function (f) {
+      var rows = [];
+      [[y1, -1], [y2, 1]].forEach(function (e) { for (var i = 0; i < 40; i++) rows.push([[right - i * 0.7 * P.fs, e[0]], -1, e[1]]); });
+      write(P, 'y = ' + f + ' ' + letter, rows, { c: T.COLORS[f], font: FORMULA, air: 1 });
+    });
+  }
+
   // Графік: сам кут на осі, поділки через π/2, назви кривих (справа вгорі в тому ж порядку, що й кнопки), ±1.
   function sayGraph(P) {
     var L = P.L, p = P.p, how = p.ang || 'rad', name = T.angle(p.th, how), right = L.sx(L.t0 + TURN) + 0.4 * L.R;
@@ -407,15 +468,11 @@
       var s = T.angle(k * PI / 2, how);
       if (s !== name) write(P, s, atTick(P, k * PI / 2), {});
     });
-    p.fn.slice().reverse().forEach(function (f) {
-      var rows = [];
-      [-1, 1].forEach(function (d) { for (var i = 0; i < 40; i++) rows.push([[right - i * 0.7 * P.fs, L.sy(-d * L.top)], -1, d]); });
-      write(P, 'y = ' + f + ' t', rows, { c: T.COLORS[f], font: FORMULA, air: 1 });
-    });
+    sayNames(P, 't', right, L.sy(L.top), L.sy(-L.top));
     write(P, 't', [[[right, L.cy], -1, -1.4], [[right, L.cy], -1, 1.4]], { font: LETTER });
     var zero = L.t0 <= 0 && L.t0 + TURN >= 0, left = zero ? L.sx(0) : L.sx(L.t0) - 0.12 * L.R;       // нуля у вікні немає — немає й осі y
     if (zero) write(P, 'y', [[[left, L.sy(L.top)], -1.4, -1], [[left, L.sy(L.top)], 1.4, -1]], { font: LETTER });
-    if (zero || on(p, 'sin') || on(p, 'cos')) ['1', '−1'].forEach(function (s, i) { write(P, s, [[[left, L.sy(i ? -1 : 1)], -1, 0]], { k: 0.88 }); });
+    if (zero || p.fn.some(function (f) { return LEVEL[f]; })) ['1', '−1'].forEach(function (s, i) { write(P, s, [[[left, L.sy(i ? -1 : 1)], -1, 0]], { k: 0.88 }); });
   }
 
   /* Підписи 16 точок: спершу кінці осей, далі кратні π/6, потім π/4 — ті стоять по діагоналі, де місця більше, тож за потреби
@@ -459,15 +516,24 @@
   }
 
   function sayAll(P) {
-    var L = P.L;
-    sayAngle(P);
+    sayAngle(P, P.p.th, P.angle, P.p.c);
     P.p.fn.forEach(function (f) { sayValue(P, f); });
     if (P.p.gr) sayGraph(P);
+    sayPlane(P);
+  }
+
+  // Літери осей, точки кола й значення на осях.
+  function sayPlane(P) {
+    sayLetters(P);
+    sayRing(P);
+    if (P.p.val) sayValues(P);
+  }
+
+  function sayLetters(P) {
+    var L = P.L;
     write(P, 'O', [[0, 0, -1, -1], [0, 0, 1, -1], [0, 0, -1, 1], [0, 0, 1, 1]], { font: LETTER, k: 0.95 });
     write(P, 'x', [[L.half, 0, -0.3, -1.4], [L.half, 0, -0.3, 1.4]], { font: LETTER });
     write(P, 'y', [[0, L.top, -1.4, -1], [0, L.top, 1.4, -1]], { font: LETTER });
-    sayRing(P);
-    if (P.p.val) sayValues(P);
   }
 
   /* Товщини: на екрані не тонші за волосок, хоч як віддалили дошку, а на крихітній рамці й мініатюрі слайда — у міру кола. */
@@ -485,15 +551,32 @@
     if (L.R < 1) return;                                       // рамку стиснули в риску — малювати нічого
     ctx.lineCap = ctx.lineJoin = 'round';
     P = pen({ ctx: ctx, L: L, p: p, hard: [], soft: [], boxes: [] }, scale || 1);
+    kin(it.fn).draw(P);
+  };
+
+  function ringDraw(P) {
+    var L = P.L, p = P.p;
     drawCircle(P);
     if (p.gr) drawAxes(P);
     drawRay(P);
+    drawTangent(P);
     if (p.gr) drawTrail(P);
     drawAngle(P);
     drawDots(P);
-    p.fn.forEach(function (f) { drawValue(P, f); });
+    p.fn.slice().reverse().forEach(function (f) { drawValue(P, f); });     // cos — поверх sec, що лежить на тій самій осі
     dot(P, L.at(Math.cos(p.th), Math.sin(p.th)), P.dot, p.c, true);
     sayAll(P);
+  }
+
+  T.group({
+    fns: FNS, start: PI / 6, letter: 't', go: [0, 2, 3, 4, 6, 12, 18, 24].map(function (k) { return k * STEP; }),
+    clean: function (th) { return th; }, arg: T.angle, value: ringValue, step: ringStep, layout: ringLayout, grab: ringGrab, drag: ringDrag, draw: ringDraw
+  });
+
+  // чим малює trigarc.js
+  T.kit = {
+    EDGE: EDGE, INK: INK, PALE: PALE, LETTER: LETTER, KNOWN: KNOWN, close: close, decimal: decimal, pale: pale, stroke: stroke, head: head, dot: dot, trace: trace, polar: polar, axis: axis,
+    drawCircle: drawCircle, drawDots: drawDots, drawSegment: drawSegment, write: write, beside: beside, sayAngle: sayAngle, sayNames: sayNames, sayPlane: sayPlane, sayLetters: sayLetters
   };
 
   window.Trig = T;

@@ -8,6 +8,7 @@
 var T = require('./cabinet'), D = require('./minidom');
 var ok = T.ok, same = T.same, scenario = T.scenario, PI = Math.PI;
 
+var NAMES = 'sin cos tg ctg sec cosec arcsin arccos arctg arcctg sinh cosh';
 function deg(it) { return Math.round(it.th * 1800 / PI) / 10; }
 
 /** Напис на кнопці чи в рядку; дріб — a/b. */
@@ -45,7 +46,7 @@ function desk() {
   };
   d.open = function () { return !d.trig.hidden; };
   d.press = function (label) { D.click(D.button(d.trig, label)); };
-  d.go = function (k) { D.click(d.trig.querySelector('[data-tgo="' + k + '"]')); };
+  d.go = function (k) { D.click(d.trig.querySelector('[data-tgo="' + k * PI / 12 + '"]')); };
   d.on = function () { return d.trig.querySelectorAll('.graph-chip.is-on').map(read).join(' '); };
   d.chips = function () { return d.trig.querySelectorAll('.graph-chip').filter(function (b) { return !b.hidden; }).map(read).join(' '); };
   d.vals = function () { return d.trig.querySelectorAll('[data-tval]').map(read).join(' | '); };
@@ -310,26 +311,59 @@ scenario('Панель: функції, графік, підписи — кно�
   same(it.a.join(), a.join(), 'рамка від цього не міняється');
   d.press('Графік');
   same([it.gr, Math.round(100 * (it.a[2] - it.a[0]) / (it.a[3] - it.a[1])), it.a[0] === a[0], it.a[3] === a[3], Math.round(it.a[2] * 10) / 10 === it.a[2]].join(), '0,111,true,true,true', 'без графіка рамка — саме коло, лівий край і висота ті самі, числа короткі');
-  same(d.chips(), 'sin cos tg ctg Графік Кути π Кути ° Значення', 'графіка немає — нема й «Увесь графік», решта на місці');
+  same(d.chips(), NAMES + ' Графік Кути π Кути ° Значення', 'графіка немає — нема й «Увесь графік», решта на місці');
   d.press('Графік');
   ok(it.gr === 1 && Math.abs(it.a[2] - a[2]) < 1, 'повернули — рамка знову повна');
-  same(d.chips(), 'sin cos tg ctg Графік Увесь графік Кути π Кути ° Значення', 'і «Увесь графік» — на місці');
+  same(d.chips(), NAMES + ' Графік Увесь графік Кути π Кути ° Значення', 'і «Увесь графік» — на місці');
   await d.w.wait(5000);
   d.press('sin'); d.b.undo();
   same([d.it().fn.length, d.on()].join(' — '), '0 — Графік Увесь графік Кути π', 'крок назад — і панель за ним');
 });
 
+/* 25.12: «додати ще секант, косекант, інверсивні тригонометричні функції а також sinh cosh». */
+scenario('Панель: обернені й гіперболічні — у кожних свій аргумент', async function () {
+  var d = desk(), it = d.put();
+  function gos() { return d.trig.querySelectorAll('[data-tgo]').map(read).join(' '); }
+  function lineAt(v) { var L = d.w.screen.Trig.layout(it), q = L.at(1, v), p = d.b.toScreen(q[0], q[1]); return [p.x, p.y]; }
+  d.press('sec'); d.press('cosec');
+  same(it.fn.join(), 'sin,sec,cosec', 'секанс і косеканс — поруч із синусом, на тому самому колі');
+  d.press('arcsin');
+  same([it.fn.join(), it.th, it.full, d.on()].join(' '), 'arcsin 0.5 1 arcsin Графік Увесь графік Кути π Значення', 'арксинус — уже від числа: x = 1/2');
+  same(d.vals(), 'x = 1/2 | arcsin x = π/6 = 30° | arccos x = π/3 = 60° | arctg x ≈ 0,46 ≈ 26,57° | arcctg x ≈ 1,11 ≈ 63,43°', 'значення — кутами');
+  same(gos(), '−1 −√3/2 −√2/2 −1/2 0 1/2 √2/2 √3/2 1', 'кнопки — табличні числа');
+  d.press('arccos'); d.press('arctg');
+  same([it.fn.join(), it.th, gos()].join(' '), 'arcsin,arccos,arctg 0.5 −√3 −1 −√3/3 0 √3/3 1 √3', 'разом, число те саме; з арктангенсом — його табличні');
+  d.lead([lineAt(0.5), lineAt(0.374)], { altKey: true });
+  same(d.vals().slice(0, 8), 'x ≈ 0,37', 'не табличне — наближено');
+  D.click(d.trig.querySelector('[data-tgo="' + Math.sqrt(3) + '"]')); await d.play(1500);
+  same(d.vals().slice(0, 26), 'x = √3 | arcsin x не існує', 'arcsin √3 не існує');
+  d.lead([lineAt(Math.sqrt(3)), lineAt(1)]);
+  same(d.vals().slice(0, 5), 'x = 1', 'число ведуть рукою по лінії тангенсів');
+  d.w.key('ArrowRight', 'ArrowRight');
+  same(d.vals().slice(0, 6), 'x = √3', 'і стрілками');
+  d.press('sinh');
+  same([it.fn.join(), it.th, d.chips(), gos()].join(' | '), 'sinh | 1 | ' + NAMES + ' Графік Увесь графік | −1 0 1/2 ln 2 1 ln 3 1,5', 'гіперболічні: кутів тут немає, тож і їхніх кнопок');
+  D.click(d.trig.querySelector('[data-tgo="' + Math.log(2) + '"]'));
+  same(d.vals(), 't = ln 2 | sinh t = 3/4 | cosh t = 5/4', 'точні значення');
+  d.press('cos');
+  same([it.fn.join(), it.full, Math.round(it.th * 180 / PI)].join(), 'cos,0,30', 'натиснули косинус — знову коло, крива малюється слідом за точкою');
+  d.press('sinh'); d.press('sinh');
+  same([it.fn.join(), Math.round(it.th * 180 / PI), gos()].join(' '), 'sin 30 0 π/6 π/4 π/3 π/2 π 3π/2 2π', 'вимкнули останню — знову коло');
+  d.press('sin');
+  same(it.fn.length, 0, 'а на колі можна й без жодної, як і було');
+});
+
 scenario('Панель показує кут і значення — точно або з ≈', function () {
   var d = desk(), it = d.put();
-  same(d.vals(), 't = π/6 = 30° | sin t = 1/2 | cos t = √3/2 | tg t = √3/3 | ctg t = √3', 'π/6');
+  same(d.vals(), 't = π/6 = 30° | sin t = 1/2 | cos t = √3/2 | tg t = √3/3 | ctg t = √3 | sec t = 2√3/3 | cosec t = 2', 'π/6');
   d.lead([d.at(30), d.at(90)]);
-  same(d.vals(), 't = π/2 = 90° | sin t = 1 | cos t = 0 | tg t не існує | ctg t = 0', 'π/2: тангенса немає');
+  same(d.vals(), 't = π/2 = 90° | sin t = 1 | cos t = 0 | tg t не існує | ctg t = 0 | sec t не існує | cosec t = 1', 'π/2: тангенса немає');
   d.lead([d.at(90), d.at(40)], { altKey: true });
-  same(d.vals(), 't ≈ 0,7 ≈ 40° | sin t ≈ 0,64 | cos t ≈ 0,77 | tg t ≈ 0,84 | ctg t ≈ 1,19', '40° — не табличний');
-  var html = d.trig.innerHTML, btn = d.trig.querySelector('[data-tgo="4"]');
+  same(d.vals(), 't ≈ 0,7 ≈ 40° | sin t ≈ 0,64 | cos t ≈ 0,77 | tg t ≈ 0,84 | ctg t ≈ 1,19 | sec t ≈ 1,31 | cosec t ≈ 1,56', '40° — не табличний');
+  var html = d.trig.innerHTML, btn = d.trig.querySelector('[data-tgo="' + 4 * PI / 12 + '"]');
   d.b._pointerDown(d.ev(d.at(40))); d.b._pointerMove(d.ev(d.at(75)));
   ok(/5π/.test(read(d.trig.querySelector('[data-tval]'))) && d.trig.innerHTML !== html, 'поки ведуть — числа біжать: ' + read(d.trig.querySelector('[data-tval]')));
-  ok(d.trig.querySelector('[data-tgo="4"]') === btn, 'а кнопки — ті самі, з-під пальця не зникають');
+  ok(d.trig.querySelector('[data-tgo="' + 4 * PI / 12 + '"]') === btn, 'а кнопки — ті самі, з-під пальця не зникають');
   d.b._pointerUp(d.ev(d.at(75)));
   same(it.th === d.it().th, true, 'і все про те саме коло');
 });

@@ -38,6 +38,7 @@
       'share/engine/intervals.js',
       'share/engine/solids.js',
       'share/engine/trig.js',
+      'share/engine/trigarc.js',
       'share/engine/turn.js',
       'share/engine/points.js',
       'share/engine/board.js',

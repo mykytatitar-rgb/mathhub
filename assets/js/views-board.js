@@ -5299,12 +5299,12 @@
      друкує: в українській розкладці Z — це «я», а F — «а». */
   function letterOf(e) { return (/^Key([A-Z])$/.test(e.code) ? e.code.charAt(3) : e.key).toLowerCase(); }
 
-  /** ← і → ведуть точку виділеного тригонометричного кола на π/12. */
+  /** ← і → ведуть точку виділеного тригонометричного кола на π/12 (число — до сусіднього табличного). */
   function stepCircle(e, eng) {
     var it = eng.selection.length === 1 && eng.selection[0], way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!way || it.t !== 'u') return;
     e.preventDefault();
-    eng.setTrig(it, { th: Trig.step(Trig.of(it).th, way) });
+    eng.setTrig(it, { th: Trig.step(Trig.of(it).th, way, it.fn) });
   }
 
   function onKey(e) {

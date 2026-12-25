@@ -591,12 +591,23 @@
   /* Теорія — аркуші: один перед очима, решту гортають. */
   var leaf = {}, told = {};            // на якому аркуші стоїмо в темі; де відкрито «Докладніше»
 
-  /** Аркуші теми: { t — назва для крапки, slot — місце сцени, v, html }. */
+  var PLAN = { t: 'План', html: planHtml };
+
+  /** Аркуші теми: { t — назва для крапки, slot — місце сцени, v, html }. План — від чотирьох аркушів: менше видно й із крапок. */
   function leaves(P) {
     var L = P.lead;
     return (L ? [{ t: 'Початок', slot: 'lead', v: L.v, html: function () {
       return '<div class="tr-q tr-lead">' + text(L.q) + '</div><ul class="tr-think">' + (L.think || []).map(function (q) { return '<li>' + text(q) + '</li>'; }).join('') + '</ul>';
-    } }] : []).concat(P.th.map(function (c, i) { return { t: c.h, slot: 'th' + i, v: c.v, html: function (at) { return cardHtml(c, at); } }; }));
+    } }] : []).concat(P.th.length > 3 ? PLAN : [], P.th.map(function (c, i) { return { t: c.h, slot: 'th' + i, v: c.v, html: function (at) { return cardHtml(c, at); } }; }));
+  }
+
+  /** Про що тема; пройдене закреслено, рядок веде на свій аркуш. */
+  function planHtml() {
+    var W = here(), P = have(W.file), r = rec(W.id), from = leaves(P).indexOf(PLAN) + 1;
+    return '<h2 class="tr-card__t">План</h2><ol class="tr-plan">' + P.th.map(function (c, i) {
+      var done = r.th || (r.pl || []).indexOf(i) >= 0;
+      return '<li' + (done ? ' class="is-done" title="Пройдено"' : '') + '><button data-act="tr-leaf" data-arg="' + (from + i) + '" data-tr-k="plan' + i + '"><span>' + text(c.h) + '</span></button></li>';
+    }).join('') + '</ol>';
   }
 
   function cardHtml(c, at) {
@@ -614,15 +625,18 @@
   }
 
   function theoryHtml(W, P) {
-    var L = leaves(P), k = leafAt(W, P), x = L[k];
-    return '<section class="card tr-card tr-sheet tr-leaf" data-tr-leaf>' + x.html(W.id + ':' + k) + (x.v ? showButton(x.slot) : '') + '<span class="tr-leaf__n">' + (k + 1) + ' / ' + L.length + '</span></section>' +
+    var L = leaves(P), k = leafAt(W, P), x = L[k], plan = L.indexOf(PLAN);
+    return '<section class="card tr-card tr-sheet tr-leaf" data-tr-leaf>' + x.html(W.id + ':' + k) + (x.v ? showButton(x.slot) : '') +
+      (plan >= 0 && k > plan ? '<button class="tr-leaf__plan" data-act="tr-leaf" data-arg="' + plan + '" data-tr-k="plan">План</button>' : '') + '<span class="tr-leaf__n">' + (k + 1) + ' / ' + L.length + '</span></section>' +
       '<nav class="tr-nav tr-nav--leaf" aria-label="Аркуші">' + (k ? btn('tr-leaf', k - 1, 'Назад', { icon: 'arrowLeft', title: '←' }) : '<span></span>') + pipsHtml(L, k) +
       (k < L.length - 1 ? btn('tr-leaf', k + 1, 'Далі', { cls: 'btn--primary', after: 'arrowRight', title: '→' }) : btn('tr-read', W.id, 'Прочитано, до задач', { cls: 'btn--primary' })) + '</nav>';
   }
 
   /** Гортаємо теорію: сцена й колонка збоку — вже нового аркуша. */
   function turnLeaf(k) {
-    leaf[here().id] = k;
+    var W = here(), P = have(W.file), was = leafAt(W, P), sheet = /^th(\d+)$/.exec(leaves(P)[was].slot);
+    if (sheet && k === was + 1) S.trainerSheet(W.id, +sheet[1]);         // «Далі» — цей аркуш пройдено
+    leaf[W.id] = k;
     scene = null;
     placeScene();
     repaint();

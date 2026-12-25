@@ -154,6 +154,9 @@ scenario('Побажання, «Перевір себе», котрий PDF — 
   S.trainerUnwish('a8.1', S.trainerRec('a8.1').w[0].at);
   S.trainerRead('a8.1', true); S.trainerRead('a8.1', false);
   same(S.trainerRec('a8.1'), null, '«прочитано» натиснули випадково — знімається');
+  same([S.trainerSheet('a8.1', 2), S.trainerSheet('a8.1', 0), S.trainerSheet('a8.1', 2)], [true, true, false], 'аркуш теорії пройдено — пишемо раз');
+  same([S.trainerRec('a8.1').pl, S.trainerRec('a8.1').at], [[2, 0], undefined], 'котрі саме; «Продовжити» це не чіпає');
+  S.remove('trainer', 'a8.1');
   S.trainerRound('a8.1', ['1.4', '1.7']);
   S.trainerMark('a8.1', '1.7', 'hint', { round: true });
   same(S.trainerRec('a8.1').x, [['1.4', ''], ['1.7', 'hint']], 'у «Перевір себе» видно, що вже пройдено й як');

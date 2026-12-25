@@ -2665,6 +2665,7 @@
      різних пунктах, зроблені на двох пристроях, не затирають одна одну.
        t    — { номер задачі: [як, день, поспіль, коли повторити] } (Trainer.mark)
        th   — день, коли прочитано теорію
+       pl   — пройдені аркуші теорії, номерами: у плані теми вони закреслені
        w    — побажання «що показати»: [{ t, at, n: біля якої задачі }]
        want — «хочу наступним» на ще не написаному пункті
        x    — «Перевір себе»: [[номер, як вийшло]] — добір сталий, доки не пройдено
@@ -2672,7 +2673,7 @@
      Окремо { id: 'book:a8', f: ключ } — котрий із PDF кабінету є цією книжкою.
      «Не бралась» — це відсутність: порожнього запису немає. */
 
-  var TRAINER_KEEP = ['t', 'th', 'w', 'want', 'x', 'f'];
+  var TRAINER_KEEP = ['t', 'th', 'pl', 'w', 'want', 'x', 'f'];
 
   S.trainerRec = function (id) { return S.get('trainer', id); };
 
@@ -2733,6 +2734,10 @@
   };
 
   S.trainerRead = function (id, on) { return setTrainer(id, { th: on ? (S.trainerRec(id) || {}).th || trainerDay() : 0 }, on); };
+  S.trainerSheet = function (id, i) {
+    var pl = (S.trainerRec(id) || {}).pl || [];
+    return pl.indexOf(i) < 0 && setTrainer(id, { pl: pl.concat(i) });
+  };
   S.trainerWant = function (id, on) { return setTrainer(id, { want: on ? 1 : 0 }); };
   S.trainerRound = function (id, list) { return setTrainer(id, { x: list.map(function (n) { return [n, '']; }) }, true); };
 

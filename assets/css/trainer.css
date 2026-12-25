@@ -98,6 +98,13 @@ p.tr-text { margin: 0 0 16px; }
 .tr-leaf .tr-lead { font-size: 21px; line-height: 1.55; }
 .tr-leaf .tr-think { font-size: 18px; }
 .tr-leaf__n { position: absolute; right: 22px; bottom: 16px; font-size: 15px; font-weight: 700; color: var(--brand-600); }
+.tr-leaf__plan { position: absolute; left: 24px; bottom: 8px; min-height: 36px; padding: 0 8px; border: 0; background: none; color: var(--brand-600); font-size: 15px; font-weight: 700; cursor: pointer; }
+/* План теми — як на дошці: пройдене перекреслено червоним, риска трохи довша за напис. */
+.tr-plan { margin: 0; padding-left: 34px; font-size: 19px; font-weight: 550; line-height: 1.45; color: var(--ink); }
+.tr-plan li { padding: 5px 0; }
+.tr-plan button { padding: 0; vertical-align: top; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tr-plan .is-done span { margin-left: -8px; padding: 0 18px 0 8px; background: linear-gradient(var(--red), var(--red)) 0 55% / 100% 2px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+@media (hover: hover) { .tr-plan button:hover { color: var(--brand-700); } }
 .tr-cols:has(.tr-scene) .tr-leaf [data-act="tr-scene"] { display: none; }
 .tr-nav--leaf { align-items: center; }
 .tr-pips { display: flex; flex: 0 1 auto; min-width: 0; }
@@ -268,6 +275,7 @@ p.tr-text { margin: 0 0 16px; }
 
 @media (max-width: 640px) {
   .tr-leaf { min-height: 320px; padding: 20px 18px 48px; }
+  .tr-leaf__plan { left: 10px; }
   .tr-leaf .tr-card__t { font-size: 23px; }
   .tr-fork { gap: 4px 16px; }
   .tr-nav--leaf .btn { flex: none; min-width: 0; }      /* вужчають крапки, а не напис на кнопці */

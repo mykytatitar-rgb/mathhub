@@ -257,6 +257,27 @@ scenario('Теорія аркушами: одна думка на аркуш, г
   same(at()[1], '1 / 4', 'крапки під аркушем — на будь-який');
 });
 
+scenario('План теми: про що вона, що вже пройдено, — і звідти на будь-який аркуш', async function () {
+  var bank = sheeted();
+  same((await start({ bank: bank }).open('#/trainer/a8/1')).all('.tr-pip').length, 4, 'три аркуші видно й із крапок — плану немає');
+  bank['a8/1'].th.push({ h: 'Перевірка $x$', z: ['$x=1$'] });
+  var t = await start({ bank: bank }).open('#/trainer/a8/1');
+  function plan() { return t.all('.tr-plan')[0].kids.map(function (li) { return li.textContent.trim() + (/is-done/.test(li.getAttribute('class')) ? ' ✓' : ''); }); }
+  await t.key('ArrowRight');
+  same([t.text('.tr-card__t'), t.text('.tr-leaf__n'), plan()], ['План', '2 / 6', ['Модуль', 'Далі', 'Три шляхи', 'Перевірка x']], 'план — одразу за початком, ще нічого не пройдено');
+  await t.key('ArrowRight'); await t.key('ArrowRight');
+  same(t.text('.tr-card__t'), 'Далі', 'пройшли перший аркуш');
+  await t.press('План');
+  same(plan(), ['Модуль ✓', 'Далі', 'Три шляхи', 'Перевірка x'], 'пройдене закреслено, а те, на чому стоїмо, — ще ні');
+  same(t.see('План'), null, 'на самому плані кнопки «План» немає');
+  await t.press('Три шляхи');
+  same([t.text('.tr-card__t'), t.text('.tr-leaf__n')], ['Три шляхи', '5 / 6'], 'з плану — просто на аркуш');
+  await t.key('ArrowLeft'); await t.press('План');
+  same(plan()[2], 'Три шляхи', 'повернулись назад — аркуш не пройдено');
+  t.S.trainerRead('a8.1', true); t.win.App.render();
+  same(plan().join('').match(/✓/g).length, 4, 'теорію прочитано — закреслено все');
+});
+
 scenario('Креслення аркуша: гачка — завжди, решти — де є місце збоку', async function () {
   var t = await start({ scenes: true, bank: sheeted() }).open('#/trainer/a8/1');
   same(t.text('.tr-scene__t'), 'Терези', 'гачок показує своє одразу');

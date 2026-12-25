@@ -3446,10 +3446,24 @@
     return out && out + '<span class="sel-bar__sep"></span>';
   }
 
+  // [на кнопці, що друкує, підказка]; курсор стає в дужки
+  var NUM_KEYS = [['√', '√()'], ['∛', '∛()'], ['xⁿ', '^()', 'Степінь; корінь n-го степеня — ^(1/n)'], ['log', 'log_2()', 'Основа — після log_: log_5(7)'], ['ln', 'ln()'], ['sin', 'sin()'], ['cos', 'cos()'], ['tg', 'tg()'],
+    ['π', 'π'], ['°', '°', 'Градуси: sin 30°']];
+  function numKey(text) {
+    var f = document.querySelector('[data-sel-bar]').querySelector('[data-num]'), a = f.selectionStart, at = a + text.length - (/\)$/.test(text) ? 1 : 0);
+    f.value = f.value.slice(0, a) + text + f.value.slice(f.selectionEnd);
+    f.focus();
+    f.setSelectionRange(at, at);
+  }
+
   /* Числа на осі: поле просто в панелі виділеного, поставлені — кнопками поруч (дотик прибирає). */
   function numberField(it) {
-    return '<input class="input sel-bar__num" data-num aria-label="Число на прямій" placeholder="Число чи вираз" autocomplete="off" spellcheck="false">' +
-      '<button class="sel-bar__btn" data-act="board-num-add" title="Поставити на пряму (Enter)">' + icon('plus', 16) + '</button>' +
+    return '<span class="sel-bar__numbox"><span class="sel-bar__numrow">' +
+      '<input class="input sel-bar__num" data-num aria-label="Число на прямій" placeholder="Число чи вираз" autocomplete="off" spellcheck="false">' +
+      '<button class="sel-bar__btn" data-act="board-num-add" title="Поставити на пряму (Enter)">' + icon('plus', 16) + '</button></span>' +
+      '<span class="sel-bar__keys">' + NUM_KEYS.map(function (k) {
+        return '<button data-act="board-num-key" data-arg="' + k[1] + '"' + (k[2] ? ' title="' + k[2] + '"' : '') + '>' + k[0] + '</button>';
+      }).join('') + '</span></span>' +
       '<span class="sel-bar__nums"><span class="sel-bar__err" data-num-err role="status" hidden></span>' +
       window.Board.numsOf(it).map(function (n, i) {
         return '<button class="graph-chip" data-act="board-num-del" data-arg="' + i + '" title="≈ ' + U.esc(window.Board.num(n.x)) + ' · прибрати з прямої">' + Frac.html(n.s, { strict: 1 }) + ' ×</button>';
@@ -6292,6 +6306,7 @@
     'board-figure': function () { columnToggle('figure'); },
     'board-trig-panel': function () { columnToggle('trig'); },
     'board-trig': function () { addTrigCircle(); },
+    'board-num-key': function (arg) { numKey(arg); },
     'board-num-add': function () { putNumber(); },
     'board-num-del': function (arg) { cur.engine.dropNumber(cur.engine.selection[0], Number(arg)); },
     'board-iv-panel': function () { columnToggle('iv'); },

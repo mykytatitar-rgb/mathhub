@@ -602,6 +602,11 @@
 .sel-bar[hidden] { display: none; }
 /* вісь: поле для числа й поставлені числа */
 .sel-bar__num { width: 150px; padding: 6px 9px; font-size: 16px; }
+.sel-bar__numbox { display: flex; flex-direction: column; gap: 3px; }
+.sel-bar__numrow { display: flex; align-items: center; gap: 4px; }
+.sel-bar__numrow .sel-bar__num { flex: 1; min-width: 0; }
+.sel-bar__keys { display: flex; gap: 3px; }
+.sel-bar__keys button { flex: 1 0 auto; min-width: 26px; height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: var(--blue-50); color: var(--ink); font-size: 15px; font-weight: 550; cursor: pointer; }
 .sel-bar__nums { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 340px; }
 .sel-bar__nums:empty { display: none; }
 .sel-bar__err { font-size: 15px; color: var(--red-ink); }

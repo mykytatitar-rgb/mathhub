@@ -44,6 +44,23 @@ scenario('Написали вираз, Enter — стоїть на своєму 
   same(d.nums(), '', 'і ще один');
 });
 
+/* 25.12: «а як мені тут корінь чи логарифм зробити чи тригонометрію?» */
+scenario('Корінь, логарифм, синус — кнопками біля поля', function () {
+  var d = desk(), f = function () { return d.field(); };
+  function press(label) { var b = D.button(d.bar, label); d.w.V.boardActions[b.getAttribute('data-act')](b.getAttribute('data-arg')); }
+  function type(s) { var a = f().selectionStart; f().value = f().value.slice(0, a) + s + f().value.slice(f().selectionEnd); f().setSelectionRange(a + s.length, a + s.length); }
+  [['√', '5', '√5 = 2.2361'], ['∛', '-8', '∛(−8) = -2'], ['log', '8', 'log_{2} 8 = 3'], ['ln', '2', 'ln 2 = 0.6931'], ['sin', '30°', 'sin 30° = 0.5'], ['cos', 'pi/3', 'cos(π/3) = 0.5'], ['tg', '1', 'tg 1 = 1.5574']].forEach(function (t) {
+    d = desk(); f().focus(); f().setSelectionRange(0, 0); press(t[0]); type(t[1]); D.key(f(), 'Enter');
+    same([d.nums(), d.err()].join(' '), t[2] + ' ', t[0]);
+  });
+  d = desk(); f().focus(); f().setSelectionRange(0, 0); type('2'); press('√'); type('3'); press('π');
+  same(f().value, '2√(3π)', 'стає туди, де курсор');
+  d = desk(); f().focus(); f().setSelectionRange(0, 0); type('30'); press('°');
+  same(f().value, '30°', 'градус');
+  d.add('log5(25)');
+  same(d.nums(), 'log_{5} 25 = 2', 'основа одразу після log');
+});
+
 scenario('Число за краєм — вісь дотягується до нього, поділки на місці', function () {
   var d = desk();
   d.add('7,3');

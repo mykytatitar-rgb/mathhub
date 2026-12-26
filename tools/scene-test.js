@@ -16,6 +16,10 @@ var path = require('path');
 var vm = require('vm');
 var DIR = path.join(__dirname, '..');
 
+/** Файл сторінки: розібрати досить раз на запуск, а виконується він у кожному вікні наново. */
+var SCRIPTS = {};
+function script(f) { return SCRIPTS[f] = SCRIPTS[f] || new vm.Script(fs.readFileSync(path.join(DIR, f), 'utf8'), { filename: f }); }
+
 /** Написане в елементі — текстом: дріб [1|2], степінь ^2, корінь √(…). */
 function short(html) {
   var was;
@@ -69,7 +73,7 @@ function page(code, o) {
   w.document = { head: el(), createElement: el, getElementById: function (id) { return id === 'sc-root' ? root : null; } };
   vm.createContext(w);
   fs.readFileSync(path.join(DIR, 'scene.html'), 'utf8').replace(/<script src="([^"?]+)/g, function (m, f) {
-    vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), w, { filename: f });
+    script(f).runInContext(w);
     if (w.THREE) w.THREE.WebGLRenderer = function () {
       return { domElement: cv, setPixelRatio: function () {}, setClearColor: function () {}, setSize: function () {}, render: function (scene, camera) {
         shot = { scene: scene, camera: camera };

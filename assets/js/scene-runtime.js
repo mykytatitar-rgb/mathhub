@@ -315,13 +315,15 @@
     var frame = { x: box.l, y: box.t, w: box.r - box.l, h: box.b - box.t }, out = [];
     function inside(p) { return p.x >= box.l - 1 && p.x <= box.r + 1 && p.y >= box.t - 1 && p.y <= box.b + 1; }
     function hits(q) { return taken.reduce(function (s, t) { var c = common(q, t); return s + (c && c + 120); }, 0); }
-    function price(q) {
-      return q.cost + 2 * hits(q) + 3 * (q.w * q.h - common(q, frame)) + 6 * lines.reduce(function (s, L) { return s + crossing(q, L[0], L[1]); }, 0);
+    /** Ціна місця; уже дорожче за найкраще знайдене (least) — лінії можна не рахувати. */
+    function price(q, least) {
+      var c = q.cost + 2 * hits(q) + 3 * (q.w * q.h - common(q, frame));
+      return c >= least ? c : c + 6 * lines.reduce(function (s, L) { return s + crossing(q, L[0], L[1]); }, 0);
     }
     function best(l) {
       var all = wishes(l), least = Infinity, q = all[0];
       if (all.length === 1) return l.soft && (hits(q) || common(q, frame) < l.w * l.h - 0.5) ? null : q;
-      all.forEach(function (p) { var c = price(p) + hop(l, p); if (c < least) { least = c; q = p; } });
+      all.forEach(function (p) { var c = price(p, least) + hop(l, p); if (c < least) { least = c; q = p; } });
       q.x = Math.max(box.l, Math.min(box.r - q.w, q.x)); q.y = Math.max(box.t, Math.min(box.b - q.h, q.y));
       return q;
     }

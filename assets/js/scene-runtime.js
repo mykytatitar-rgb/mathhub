@@ -748,15 +748,27 @@
   /** У скільки разів зменшити напис, щоб він став у прямокутник room; 0 — замалий і для найменшого, 15 px. */
   function shrunk(l) {
     var w = l.room[0] * base.sx * look.k / l.tag.w, h = l.room[1] * base.sy * look.k / l.tag.h, k = Math.max(15 / BIG, Math.min(1, 0.84 * w, 0.66 * h));
-    l.tag.el.style.fontSize = BIG * k + 'px';
     return k < 0.98 * w && k < 1.2 * h ? k : 0;
+  }
+  /** Скільки напис займає на екрані: at — [ширина, висота], null — місця йому немає. Підігнаний міряємо ще раз: літери ростуть не рівно за шрифтом. */
+  function sizeLabels() {
+    now.labels.forEach(function (l) { if (!l.tag.w) { l.tag.w = l.tag.el.offsetWidth; l.tag.h = l.tag.el.offsetHeight; l.tag.at = [l.tag.w, l.tag.h]; } });
+    now.labels.filter(function (l) {
+      var k = l.room ? shrunk(l) : 1, same = l.tag.k === k;
+      l.tag.k = k;
+      if (!l.room || same) return false;
+      l.tag.at = null;
+      l.tag.el.hidden = !k;
+      l.tag.el.style.fontSize = BIG * k + 'px';
+      return k;
+    }).forEach(function (l) { l.tag.at = [l.tag.el.offsetWidth, l.tag.el.offsetHeight]; });
   }
 
   function layLabels() {
-    now.labels.forEach(function (l) { if (!l.tag.w) { l.tag.w = l.tag.el.offsetWidth; l.tag.h = l.tag.el.offsetHeight; } });
+    sizeLabels();
     var W = winW(), H = winH(), list = now.labels.map(function (l, i) {
-      var k = l.room ? shrunk(l) : 1, q = (k && !l.along && seat(l)) || [-1e6, 0], o = l.from && toScreen(l.from);
-      return { x: q[0], y: q[1], spots: l.along && stops(l.along), w: k * l.tag.w, h: k * l.tag.h, gap: l.gap, at: l.at, soft: l.soft, was: ways[i], dir: o ? [q[0] - o[0], q[1] - o[1]] : l.dir };
+      var z = l.tag.at, q = (z && !l.along && seat(l)) || [-1e6, 0], o = l.from && toScreen(l.from);
+      return { x: q[0], y: q[1], spots: l.along && stops(l.along), w: z ? z[0] : 0, h: z ? z[1] : 0, gap: l.gap, at: l.at, soft: l.soft, was: ways[i], dir: o ? [q[0] - o[0], q[1] - o[1]] : l.dir };
     });
     var taken = [{ x: 0, y: 0, w: W, h: headH() }, { x: 0, y: H - footH(), w: W, h: footH() }];
     if (!homeBtn.hidden) taken.push({ x: W - 10 - homeBtn.offsetWidth, y: H - footH() - 8 - homeBtn.offsetHeight, w: homeBtn.offsetWidth, h: homeBtn.offsetHeight });

@@ -8,7 +8,7 @@
    не ламає, учень бачить стан репетитора; підписи не налазять, потрібне видно
    цілим і у вузькому вікні, старе звільняється.
 
-   Саму сторінку без браузера (page) бере ще tools/trainerscene-test.js. */
+   Саму сторінку без браузера (page) бере ще tools/trainerscene.js. */
 
 'use strict';
 var fs = require('fs');
@@ -33,8 +33,9 @@ function short(html) {
   return html.replace(/<\/span>/g, '');
 }
 
-/* Розміри, які в браузері дає верстка: літера — 8 px, рядок — 21, дріб — на два рядки (коли шрифт — 15 px). */
-function wide(html) { return short(html).replace(/&\w+;/g, 'w').replace(/[\^_]/g, '').replace(/\[([^|\]]*)\|([^\]]*)\]/g, function (m, a, b) { return a.length > b.length ? a : b; }).length * 8; }
+/* Розміри, які в браузері дає верстка: літера — 8 px, рядок — 21, дріб — на два рядки (коли шрифт — 15 px).
+   Ширину літери браузер округлює до цілих пікселів, тож вона не пропорційна шрифту. */
+function wide(html, k) { return Math.round(8 * (k || 1)) * short(html).replace(/&\w+;/g, 'w').replace(/[\^_]/g, '').replace(/\[([^|\]]*)\|([^\]]*)\]/g, function (m, a, b) { return a.length > b.length ? a : b; }).length; }
 function tall(html) { return /mf-frac/.test(html) ? 38 : 21; }
 
 /* Сторінка сцени цілком: ті самі скрипти й у тому ж порядку, що в scene.html, зі справжнім three.js.
@@ -43,7 +44,7 @@ function page(code, o) {
   o = o || {};
   var on = {}, queue = [], later = [], clock = 0, live = new Set(), posts = [], shot = null, size = { w: o.w || 800, h: o.h || 500 };
   var SIZE = {
-    'sc-label': function (e) { var k = (parseFloat(e.style.fontSize) || 15) / 15; return [wide(e.html) * k, tall(e.html) * k]; },
+    'sc-label': function (e) { var k = (parseFloat(e.style.fontSize) || 15) / 15; return e.hidden ? [0, 0] : [wide(e.html, k), tall(e.html) * k]; },
     'sc-caption': function (e) { return [size.w, e.html ? Math.ceil(wide(e.html) / (size.w - 24)) * 22 + 16 : 0]; },
     'sc-panel': function (e) { return [size.w - 16, e.kids.length ? Math.ceil(e.kids.length / Math.max(1, Math.floor((size.w - 16) / 165))) * 34 + 12 : 0]; }
   };
@@ -468,6 +469,18 @@ var tight = p.labels(), small = p.boxes()[0];
 ok(small[2] - small[0] < 50 && small[2] - small[0] >= 40, 'у вужчий вміщається дрібнішим, але не меншим за 15 px: ' + (small[2] - small[0]).toFixed(1));
 p.drag(0, 0.4);
 same(tight + '|' + p.labels(), 'abcde|', 'а в замалому його немає');
+p = page("S.view2d({ x: [0, 20], y: [0, 6], fit: true, pad: [0, 0] }); S.param('w', { min: 4, max: 20, step: 0.5, value: 20, label: 'w' }); S.build(function (p) { S.rect(0, 0, p.w, 3, { label: '$abcdefghijklmnopqrstuvwxyz$' }); });", { w: 516, h: 354 });
+var off = [], over = [], seen = 0;                         // 25,8 px в одиниці, 26 літер найдрібнішими — 210 px: видно від 8,5 — 24 рази донизу й 23 назад
+for (var turn = 0; turn < 64; turn++) {                   // вужче й вужче, аж напис зникне, — і назад
+  var wd = 20 - 0.5 * Math.min(turn, 64 - turn);
+  p.drag(0, wd);
+  p.boxes().forEach(function (b) {
+    seen++;
+    if (Math.abs((b[0] + b[2]) / 2 - p.at([wd / 2, 1.5])[0]) >= 1) off.push(wd);
+    if (b[2] - b[0] > p.at([wd, 0])[0] - p.at([0, 0])[0]) over.push(wd);
+  });
+}
+same([seen, off.join(), over.join()].join('|'), '47||', 'довгий напис будь-якого розміру — посередині й не ширший за своє місце');
 
 p = page("S.view2d({ x: [-5, 5], y: [-4, 4], fit: true }); S.param('a', { min: -3, max: 3, value: 1, label: 'a' }); S.build(function (p) { S.coords(); S.graph(function (x) { return p.a * x * x; }, { label: '$y = ax^2$' }); S.implicit(function (x, y) { return x + y - 2; }, { label: '$x + y = 2$' }); });", { w: 500, h: 400 });
 /** Відстань від підпису до найближчої точки лінії y = f(x). */

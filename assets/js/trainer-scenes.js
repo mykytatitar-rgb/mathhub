@@ -124,10 +124,32 @@
     return bad === undefined ? '' : 'Слова «' + bad + '» ця сцена не знає. Є: ' + words.join(', ');
   }
 
+  /** Перше, що в записі part не читається: «1/(x»: Не вистачає закритої дужки; порожньо — усе ясно. */
+  function unclear(part) {
+    var P = window.Plot, err = P.parts(part).map(function (r) { return P.expr(r.s).err; }).filter(Boolean)[0];
+    return err ? 'Не розібрав «' + part + '»: ' + err : '';
+  }
+  /** Частини запису: риска з пропусками обабіч ділить, а |x| — модуль. */
+  function parted(s) { return s.split(/\s\|\s/); }
+  /** Рядок «// Запис: 1/x + 3/(x-5) | x» у коді — зразок того, що пише людина; words — слова, які теж можна. */
+  function written(o, sample, words) {
+    var L = parted(o._ || ''), said = new RegExp('(^|[\\s,])(?:' + words.join('|') + ')(?=$|[\\s,])', 'g');
+    if (L.length > parted(sample).length) return 'Тут забагато рисок «|»';
+    var each = [].concat.apply([], L.map(function (s) { return (words.length ? s.replace(said, ';') : s).split(/;|,\s/); }));
+    return each.map(function (s) { return s.trim(); }).filter(Boolean).map(unclear).filter(Boolean)[0] || '';
+  }
+  /** Чого бракує рядку сцени name — за її власним записом у коді, за NEEDS чи просто числа з назвами. */
+  function lacking(name, code, args) {
+    var words = /^\/\/ Слова: (.+)$/m.exec(code), sample = /^\/\/ Запис: (.+)$/m.exec(code), list = words ? pieces(words[1]) : [];
+    if (!sample) return words ? wordy(args, list) : (NEEDS[name] || named)(args);
+    var bad = written(args, sample[1], list), own = Object.assign({}, args);
+    delete own._;
+    return bad ? bad + '. Зразок: «@' + name + ' ' + sample[1] + '»' : named(own);
+  }
+
   /** Сцена name з параметрами. Рядок «// = інша параметри» в коді — та сама сцена, що й інша. */
   function fromLibrary(lib, name, args) {
-    var twin = /^\s*\/\/ = (\S+) *(.*)$/m.exec(lib[name].code), words = /^\/\/ Слова: (.+)$/m.exec(lib[name].code);
-    var bad = words ? wordy(args, pieces(words[1])) : (NEEDS[name] || named)(args);
+    var twin = /^\s*\/\/ = (\S+) *(.*)$/m.exec(lib[name].code), bad = lacking(name, lib[name].code, args);
     if (bad) return ask(bad);
     var code = twin ? lib[twin[1]].code : lib[name].code;
     return { t: titleOf(lib[name], args), code: 'var ARGS = ' + JSON.stringify(Object.assign(twin ? argsOf(twin[2]) : {}, args)) + ';\n' + code };

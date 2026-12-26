@@ -331,4 +331,16 @@ same(['@vertykal v=2', '@vertykal v=4', '@vertykal'].map(function (l) { return T
 ['@pravylo', '@vertykal v=1', '@vertykal v=2', '@vertykal v=3', '@vertykal v=4', '@tsila', '@pryama', '@pryama k=-6, b=8', '@pryama k=0, b=-5', '@pryama k=1.5, b=-3', '@zsuv a=5', '@zsuv b=-3', '@zsuv k=2', '@zsuv m=1/2',
   '@chytaty', '@avtobus', '@korobka', '@smuzhka', '@osi v=1', '@osi v=2'].forEach(function (l) { show(l); });
 
+console.log('• Рядок «// Запис: …» у коді: зразок того, що пише людина');
+var NOTED = { odz: { t: 'Область', code: '// Область\n// Запис: 1/x + 3/(x-5) | x\n' }, prom: { t: 'Проміжки', code: '// Проміжки\n// Запис: x>=7 і x<a\n// Слова: і або цілі\n' } };
+function noted(line) { var R = T.sceneFor(line, NOTED); return R.code ? (/^var ARGS = (.*);$/m.exec(R.code) || [])[1] : R.say; }
+same(noted('@odz sqrt(x-4)/(x-4,5) | x, a=2'), '{"a":2,"_":"sqrt(x-4)/(x-4,5) | x"}', 'вираз, риска, число з назвою');
+same(noted('@odz'), '{}', 'без запису — як у самій сцені');
+same(noted('@prom цілі, 2x-1>=0 і |x|<3 або x!=2, a=10.5'), '{"a":10.5,"_":"цілі, 2x-1>=0 і |x|<3 або x!=2"}', 'слово, нерівності зі сполучниками, модуль — не риска');
+same(noted('@odz 1/(x'), 'Не розібрав «1/(x»: Не вистачає закритої дужки. Зразок: «@odz 1/x + 3/(x-5) | x»', 'недописаний вираз');
+same(noted('@odz x | 1 | 2'), 'Тут забагато рисок «|». Зразок: «@odz 1/x + 3/(x-5) | x»', 'зайва частина');
+same(noted('@prom x>'), 'Не розібрав «x>»: Формула порожня. Зразок: «@prom x>=7 і x<a»', 'нерівність без правого боку');
+same(noted('@prom непарні'), 'Не розібрав «непарні»: Незрозумілий символ «н». Зразок: «@prom x>=7 і x<a»', 'чуже слово');
+same(noted('@odz x, a=b'), 'Цій сцені потрібні числа з назвами, наприклад «@modul c=1, r=5», а тут «b»', 'назване — лише число');
+
 X.done();

@@ -390,5 +390,36 @@ same(['@vertykal v=2', '@vertykal v=4', '@vertykal'].map(function (l) { return T
 ['@pravylo', '@vertykal v=1', '@vertykal v=2', '@vertykal v=3', '@vertykal v=4', '@tsila', '@pryama', '@pryama k=-6, b=8', '@pryama k=0, b=-5', '@pryama k=1.5, b=-3', '@zsuv a=5', '@zsuv b=-3', '@zsuv k=2', '@zsuv m=1/2',
   '@chytaty', '@avtobus', '@korobka', '@smuzhka', '@osi v=1', '@osi v=2'].forEach(function (l) { show(l); });
 
+console.log('\n• Подільність (8 клас, тема 8)');
+'8.3 8.4 8.5 8.6 8.7 8.8 8.9 8.14 8.15 8.16 8.17 8.18 8.19 8.30 8.31 8.32 8.33 8.34 8.38 суми множник ланцюг добуток приклад1 приклад4'.split(' ').forEach(function (k) {
+  p = show('@pryklady ' + k, 'Перевірка на числах');
+  /* що написано над кожним блоком — правда: «6c+4d = 60 = 24 · 3» → 24 · 3 = 60 */
+  var L = p.labels().split(' · ').join('·').match(/= [\d ]+·[\d ]+/g) || [];
+  ok(L.length > 0, k + ': кожне число — цілі блоки');
+});
+p = show('@plytka m=5, n=8, k=3, l=1', 'Плитка: ab ділиться на mn'); same(p.caption().split('\n')[1], '15 · 8 = 40 · 3 — плитка 5 × 8 лягає рівно 3 разів', 'скільки плиток');
+show('@plytka');
+p = show('@tsyfry 8.12', 'Число за цифрами'); same(p.caption().split('\n')[0], '111 · 15 = 1665', '735 + 357 + 573');
+p = show('@tsyfry 8.35'); same(p.caption().split('\n')[0], '259 = 37 · 7', 'лише кратні 37');
+p = show('@tsyfry 8.36'); same(p.caption().split('\n')[1], '343 = 7 · 49', 'цифри a + b кратні 7');
+p = show('@tsyfry 8.27'); same(p.caption().split('\n')[1], 'це 6^2 — квадрат', '73 − 37 = 36');
+['8.10', '8.11', '8.13', '8.28', '8.29'].forEach(function (k) { show('@tsyfry ' + k); });
+p = show('@kiltse n=5, d=41', 'Цифри по колу'); ok(/^A = \d{5} = 41 · \d+\n\d{5} = 41 · \d+$/.test(p.caption()), 'читаємо з другої цифри — теж кратне 41: ' + p.caption().replace('\n', ' | '));
+p = show('@kiltse n=6, d=37'); ok(/\n\d{6} = 37 · \d+$/.test(p.caption()), 'шість цифр: ' + p.caption().replace('\n', ' | '));
+p = show('@dilnyky n=36', 'Дільники парами'); same(p.caption(), 'дільників: 9 — непарна кількість\n36 = 6^2: 6 — сам собі пара', 'квадрат');
+p = show('@dilnyky n=12'); same(p.caption(), 'дільників: 6 — парна кількість\nкожна дуга — добуток 12', 'не квадрат'); show('@dilnyky n=1'); show('@dilnyky n=96');
+['різниця', '8.26', '8.43'].forEach(function (k) { show('@mnohochlen ' + k, 'Многочлен і цілі точки'); });
+p = show('@stepeni', 'Складаємо з двох кінців'); same(p.caption().split('\n')[1], 'середній доданок 5^3 закінчується на 5', 'парам — 10, а пʼятірка сама'); show('@stepeni M=100');
+p = show('@neparni', 'Пʼять чисел: зайва клітинка'); same(p.caption().split('\n')[1], 'сума 19 — непарна, а 200 — парне', 'пʼять непарних');
+p = show('@dirichle', 'Девʼять цифр, девʼятнадцять місць'); ok(/(\d)\1\1 = 111 · \1$/.test(p.caption()), 'три однакові є завжди');
+/* цілі точки — рівно ті, що у відповіді */
+var ROOTS = { 'приклад2': 4, 'приклад3': 0, '8.20.1': 0, '8.20.2': 6, '8.20.3': 4, '8.20.4': 4, '8.20.5': 4, '8.20.6': 4, '8.21.1': 4, '8.21.2': 4, '8.21.3': 0, '8.21.4': 4, '8.22.1': 2, '8.22.2': 4, '8.23': 2 };
+Object.keys(ROOTS).forEach(function (k) {
+  p = show('@tsilitochky ' + k, 'Цілі точки на кривій');
+  for (var i = 1, n = 0, was = ''; i <= 12; i++) { p.drag(0, i); var c = p.caption(); if (c === was) break; was = c; if (/розвʼязок$/.test(c)) n++; }
+  same(n, ROOTS[k], k + ' — цілих розвʼязків');
+});
+refuse('@tsilitochky 8.99', 'приклад2'); refuse('@pryklady 9.1', '8.7');
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

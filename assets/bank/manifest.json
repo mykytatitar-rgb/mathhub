@@ -120,6 +120,7 @@
   "trainer/a8/5.json": "47d0222b98cd9951",
   "trainer/a8/6.json": "cd4a7bd679d975ee",
   "trainer/a8/7.json": "5ae35342cecacbfd",
+  "trainer/a8/8.json": "b4ed4f366bff3d30",
   "trainer/a9/1.json": "5fa275da38a6418d",
   "trainer/a9/10.json": "ab1df34ae71f1045",
   "trainer/a9/11.json": "71a45573ce6d8444",
@@ -228,7 +229,7 @@
   "trainer/g9/7.json": "3a053df3ad3912a3",
   "trainer/g9/8.json": "92db0f9d35e64eaf",
   "trainer/g9/9.json": "778ca0f6be49c9ca",
-  "trainer/index.json": "5523a1c2568af983",
-  "trainer/scenes.json": "fa5861ae5ccc8236"
+  "trainer/index.json": "9c50816381d9df15",
+  "trainer/scenes.json": "9bc07c7133201178"
  }
 }

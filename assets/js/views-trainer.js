@@ -133,8 +133,8 @@
 
   /* Проміжки довкола знаків у TeX ставить сам набірник, а MathFmt показує записане як є: «a-3=0» злипалось би.
      PIECE — шматки формули; показник чи індекс — одним шматком, у ньому проміжків не ставлять. */
-  var PIECE = /\\(?:text|mathrm|textrm|mbox|operatorname|begin|end)\{[^{}]*\}|\\(?:left|right)\s*(?:\\[a-z]+|.)|\\[a-zA-Z]+|\\.|[\^_]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|\\[a-zA-Z]+|.)|<=|>=|!=|=>|->|\s+|./g;
-  var RELATION = /^(?:<=|>=|!=|=>|->|[=<>≤≥≠≈:]|\\(?:neq?|leq?|geq?|approx|equiv|in|notin|subset|supset|mid|to|Rightarrow|Leftrightarrow|vdots))$/;
+  var PIECE = /\\(?:text|mathrm|textrm|mbox|operatorname|begin|end)\{[^{}]*\}|\\(?:left|right)\s*(?:\\[a-z]+|.)|\\[a-zA-Z]+|\\.|[\^_]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|\\[a-zA-Z]+|.)|\s+|./g;
+  var RELATION = /^(?:[=<>≤≥≠≈:→⇒]|\\(?:neq?|leq?|geq?|approx|equiv|in|notin|subset|supset|mid|to|Rightarrow|Leftrightarrow|vdots))$/;
   var SIGN = /^(?:[-+−±·]|\\(?:cdot|pm|mp|times|div|cap|cup|setminus))$/;
   var AHEAD = /^(?:[([{,;\/&|]|\\\{|\\(?:begin|left).*|\\[ ,;:!\\]|\\q?quad)$/;                 // значення ще попереду: мінус далі — знак числа, а не дія
 
@@ -148,7 +148,7 @@
       put(apart ? ' ' + s + ' ' : s + (s.length > 1 ? '{}' : ''), false);                    // {} — щоб команда не зрослась із літерою
     }
     function bar(p) { var close = value && bars > 0; bars += close ? -1 : 1; put(p, close); }
-    tex.match(PIECE).forEach(function (p) {
+    MathFmt.signs(tex).match(PIECE).forEach(function (p) {
       if (/^\s/.test(p)) out += /(?:\s|[−+±]|\{\})$/.test(out) ? '' : ' ';
       else if (RELATION.test(p) || SIGN.test(p)) sign(p);
       else if (p === '|') bar(p);

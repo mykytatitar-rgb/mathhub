@@ -70,10 +70,18 @@
     min:   { glyph: 'min', stacked: true, fn: true }
   };
 
+  /** Чи «!» перед «=» — факторіал: 5!=120, (n-1)!=720, b!(a-b)!=2. А x-1!=2, f(x)!=2, a^2!=4 і k!=0 — «не дорівнює». */
+  function factorial(left, right) {
+    var side = left.replace(/\\(?:left|right|cdot|times|[lc]?dots|binom)/g, ' ').split(/[=<>≤≥≠]/).pop();
+    if (/^\s*0/.test(right)) return false;
+    if (/!/.test(side)) return true;
+    return !/[a-jl-mo-zA-Zα-ωΑ-Ω]/.test(side) && (/\([^(),;]*\)$/.test(side) || (/[nk]/.test(side) ? /(?:^|[^\^_])[nk]$/ : /(?:^|[^\^_\d}])\d+$/).test(side));
+  }
+
   /* Скорочення для тих, хто не хоче пам'ятати похилі риски. Замінюємо до
      розбору, бо після нього рядок уже містить теги. */
   var SHORT = [
-    [/<=/g, '≤'], [/>=/g, '≥'], [/!=/g, '≠'], [/->/g, '→'], [/=>/g, '⇒'],
+    [/<=/g, '≤'], [/>=/g, '≥'], [/!=/g, function (m, at, s) { return factorial(s.slice(0, at), s.slice(at + 2)) ? m : '≠'; }], [/->/g, '→'], [/=>/g, '⇒'],
     [/\+-/g, '±'], [/\*/g, '·']
   ];
 
@@ -377,6 +385,9 @@
     return /[A-Za-z\u03B1-\u03C9]/.test(ch);
   }
 
+  /** Знаки, набрані двома клавішами, — одним: «<=» → «≤». */
+  M.signs = function (s) { return SHORT.reduce(function (t, r) { return t.replace(r[0], r[1]); }, s); };
+
   /**
    * Формула в HTML. Порожнє на вході — порожнє на виході, без «undefined»
    * посеред аркуша.
@@ -384,8 +395,7 @@
   M.render = function (src) {
     var s = String(src == null ? '' : src);
     if (!s.trim()) return '';
-    SHORT.forEach(function (r) { s = s.replace(r[0], r[1]); });
-    var html = parse(Frac.tex(s)), short = html.replace(/<[^>]*>|\u00A0/g, '').length <= 18;
+    var html = parse(Frac.tex(M.signs(s))), short = html.replace(/<[^>]*>|\u00A0/g, '').length <= 18;
     return '<span class="mf' + (short ? ' mf--one' : '') + '">' + html + '</span>';
   };
 

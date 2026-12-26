@@ -12,7 +12,7 @@ var fs = require('fs'), path = require('path'), vm = require('vm');
 var box = { console: console };
 box.window = box;
 vm.createContext(box);
-['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
+['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'assets/js/spans.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), box, { filename: f });
 });
 var INK = '#17163A', AXIS = '#5B6380', GRID = '#D9E1F2', CURVE = '#4B3FDB', MORE = ['#0B8A4F', '#C2410C', '#BE185D'];

@@ -18,7 +18,7 @@ var DIR = path.join(__dirname, '..');
 var ctx = { Math: Math, console: console };
 ctx.window = ctx;
 vm.createContext(ctx);
-['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'share/engine/constructions.js', 'assets/js/figures.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
+['share/engine/frac.js', 'share/engine/plot.js', 'share/engine/relation.js', 'assets/js/spans.js', 'share/engine/constructions.js', 'assets/js/figures.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(DIR, f), 'utf8'), ctx, { filename: f });
 });
 var T = ctx.Trainer;

@@ -25,7 +25,7 @@ var fs = require('fs'), path = require('path'), vm = require('vm');
 var ctx = { Math: Math };
 ctx.window = ctx;
 vm.createContext(ctx);
-['share/engine/plot.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
+['share/engine/plot.js', 'assets/js/spans.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
 });
 var Plot = ctx.Plot, Trainer = ctx.Trainer;

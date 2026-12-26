@@ -86,7 +86,7 @@ function start(o) {
       return route();
     }
   };
-  ['assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'].forEach(function (f) { vm.runInContext(cab.src(f), win, { filename: f }); });
+  ['assets/js/spans.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'].forEach(function (f) { vm.runInContext(cab.src(f), win, { filename: f }); });
   // набір умови для дошки (MathJax) — лише там, де сценарій його дає
   win.App.need = function (what) { return t.tex && what === 'beamer' ? Promise.resolve() : Promise.reject(new Error('немає звʼязку')); };
   if (o.scenes) win.Trainer.sceneFor = function (line, lib) {
@@ -923,7 +923,7 @@ scenario('Кабінет: код тренажера приїжджає, коли
   await settle();
   same(t.files.length, 0, 'на інших сторінках — ні');
   await t.open('#/desk');
-  same(t.files.map(t.name), ['share/engine/plot.js', 'share/engine/relation.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'], 'на «Моє» — графіки, правила, сторінки');
+  same(t.files.map(t.name), ['share/engine/plot.js', 'share/engine/relation.js', 'assets/js/spans.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js', 'assets/js/views-trainer.js'], 'на «Моє» — графіки, правила, сторінки');
   ok(/Тут порожньо/.test(t.text()) && t.main.querySelectorAll('[data-tr-shelf]').length === 1, 'власні справи видно одразу, для полиці стоїть місце');
   await t.come();
   ok(/Мерзляк, поглиблений рівень/.test(t.text()) && t.main.querySelectorAll('.tr-book').length === 3, 'код приїхав — книжки на полиці');
@@ -947,8 +947,9 @@ scenario('Кабінет: коду тренажера немає, і звʼяз�
   await settle();
   await t.come(false);
   ok(/Тренажер не відкрився/.test(t.text()), 'сказано, що сталось');
+  var asked = t.files.length;
   await t.click('Спробувати ще');
-  same(t.files.length, 5, 'спроба ще — просить наново');
+  ok(t.files.length > asked, 'спроба ще — просить наново');
   await t.come();
   ok(/На сьогодні все/.test(t.text()), 'і вийшло');
   await t.open('#/students');

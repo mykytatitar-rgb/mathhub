@@ -121,6 +121,7 @@ var CODE = {
   './share/engine/asks.js': '412bed012e62cef4',
   './share/engine/board.js': '2013a87c7782d229',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
+  './assets/js/spans.js': '',
   './assets/js/trainer.js': 'b82bd75888a39131',
   './assets/js/trainer-scenes.js': 'ec92033ab2508d83',
   './assets/js/views-trainer.js': 'dbf14b5c0bcfcbaf'

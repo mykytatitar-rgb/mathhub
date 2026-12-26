@@ -1827,7 +1827,7 @@ scenario('Де був учень: видима частина — числами
   b.scale = 2; b.cam = { x: 100, y: 50 };
   same(JSON.stringify(b.viewRect()), '[100,50,600,400]', 'екран 1000×700 при 200 % — видно від (100, 50) до (600, 400)');
   b.scale = 1; b.cam = { x: 0, y: 0 };
-  b.showSpot([100, 50, 600, 400], { label: 'Аня' });
+  b.showSpots([{ r: [100, 50, 600, 400], label: 'Аня' }]);
   var host = e.canvas.parentElement.children[0], spot = host && host.children[0];
   same(spot && [spot.style.transform, spot.style.width, spot.style.height].join(' '), 'translate(100px,50px) 500px 350px', 'рамка — над тим самим місцем дошки');
   b.cam = { x: 50, y: 0 }; b.render(); frameNow(b);
@@ -1838,44 +1838,41 @@ scenario('Де був учень: видима частина — числами
   same(host && host.children.length, 0, 'перейшли на інший слайд — рамки немає');
 });
 
-/* 17.12, після мутаційної перевірки: рамку підписано іменем учня; вона одна за
-   раз і гасне сама у свій час, а не раніше; той самий слайд, перечитаний після
-   чужої зміни, її не гасить; шар рамок лежить точно над полотном; без шару
-   (сторінка без DOM) нічого не падає. */
-scenario('Рамка «тут був учень»: підпис, одна за раз, гасне вчасно, переживає перечитаний слайд', function () {
+/* 26.12: «хочу мати змогу бачити усюди, де був учень на дошці». Рамок стільки, скільки місць; де пробув
+   довше — там темніше; підписи одне одного не накривають; лежать, доки їх не приберуть чи не перейдуть на
+   інший слайд; той самий слайд, перечитаний після чужої зміни, їх не гасить. */
+scenario('Рамки «тут був учень»: усі місця нараз, підписи не злипаються, гаснуть, коли попросять', function () {
   var timers = [];
   var e = engine({ dom: true,
     setTimeout: function (fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; },
     clearTimeout: function (id) { if (timers[id - 1]) timers[id - 1].fn = null; } });
-  function fire(i) { var f = timers[i] && timers[i].fn; if (f) { timers[i].fn = null; f(); } }
   var b = e.b;
   e.canvas.offsetLeft = 12; e.canvas.offsetTop = 8;
-  b.hideSpot();
-  b.showSpot(null, { label: 'Аня' });
-  same(b.spot(), null, 'без місця рамки немає');
+  b.hideSpots(); b.showSpots([]);
+  same(b.spots().length, 0, 'місць немає — рамок немає');
 
-  b.showSpot([0, 0, 100, 100], { label: 'Аня', color: '#7E22CE' });
-  var host = e.canvas.parentElement.children[0], first = host && host.children[0], t1 = timers.length - 1;
-  same(host && [host.style.left, host.style.top, host.style.width, host.style.height].join(' '), '12px 8px 1000px 700px',
-    'шар рамок — точно над полотном');
-  same(first && first.children.length === 1 && first.children[0].textContent, 'Аня', 'рамку підписано іменем учня');
-  ok(/dashed #7E22CE/.test(first && first.style.cssText), 'рамка пунктирна, кольору учня');
-  same(timers[t1] && timers[t1].ms, 6000, 'сама гасне за 6 с');
+  b.showSpots([{ r: [0, 0, 400, 300], label: '1 · 3 хв', part: 1 }, { r: [10, 5, 500, 400], label: '2 · 20 с', part: 0.1 }, { r: [600, 300, 900, 600] }], { color: '#7E22CE' });
+  var host = e.canvas.parentElement.children[0], els = host.children;
+  same([host.style.left, host.style.top, host.style.width, host.style.height].join(' '), '12px 8px 1000px 700px', 'шар рамок — точно над полотном');
+  same(b.spots().map(function (s) { return s.label; }).join('|'), '1 · 3 хв|2 · 20 с|', 'видно всі три місця');
+  function shade(el) { return parseFloat(/rgba?\([^)]*,\s*([\d.]+)\)/.exec(el.style.cssText)[1]); }
+  var frames = els.filter(function (x) { return /dashed/.test(x.style.cssText); }), tags = els.filter(function (x) { return x.textContent; });
+  ok(frames.length === 3 && shade(frames[0]) > shade(frames[1]) && shade(frames[1]) > 0, 'де пробув довше — темніше: ' + frames.map(shade).join(', '));
+  same(tags.map(function (t) { return t.textContent; }).join('|'), '1 · 3 хв|2 · 20 с', 'підписано ті, де відомо що');
+  function y(t) { return +/,(-?\d+)px/.exec(t.style.transform)[1]; }
+  ok(Math.abs(y(tags[0]) - y(tags[1])) >= 20, 'підписи сусідніх місць не накривають одне одного: ' + tags.map(y).join(', '));
+  same(timers.filter(function (t) { return t.ms > 1000; }).length, 0, 'самі не гаснуть');
 
   b.setSlide({ id: 'sl1', items: [] }, true); frameNow(b);
-  same(host.children.length, 1, 'той самий слайд, перечитаний після штриха учня, — рамка лишається');
-
-  b.showSpot([10, 10, 50, 50], { label: 'Аня', ms: 3000 });
-  var t2 = timers.length - 1;
-  same(host.children.length, 1, 'нова рамка — замість старої, а не поруч');
-  fire(t1);
-  same(JSON.stringify(b.spot()), JSON.stringify({ r: [10, 10, 50, 50], label: 'Аня' }), 'час старої рамки минув — нова лишається');
-  fire(t2);
-  same([b.spot(), host.children.length].join(), ',0', 'а у свій час гасне й нова');
-
-  b.showSpot([0, 0, 10, 10]);
-  same(host.children[0] && host.children[0].children.length, 0, 'без імені — рамка без підпису');
-  ok(/dashed #[0-9A-F]{6}/i.test(host.children[0] && host.children[0].style.cssText), 'без кольору — свій колір, і рамку видно');
+  same(host.children.length, 5, 'той самий слайд, перечитаний після штриха учня, — рамки лишаються');
+  b.showSpots([{ r: [10, 10, 50, 50] }], { ms: 3000 });
+  same(host.children.length, 1, 'нові рамки — замість старих, а не поруч');
+  var off = timers.filter(function (t) { return t.ms === 3000; })[0];
+  ok(!!off && !!off.fn, 'просили на 3 с — на 3 с');
+  b.showSpots([{ r: [0, 0, 10, 10] }]);
+  same(off.fn, null, 'час старих минув би — нових це не чіпає');
+  b.setSlide({ id: 'sl2', items: [] });
+  same([b.spots().length, host.children.length].join(), '0,0', 'перейшли на інший слайд — рамок немає');
 
   b.showBounds({ x1: 0, y1: 0, x2: 1000, y2: 500 }, 1, 300);
   var l = b.toScreen(0, 0), r2 = b.toScreen(1000, 500), mid = b.toScreen(500, 250);
@@ -1887,9 +1884,9 @@ scenario('Рамка «тут був учень»: підпис, одна за �
     'вузьке й високе — вписано по висоті з полями, посередині вільної частини: ' + Math.round(top.y) + '…' + Math.round(bottom.y) + ' при x ' + Math.round(top.x));
 
   var bare = engine();
-  bare.b.showSpot([0, 0, 10, 10], { label: 'Аня' });
-  bare.b.hideSpot();
-  same(bare.b.spot(), null, 'сторінка без шару над полотном — рамка ховається без помилки');
+  bare.b.showSpots([{ r: [0, 0, 10, 10], label: 'Аня' }]);
+  bare.b.hideSpots();
+  same(bare.b.spots().length, 0, 'сторінка без шару над полотном — рамки ховаються без помилки');
 });
 
 /* 22.12: «змінювати розмір гумки й бачити, яку площу вона зітре». Розмір —

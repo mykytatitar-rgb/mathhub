@@ -7013,26 +7013,38 @@
       v[2] > v[0] && v[3] > v[1];
   }
 
+  /* Відколи сторінка учня шле весь шлях. До того на кожному слайді записано лише останнє місце, а час — на
+     весь слайд: підписати ним рамку було б неправдою. */
+  var PATH_SINCE = Date.parse('2026-12-26T14:00:00Z');
+
   /**
    * Де був учень за цей захід — зі сліду, який пише сервер (visit_beat):
-   * [{ sid, at, view }] у тому порядку, як заходив; at — мс, view —
-   * [x1, y1, x2, y2] на дошці або null. Сміття відкидаємо тут, де дані входять.
+   * [{ sid, at, sec, view }] у тому порядку, як заходив; at — мс, sec — скільки там
+   * пробув (0 — невідомо), view — [x1, y1, x2, y2] на дошці або null. Сміття
+   * відкидаємо тут, де дані входять.
    */
   function placesOf(trail, from) {
     return (Array.isArray(trail) ? trail : []).filter(function (p) {
       return p && typeof p.s === 'string' && p.s && isFinite(p.a);
     }).map(function (p) {
-      return { sid: p.s, at: from + p.a * 1000, view: isRect(p.v) ? p.v : null };
+      return { sid: p.s, at: from + p.a * 1000, sec: from >= PATH_SINCE && p.b > p.a ? p.b - p.a : 0, view: isRect(p.v) ? p.v : null };
     });
   }
 
-  /** Слайди, де був, — кожен раз, у порядку першого заходу; вигляд — останній, який там бачив. */
+  /**
+   * Слайди, де був, у порядку першого заходу: [{ sid, sec, spots: [{ n, view, sec }] }]. spots — місця на
+   * слайді, теж за порядком; повернувся туди, де вже був, — той самий номер, час разом.
+   */
   function visitedSlides(places) {
     var out = [], by = Object.create(null);         // слайд «__proto__» зі сліду — звичайний ключ, а не прототип
     places.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (p) {
       var s = by[p.sid];
-      if (!s) { s = by[p.sid] = { sid: p.sid, view: null }; out.push(s); }
-      if (p.view) s.view = p.view;
+      if (!s) { s = by[p.sid] = { sid: p.sid, sec: 0, spots: [] }; out.push(s); }
+      s.sec += p.sec;
+      if (!p.view) return;
+      var spot = s.spots.filter(function (x) { return Visits.near(x.view, p.view); })[0];
+      if (!spot) s.spots.push(spot = { n: s.spots.length + 1, view: p.view, sec: 0 });
+      spot.sec += p.sec;
     });
     return out;
   }
@@ -7061,9 +7073,18 @@
       }
     });
     return out.map(function (s) {
-      return { from: s.from, to: s.to, device: s.devices.join(' + '), slides: visitedSlides(s.places) };
+      return { from: s.from, to: s.to, device: s.devices.join(' + '), places: s.places, slides: visitedSlides(s.places) };
     });
   }
+
+  /** Те саме за всі рази разом, слайди — як на стрічці; один раз — нічого додавати. */
+  function allSittings(list) {
+    if (list.length < 2) return null;
+    return { from: 'all', min: list.reduce(function (n, v) { return n + sittingMin(v); }, 0),
+      slides: visitedSlides([].concat.apply([], list.map(function (v) { return v.places; })))
+        .sort(function (a, b) { return slideIndexById(a.sid) - slideIndexById(b.sid); }) };
+  }
+  function sittingMin(v) { return Math.max(1, Math.round((v.to - v.from) / 60000)); }
 
   // штрих за штрихом не перераховуємо: раз на секунду досить
   function stLogSoon() {
@@ -7092,7 +7113,6 @@
       'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ST_ICONS[kind] + '</svg>';
   }
 
-  /** Назва слайда в колонці: як підписав репетитор, інакше «Слайд 3». */
   /** Як слайд зветься в колонці: назва, а без неї — як на стрічці й у значку учня («Слайд 2», «ДЗ 1»). */
   function stSlideName(i) {
     var place = slidePlace(i);
@@ -7102,21 +7122,32 @@
   /**
    * Захід учня: скільки пробув, коли й з чого, а під ним — слайди, де був
    * (16.12: «хочу бачити, де саме учень був на дошці»). Натиснув слайд — дошка
-   * там (stVisitGo). Слайди, яких на дошці вже немає, не показуємо.
+   * там і рамки всіх місць (stVisitGo). Слайди, яких на дошці вже немає, не показуємо.
    */
   function stVisitRow(v, now) {
-    var min = Math.max(1, Math.round((v.to - v.from) / 60000));
-    var where = v.slides.map(function (p) {
-      var i = slideIndexById(p.sid);
-      return i < 0 ? '' : '<button type="button" class="board-log__place" data-act="board-stvisit-go" data-arg="' +
-        v.from + ':' + U.esc(p.sid) + '">' + U.esc(stSlideName(i)) + '</button>';
-    }).filter(Boolean).join('<span class="board-log__to">→</span>');
+    return visitRow('Був на дошці · ' + sittingMin(v) + ' хв', Board.pubWhen(v.from, v.to, now) + (v.device ? ' · ' + v.device : ''), v,
+      '<span class="board-log__to">→</span>');
+  }
+  function stTotalRow(v, times) { return visitRow('За всі рази · ' + v.min + ' хв', U.pl(times, 'раз', 'рази', 'разів') + ' на дошці', v, ''); }
+
+  function visitRow(title, sub, v, between) {
+    var where = v.slides.map(function (p) { return stPlace(v.from + ':' + p.sid, slideIndexById(p.sid), p.sec); })
+      .filter(Boolean).join(between);
     return '<div class="board-log__row is-visit">' + stIco('visit') +
-      '<span class="board-log__main"><b>Був на дошці · ' + min + ' хв</b>' +
-        '<small>' + U.esc(Board.pubWhen(v.from, v.to, now) + (v.device ? ' · ' + v.device : '')) + '</small>' +
+      '<span class="board-log__main"><b>' + title + '</b><small>' + U.esc(sub) + '</small>' +
         (where ? '<span class="board-log__places">' + where + '</span>' : '') + '</span>' +
     '</div>';
   }
+
+  function stPlace(arg, i, sec) {
+    if (i < 0) return '';
+    var on = stShown === arg && cur.engine.spots().length;
+    return '<button type="button" class="board-log__place' + (on ? ' is-on' : '') + '" data-act="board-stvisit-go" data-arg="' +
+      U.esc(arg) + '">' + U.esc(stSlideName(i)) + (sec ? ' <small>' + spent(sec) + '</small>' : '') + '</button>';
+  }
+
+  /** Скільки пробув: «40 с», «3 хв». */
+  function spent(sec) { return sec < 60 ? sec + ' с' : Math.round(sec / 60) + ' хв'; }
 
   function stLogRender(box) {
     var list = cur.stlog || [];
@@ -7131,11 +7162,14 @@
           '<small>' + U.esc(when + (where ? ' · ' + where : '')) + '</small></span>' +
       '</button>' };
     });
+    var all = null;
     if (stVisits.key === cur.lessonId) {
+      all = allSittings(stVisits.list);
       stVisits.list.forEach(function (v) { rows.push({ at: v.to, html: stVisitRow(v, now) }); });
     }
     // свіжіше вгорі; записане до 2 грудня (без часу) — унизу, у своєму порядку
-    var html = rows.sort(function (a, b) { return b.at - a.at; }).map(function (r) { return r.html; }).join('');
+    var html = (all && all.slides.length ? stTotalRow(all, stVisits.list.length) : '') +
+      rows.sort(function (a, b) { return b.at - a.at; }).map(function (r) { return r.html; }).join('');
     var sig = html;
     if (sig === stLogSig && box.childNodes.length) return;      // без змін — не перебудовуємо (не збиває прокрутку)
     stLogSig = sig;
@@ -7176,7 +7210,7 @@
     if (!box || !cur) return;
     box.hidden = !box.hidden;
     stLogSig = '';
-    if (box.hidden) return;
+    if (box.hidden) { cur.engine.hideSpots(); return; }
     stLogUpdate();
     /* Учнівське приходить живим каналом і не завжди проходить через
        onChange — поки колонка відкрита, перевіряємо раз на 4 с. */
@@ -7216,20 +7250,34 @@
     eng.showBounds(b, 1, box && !box.hidden ? (box.offsetWidth || 0) + 12 : 0);
   }
 
-  /** Натиснули слайд під заходом учня: дошка там, і рамка — те, що він бачив востаннє. arg — «початок заходу:слайд». */
+  var stShown = null;            // який слайд якого заходу показано рамками: «початок заходу:слайд», «all:слайд»
+  var SPOTS_MAX = 40;            // рамок на дошці — не більше: найдовші
+
+  /** Натиснули слайд під заходом учня: дошка там, рамки — усі місця, де він зупинявся. Ще раз — рамок немає. */
   function stVisitGo(arg) {
-    var cut = String(arg).indexOf(':'), from = Number(String(arg).slice(0, cut)), sid = String(arg).slice(cut + 1);
-    var v = stVisits.list.filter(function (x) { return x.from === from; })[0];
+    var cut = String(arg).indexOf(':'), from = String(arg).slice(0, cut), sid = String(arg).slice(cut + 1);
+    var v = [allSittings(stVisits.list)].concat(stVisits.list).filter(function (x) { return x && String(x.from) === from; })[0];
     var p = v && v.slides.filter(function (x) { return x.sid === sid; })[0];
     var i = p ? slideIndexById(p.sid) : -1;
     if (i < 0) return;
+    var again = stShown === arg && cur.engine.spots().length;
     if (i !== cur.index) selectSlide(i);
-    cur.engine.hideSpot();                        // рамка з попереднього натискання тут уже не про те
-    if (p.view) {
-      stShow({ x1: p.view[0], y1: p.view[1], x2: p.view[2], y2: p.view[3] });
-      cur.engine.showSpot(p.view, { label: peerName(), color: PEER_COLOR });
-    }
+    cur.engine.hideSpots();                       // рамки з попереднього натискання тут уже не про те
+    stShown = arg;
+    if (!again && p.spots.length) showVisited(p.spots);
     updateZoom();
+    stLogUpdate();
+  }
+
+  function showVisited(spots) {
+    var most = Math.max.apply(null, spots.map(function (s) { return s.sec; }));
+    var list = spots.slice().sort(function (a, b) { return b.sec - a.sec; }).slice(0, SPOTS_MAX).sort(function (a, b) { return a.n - b.n; });
+    function edge(k, far) { return far.apply(null, list.map(function (s) { return s.view[k]; })); }
+    stShow({ x1: edge(0, Math.min), y1: edge(1, Math.min), x2: edge(2, Math.max), y2: edge(3, Math.max) });
+    cur.engine.showSpots(list.map(function (s) {
+      var name = spots.length > 1 ? s.n : peerName();
+      return { r: s.view, label: name + (s.sec ? ' · ' + spent(s.sec) : ''), part: most ? s.sec / most : 0.5 };
+    }), { color: PEER_COLOR, ms: window.innerWidth < 700 ? 8000 : 0 });      // колонка сховалась — прибрати рамки нічим
   }
 
   /** Прийшли з «Питання» (views-asks.js) — показати саме це, з місцем навколо й відкритою карткою. */

@@ -245,12 +245,23 @@ F.portal_rev = { run(db, a) {
   return db.value('select rev from portals where token = ? and revoked = 0', String(a.p_token || ''));
 } };
 
-/* Де на дошці той, хто зайшов: слайд і видима частина (світові координати),
-   з кожною позначкою «ще тут». Перевіряємо тут, де дані входять: зіпсований
-   вигляд — лише слайд, зіпсований слайд — нічого. */
-function placeOf(a) {
-  const s = slideOf(a.p_slide);
-  return s ? { s, v: viewOf(a.p_view) } : null;
+/* Де на дошці був той, хто зайшов, від попередньої позначки «ще тут»: зупинки
+   { s — слайд, v — видима частина (світові координати), a, b — секунди від входу }.
+   Перевіряємо тут, де дані входять: зіпсований вигляд — лише слайд, зіпсований
+   слайд чи час — нічого. sec — скільки секунд від входу зараз. */
+function stopsOf(a, sec) {
+  if (Array.isArray(a.p_path)) return a.p_path.slice(-PATH_MAX).map((p) => stopOf(p, sec)).filter(Boolean);
+  const s = slideOf(a.p_slide);                        // сторінка, відкрита до 26.12: лише місце на цю мить
+  return s ? [{ s, a: sec, b: sec, v: viewOf(a.p_view) }] : [];
+}
+
+/** Зупинка [слайд, вигляд, скільки секунд тому почалась, скільки тому скінчилась]. */
+function stopOf(p, sec) {
+  if (!Array.isArray(p)) return null;
+  const s = slideOf(p[0]), ago = p.slice(2, 4);
+  if (!s || ago.length !== 2 || !ago.every((n) => Number.isFinite(n) && n >= 0 && n < 1e6) || ago[0] < ago[1]) return null;
+  const [from, to] = ago.map((n) => Math.max(0, sec - Math.round(n)));
+  return { s, a: from, b: to, v: viewOf(p[1]) };
 }
 
 /* Слайд — до 64 букв, цифр, _ і -. Імена з Object.prototype («__proto__»,
@@ -267,18 +278,15 @@ function viewOf(v) {
   return r[2] > r[0] && r[3] > r[1] ? r : null;
 }
 
-const TRAIL_MAX = 100;
+const TRAIL_MAX = 400, PATH_MAX = 120;
 
-/** Слід заходу: підряд той самий слайд — одна зупинка, кінець і вигляд — останні. */
-function stepTrail(trail, place, sec) {
-  if (!place) return trail;
-  const last = trail[trail.length - 1];
-  if (last && last.s === place.s) {
-    last.b = sec;
-    if (place.v) last.v = place.v;
-  } else {
-    trail.push({ s: place.s, a: sec, b: sec, v: place.v });
-  }
+/** Слід заходу. Дивиться туди ж (чи вигляд невідомий) — остання зупинка довшає; старше за неї вже записано. */
+function stepTrail(trail, stops) {
+  stops.forEach((x) => {
+    const last = trail[trail.length - 1];
+    if (last && last.s === x.s && (!x.v || String(last.v) === String(x.v))) last.b = Math.max(last.b, x.b);
+    else if (!last || x.b >= last.b) trail.push(x);
+  });
   return trail.slice(-TRAIL_MAX);
 }
 
@@ -295,16 +303,16 @@ function visitor(db, a, ctx) {
 
 F.visit_beat = { void: true, run(db, a, ctx) {
   const { lesson, who } = visitor(db, a, ctx);
-  const t = now(), place = placeOf(a);
+  const t = now();
   const cur = db.one('select * from board_visits where id = ?', String(a.p_visit));
   if (!cur) {
     db.run('insert into board_visits (id, lesson_id, who, device, started_at, last_at, trail) values (?, ?, ?, ?, ?, ?, ?)',
-      String(a.p_visit), lesson, who, String(a.p_device || '').slice(0, 40), t, t, JSON.stringify(stepTrail([], place, 0)));
+      String(a.p_visit), lesson, who, String(a.p_device || '').slice(0, 40), t, t, JSON.stringify(stepTrail([], stopsOf(a, 0))));
   } else if (cur.lesson_id === lesson && cur.who === who &&
              new Date(cur.last_at).getTime() > Date.now() - 12 * 3600 * 1000) {
     const sec = Math.max(0, Math.round((Date.parse(t) - Date.parse(cur.started_at)) / 1000));
     db.run('update board_visits set last_at = ?, trail = ? where id = ?', t,
-      JSON.stringify(stepTrail(trailOf(cur.trail), place, sec)), cur.id);
+      JSON.stringify(stepTrail(trailOf(cur.trail), stopsOf(a, sec))), cur.id);
   }
   return null;
 } };

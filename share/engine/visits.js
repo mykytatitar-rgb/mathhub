@@ -13,16 +13,17 @@
    сервера (учень — за посиланням, репетитор — під своїм входом). Читати
    журнал може лише репетитор: на сервері — RLS, див. supabase/board-visits.sql.
 
-   Сторінка учня шле з позначкою й те, де він на дошці (слайд і видиму
-   частину, share.html), — так кабінет показує, де саме учень був. Перейшов на
-   інший слайд — nudge(was): одразу позначка з тим, що бачив на попередньому
-   востаннє, а з новим — трохи згодом, щоб і коротка зупинка лишилась у сліді. */
+   Сторінка учня шле з позначкою й увесь шлях від попередньої: де зупинявся
+   (слайд і видима частина) і скільки там пробув — кабінет показує, де саме
+   учень був. Дивимось раз на секунду; пролетів повз — не зупинка. */
 (function () {
   'use strict';
 
   var BEAT_MS = 60000;
   var NEW_AFTER_MS = 5 * 60000;
-  var NUDGE_MS = 3000;           // перейшов на інший слайд — позначка за 3 с; гортав швидко — одна
+  var LOOK_MS = 1000;            // як часто дивимось, що на екрані
+  var STAY_MS = 2000;            // пробув стільки — це місце, а не гортання
+  var KEEP = 100;                // місць без звʼязку памʼятаємо не більше
 
   function newId() {
     try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
@@ -46,45 +47,93 @@
     return Math.max(1, Math.round(ms / 60000));
   }
 
+  /** Чи це той самий вигляд: спільного — щонайменше три чверті. Невідомий — такий самий, як невідомий. */
+  function near(a, b) {
+    if (!a || !b) return !a && !b;
+    var w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+    if (w <= 0 || h <= 0) return false;
+    return w * h >= 0.75 * (area(a) + area(b) - w * h);
+  }
+  function area(r) { return (r[2] - r[0]) * (r[3] - r[1]); }
+
+  /**
+   * Шлях по дошці: де був і скільки. where() — { sl, v } або null. Місце, з якого ще не пішов, — here;
+   * закінчені — done; те й те лежить, доки сервер не скаже, що отримав.
+   */
+  function walk(where) {
+    var done = [], here = null;
+    function leave(t) {
+      if (here && t - here.from >= STAY_MS) { here.to = t; done = done.concat(here).slice(-KEEP); }
+      here = null;
+    }
+    return {
+      look: function (t) {
+        var p = where ? where() : null;
+        if (here && p && here.sl === p.sl && near(here.v, p.v)) return;
+        leave(t);
+        if (p) here = { sl: p.sl, v: p.v, from: t };
+      },
+      leave: leave,
+      /** На якому слайді вже затримався. */
+      slide: function (t) { return here && t - here.from >= STAY_MS ? here.sl : null; },
+      take: function () { return here ? done.concat(here) : done; },
+      /** Сервер отримав ці місця станом на t. */
+      sent: function (list, t) {
+        done = done.filter(function (x) { return list.indexOf(x) < 0; });
+        if (here && list.indexOf(here) >= 0) here.from = t;
+      },
+      forget: function () { done = []; here = null; }
+    };
+  }
+
   /**
    * Почати облік. Повертає stop() — викликати, коли з дошки пішли.
-   * send(id, device, at) — записати позначку; помилки мовчки ковтаються:
-   * облік не має заважати уроку. at — місце, з якого учень щойно пішов
-   * ({ sl, v }); без нього позначка — про те, де він зараз.
-   * where() — де учень зараз (слайд), якщо сторінка це знає: позначка з
-   * nudge() іде лише тоді, коли місце інше, ніж у сервера. 17.12: на живому
-   * уроці кожен штрих репетитора перемальовує той самий слайд, і без цього
-   * година уроку давала вп'ятеро більше запитів.
+   * send(id, device, path) — записати позначку, повертає обіцянку відповіді; помилки мовчки
+   * ковтаються: облік не має заважати уроку. path — [[слайд, вигляд, скільки секунд тому почав там
+   * бути, скільки тому кінчив]]: «тому», а не години, бо годинник учня може брехати.
+   * where() — де учень зараз: { sl, v }; без нього (кабінет) шлях порожній.
+   * Перейшов на інший слайд і затримався — позначка одразу, а не за хвилину. Той самий слайд
+   * зайвих не дає: 17.12 на живому уроці їх було вп'ятеро більше, ніж треба.
    */
   function track(send, where) {
     var device = deviceOf(window.navigator && navigator.userAgent);
-    var id = newId(), timer = null, nudged = null, hiddenAt = null, stopped = false, sent;
+    var id = newId(), timer = null, hiddenAt = null, stopped = false, path = walk(where), beatAt = 0, told = null;
 
-    function place() { return where ? where() : undefined; }
-    function beat(at) {
+    function beat() {
+      var t = Date.now(), list = path.take(), visit = id;
+      beatAt = t;
+      if (list.length) told = list[list.length - 1].sl;
+      function ago(ms) { return Math.round((t - ms) / 1000); }
       try {
-        sent = at ? at.sl : place();
-        var p = send(id, device, at);
-        if (p && p.catch) p.catch(function () {});
+        var p = send(id, device, list.map(function (x) { return [x.sl, x.v, ago(x.from), ago(x.to || t)]; }));
+        if (p && p.then) p.then(function (res) { if (res && res.ok && visit === id) path.sent(list, t); }, function () {});
       } catch (e) {}
+    }
+    function look() {
+      var t = Date.now();
+      path.look(t);
+      var sl = path.slide(t);
+      if (t - beatAt >= BEAT_MS || (sl && sl !== told)) beat();
     }
     function run() {
       if (timer) return;
+      path.look(Date.now());
       beat();
-      timer = setInterval(function () { beat(); }, BEAT_MS);
+      timer = setInterval(look, LOOK_MS);
     }
     function pause() {
       if (timer) { clearInterval(timer); timer = null; }
-      if (nudged) { clearTimeout(nudged); nudged = null; }
     }
     function onVis() {
       if (stopped) return;
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now();
+        path.look(hiddenAt);
         beat();
+        path.leave(hiddenAt);
         pause();
       } else {
-        if (hiddenAt !== null && Date.now() - hiddenAt >= NEW_AFTER_MS) id = newId();
+        if (hiddenAt !== null && Date.now() - hiddenAt >= NEW_AFTER_MS) { id = newId(); path.forget(); }
         hiddenAt = null;
         run();
       }
@@ -93,24 +142,12 @@
     document.addEventListener('visibilitychange', onVis);
     if (document.visibilityState !== 'hidden') run(); else hiddenAt = Date.now();
 
-    function stop() {
+    return function stop() {
       if (stopped) return;
       stopped = true;
       pause();
       document.removeEventListener('visibilitychange', onVis);
-    }
-    /** Місце на дошці змінилось: позначка за NUDGE_MS. Схована сторінка чи облік зупинено — нічого.
-        was — де учень був щойно ({ sl, v }): пішов зі слайда, який знає сервер, — одразу
-        позначка з тим, що там бачив, інакше лишився б вигляд з минулої хвилини. */
-    stop.nudge = function (was) {
-      if (!timer) return;
-      if (nudged) { clearTimeout(nudged); nudged = null; }
-      var here = place();
-      if (was && was.sl === sent && was.sl !== here) beat(was);
-      if (where && here === sent) return;             // сервер і так знає це місце
-      nudged = setTimeout(function () { nudged = null; beat(); }, NUDGE_MS);
     };
-    return stop;
   }
 
   // день за місцевим часом: 2026-12-13
@@ -147,6 +184,6 @@
 
   /* Правила обліку — назовні: за ними ж кабінет зливає заходи в один раз
      (колонка «Що робив учень», views-board.js). */
-  window.Visits = { track: track, deviceOf: deviceOf, minutes: minutes, summary: summary,
+  window.Visits = { track: track, deviceOf: deviceOf, minutes: minutes, summary: summary, near: near,
     NEW_AFTER_MS: NEW_AFTER_MS, BEAT_MS: BEAT_MS };
 })();

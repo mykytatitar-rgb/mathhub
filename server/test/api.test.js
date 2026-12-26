@@ -265,9 +265,35 @@ test('відвідування: учень за посиланням і репе
   assert.deepEqual(rows.json.map((r) => r.who).sort(), ['student', 'tutor']);
 });
 
-/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Кожна
-   позначка «ще тут» несе слайд і видиму частину; підряд той самий слайд —
-   одна зупинка з останнім виглядом. */
+/* 26.12: «хочу мати змогу бачити усюди, де був учень на дошці». Позначка «ще тут» несе шлях від
+   попередньої позначки: [слайд, вигляд, скільки секунд тому почав дивитись, скільки тому кінчив]. */
+test('відвідування: увесь шлях учня по дошці, а не лише останній вигляд', async () => {
+  const s = await published();
+  const at = (sec) => s.db.run('update board_visits set started_at = ? where id = ?', new Date(Date.now() - sec * 1000).toISOString(), 'p1');
+  const beat = (path) => s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'p1', p_token: 'tok1', p_path: path });
+  const trail = async () => (await s.call('GET', '/rest/v1/board_visits?select=id,trail&id=eq.p1', undefined, { token: s.token })).json[0].trail;
+  const A = [0, 0, 400, 700], B = [0, 600, 400, 1300], C = [500, 0, 900, 700];
+  assert.equal((await beat([['s1', A, 0, 0]])).status, 204);
+  at(60);
+  const minute = [['s1', A, 60, 40], ['s1', B, 38, 10], ['s2', C, 8, 0]];
+  await beat(minute);
+  const want = [{ s: 's1', a: 0, b: 20, v: A }, { s: 's1', a: 22, b: 50, v: B }, { s: 's2', a: 52, b: 60, v: C }];
+  assert.deepEqual(await trail(), want, 'три місця, кожне зі своїм часом');
+  await beat(minute);
+  assert.deepEqual(await trail(), want, 'та сама позначка ще раз (відповідь загубилась у мережі) — нічого не подвоює');
+  at(100);
+  await beat([['s2', C, 40, 5], ['s1', A, 3, 0]]);
+  assert.deepEqual((await trail()).slice(2), [{ s: 's2', a: 52, b: 95, v: C }, { s: 's1', a: 97, b: 100, v: A }], 'дивиться туди ж — та сама зупинка довшає; повернувся — нова');
+  at(200);
+  for (const bad of [[null, 5, ['s1'], ['<b>', A, 1, 0], ['s1', A, 'x', 0], ['s1', A, 0, 5], ['s1', A, 1e9, 0]], 's1', {}, []]) assert.equal((await beat(bad)).status, 204);
+  assert.equal((await trail()).length, 4, 'сміття в шляху — не пишемо');
+  at(10000);
+  await beat(Array.from({ length: 500 }, (x, i) => ['s1', [i, 0, i + 9, 9], 1000 - 2 * i, 999 - 2 * i]));
+  assert.ok((await trail()).length <= 124, 'одна позначка не роздуває слід: ' + (await trail()).length);
+});
+
+/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Сторінка, відкрита ще до 26.12, шле
+   лише місце на цю мить: слайд і видиму частину. */
 test('відвідування: де був учень — слайд і видима частина', async () => {
   const s = await published();
   const beat = (place) => s.call('POST', '/rest/v1/rpc/visit_beat', Object.assign({ p_visit: 'v1', p_token: 'tok1', p_device: 'phone' }, place));
@@ -287,13 +313,13 @@ test('відвідування: де був учень — слайд і вид�
   // так питає кабінет (select=*: і старий сервер без сліду віддає заходи) — слід і тут масивом
   const all = await s.call('GET', '/rest/v1/board_visits?select=*&lesson_id=eq.L1&who=eq.student&order=started_at.desc&limit=50', undefined, { token: s.token });
   assert.deepEqual(all.json.find((r) => r.id === 'v2').trail, [{ s: 's9', a: 0, b: 0, v: [1, 2, 3, 4] }]);
-  assert.deepEqual(trail.map((p) => [p.s, p.v]), [['s1', [100, 50, 500, 750]], ['s2', null]]);
+  assert.deepEqual(trail.map((p) => [p.s, p.v]), [['s1', [0, 0, 400, 700]], ['s1', [100, 50, 500, 750]], ['s2', null]]);
   assert.ok(trail.every((p) => Number.isInteger(p.a) && p.b >= p.a), 'коли — секунди від входу');
 
   // гортав слайди туди-сюди три години: слід не росте без краю, лишаються свіжі
-  for (let i = 0; i < 105; i++) await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v3', p_token: 'tok1', p_slide: 'k' + i });
+  for (let i = 0; i < 405; i++) await s.call('POST', '/rest/v1/rpc/visit_beat', { p_visit: 'v3', p_token: 'tok1', p_slide: 'k' + i });
   const long = (await s.call('GET', '/rest/v1/board_visits?select=id,trail&id=eq.v3', undefined, { token: s.token })).json[0].trail;
-  assert.deepEqual([long.length, long[0].s, long[99].s], [100, 'k5', 'k104']);
+  assert.deepEqual([long.length, long[0].s, long[399].s], [400, 'k5', 'k404']);
 });
 
 /* Межі сліду (17.12, після мутаційної перевірки): дивні слайди й вигляди не

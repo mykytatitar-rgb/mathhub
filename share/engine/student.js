@@ -400,8 +400,7 @@
     SB.engine = engine;              // для перевірки на стенді
     /* Де учень на дошці: слайд і видима частина. Їх несе позначка «ще тут»
        (share.html, share/engine/visits.js) — кабінет показує, де він був. */
-    function placeOn(s) { return s && engine.viewRect ? { sl: s.id, v: engine.viewRect() } : null; }
-    SB.place = function () { return placeOn(currentSlide()); };
+    SB.place = function () { var s = currentSlide(); return s && { sl: s.id, v: engine.viewRect() }; };
     if (canWrite) engine.setTool('pen'); else engine.setTool('hand');
 
     /* ---------- Слайди ---------- */
@@ -419,11 +418,8 @@
       idx = Math.max(0, Math.min(i, list.length - 1));
       var s = list[idx];
       s.items = s.items || [];
-      // що було на екрані до цієї миті: список слайдів міг щойно змінитись, а рушій ще показує старий
-      var was = placeOn(engine.slide);
       engine.setSlide(s, keepView);
       if (pres) pres.slide(s.id);
-      if (env.onPlace) env.onPlace(was);
       el('sb-pos').textContent = (idx + 1) + ' / ' + list.length;
       el('sb-prev').disabled = idx === 0;
       el('sb-next').disabled = idx === list.length - 1;

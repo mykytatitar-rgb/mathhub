@@ -3676,7 +3676,7 @@
     this.canvas.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('contextmenu', this._onCtx);
     this.canvas.removeEventListener('pointerleave', this._onLeave);
-    this.hideSpot();
+    this.hideSpots();
     clearTimeout(this._erPeek);
     if (this._erRaf) cancelAnimationFrame(this._erRaf);
     this._eraserEl = null;               // іде разом із шаром
@@ -3802,7 +3802,7 @@
     if (this.slide && slide && this.slide.id !== slide.id && this.cancelArc) this.cancelArc();
     // інший слайд — відкриті відео цього слайда закриваються
     if (this.slide && slide && this.slide.id !== slide.id && this._media) this._closeAllMedia();
-    this._spotOnlyOn(slide);
+    this._spotsOnlyOn(slide);
     // ідемо з цього слайда — закріплюємо, яким він був після останньої власної дії
     if (this.slide && this.slide !== slide && this.history) this._closeTop();
 
@@ -5822,65 +5822,78 @@
     host.style.height = (this.cssH || 0) + 'px';
   };
 
-  /* ---------- Де був учень: рамка поверх дошки ----------
-     Кабінет показує частину слайда, яку бачив учень (колонка «Що робив
-     учень»): пунктирна рамка в тому самому шарі, що й курсори, — дошку не
-     перемальовує. Гасне сама за кілька секунд, а на іншому слайді — одразу (setSlide).
-     r — [x1, y1, x2, y2] у координатах дошки; o: { label, color, ms }. */
-  var SPOT_MS = 6000;
-
-  Board.prototype.showSpot = function (r, o) {
+  /* ---------- Де був учень: рамки поверх дошки ----------
+     Кабінет показує частини слайда, які бачив учень (колонка «Що робив
+     учень»): пунктирні рамки в тому самому шарі, що й курсори, — дошку не
+     перемальовує. Лежать, доки їх не приберуть, а на іншому слайді гаснуть одразу (setSlide).
+     list — [{ r: [x1, y1, x2, y2] у координатах дошки, label, part — частка часу від 0 до 1:
+     де довше, там темніше }]; o: { color, ms — згаснути самим }. */
+  Board.prototype.showSpots = function (list, o) {
     o = o || {};
-    this.hideSpot();
-    if (!r || !this.slide) return;
+    this.hideSpots();
+    if (!list.length || !this.slide) return;
     var self = this;
-    this._spot = { r: r, sl: this.slide.id, label: o.label || '', color: o.color || '#E5484D',
-      timer: setTimeout(function () { self.hideSpot(); }, o.ms || SPOT_MS) };
-    this._placeSpot();
+    this._spots = { list: list, sl: this.slide.id, color: o.color || '#E5484D',
+      timer: o.ms ? setTimeout(function () { self.hideSpots(); }, o.ms) : null };
+    this._placeSpots();
   };
 
-  /** Яку рамку зараз видно: { r, label } або null. */
-  Board.prototype.spot = function () {
-    return this._spot ? { r: this._spot.r, label: this._spot.label } : null;
+  /** Які рамки зараз видно: [{ r, label, part }]. */
+  Board.prototype.spots = function () { return this._spots ? this._spots.list : []; };
+
+  /** Рамки «тут був учень» — лише на своєму слайді: перейшли на інший — гаснуть одразу. */
+  Board.prototype._spotsOnlyOn = function (slide) {
+    if (this._spots && (!slide || slide.id !== this._spots.sl)) this.hideSpots();
   };
 
-  /** Рамка «тут був учень» — лише на своєму слайді: перейшли на інший — гасне одразу. */
-  Board.prototype._spotOnlyOn = function (slide) {
-    if (this._spot && (!slide || slide.id !== this._spot.sl)) this.hideSpot();
-  };
-
-  Board.prototype.hideSpot = function () {
-    var sp = this._spot;
+  Board.prototype.hideSpots = function () {
+    var sp = this._spots;
     if (!sp) return;
     clearTimeout(sp.timer);
-    if (sp.el) sp.el.remove();
-    this._spot = null;
+    (sp.els || []).forEach(function (e) { e.box.remove(); if (e.tag) e.tag.remove(); });
+    this._spots = null;
   };
 
-  Board.prototype._placeSpot = function () {
-    var sp = this._spot;
-    if (!sp) return;
-    var host = this._peerHost();
+  /** Рамка й підпис одного місця. Підпис — окремо від рамки: його відсуваємо, коли поруч інший. */
+  function spotEls(s, color) {
+    var box = document.createElement('div'), tag = s.label ? document.createElement('span') : null;
+    box.style.cssText = 'position:absolute;left:0;top:0;box-sizing:border-box;border:2px dashed ' + color +
+      ';border-radius:6px;background:' + rgba(color, 0.05 + 0.17 * (s.part || 0));
+    if (tag) {
+      tag.textContent = s.label;
+      tag.style.cssText = 'position:absolute;left:0;top:0;background:' + color + ';color:#fff;' +
+        'font:700 13px Manrope,\'Segoe UI\',system-ui,sans-serif;padding:2px 9px;border-radius:10px;white-space:nowrap';
+    }
+    return { box: box, tag: tag };
+  }
+
+  Board.prototype._placeSpots = function () {
+    var sp = this._spots, self = this, host = sp && this._peerHost(), taken = [];
     if (!host) return;
-    if (!sp.el) {
-      sp.el = document.createElement('div');
-      sp.el.style.cssText = 'position:absolute;left:0;top:0;box-sizing:border-box;border:2px dashed ' + sp.color +
-        ';border-radius:6px;background:' + sp.color + '0f';
-      if (sp.label) {
-        var tag = document.createElement('span');
-        tag.textContent = sp.label;
-        tag.style.cssText = 'position:absolute;left:6px;top:6px;background:' + sp.color + ';color:#fff;' +
-          'font:650 11.5px Manrope,\'Segoe UI\',system-ui,sans-serif;padding:2px 8px;border-radius:9px;white-space:nowrap';
-        sp.el.appendChild(tag);
-      }
-      host.appendChild(sp.el);
+    if (!sp.els) {
+      sp.els = sp.list.map(function (s) { return spotEls(s, sp.color); });
+      sp.els.forEach(function (e) { host.appendChild(e.box); });
+      sp.els.forEach(function (e) { if (e.tag) host.appendChild(e.tag); });      // підписи — над усіма рамками
     }
     this._sizePeerHost(host);
-    var a = this.toScreen(sp.r[0], sp.r[1]), b = this.toScreen(sp.r[2], sp.r[3]);
-    sp.el.style.transform = 'translate(' + Math.round(a.x) + 'px,' + Math.round(a.y) + 'px)';
-    sp.el.style.width = Math.max(4, Math.round(b.x - a.x)) + 'px';
-    sp.el.style.height = Math.max(4, Math.round(b.y - a.y)) + 'px';
+    sp.list.forEach(function (s, i) {
+      var a = self.toScreen(s.r[0], s.r[1]), b = self.toScreen(s.r[2], s.r[3]), e = sp.els[i];
+      var x = Math.round(a.x), y = Math.round(a.y);
+      e.box.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+      e.box.style.width = Math.max(4, Math.round(b.x - a.x)) + 'px';
+      e.box.style.height = Math.max(4, Math.round(b.y - a.y)) + 'px';
+      if (e.tag) e.tag.style.transform = 'translate(' + (x + 6) + 'px,' + freeRow(taken, x, y + 6, e.tag.offsetWidth || 80) + 'px)';
+    });
   };
+
+  var TAG_H = 26;
+  /** Найближче вниз місце підпису завширшки w, де ще ніхто не стоїть; taken — зайняті [x, y, w], доповнюється. */
+  function freeRow(taken, x, y, w) {
+    function hit(t) { return Math.abs(t[1] - y) < TAG_H && x < t[0] + t[2] && t[0] < x + w; }
+    for (var t; (t = taken.filter(hit)[0]);) y = t[1] + TAG_H;
+    taken.push([x, y, w]);
+    return y;
+  }
 
   /* Присутність поверх живого каналу уроку — одна на кабінет і сторінку учня.
 
@@ -8284,7 +8297,7 @@
     }
     this._overDrawn = this._draw();
     this._placePeers();
-    this._placeSpot();
+    this._placeSpots();
     if (this.opts.onFrame) this.opts.onFrame();
     this._placeMedia();
     this._inkSoon();

@@ -74,79 +74,45 @@ before = sent.length;
 w.pass(10 * 60000); w.hide(true); w.hide(false);
 ok(sent.length === before, 'після stop — тиша');
 
-/* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Позначка
-   «ще тут» несе слайд, тож перейшов на інший — позначка трохи згодом, щоб і
-   коротка зупинка лишилась у сліді; гортав швидко — одна. */
-console.log('• Перейшов на інший слайд — позначка за 3 с, гортав швидко — одна');
-w = world(); sent = [];
-stop = w.V.track(function (id) { sent.push(id); return Promise.resolve(); });
-before = sent.length;
-stop.nudge(); w.pass(1000); stop.nudge(); w.pass(1000); stop.nudge();
-w.pass(2999);
-ok(sent.length === before, 'гортає — ще не шле (є: ' + (sent.length - before) + ')');
-w.pass(1);
-ok(sent.length === before + 1, 'зупинився на 3 с — одна позначка (є: ' + (sent.length - before) + ')');
-w.hide(true); before = sent.length;           // сховав — остання позначка вже пішла
-stop.nudge(); w.pass(10000);
-ok(sent.length === before, 'сторінка схована — нічого не шле');
-w.hide(false); before = sent.length;          // показали знову — позначка одразу, як і була
-stop.nudge(); w.hide(true);
-w.pass(10000);
-ok(sent.length === before + 1, 'перейшов і одразу сховав — одна позначка, остання; відкладена вже не йде (є: ' + (sent.length - before) + ')');
-w.hide(false); before = sent.length;
-stop(); stop.nudge(); w.pass(10000);
-ok(sent.length === before, 'після stop — тиша');
+/* 26.12: «хочу мати змогу бачити усюди, де був учень на дошці». Сторінка щосекунди дивиться, що на екрані, і
+   з позначкою «ще тут» шле весь шлях: [слайд, вигляд, скільки секунд тому почав, скільки тому кінчив]. */
+console.log('• Позначка несе весь шлях, а не лише останнє місце');
+var A = [0, 0, 400, 700], B = [0, 600, 400, 1300], C = [500, 0, 900, 700], here;
+function watch(answer) {
+  w = world(); sent = []; here = { sl: 's1', v: A };
+  stop = w.V.track(function (id, device, path) { sent.push(path.map(function (p) { return p[0] + ' ' + p[1][0] + '/' + p[1][1] + ' ' + p[2] + '-' + p[3]; }).join(', ')); return answer ? answer() : Promise.resolve({ ok: true }); },
+    function () { return here; });
+}
+function look(v, sec, sl) { here = { sl: sl || here.sl, v: v }; w.pass(sec * 1000); }
+function tick() { return new Promise(function (r) { setImmediate(r); }); }
+function says(want, m) { var got = sent.splice(0).join(' | '); ok(got === want, m + ' (є: ' + got + ')'); }
+async function trails() {
+  watch(); says('s1 0/0 0-0', 'зайшов — одразу позначка з місцем'); await tick();
+  look(A, 20); look([0, 300, 400, 1000], 1); look(B, 30); look([10, 610, 410, 1310], 9);
+  says('s1 0/0 60-39, s1 0/600 38-0', 'за хвилину — обидва місця; пролетів повз — не місце, зсунув на волосину — те саме'); await tick();
+  look(B, 10); look(C, 1, 's2'); says('', 'щойно перейшов на інший слайд — ще мовчить');
+  look(C, 2); says('s1 0/600 13-2, s2 500/0 2-0', 'затримався — одразу позначка: і звідки пішов, і де тепер'); await tick();
+  look(A, 1, 's3'); look(C, 5, 's2'); says('', 'зазирнув на мить і повернувся — сервер і так знає цей слайд');
+  for (var k = 0; k < 30; k++) { here = { sl: 's2', v: C.slice() }; w.pass(1000); }
+  says('', 'пів хвилини штрихів репетитора на тому самому слайді — жодної зайвої позначки');
+  w.hide(true); says('s2 500/0 34-0', 'сховав сторінку — остання позначка, до цієї миті'); await tick();
+  look(B, 60, 's9'); says('', 'сторінка схована — не стежимо');
+  w.hide(false); says('s9 0/600 0-0', 'показав знову — нове місце, схованого часу в ньому немає'); await tick();
+  stop(); look(A, 120, 's1'); says('', 'після stop — тиша');
 
-/* 17.12 (огляд коду): на живому уроці кожен штрих репетитора перемальовує той
-   самий слайд у учня — і це теж «місце змінилось». Позначка — лише коли слайд
-   справді інший, ніж той, що вже знає сервер; інакше година уроку — уп'ятеро
-   більше запитів і записів. */
-console.log('• Той самий слайд перемальовано — позначок немає; справді інший — одна');
-w = world(); sent = [];
-var here = 'A';
-stop = w.V.track(function () { sent.push(here); return Promise.resolve(); }, function () { return here; });
-before = sent.length;
-for (var k = 0; k < 20; k++) { stop.nudge(); w.pass(5000); }
-ok(sent.length - before === 1, 'сто секунд штрихів на тому самому слайді — лише звичайна щохвилинна позначка (є: ' + (sent.length - before) + ')');
-here = 'B'; before = sent.length;
-stop.nudge(); w.pass(3000);
-ok(sent.slice(before).join() === 'B', 'перейшов на інший слайд — одна позначка, уже з ним (є: ' + sent.slice(before).join() + ')');
-here = 'A'; stop.nudge(); w.pass(1000); here = 'B'; stop.nudge(); w.pass(5000);
-ok(sent.length === before + 1, 'зазирнув на мить і повернувся — сервер і так знає цей слайд, позначки немає (є: ' + (sent.length - before) + ')');
-stop();
-
-/* 22.12: рамка «тут був учень» показувала вигляд з останньої щохвилинної
-   позначки, а не той, що учень бачив, ідучи зі слайда: наблизив задачу 3 і за
-   пів хвилини перейшов далі — на рамці весь слайд. Тепер перехід одразу несе
-   те, що було на екрані останньої миті, а новий слайд — за 3 с, як і був. */
-console.log('• Пішов зі слайда — одразу позначка з тим, що бачив там востаннє');
-w = world(); sent = []; here = 'A';
-stop = w.V.track(function (id, device, at) {
-  sent.push(at ? 'пішов ' + at.sl + ' ' + at.v.join('/') : 'тут ' + here);
-  return Promise.resolve();
-}, function () { return here; });
-function since() { return sent.slice(before).join(', '); }
-before = sent.length;
-here = 'B'; stop.nudge({ sl: 'A', v: [1, 2, 3, 4] });
-ok(since() === 'пішов A 1/2/3/4', 'одразу — слайд, з якого пішов, і те, що там бачив (є: ' + since() + ')');
-w.pass(3000);
-ok(since() === 'пішов A 1/2/3/4, тут B', 'за 3 с — новий слайд (є: ' + since() + ')');
-before = sent.length;
-here = 'C'; stop.nudge({ sl: 'B', v: [5, 6, 7, 8] }); w.pass(1000);
-here = 'D'; stop.nudge({ sl: 'C', v: [9, 9, 10, 10] }); w.pass(3000);
-ok(since() === 'пішов B 5/6/7/8, тут D', 'прогортав крізь C — про C жодної, сервер його й не знає (є: ' + since() + ')');
-before = sent.length;
-stop.nudge({ sl: 'D', v: [0, 0, 5, 5] }); w.pass(5000);
-ok(since() === '', 'той самий слайд перемальовано (штрих репетитора) — нічого (є: ' + since() + ')');
-here = 'E'; stop.nudge({ sl: 'D', v: [2, 2, 3, 3] }); w.pass(1000);
-here = 'D'; stop.nudge({ sl: 'E', v: [0, 0, 1, 1] }); w.pass(5000);
-ok(since() === 'пішов D 2/2/3/3', 'зазирнув на мить і повернувся — лише те, що бачив, ідучи (є: ' + since() + ')');
-before = sent.length;
-w.hide(true); stop.nudge({ sl: 'D', v: [1, 1, 2, 2] });
-ok(since() === 'тут D', 'сховав сторінку — остання позначка з тим, де він; більше нічого (є: ' + since() + ')');
-w.hide(false); before = sent.length;
-stop(); here = 'F'; stop.nudge({ sl: 'D', v: [1, 1, 2, 2] });
-ok(since() === '', 'після stop — тиша (є: ' + since() + ')');
+  var down = true;
+  watch(function () { return down ? Promise.reject(new Error('немає мережі')) : Promise.resolve({ ok: true }); }); await tick();
+  look(A, 30); look(B, 30); sent.splice(0); await tick();
+  down = false; look(B, 60); says('s1 0/0 120-89, s1 0/600 89-0', 'мережі не було хвилину — місця їдуть наступною позначкою'); await tick();
+  look(B, 60); says('s1 0/600 60-0', 'доїхали — вдруге не шлемо');
+  down = true; await tick(); look(C, 10); w.hide(true); sent.splice(0); await tick(); w.pass(6 * 60000); down = false;
+  w.hide(false); says('s1 500/0 0-0', 'повернувся пізно — це вже новий захід, давнє до нього не чіпляємо');
+  watch(function () { return Promise.resolve({ ok: false }); }); await tick(); look(A, 60); sent.splice(0); await tick();
+  look(A, 60); says('s1 0/0 120-0', 'сервер відповів помилкою — теж спробуємо ще');
+  w = world(); sent = []; here = null;
+  stop = w.V.track(function (id, device, path) { sent.push(path.length); }, function () { return here; });
+  w.pass(5000); here = { sl: 's1', v: null }; w.pass(3000); says('0 | 1', 'дошка ще вантажиться — позначка без місця; зʼявилась — одразу з ним');
+}
 
 console.log('• Пристрій і тривалість');
 ok(w.V.deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') === 'компʼютер', 'Windows — компʼютер');
@@ -172,5 +138,7 @@ ok(s.days[1].visits[1].min === 49, 'тривалість візиту учня (
 ok(s.month.student === 69 && s.month.studentVisits === 2, 'за 30 днів учень — 69 хв, 2 візити (давній і чужий не рахуються)');
 ok(s.month.tutor === 54, 'за 30 днів ви — 54 хв');
 
-console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
-process.exit(fails ? 1 : 0);
+trails().then(function () {
+  console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
+  process.exit(fails ? 1 : 0);
+});

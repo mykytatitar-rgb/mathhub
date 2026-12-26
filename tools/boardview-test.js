@@ -100,9 +100,54 @@ scenario('Що робив учень: телефон і компʼютер ра�
     'разом і впритул — один рядок до останнього виходу, обидва пристрої: ' + rows[1]);
 });
 
+/** Рамки «тут був учень» на дошці: «x1,y1,x2,y2=підпис …». */
+function seen(eng) { return eng.spots().map(function (s) { return s.r.join() + '=' + (s.label || ''); }).join(' '); }
+
+/* 26.12: «хочу мати змогу бачити усюди, де був учень на дошці». Натиснув слайд під заходом — рамками всі місця,
+   де учень на ньому зупинявся, і скільки там пробув; ще раз — рамок немає. Угорі колонки — те саме за всі рази. */
+scenario('Що робив учень: усі місця, де був, і скільки там пробув', async function () {
+  var w = world(), st = w.student('Аня'), a = w.lesson(st, '2027-01-13T19:00:00'), b = w.S.getBoard(a);
+  b.slides.push({ id: 'sl-2', title: 'Задачі', items: [] });
+  w.S.saveBoard(b);
+  var s1 = b.slides[0].id, L = [0, 0, 400, 700], M = [0, 600, 400, 1300], R = [500, 0, 900, 700];
+  function visit(from, to, trail) { w.visits.push({ lesson_id: a, who: 'student', device: 'телефон', started_at: from, last_at: to, trail: trail }); }
+  visit('2027-01-13T12:00:00', '2027-01-13T12:06:00', [{ s: s1, a: 0, b: 40, v: L }, { s: s1, a: 42, b: 162, v: M }, { s: 'sl-2', a: 163, b: 193, v: R },
+    { s: s1, a: 195, b: 215, v: [5, 10, 405, 710] }, { s: 'sl-2', a: 300, b: 300, v: L }]);
+  visit('2027-01-10T12:00:00', '2027-01-10T12:01:00', [{ s: 'sl-2', a: 0, b: 60, v: R }]);
+  var box = w.part('[data-stlog]');
+  box.hidden = true; box.offsetWidth = 320;
+  w.open(a); w.V.boardActions['board-stlog'](); await settle();
+  function rows() { return box.innerHTML.split('board-log__row').slice(1).map(function (r) { return r.replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }); }
+  function chips() { return box.innerHTML.match(/data-act="board-stvisit-go" data-arg="[^"]+"/g).map(function (m) { return /data-arg="([^"]+)"/.exec(m)[1]; }); }
+  ok(/^За всі рази · 7 хв/.test(rows()[0]) && /Слайд 1 3 хв Задачі 2 хв/.test(rows()[0]), 'угорі — усе разом: ' + rows()[0]);
+  ok(/Слайд 1 3 хв → Задачі 30 с/.test(rows()[1]), 'під заходом — скільки пробув на кожному слайді: ' + rows()[1]);
+  var eng = w.V.boardEngine(), go = w.V.boardActions['board-stvisit-go'], c = chips();
+  go(c[2]);
+  same(seen(eng), '0,0,400,700=1 · 1 хв 0,600,400,1300=2 · 2 хв', 'два місця за порядком; повернувся туди ж — той самий час разом');
+  ok(eng.spots()[1].part === 1 && eng.spots()[0].part === 0.5, 'де пробув довше — темніше');
+  var p = eng.toScreen(0, 0), q = eng.toScreen(400, 1300);
+  ok(p.y >= 0 && q.y <= eng.cssH && q.x <= eng.cssW - 320, 'усі місця — на екрані, поруч із колонкою');
+  ok(/class="board-log__place is-on"[^>]*data-arg="/.test(box.innerHTML), 'кнопка каже, що саме показано');
+  go(c[2]); same([seen(eng), /is-on/.test(box.innerHTML)].join(), ',false', 'ще раз — рамок немає');
+  go(c[1]); same([eng.slide.id, seen(eng)].join(), 'sl-2,500,0,900,700=1 · 2 хв 0,0,400,700=2', 'за всі рази: час з двох днів разом; зазирнув на мить — без часу');
+  w.V.boardActions['board-stlog'](); same(seen(eng), '', 'закрив колонку — рамок немає');
+});
+
+scenario('Що робив учень: один раз — рядка «за всі рази» немає, а сотня місць не засипає дошку', async function () {
+  var w = world(), st = w.student('Аня'), a = w.lesson(st, '2027-01-13T19:00:00'), s1 = w.S.getBoard(a).slides[0].id, trail = [];
+  for (var i = 0; i < 100; i++) trail.push({ s: s1, a: 10 * i, b: 10 * i + (i === 70 ? 9 : 5), v: [500 * i, 0, 500 * i + 400, 300] });
+  w.visits.push({ lesson_id: a, who: 'student', device: 'телефон', started_at: '2027-01-13T12:00:00', last_at: '2027-01-13T12:20:00', trail: trail });
+  var box = w.part('[data-stlog]'); box.hidden = true;
+  w.open(a); w.V.boardActions['board-stlog'](); await settle();
+  ok(!/За всі рази/.test(box.innerHTML), 'один захід — один рядок');
+  w.V.boardActions['board-stvisit-go'](/data-act="board-stvisit-go" data-arg="([^"]+)"/.exec(box.innerHTML)[1]);
+  var got = w.V.boardEngine().spots();
+  ok(got.length === 40 && got.some(function (s) { return s.label === '71 · 9 с'; }), 'сорок найдовших, номери — справжні: ' + got.length);
+});
+
 /* 16.12: «хочу мати змогу бачити, де саме учень був на дошці». Під заходом —
-   слайди, на яких він був; натиснув — дошка переходить туди й рамкою показує,
-   яку частину слайда він бачив востаннє. */
+   слайди, на яких він був; натиснув — дошка переходить туди. Заходи до 26.12 памʼятають на кожній
+   зупинці лише останнє місце, тож часу на рамках немає. */
 scenario('Що робив учень: де саме був — слайди заходу; натиснув — дошка там, і рамка його екрана', async function () {
   var w = world(), st = w.student('Аня'), a = w.lesson(st, '2026-12-13T19:00:00');
   var b = w.S.getBoard(a);
@@ -124,7 +169,7 @@ scenario('Що робив учень: де саме був — слайди за
   w.V.boardActions['board-stlog']();
   await settle();
   function text(html) { return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
-  var rows = box.innerHTML.split('board-log__row').slice(1);
+  var rows = box.innerHTML.split('board-log__row').slice(1).filter(function (r) { return r.indexOf('За всі рази') < 0; });
   same(rows.length, 3, 'три рази: сьогодні (два заходи впритул), 12.12 і 11.12');
   ok(/Задачі ДЗ → Слайд 1 → Слайд 2(?! →)/.test(text(rows[0] || '')) && !/sl-gone/.test(rows[0] || ''),
     'під сьогоднішнім — слайди, де був, по разу й у тому порядку, як заходив; видаленого немає: ' + text(rows[0] || ''));
@@ -136,18 +181,18 @@ scenario('Що робив учень: де саме був — слайди за
   if (go) w.V.boardActions['board-stvisit-go'](go[1]);
   var eng = w.V.boardEngine(), r = eng.viewRect();
   same(eng.slide.id, 'sl-3', 'натиснув «Задачі ДЗ» — дошка на тому слайді');
-  ok(r[0] <= 600 && r[1] <= 200 && r[2] >= 1000 && r[3] >= 900, 'видно все, що він там бачив востаннє: ' + r.join(','));
-  same(JSON.stringify(eng.spot && eng.spot()), JSON.stringify({ r: [600, 200, 1000, 900], label: 'Аня' }), 'і рамка саме там, з іменем учня');
+  ok(r[0] <= 600 && r[1] <= 200 && r[2] >= 1000 && r[3] >= 900, 'видно все, що він там бачив: ' + r.join(','));
+  same(seen(eng), '500,100,900,800=1 600,200,1000,900=2', 'і рамки — обидва місця, де там був, за порядком');
   var one = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 1</.exec(rows[0] || '');
   if (one) w.V.boardActions['board-stvisit-go'](one[1]);
-  same(JSON.stringify([eng.slide.id, eng.spot() && eng.spot().r]), JSON.stringify([s1, [0, 0, 400, 700]]), 'на «Слайд 1» — те, що бачив там востаннє, уже з другого заходу того самого разу');
+  same([eng.slide.id, seen(eng)].join(), s1 + ',10,10,300,300=1 0,0,400,700=2', 'на «Слайд 1» — місця з обох заходів того самого разу');
   var two = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 2</.exec(rows[0] || '');
   if (two) w.V.boardActions['board-stvisit-go'](two[1]);
-  same(JSON.stringify([eng.slide.id, eng.spot()]), JSON.stringify(['sl-2', null]), 'де саме на «Слайд 2» — невідомо: дошка на слайді, а рамки немає');
+  same([eng.slide.id, seen(eng)].join(), 'sl-2,', 'де саме на «Слайд 2» — невідомо: дошка на слайді, а рамки немає');
   if (one) w.V.boardActions['board-stvisit-go'](one[1]);
   var then = /data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>Слайд 1</.exec(rows[1] || '');
   if (then) w.V.boardActions['board-stvisit-go'](then[1]);
-  same(JSON.stringify([eng.slide.id, eng.spot()]), JSON.stringify([s1, null]), 'той самий слайд з іншого разу, де саме — невідомо: рамки від сьогоднішнього разу вже немає');
+  same([eng.slide.id, seen(eng)].join(), s1 + ',', 'той самий слайд з іншого разу, де саме — невідомо: рамки від сьогоднішнього разу вже немає');
 });
 
 /* 17.12, після мутаційної перевірки: колонка витримує зіпсований слід;
@@ -184,7 +229,7 @@ scenario('Що робив учень: зіпсований слід, два пр
   await settle();
   function text(html) { return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
   function chip(row, name) { var m = new RegExp('data-act="board-stvisit-go" data-arg="([^"]+)"[^>]*>' + name + '<').exec(row || ''); return m && m[1]; }
-  var rows = box.innerHTML.split('board-log__row').slice(1);
+  var rows = box.innerHTML.split('board-log__row').slice(1).filter(function (r) { return r.indexOf('За всі рази') < 0; });
   same(rows.length, 7, 'сьогоднішній раз, «Писав» і пʼять давніших разів');
   var when6 = /<small>([^<]*)<\/small>/.exec(rows[6] || '');
   ok(!!when6 && /10:00–10:05$/.test(when6[1]), 'пристрій невідомий — під заголовком лише час, без зайвого: ' + (when6 && when6[1]));
@@ -196,21 +241,21 @@ scenario('Що робив учень: зіпсований слід, два пр
   var eng = w.V.boardEngine();
   same('view' in eng.cam, false, 'чужий «__proto__» у сліді нічого не псує в кабінеті');
   w.V.boardActions['board-stvisit-go'](chip(rows[0], 'Слайд 1'));
-  same(JSON.stringify(eng.spot()), JSON.stringify({ r: [0, 0, 400, 300], label: 'Аня' }),
+  same(seen(eng), '0,0,400,300=Аня',
     'повернувся на слайд 1, а де саме — невідомо: рамка там, де бачив востаннє відомо');
   w.V.boardActions['board-stvisit-go'](chip(rows[0], 'Слайд 2'));
   var c = eng.toScreen(1000, 700);
   var c1 = eng.toScreen(0, 0), c2 = eng.toScreen(2000, 1400);
   ok(Math.abs(c.x - (eng.cssW - 332) / 2) < 1 && c1.x >= 0 && c2.x <= eng.cssW - 332,
     'усе, що бачив учень, — у вільній частині дошки й посередині неї, а не під колонкою: ' + Math.round(c1.x) + '…' + Math.round(c2.x));
-  var was = [eng.slide.id, JSON.stringify(eng.spot())];
+  var was = [eng.slide.id, seen(eng)];
   w.V.boardActions['board-stvisit-go']('123:nope');
   w.V.boardActions['board-stvisit-go']('nope');
-  same([eng.slide.id, JSON.stringify(eng.spot())].join(), was.join(), 'застаріла кнопка — нічого не стається');
+  same([eng.slide.id, seen(eng)].join(), was.join(), 'застаріла кнопка — нічого не стається');
 
   for (var i = 2; i < 7; i++) {
     w.V.boardActions['board-stvisit-go'](chip(rows[i], 'Слайд 1'));
-    same([eng.slide.id, eng.spot()].join(), s1 + ',', 'зіпсований вигляд ' + JSON.stringify(broken[i - 2]) + ' — слайд є, рамки немає');
+    same([eng.slide.id, seen(eng)].join(), s1 + ',', 'зіпсований вигляд ' + JSON.stringify(broken[i - 2]) + ' — слайд є, рамки немає');
   }
 
   var ink = /data-act="board-stlog-go" data-arg="(\d+)"/.exec(box.innerHTML);

@@ -421,5 +421,33 @@ Object.keys(ROOTS).forEach(function (k) {
 });
 refuse('@tsilitochky 8.99', 'приклад2'); refuse('@pryklady 9.1', '8.7');
 
+console.log('\n• Ділення з остачею (8 клас, тема 9)');
+same([[253, 19], [8, 13], [-26, 3], [-1, 7], [100, 7], [-8, 4]].map(function (t) { return show('@ostacha a=' + t[0] + ', b=' + t[1], 'Ділення з остачею на прямій').caption().split('\n')[0]; }).join(' | '),
+  '253 = 19 · 13 + 6 | 8 = 13 · 0 + 8 | −26 = 3 · (−9) + 1 | −1 = 7 · (−1) + 6 | 100 = 7 · 14 + 2 | −8 = 4 · (−2) + 0', 'остача — від лівого кратного');
+p = show('@klasy m=3, r=1', 'Остачі — стовпчики'); same(p.caption().split('\n')[1], 'зелені числа мають вигляд 3k + 1', 'стовпчик остачі 1'); show('@klasy'); show('@klasy m=9, r=8');
+p = show('@klasy m=7, a=16, b=9'); same(p.caption(), 'остачі: 2 і 2 — 16 ≡ 9 за модулем 7\nрізниця 7 = 7 · 1', 'конгруентні');
+p = show('@klasy m=8, a=-11, b=6'); same(p.caption(), 'остачі: 5 і 6 — різні\nрізниця −17 на 8 не ділиться', 'не конгруентні');
+same(['m=6, r=3, n=4, s=1', 'm=5, r=2, n=3, s=1', 'm=6, r=4, n=9, s=5', 'm=6, r=0, L=18', 'm=4, r=0, L=16', 'm=3, r=0, n=2, s=1'].map(function (a) { return show('@dviumovy ' + a, 'Дві умови — спільні числа').caption().split('\n')[1].replace('остача при діленні на ', ''); }).join(' | '),
+  '12: 9 | 15: 7 | спільних немає — і далі так само | 18: 0, 6, 12 | 16: 0, 4, 8, 12 | 6: 3', 'відповіді 9.12, 9.13, 9.19, 9.10, 9.11 і прикладу 1');
+p = show('@dviumovy рівні, m=3, n=4'); same(p.caption().split('\n')[1], 'остача при діленні на 12: 0, 1, 2', 'рівні остачі');
+same(['k=2, m=3', 'k=2, m=4', 'k=3, m=7', 'k=3, m=9', 'k=4, m=5'].map(function (a) { return show('@stepin ' + a, 'Остачі степенів').caption().split('лише ')[1]; }).join(' | '), '0, 1 | 0, 1 | 0, 1, 6 | 0, 1, 8 | 0, 1', 'остачі степенів');
+p = show('@stepin непарні, k=2, m=8, w=5'); same(p.caption(), 'n^2 при діленні на 8, n непарне: остачі лише 1\nпотрібна 5 — такої немає', 'квадрат непарного на 8');
+p = show('@sumy k=2, m=3', 'Таблиця сум степенів'); same(p.caption().split('\n')[1], 'остача 0 — лише коли a і b діляться на 3', 'a² + b² на 3'); p = show('@sumy k=2, m=7'); same(p.caption().split('\n')[1], 'остача 0 — лише коли a і b діляться на 7', 'і на 7');
+p = show('@sumy k=3, m=9, w=4'); same(p.caption().split('\n')[1], 'остачі 4 немає в жодній клітинці', 'куби на 9');
+same([[7, 5, 29], [5, 3, 99], [7, 4, 36], [3, 7, 101], [3, 5, 70], [11, 7, 43], [13, 17, 52], [3, 31, 30]].map(function (t) { return show('@tsykl a=' + t[0] + ', m=' + t[1] + ', n=' + t[2], 'Остачі степенів ідуть по колу').caption().split(' ≡ ').pop(); }).join(' '), '2 2 1 5 4 4 1 1', 'остачі великих степенів');
+var EXPR = ['приклад4']; [8, 6].forEach(function (n, i) { for (var k = 1; k <= n; k++) EXPR.push('9.3' + (i + 1) + '.' + k); });
+EXPR.forEach(function (k) {
+  p = show('@vyraz ' + k, 'Остачі складаються в цілі блоки');
+  var bad = []; for (var n = 1; n <= 12; n++) { p.drag(0, n); if (!/ · \d+$/.test(p.caption())) bad.push(n); }
+  same(bad.join(), '', k + ' — цілі блоки за всіх n');
+});
+p = show('@komirky', 'Клітинок менше, ніж чисел'); ok(/^остач 5, а чисел 6\n\d+ − \d+ = \d+ = 5 · \d+$/.test(p.caption()), 'різниця ділиться на 5: ' + p.caption().split('\n')[1]);
+p = show('@komirky послідовні'); same(p.caption().split('\n')[1], 'кратне 5 лише 5', '3, 4, 5, 6, 7'); p = show('@komirky одиниці, n=5'); ok(/11111 · 1…1|1…1/.test(p.labels()) && /1111/.test(p.labels()), 'довгі числа з одиниць — коротко, порожніх клітинок немає: ' + p.labels()); show('@komirky одиниці, n=7'); show('@komirky двійки'); show('@komirky n=9');
+p = show('@stovpchyky 9.8', 'Одне число — різні дільники'); same(p.caption(), '18 · 1 + 11 = 29\nостачі: 1, 2, 5, 2', '9.8'); p = show('@stovpchyky 9.9'); same(p.caption().split('\n')[1], 'остачі: 1, 1, 1', '9.9');
+p = show('@stovpchyky 9.35'); same(p.caption(), 'n = 17\nостачі: 2 + 5 + 8 = 15 — найбільша можлива', '9.35');
+p = show('@nevidoma 9.42', 'Девʼять кандидатів'); p.drag(0, 6); same(p.caption().split('\n')[0], '665 = 9 · 73 + 8', '9.42'); p = show('@nevidoma 9.43'); p.drag(0, 3); same(p.caption().split('\n')[0], '233 = 9 · 25 + 8', '9.43');
+p = show('@spilni a=9, b=14', 'Дві умови на одній прямій'); same(p.caption(), '30 = 9 · 3 + 3 = 10 · 3\n= 14 · 2 + 2 — підходить', '9.45'); p = show('@spilni a=26, b=29'); same(p.labels(), '270 · 540 · 270', '9.46');
+p = show('@ostachitry', 'Три остачі: сума і добуток різниць'); ok(/різні/.test(p.caption()), '0, 1, 2 — неможливо'); p = show('@ostachitry a=1, b=1, c=1'); ok(/однакові/.test(p.caption()), 'однакові — можливо');
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

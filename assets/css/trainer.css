@@ -239,6 +239,7 @@ p.tr-text { margin: 0 0 16px; }
 
 .tr-nav { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .tr-nav .btn { min-width: 108px; min-height: 44px; font-size: 15px; }
+.tr-nav--leaf .btn { flex: none; }      /* вужчають крапки, а не напис на кнопці */
 
 /* ---------- «Перевір себе», повторення ---------- */
 
@@ -278,7 +279,7 @@ p.tr-text { margin: 0 0 16px; }
   .tr-leaf__plan { left: 10px; }
   .tr-leaf .tr-card__t { font-size: 23px; }
   .tr-fork { gap: 4px 16px; }
-  .tr-nav--leaf .btn { flex: none; min-width: 0; }      /* вужчають крапки, а не напис на кнопці */
+  .tr-nav--leaf .btn { min-width: 0; }
   .tr-item .tr-sheet { padding: 10px 14px 14px; }
   .tr-shelf__go { margin-left: 0; width: 100%; }
   .tr-shelf__go .btn { flex: 1 1 auto; }

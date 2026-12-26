@@ -265,8 +265,8 @@
         if (name === 'pmod' || name === 'bmod' || name === 'mod') {
           var pg = s.charAt(i) === '{' ? readGroup(s, i) : null;
           if (pg) i = pg.end;
-          out += (name === 'pmod' ? ' (<span class="mf-fn">mod</span> ' : ' <span class="mf-fn">mod</span> ') +
-                 (pg ? parse(pg.body) : '') + (name === 'pmod' ? ')' : '');
+          var mod = '<span class="mf-fn">mod</span> ' + (pg ? parse(pg.body) : '');
+          out += ' ' + (name === 'pmod' ? '<span style="white-space:nowrap">(' + mod + ')</span>' : mod);
           continue;
         }
 

@@ -133,6 +133,7 @@ scenario('Набірник: дріб і дужки на всю його висо
   ok(/mf-root/.test(MathFmt.text('(-1+\\sqrt{7})/2')) && MathFmt.text('(-1+\\sqrt{7})/2').indexOf('/') < 0 || !/\\sqrt/.test(MathFmt.text('(-1+\\sqrt{7})/2')), 'відповідь без доларів — теж формула');
   same(MathFmt.text('Швидкість 60 км/год\nЧас'), 'Швидкість 60 км/год<br>Час', 'одиниці й рядки — як були');
   ok(/<span class="mf-bar" style="[^"]*border-top:/.test(MathFmt.text('$\\overline{abc}$')), 'риска над цифрами видна скрізь, де є формула: стиль — у ній самій');
+  ok(/ <span style="white-space:nowrap">\(<span[^>]*>mod<\/span> 37\)<\/span>/.test(MathFmt.text('$a\\equiv b\\pmod{37}$')), '(mod 37) не рветься посередині рядка');
   ok(!/\\/.test(MathFmt.text('$\\cosec x + \\sinh x + \\cosh x + \\tanh x$')), 'косеканс і гіперболічні — назвами, без зворотної риски');
 });
 

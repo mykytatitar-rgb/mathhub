@@ -363,6 +363,12 @@ function shown(P) {
   return out;
 }
 
+/** Рядки «@назва …» пункту. */
+function sceneLines(P) {
+  return [P.lead].concat(P.th).concat(P.ex.concat(P.ts).reduce(function (l, t) { return l.concat(t.i); }, []))
+    .reduce(function (l, c) { return l.concat((c && c.v || '').match(/^@.+$/gm) || []); }, []);
+}
+
 /** Креслення, на які посилається пункт. */
 function scenesOf(P) {
   var cards = [P.lead].concat(P.th).map(function (c) { return c && c.v; }).filter(function (v) { return /^\w+$/.test(v || ''); });      // рядок із формулою бібліотеки не потребує
@@ -390,6 +396,10 @@ function faults(P, p, lib, n) {
   shown(P).forEach(function (x) { var l = leftover(x[1]); if (l) out.push(x[0] + ': на екрані лишиться «' + l + '»'); });
   drawings(P).forEach(function (f) { try { fig(f); } catch (e) { out.push(e.message); } });
   if (Object.keys(lib).length) scenesOf(P).filter(function (s) { return !lib[s]; }).forEach(function (s) { out.push('немає креслення «' + s + '»'); });
+  sceneLines(P).filter(function (l) { return lib[/^@(\w+)/.exec(l)[1]]; }).forEach(function (l) {
+    var say = checker.Trainer.sceneFor(l, lib).say;
+    if (say) out.push('«' + l + '» не покажеться: ' + say);
+  });
   return out;
 }
 

@@ -24,7 +24,7 @@ var fs = require('fs'), path = require('path'), vm = require('vm');
 var ctx = { Math: Math };
 ctx.window = ctx;
 vm.createContext(ctx);
-['share/engine/plot.js', 'assets/js/trainer.js'].forEach(function (f) {
+['share/engine/plot.js', 'assets/js/trainer.js', 'assets/js/trainer-scenes.js'].forEach(function (f) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
 });
 var Plot = ctx.Plot, Trainer = ctx.Trainer;
@@ -85,8 +85,8 @@ function exact(t, env) {
    Рівності з формул
    ============================================================ */
 
-var WORDS = [[/\\(?:leqslant|leq|le)(?![a-z])/g, '≤'], [/\\(?:geqslant|geq|ge)(?![a-z])/g, '≥'], [/\\(?:neq|ne)(?![a-z])/g, '≠'], [/\\approx/g, '≈'],
-  [/\\(?:lt)(?![a-z])/g, '<'], [/\\(?:gt)(?![a-z])/g, '>'], [/\\pm/g, '±'], [/\\begin\{cases\}|\\end\{cases\}/g, ''], [/\\\\/g, ';']];
+var WORDS = [[/\\(?:leqslant|leq|le)(?![a-z])/g, '≤'], [/\\(?:geqslant|geq|ge)(?![a-z])/g, '≥'], [/\\(?:neq|ne)(?![a-z])/g, '≠'], [/\\approx/g, '≈'], [/\\equiv/g, '≡'],
+  [/\\(?:lt)(?![a-z])/g, '<'], [/\\(?:gt)(?![a-z])/g, '>'], [/\\pm(?![a-z])/g, '±'], [/\\begin\{cases\}|\\end\{cases\}/g, ''], [/\\\\/g, ';']];
 
 /* «При x = 1», «якщо a = 3», «підставляємо b = 2» — припущення, а не твердження; «якщо a = 3 і b = 2» — обидва. */
 var WHEN = /(?:^|[^а-яіїєґʼ])(?:при|якщо|коли|нехай|для|підстав\S*|візьм\S*)\s*$/i, AND = /^\s*(?:,|і|й|та|або)\s*$/i;
@@ -125,10 +125,16 @@ function byDigits(s) {
     return '(' + w.split('').map(function (d, i) { return Math.pow(10, w.length - 1 - i) + '\\cdot ' + d; }).join('+') + ')';
   });
 }
+var CONG = /^([\s\S]*≡[\s\S]*?)\\pmod\{(\d+)\}\s*$/;           // a ≡ b (mod 5): модуль один на весь ланцюг
 function chain(src) {
+  var m = CONG.exec(src);
+  if (!m) return links(src);
+  return links(m[1]).map(function (f) { return f.op === '≡' ? Object.assign(f, { mod: BigInt(m[2]) }) : f; });
+}
+function links(src) {
   if (VALUE.test(src) || SETS.test(src)) return [{ junk: src }];
   var read = function (p) { return Plot.expr(Plot.plainTex(byDigits(p).replace(/_([0-9a-z])/gi, '_{$1}'))); };      // у TeX номер без дужок — один знак
-  var ops = src.match(/[=<>≤≥≠≈]/g) || [], parts = src.split(/[=<>≤≥≠≈]/).map(read);
+  var ops = src.match(/[=<>≤≥≠≈≡]/g) || [], parts = src.split(/[=<>≤≥≠≈≡]/).map(read);
   if (parts.some(function (p) { return !p.f; })) return [{ junk: src }];
   if (!ops.length) return [{ a: parts[0], src: src }];
   return ops.map(function (op, i) { return { a: parts[i], op: op, b: parts[i + 1], src: src }; });
@@ -175,8 +181,14 @@ function diff(f, env) {
   var p = f.a.f(e), q = f.b.f(e);
   return isNaN(p) || isNaN(q) ? null : close(p, q, 1e-9) ? 0 : p - q;
 }
+/** Чи однакові остачі: лише точно і лише для цілих. */
+function congruent(f, env) {
+  var a = exact(f.a.tree, env), b = a && exact(f.b.tree, env);
+  return f.mod && b && a[1] === 1n && b[1] === 1n ? (a[0] - b[0]) % f.mod === 0n : null;
+}
 /** Рівність на цих числах: true, false або null — не порахувати. */
 function holds(f, env) {
+  if (f.op === '≡') return congruent(f, env);
   if (f.op === '≈') { var e = floats(env); return close(f.a.f(e), f.b.f(e), 0.05); }
   var d = diff(f, env);
   return d === null ? null : HOLDS[f.op](d);
@@ -293,7 +305,7 @@ function notes(list) {
 function reading(q) {
   var all = facts(q).filter(function (f) { return !f.junk; });
   return {
-    eqs: all.filter(function (f) { return f.op; }), exprs: all.filter(function (f) { return !f.op; }),
+    eqs: all.filter(function (f) { return f.op && f.op !== '≡'; }), exprs: all.filter(function (f) { return !f.op; }),
     solve: /розв.?яж|кор[еі]н/i.test(q), prove: /довед/i.test(q), given: /відомо|якщо|коли|нехай|при яких|умов/i.test(q), compare: /порівня/i.test(q),
     none: /не має корен|корен\S* не має|не має розв/i.test(q)
   };

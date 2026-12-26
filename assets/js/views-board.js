@@ -239,6 +239,8 @@
               'title="Коли учень заходив і що писав: дата, час, перейти туди">' + icon('clock', 15) +
               'Учень<span data-stlog-count></span></button>'
             : '') +
+          '<button class="btn btn--ghost btn--sm board-asks" data-act="board-asks" data-ask-btn hidden ' +
+            'title="Питання учня на всіх слайдах цієї дошки">' + icon('ask', 15) + 'Питання<span></span></button>' +
           '<button class="btn btn--ghost btn--sm" data-act="board-mats" ' +
             'title="Файли й посилання з бібліотеки матеріалів">' + icon('folder', 15) + 'Матеріали</button>' +
           '<button class="btn btn--ghost btn--sm" data-act="board-tg" ' +
@@ -487,7 +489,7 @@
     engine.applyCursor();
     watchPubTip(canvas, engine);
     setTimeout(stLogUpdate, 0);              // лічильник на кнопці «Учень»
-    cur.asks = window.Asks && canvas.parentElement ? Asks.layer(engine, { me: 'tutor' }) : null;      // питання учня: позначки поверх дошки
+    cur.asks = window.Asks && canvas.parentElement ? Asks.layer(engine, askEnv()) : null;      // питання учня: позначки поверх дошки
     setTimeout(askGoal, 0);
 
     /* Знімок стану, з яким дошку відкрили. Найгірше — коли за урок усе
@@ -1774,6 +1776,7 @@
     // виділення лишилось (за номерами) — панель і кнопки кроку мають це знати
     updateSelBar();
     refreshUndo();
+    stLogSoon();
     // учень міг покласти на живу дошку фото — забираємо файл собі
     healStudentImages();
   }
@@ -6041,6 +6044,7 @@
         : '') +
       (lesson ? sheetRow('board-hw', 'note', 'Домашнє завдання' + (hwN ? ' · ' + hwN : '')) : '') +
       (lesson ? sheetRow('board-stlog', 'clock', 'Що робив учень') : '') +
+      (cur.asks && cur.asks.tally().open ? sheetRow('board-asks', 'ask', 'Питання учня · ' + cur.asks.tally().open) : '') +
       sheetRow('board-mats', 'folder', 'Матеріали') +
       sheetRow('board-tg', 'send', 'Завдання з Telegram') +
       sheetRow('board-image', 'image', 'Вставити картинку') +
@@ -6302,6 +6306,7 @@
     'board-mats': function () { materialsDialog(); },
     'board-tg': function () { tgDialog(); },
     'board-stlog': function () { columnToggle('stlog'); },
+    'board-asks': function () { if (cur && cur.asks) cur.asks.list(); },
     'board-graph': function () { columnToggle('graph'); },
     'board-graph-more': function () { if (columnHidden('graph')) columnToggle('graph'); GraphPanel.more(); },
     'board-graph-join': function () { cur.engine.joinGraphs(cur.engine.selection.slice()); },
@@ -6978,6 +6983,7 @@
     cur.stlog = Board.studentLog(cur.board.slides);
     var cnt = document.querySelector('[data-stlog-count]');
     if (cnt) cnt.textContent = cur.stlog.length ? ' ' + cur.stlog.length : '';
+    updateAskBtn();
     var box = stLogEl();
     if (box && !box.hidden) { stVisitsLoad(); stLogRender(box); }
   }
@@ -7015,7 +7021,7 @@
 
   /* Відколи сторінка учня шле весь шлях. До того на кожному слайді записано лише останнє місце, а час — на
      весь слайд: підписати ним рамку було б неправдою. */
-  var PATH_SINCE = Date.parse('2026-12-26T14:00:00Z');
+  var PATH_SINCE = Date.parse('2026-12-26T11:20:00Z');
 
   /**
    * Де був учень за цей захід — зі сліду, який пише сервер (visit_beat):
@@ -7280,21 +7286,39 @@
     }), { color: PEER_COLOR, ms: window.innerWidth < 700 ? 8000 : 0 });      // колонка сховалась — прибрати рамки нічим
   }
 
+  /* Питання учня на цій дошці (asks.js): де їх шукати й скільки місця з боків зайнято. */
+  function askEnv() {
+    return {
+      me: 'tutor',
+      slides: function () { return cur.board.slides.map(function (s, i) { return { s: s, name: stSlideName(i) }; }); },
+      go: function (sl, it) {
+        var i = slideIndexById(sl), a = it.a;
+        if (i !== cur.index) selectSlide(i);
+        stShow({ x1: a[0] - 150, y1: a[1] - 100, x2: a[2] + 150, y2: a[3] + 250 });
+        updateZoom();
+      },
+      edge: function () {
+        var box = stLogEl(), tools = document.querySelector('.board-tools').getBoundingClientRect(), left = cur.engine.canvas.getBoundingClientRect().left;
+        return { l: tools.height > tools.width ? tools.right - left + 10 : 10, r: box && !box.hidden ? (box.offsetWidth || 0) + 26 : 16, t: 16, b: 80 };
+      }
+    };
+  }
+  /** «Питання · 2» у шапці: скільки чекає відповіді; усе вирішено — кнопка лишається, щоб знайти давнє. */
+  function updateAskBtn() {
+    var b = document.querySelector('[data-ask-btn]');
+    if (!b || !cur) return;
+    var n = cur.asks ? cur.asks.tally() : { open: 0, answered: 0, solved: 0 };
+    b.hidden = !(n.open + n.answered + n.solved);
+    b.classList.toggle('is-waiting', n.open > 0);
+    b.querySelector('span').textContent = n.open ? ' ' + n.open : '';
+  }
+
   /** Прийшли з «Питання» (views-asks.js) — показати саме це, з місцем навколо й відкритою карткою. */
   function askGoal() {
     var g = V.askGoal;
     if (!cur || !cur.asks || !g || g.board !== cur.lessonId) return;
     V.askGoal = null;
-    askShow(g.id);
-  }
-  function askShow(id) {
-    var q = null;
-    cur.board.slides.forEach(function (s, i) { (s.items || []).forEach(function (it) { if (it.id === id) q = { i: i, a: it.a }; }); });
-    if (!q) return;
-    if (q.i !== cur.index) selectSlide(q.i);
-    stShow({ x1: q.a[0] - 150, y1: q.a[1] - 100, x2: q.a[2] + 150, y2: q.a[3] + 250 });
-    cur.asks.show(id);
-    updateZoom();
+    cur.asks.find(g.id);
   }
 
   function updateTgCount() {

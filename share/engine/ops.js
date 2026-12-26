@@ -274,12 +274,18 @@
     return false;
   };
 
-  /** Питання учня без відповіді на дошці: [{ sl — слайд, it }] (share/engine/asks.js). */
+  /**
+   * Що з питанням учня: 'open' — чекає відповіді, 'answered' — відповідь є, 'solved' — вирішено
+   * (ok: 1, хто б це не сказав). ok: 0 — відкрили знову: чекає, хоч відповідь і була.
+   */
+  K.askState = function (it) { return it.ok ? 'solved' : it.re && it.ok !== 0 ? 'answered' : 'open'; };
+
+  /** Питання учня, що чекають відповіді на дошці: [{ sl — слайд, it }] (share/engine/asks.js). */
   K.asks = function (board) {
     var out = [];
     ((board && board.slides) || []).forEach(function (sl) {
       (sl.items || []).forEach(function (it) {
-        if (it && it.t === 'ask' && it.by === 'student' && !it.re && !it.ok) out.push({ sl: sl.id, it: it });
+        if (it && it.t === 'ask' && it.by === 'student' && K.askState(it) === 'open') out.push({ sl: sl.id, it: it });
       });
     });
     return out;

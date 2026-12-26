@@ -57,11 +57,15 @@ scenario('Питання не заважає писати: під ним усе 
 function layer(me, x) {
   var page = minidom.page(), host = page.el(), W = x.W, seen = {};
   W.document.createElement = (function (was) { return function (t) { return t === 'canvas' ? was(t) : page.el(t); }; })(W.document.createElement);
+  if (!W.BoardCore) vm.runInContext(src('share/engine/ops.js'), W, { filename: 'ops.js' });
   if (!W.Asks) vm.runInContext(src('share/engine/asks.js'), W, { filename: 'asks.js' });
   x.b.canvas.parentElement = host;
-  var L = W.Asks.layer(x.b, { me: me, seen: { has: function (k) { return !!seen[k]; }, add: function (k) { seen[k] = 1; } } });
+  var slides = x.slides || [x.b.slide], went = [];
+  var L = W.Asks.layer(x.b, { me: me, slides: function () { return slides.map(function (s, i) { return { s: s, name: 'Слайд ' + (i + 1) }; }); },
+    go: function (sl, it) { went.push(sl + ':' + it.id); x.b.setSlide(slides.filter(function (s) { return s.id === sl; })[0]); x.b.lookAt(it.a[0], it.a[1]); },
+    edge: function () { return { l: 100, r: 10, t: 10, b: 80 }; }, seen: { has: function (k) { return !!seen[k]; }, add: function (k) { seen[k] = 1; } } });
   function find(s) { return host.querySelector(s); }
-  return { L: L, host: host, seen: seen, find: find, text: function () { var c = find('.ask-card'); return c ? c.textContent : null; },
+  return { L: L, host: host, seen: seen, went: went, find: find, text: function () { var c = find('.ask-card'); return c ? c.textContent : null; },
     pins: function () { return host.querySelectorAll('.ask-pin').map(function (p) { return p.getAttribute('class').replace('ask-pin', '').trim() || 'відкрите'; }); },
     press: function (d) { find('[data-ask-do="' + d + '"]').click(); }, type: function (t) { D.type(find('textarea'), t); } };
 }
@@ -81,9 +85,63 @@ scenario('Учень питає, репетитор відповідає, уче
   tu.type('бо додаємо'); tu.press('reply');
   same([it.re, it.by, tu.pins()], ['бо додаємо', 'student', ['is-done']], 'відповідь записано, питання закрите');
 
-  st.L.sync(); same(st.pins(), ['is-done is-new'], 'в учня позначка каже «є відповідь»');
+  st.L.sync(); same([st.pins(), st.L.answers()], [['is-done is-new'], [it.id]], 'в учня позначка каже «є відповідь»');
   st.find('.ask-pin').click(); ok(st.text().indexOf('бо додаємо') >= 0, 'відкрив — читає відповідь');
-  same([st.pins(), st.host.querySelectorAll('textarea').length], [['is-done'], 0], 'прочитав — нового вже немає, відповідати нікуди');
+  same([st.pins(), st.host.querySelectorAll('textarea').length, st.L.answers()], [['is-done'], 0, []], 'прочитав — нового вже немає, відповідати нікуди');
+});
+
+/* 26.12: «мати змогу зарезолвити питання, як з боку учня, так і з мого боку». */
+scenario('Вирішено — і в учня, і в репетитора; з дошки зникає, у списку лишається, можна відкрити знову', async function () {
+  var x = board(), st = layer('student', x), tu = layer('tutor', x), K = x.W.BoardCore;
+  function ask(v) { var it = x.b.addAsk([90, 80, 320, 220], v); it.by = 'student'; it.pubAt = 1; return it; }
+  function get(it) { return x.b.items().filter(function (i) { return i.id === it.id; })[0]; }
+  function waits() { return K.asks({ slides: [x.b.slide] }).map(function (q) { return q.it.v; }).join(); }
+  var a = ask('перше'), b = ask('друге');
+  tu.L.find(a.id); tu.press('solve'); st.L.find(b.id); st.press('solve');
+  tu.L.sync(); st.L.sync();
+  same([waits(), tu.pins(), st.pins(), tu.L.tally()], ['', [], [], { open: 0, answered: 0, solved: 2 }], 'обоє можуть закрити; на дошці чисто');
+  tu.L.list(); ok(/Невирішених немає/.test(tu.find('.ask-list').textContent) && !/перше/.test(tu.find('.ask-list').textContent), 'у списку вирішені згорнуті');
+  tu.press('more'); ok(/перше.*друге/.test(tu.find('.ask-list').textContent), 'і розгортаються');
+  tu.host.querySelectorAll('[data-ask-go]')[0].click();
+  same([tu.pins(), tu.find('.ask-list'), tu.host.querySelectorAll('textarea').length], [['is-done'], null, 0], 'вибрав — воно знов на дошці, картку відкрито');
+  tu.press('again'); same([waits(), tu.pins()], ['перше', ['відкрите']], 'відкрили знову — знов чекає відповіді');
+  tu.L.find(a.id); tu.type('ось так'); tu.press('reply'); same([waits(), K.askState(get(a))], ['', 'answered'], 'відповіли — вже не чекає');
+  get(a).reAt = 5; st.L.sync(); st.L.find(a.id); st.press('again');
+  same([waits(), get(a).re], ['перше', 'ось так'], '«Досі незрозуміло» — питання повертається до репетитора, відповідь на місці');
+  tu.L.sync(); tu.L.find(a.id); tu.type('інакше'); tu.press('reply'); st.L.sync();
+  same([waits(), st.pins()], ['', ['is-done is-new']], 'друга відповідь — знов нова для учня');
+});
+
+/* 26.12: «якщо питання не має в полі зору, тоді я маю якось бачити, як його знайти». */
+scenario('Питання не на екрані: позначка на краю показує куди, список веде на інший слайд', async function () {
+  var x = board(), b = x.b, other = { id: 'sl_2', items: [], bg: 'grid' };
+  x.slides = [b.slide, other];
+  b.scale = 1; b.cam = { x: 0, y: 0 };
+  var far = b.addAsk([3000, 300, 3000, 300], 'праворуч'), up = b.addAsk([500, -900, 500, -900], 'вгорі'), near = b.addAsk([400, 300, 400, 300], 'тут');
+  [far, up, near].forEach(function (i) { i.by = 'student'; });
+  other.items.push({ id: 'it_o', t: 'ask', by: 'student', a: [50, 60, 70, 80], v: 'на другому' }, { id: 'it_p', t: 'ask', by: 'student', a: [0, 0, 0, 0], v: 'ще одне', re: 'є' });
+  var tu = layer('tutor', x);
+  function at(i) { var p = tu.host.querySelectorAll('.ask-pin')[i]; return [p.style.transform, /is-far/.test(p.getAttribute('class')), p.childNodes[1].style.transform].join(' '); }
+  same(at(0), 'translate(960px,304px) true rotate(0deg) translateX(21px)', 'далеко праворуч — на правому краї, стрілка праворуч');
+  same(at(1), 'translate(500px,10px) true rotate(-90deg) translateX(21px)', 'вгорі — на верхньому, стрілка вгору');
+  same(at(2).split(' true')[0], 'translate(400px,304px) false ', 'те, що на екрані, — на своєму місці');
+  var twin = b.addAsk([3000, 310, 3000, 310], 'поруч'); twin.by = 'student'; tu.L.sync();
+  same(at(3), 'translate(960px,350px) true rotate(-1deg) translateX(21px)', 'два просяться в те саме місце краю — стають одне під одним');
+  b.removeAsk(twin.id);
+  b.cam = { x: 0, y: 5000 }; tu.L.sync();
+  var spots = [0, 1, 2].map(function (i) { return at(i).split(')')[0]; });
+  same(spots.filter(function (s, i) { return spots.indexOf(s) === i; }).length, 3, 'усі далеко — на краю не злипаються: ' + spots.join(' '));
+  tu.host.querySelectorAll('.ask-pin')[0].click();
+  same([tu.went, /праворуч/.test(tu.text())], [[b.slide.id + ':' + far.id], true], 'дотик веде до питання й відкриває його');
+  ok(b.toScreen(3000, 300).x > 0 && b.toScreen(3000, 300).x < 1000, 'і воно вже на екрані');
+  tu.L.list(); var t = tu.find('.ask-list').textContent;
+  ok(/праворуч.*на другому.*ще одне/.test(t) && /Слайд 2 · є відповідь/.test(t), 'у списку — з усіх слайдів, відповіджені нижче');
+  tu.host.querySelectorAll('[data-ask-go]')[3].click();
+  same([b.slide.id, /на другому/.test(tu.text()), tu.find('.ask-list')], ['sl_2', true, null], 'вибрав — той слайд, відкрита картка, список сховався');
+  tu.L.list(); tu.L.list(); same(tu.find('.ask-list'), null, 'вдруге — список сховано');
+  var st = layer('student', x); b.setSlide(x.slides[0]); b.cam = { x: 0, y: 5000 }; st.L.sync();
+  same(st.host.querySelectorAll('.is-far').length, 0, 'учневі власні питання без відповіді на край не лізуть');
+  far.re = 'ось'; st.L.sync(); same(st.host.querySelectorAll('.is-far').length, 1, 'а нова відповідь — так');
 });
 
 scenario('Картка — під шматочком, а як унизу тісно — збоку: сам шматочок видно', async function () {
@@ -102,9 +160,9 @@ scenario('Набране не губиться, а нотатку без від�
   D.key(st.find('textarea'), 'Enter', { ctrlKey: true });
   var it = x.b.items()[1]; same([it.v, it.a[0]], ['довге питання', 400], 'Ctrl+Enter надсилає');
   it.by = 'student';
-  var tu = layer('tutor', x); tu.L.show(it.id); tu.press('seen');
-  same([it.ok, it.re, tu.pins()], [1, undefined, ['is-done']], '«Прочитано» — без відповіді');
-  tu.L.show(it.id); x.b.removeAsk(it.id); tu.L.sync(); same([tu.text(), tu.pins()], [null, []], 'питання прибрали — картка теж зникла');
+  var tu = layer('tutor', x); tu.L.list(); tu.press('solve');
+  same([it.ok, it.re, tu.pins()], [1, undefined, []], 'одне-єдине — список одразу відкриває його; вирішено без відповіді');
+  tu.L.find(it.id); x.b.removeAsk(it.id); tu.L.sync(); same([tu.text(), tu.pins()], [null, []], 'питання прибрали — картка теж зникла');
 });
 
 /* Кабінет: rows — журнал дій на сервері; у hall — дошки, які дочитали. */

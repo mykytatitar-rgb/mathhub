@@ -57,6 +57,7 @@
   white-space: nowrap; cursor: pointer; max-width: 220px;
 }
 .board-peer[hidden], .board-top .btn[hidden] { display: none; }
+.board-asks.is-waiting { background: #7C3AED; border-color: #7C3AED; color: #fff; }
 .board-peer__dot {
   flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
   display: grid; place-items: center;

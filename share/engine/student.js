@@ -38,19 +38,51 @@
   var COLORS = ['#0D2149', '#4B3FDB', '#E24A4A', '#16A34A', '#F2A93B', '#8B5CF6', '#DB2777', '#64748B'];
   var WIDTHS = [2, 4, 7];
   var ERASERS = [14, 28, 56];          // розмір гумки, px на екрані
+  /* Іконки — ті самі, що в кабінеті (assets/js/icons.js); сторінка учня бере файли лише з share/engine. */
+  var ICONS = {
+    'hand': '<path d="M10 11V4.8a1.6 1.6 0 0 1 3.2 0V11"/><path d="M13.2 11V3.6a1.6 1.6 0 0 1 3.2 0V11"/><path d="M16.4 11.5V6.8a1.6 1.6 0 0 1 3.2 0V15a6 6 0 0 1-6 6h-1.7a5 5 0 0 1-3.6-1.5l-3.8-3.9a1.7 1.7 0 0 1 2.3-2.4L10 15.5V6.4a1.6 1.6 0 0 1 3.2 0"/>',
+    'select': '<path d="M5 3l14 8-6.2 1.6L10.5 19z"/>',
+    'pen': '<path d="M3 21l1.2-4.2L15.5 5.5a2.1 2.1 0 0 1 3 3L7.2 19.8z"/><path d="M13.5 7.5l3 3"/>',
+    'eraser': '<path d="M8.5 20H20"/><path d="M15.5 4.5 20 9a1.7 1.7 0 0 1 0 2.4L12.4 19a1.7 1.7 0 0 1-2.4 0l-5-5a1.7 1.7 0 0 1 0-2.4l8.1-7.1a1.7 1.7 0 0 1 2.4 0z"/><path d="M8 8.5 15.5 16"/>',
+    'text': '<path d="M4 6V4h16v2"/><path d="M12 4v16"/><path d="M8.5 20h7"/>',
+    'figs': '<path d="M8.2 3.5 13.4 12H3z"/><rect x="12.5" y="12.5" width="8.5" height="8" rx="1.6"/><circle cx="17" cy="7" r="3.6"/>',
+    'ask': '<circle cx="12" cy="12" r="9"/><path d="M9.3 9.3a2.8 2.8 0 1 1 4.100 2.700c-1 .55-1.400 1.100-1.400 2.100M12 17v.1"/>',
+    'shape:rect': '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/>',
+    'shape:circle': '<circle cx="12" cy="12" r="8.5"/>',
+    'point': '<circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8"/>',
+    'link': '<circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="6" r="2.6"/><path d="M7.9 16.1 16.1 7.9"/>',
+    'image': '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.8"/><path d="m3.5 17 4.8-4.3a2 2 0 0 1 2.7 0l3.4 3.1 2-1.7a2 2 0 0 1 2.6 0l1.5 1.3"/>',
+    'camera': '<path d="M3 8.5a2 2 0 0 1 2-2h2.3l1.5-2.2h6.4l1.5 2.2H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/>',
+    'trash': '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M5.5 7l1 12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>',
+    'undo': '<path d="M4 8h9a5.5 5.5 0 0 1 0 11H8"/><path d="M8 4 4 8l4 4"/>',
+    'redo': '<path d="M20 8h-9a5.5 5.5 0 0 0 0 11h5"/><path d="M16 4l4 4-4 4"/>',
+    'left': '<path d="M15 5l-7 7 7 7"/>',
+    'right': '<path d="M9 5l7 7-7 7"/>',
+    'back': '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    'plus': '<path d="M12 5v14M5 12h14"/>',
+    'minus': '<path d="M5 12h14"/>',
+    'fit': '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>',
+    'shape:tri-right': '<path d="M5 4.5v15h15z"/>'
+  };
+  function icon(name) {
+    return '<svg class="sb-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+  }
+  /* Панель: групи через риску. Фігури — одна кнопка, які саме — у рядку налаштувань, як у кабінеті. */
   var TOOLS = [
-    ['hand', '✋', 'Рух по полотну (або пробіл)'],
-    ['select', '↖', 'Вибрати й пересунути своє'],
-    ['pen', '✎', 'Олівець'],
-    ['eraser', '◻', 'Гумка — стирає лише ваше'],
-    ['text', 'T', 'Текст'],
-    ['ask', '?', 'Питання чи нотатка під будь-яким шматочком дошки'],
-    ['shape:rect', '▭', 'Прямокутник'],
-    ['shape:circle', '◯', 'Коло'],
-    ['shape:tri-right', '◺', 'Прямокутний трикутник'],
-    ['point', '•', 'Точка'],
-    ['link', '╱', 'Відрізок між точками']
+    [['hand', 'Рух по полотну (або пробіл)'], ['select', 'Вибрати й пересунути своє']],
+    [['pen', 'Олівець'], ['eraser', 'Гумка — стирає лише ваше'], ['text', 'Текст'], ['figs', 'Фігури, точки, відрізки']]
   ];
+  var FIGURES = [
+    ['shape:rect', 'Прямокутник'],
+    ['shape:circle', 'Коло'],
+    ['shape:tri-right', 'Прямокутний трикутник'],
+    ['point', 'Точка'],
+    ['link', 'Відрізок між точками']
+  ];
+  var LINE = '<span class="sb-line"></span>';
+  function toolButton(t) {
+    return '<button class="sb-tl" data-tool="' + t[0] + '" title="' + esc(t[1]) + '" aria-label="' + esc(t[1]) + '">' + icon(t[0]) + '</button>';
+  }
 
   /** Те, що під дошкою: конспект, матеріали, домашнє. key — розділ, name — підпис кнопки, n — скільки. */
   SB.sections = function (meta, canWrite) {
@@ -103,7 +135,7 @@
               /* На телефоні — одразу камера: розвʼязання в зошиті фотографують,
                  а не шукають у галереї. capture відкриває її без вибору. */
               '<label class="sb-add sb-cam"><input type="file" accept="image/*" capture="environment" data-hw="' +
-                esc(h.id || '') + '"><span>📷 Сфотографувати</span></label>'
+                esc(h.id || '') + '"><span>Сфотографувати</span></label>'
             : '') +
           '</div>';
       }).join('') + '</div>' });
@@ -119,47 +151,52 @@
     '*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:Manrope,"Segoe UI",system-ui,sans-serif;background:#F6F5FB;color:#17163A}' +
     '.sb{display:flex;flex-direction:column;height:100%}' +
     '.sb-top{display:flex;align-items:center;gap:14px;padding:10px 16px;background:#fff;border-bottom:1px solid #E7E5F2;flex-wrap:wrap}' +
-    '.sb-ttl{font-weight:750;font-size:15px}.sb-sub{font-size:12px;color:#7E90AE;margin-top:2px}' +
+    '.sb-ttl{font-weight:750;font-size:16px}.sb-sub{font-size:13px;color:#4A4870;margin-top:2px}' +
     '.sb-sp{margin-left:auto;display:flex;align-items:center;gap:8px}' +
-    '.sb-btn{border:1.5px solid #E7E5F2;background:#fff;border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;color:#3D3B63}' +
-    '.sb-btn:hover{background:#F1EFFE;border-color:#8FB4FF;color:#3A31B0}.sb-btn:disabled{opacity:.4;cursor:not-allowed}' +
-    '.sb-pos{font-size:13px;font-weight:700;min-width:64px;text-align:center}' +
+    '.sb-i{width:20px;height:20px;flex:none;display:block}' +
+    '.sb-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;min-width:38px;border:1px solid #DDDAEC;background:#fff;border-radius:11px;padding:0 13px;font:inherit;font-size:14px;font-weight:650;cursor:pointer;color:#2B2950}.sb-btn.sq{padding:0}' +
+    '.sb-pair{display:flex;align-items:center;border:1px solid #DDDAEC;border-radius:11px;background:#fff}.sb-pair .sb-btn{border:0;background:none}.sb-pair .sb-btn:hover{background:#F1EFFE}' +
+    '.sb-btn:hover{background:#F1EFFE;border-color:#C9C3F3;color:#3A31B0}.sb-btn:disabled{color:#B9B7CC;cursor:default;background:none}' +
+    '.sb-pos{font-size:14px;font-weight:700;min-width:46px;font-variant-numeric:tabular-nums;text-align:center}' +
     '.sb-body{flex:1;position:relative;min-height:0}' +
     '.sb-body canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#fff}' +
-    '.sb-name{position:absolute;left:72px;top:12px;background:rgba(255,255,255,.94);border:1px solid #E7E5F2;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(23,22,58,.07);max-width:calc(100% - 100px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}' +
-    '.sb-tools{position:absolute;left:12px;top:50%;transform:translateY(-50%);background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(23,22,58,.13);padding:6px;display:flex;flex-direction:column;gap:3px;z-index:3;max-height:calc(100% - 24px);overflow-y:auto}' +
-    '.sb-tl{width:40px;height:40px;border:0;background:none;border-radius:11px;cursor:pointer;font-size:17px;line-height:1;color:#3D3B63;display:flex;align-items:center;justify-content:center}' +
+    '.sb-name{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font-size:16px;font-weight:650;color:#4A4870;pointer-events:none}.sb-name[hidden]{display:none}' +
+    '.sb-tools,.sb-opts,.sb-zoom{background:#fff;border:1px solid #E7E5F2;box-shadow:0 4px 18px rgba(23,22,58,.09);z-index:3}' +
+    '.sb-tools{position:absolute;left:12px;top:50%;transform:translateY(-50%);border-radius:16px;padding:6px;display:flex;flex-direction:column;gap:4px;max-height:calc(100% - 24px);overflow-y:auto;scrollbar-width:none}.sb-tools::-webkit-scrollbar{display:none}' +
+    '.sb-tl{flex:none;width:42px;height:42px;padding:0;border:0;background:none;border-radius:11px;cursor:pointer;color:#2B2950;display:flex;align-items:center;justify-content:center}.sb-tl .sb-i{width:22px;height:22px}' +
     '.sb-tl:hover{background:#F1EFFE;color:#3A31B0}.sb-tl.on{background:#4B3FDB;color:#fff}' +
-    '.sb-tl[data-tool="ask"]{background:#F1E9FF;color:#6D28D9;font-weight:800;font-size:20px}.sb-tl[data-tool="ask"].on{background:#6D28D9;color:#fff}' +
-    '.sb-ans{white-space:nowrap;background:#0B8A4F;border-color:#0B8A4F;color:#fff}.sb-ans:hover{background:#08703F;color:#fff}.sb-ans[hidden]{display:none}' +
-    '.sb-opts{position:absolute;left:64px;bottom:16px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(23,22,58,.13);padding:8px;display:flex;gap:10px;align-items:center;z-index:3;flex-wrap:wrap;max-width:calc(100% - 180px)}' +
-    '.sb-sw{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.sb-sw.on{border-color:#17163A;box-shadow:0 0 0 2px #fff inset}' +
-    '.sb-wd{width:30px;height:26px;border:0;background:none;cursor:pointer;border-radius:8px;display:flex;align-items:center;justify-content:center}.sb-wd.on,.sb-wd:hover{background:#F1EFFE}' +
-    '.sb-wd i{display:block;width:16px;background:#3D3B63;border-radius:99px}' +
-    '.sb-zoom{position:absolute;right:14px;bottom:16px;background:#fff;border-radius:999px;box-shadow:0 6px 24px rgba(23,22,58,.12);padding:4px;display:flex;gap:2px;align-items:center;z-index:3}' +
-    '.sb-zoom button{width:32px;height:32px;border:0;background:none;border-radius:50%;cursor:pointer;font-size:16px;font-weight:700;color:#3D3B63}.sb-zoom button:hover{background:#F1EFFE}' +
-    '.sb-zv{min-width:48px;text-align:center;font-size:12px;font-weight:700}' +
+    '.sb-line{flex:none;background:#E7E5F2}.sb-tools .sb-line{height:1px;margin:3px 6px}.sb-opts .sb-line{width:1px;height:24px}' +
+    '.sb-tl[data-tool="ask"]{color:#6D28D9;background:#F1E9FF}.sb-tl[data-tool="ask"].on{background:#6D28D9;color:#fff}' +
+    '.sb-ans[hidden]{display:none}.sb-ans{white-space:nowrap}.sb-ans .sb-i{color:#6D28D9}.sb-ans.is-new{background:#0B8A4F;border-color:#0B8A4F;color:#fff}.sb-ans.is-new .sb-i{color:#fff}.sb-ans.is-new:hover{background:#08703F}' +
+    '.sb-opts{position:absolute;left:80px;bottom:14px;border-radius:14px;padding:6px 8px;display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 270px)}.sb-opts:empty{display:none}' +
+    '.sb-grp{display:flex;align-items:center;flex-wrap:wrap;gap:2px}.sb-opts .sb-tl{width:36px;height:36px}' +
+    '.sb-sw{width:32px;height:32px;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center}.sb-sw i{width:22px;height:22px;border-radius:50%;background:currentColor}.sb-sw.on i{width:18px;height:18px;box-shadow:0 0 0 2px #fff,0 0 0 4px currentColor}' +
+    '.sb-wd{width:36px;height:36px;padding:0;border:0;background:none;cursor:pointer;border-radius:10px;display:flex;align-items:center;justify-content:center}.sb-wd.on,.sb-wd:hover{background:#F1EFFE}' +
+    '.sb-wd i{display:block;width:18px;background:#2B2950;border-radius:99px}' +
+    '.sb-zoom{position:absolute;right:14px;bottom:14px;border-radius:14px;padding:4px;display:flex;align-items:center}' +
+    '.sb-zoom button{width:38px;height:38px;padding:0;border:0;background:none;border-radius:10px;cursor:pointer;color:#2B2950;display:flex;align-items:center;justify-content:center}.sb-zoom button:hover{background:#F1EFFE}' +
+    '.sb-zv{min-width:46px;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}' +
     '.sb-rail{flex:0 0 auto;display:flex;gap:8px;padding:9px 14px;background:#fff;border-top:1px solid #E7E5F2;overflow-x:auto}' +
-    '.sb-sc{flex:0 0 auto;border:2px solid #E7E5F2;background:#fff;border-radius:10px;padding:6px 12px;cursor:pointer;font:inherit;font-size:12px;font-weight:650;color:#3D3B63;white-space:nowrap}.sb-sc.on{border-color:#4B3FDB;color:#3A31B0;background:#F1EFFE}' +
-    '.sb-tag{flex:0 0 auto;align-self:center;font-size:10.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:#AAA8C2;padding:0 4px 0 8px;border-left:2px solid #E7E5F2;white-space:nowrap}.sb-tag:first-child{border-left:0;padding-left:0}.sb-tag.hw{color:#B06A10}' +
-    '.sb-note{padding:10px 16px;background:#F1EFFE;border-top:1px solid #E7E5F2;font-size:13px;line-height:1.6;white-space:pre-wrap}' +
+    '.sb-sc{flex:0 0 auto;min-height:34px;border:1px solid #DDDAEC;background:#fff;border-radius:10px;padding:0 14px;cursor:pointer;font:inherit;font-size:14px;font-weight:650;color:#2B2950;white-space:nowrap}.sb-sc:hover{background:#F7F6FD}.sb-sc.on{border-color:#4B3FDB;color:#3A31B0;background:#F1EFFE}' +
+    '.sb-tag{flex:0 0 auto;align-self:center;font-size:13px;font-weight:700;color:#4A4870;padding:0 2px 0 12px;border-left:1px solid #DDDAEC;white-space:nowrap}.sb-tag:first-child{border-left:0;padding-left:0}.sb-tag.hw{color:#B06A10}' +
+    '.sb-note{padding:10px 16px;background:#F7F6FD;border-top:1px solid #E7E5F2;font-size:15px;line-height:1.6;white-space:pre-wrap}' +
     '.sb-extra{max-height:34vh;overflow-y:auto;border-top:1px solid #E7E5F2;background:#fff}' +
-    '.sb-extra h3{margin:0;padding:12px 16px 6px;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:#AAA8C2}' +
-    '.sb-hw{padding:10px 16px 14px;border-bottom:1px solid #E7E5F2}.sb-hw:last-child{border-bottom:0}.sb-hw b{font-size:14px}' +
-    '.sb-meta{font-size:12px;color:#7E90AE;margin-top:3px}.sb-sent{color:#16A34A;font-weight:700}' +
-    '.sb-desc{font-size:13px;line-height:1.6;margin-top:7px;white-space:pre-wrap;background:#F1EFFE;padding:10px 12px;border-radius:10px}' +
+    '.sb-extra h3{margin:0;padding:12px 16px 6px;font-size:15px;color:#17163A}' +
+    '.sb-hw{padding:10px 16px 14px;border-bottom:1px solid #E7E5F2}.sb-hw:last-child{border-bottom:0}.sb-hw b{font-size:15px}' +
+    '.sb-meta{font-size:13px;color:#4A4870;margin-top:3px}.sb-sent{color:#0B7A45;font-weight:700}' +
+    '.sb-desc{font-size:15px;line-height:1.6;margin-top:7px;white-space:pre-wrap;background:#F1EFFE;padding:10px 12px;border-radius:10px}' +
     '.sb-shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}.sb-shots a{display:block;width:90px;height:90px;border:1.5px solid #E7E5F2;border-radius:10px;overflow:hidden}.sb-shots img{width:100%;height:100%;object-fit:cover;display:block}' +
-    '.sb-add{display:inline-block;margin-top:9px;cursor:pointer}.sb-add input{display:none}.sb-add span{display:inline-block;border:1.5px dashed #8FB4FF;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:650;color:#3A31B0;background:#F7FAFF}.sb-add.busy span{opacity:.55}.sb-cam{margin-left:6px}@media (pointer:fine){.sb-cam,.sb-camtl{display:none}}' +
-    '.sb-mats{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}.sb-matf{display:inline-block;border:1.5px solid #E7E5F2;border-radius:10px;padding:7px 13px;font-size:12.5px;font-weight:650;color:#3A31B0;text-decoration:none;background:#fff}' +
+    '.sb-add{display:inline-block;margin-top:9px;cursor:pointer}.sb-add input{display:none}.sb-add span{display:inline-block;border:1px dashed #A79FEA;border-radius:11px;padding:8px 14px;font-size:14px;font-weight:650;color:#3A31B0;background:#F7F6FD}.sb-add.busy span{opacity:.55}.sb-cam{margin-left:6px}@media (pointer:fine){.sb-cam,.sb-camtl{display:none}}' +
+    '.sb-mats{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}.sb-matf{display:inline-block;border:1.5px solid #E7E5F2;border-radius:10px;padding:7px 13px;font-size:14px;font-weight:650;color:#3A31B0;text-decoration:none;background:#fff}' +
     '.sb-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:10px}' +
     '.sb-rule{border:1px solid #E7E5F2;border-radius:12px;padding:10px;background:#fff}.sb-rule__h{font-weight:700;font-size:12px;color:#3A31B0;margin-bottom:7px}' +
     '.sb-rule__f{text-align:center;font-size:17px;padding:9px 8px;background:#F7F6FD;border-radius:9px;overflow-x:auto}' +
     '.sb-rule__e{text-align:center;font-size:13px;padding:6px 8px;margin-top:6px;background:#E9F8F0;border-radius:9px}' +
     '.mf{font-family:"Source Serif 4","Cambria Math",Georgia,serif;font-weight:600}.mf .mf-v{font-style:italic}.mf sup,.mf sub{font-size:.66em;line-height:1}' +
     '.sb-tin{position:absolute;z-index:6;min-width:170px;min-height:34px;border:2px solid #4B3FDB;border-radius:8px;padding:5px 8px;font-family:inherit;font-weight:500;line-height:1.25;background:rgba(255,255,255,.97);outline:none;resize:none;overflow:hidden}' +
-    '.sb-del{position:absolute;right:14px;top:12px;z-index:4;color:#C62828;border-color:#F3C4C4;box-shadow:0 4px 14px rgba(23,22,58,.1)}.sb-del[hidden]{display:none}' +
+    '.sb-del{position:absolute;right:14px;top:12px;z-index:4;color:#B42318;border-color:#F3C4C4;box-shadow:0 4px 18px rgba(23,22,58,.09)}.sb-del[hidden]{display:none}' +
     '.sb-toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#17163A;color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}.sb-toast.show{opacity:1}' +
-    '.sb-back{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap;color:#3A31B0}.sb-narrow{display:none}.sb-chips{display:none}' +
+    '.sb-back{text-decoration:none;white-space:nowrap;color:#3A31B0}.sb-narrow{display:none}.sb-chips{display:none}' +
     /* Під пальцем: кнопки — щонайменше 40 px, а лежачи сторінка тягнеться
        під виріз телефона (viewport-fit=cover) — шапку, стрічку й кнопки над
        полотном відсуваємо від нього. Мишею цього блоку немає зовсім. */
@@ -167,15 +204,13 @@
       '.sb{padding-bottom:env(safe-area-inset-bottom);background:#fff}' +
       '.sb-top{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}' +
       '.sb-rail{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}' +
-      '.sb-tools{left:calc(12px + env(safe-area-inset-left))}.sb-opts{left:calc(64px + env(safe-area-inset-left))}' +
-      // назва зсунута від вирізу зліва — на стільки ж коротша, інакше кінець ховався під вирізом справа
-      '.sb-name{left:calc(72px + env(safe-area-inset-left));max-width:calc(100% - 100px - env(safe-area-inset-left) - env(safe-area-inset-right))}' +
+      '.sb-tools{left:calc(12px + env(safe-area-inset-left))}.sb-opts{left:calc(80px + env(safe-area-inset-left))}' +
       '.sb-zoom{right:calc(14px + env(safe-area-inset-right))}.sb-del{right:calc(14px + env(safe-area-inset-right))}' +
       '.sb-toast{bottom:calc(74px + env(safe-area-inset-bottom))}' +
-      '.sb-btn{min-height:40px;min-width:40px;display:inline-flex;align-items:center;justify-content:center}.sb-sc{min-height:38px}' +
+      '.sb-btn{min-height:40px;min-width:40px}.sb-sc,.sb-zoom button{min-height:40px}.sb-sw,.sb-wd,.sb-opts .sb-tl{width:40px;height:40px}' +
       '.sb-matf,.sb-add span{min-height:40px;display:inline-flex;align-items:center}' +
     '}' +
-    '@media(max-width:640px){.sb-top{padding:8px 10px}.sb-sp{width:100%;justify-content:space-between}.sb-tl{width:34px;height:34px;font-size:15px}.sb-opts{left:56px;max-width:calc(100% - 70px)}.sb-name{left:56px}}' +
+    '@media(max-width:640px){.sb-top{padding:8px 10px}.sb-sp{width:100%;justify-content:space-between}.sb-tools{left:8px;padding:4px}.sb-tl{width:40px;height:40px}.sb-opts{left:64px;bottom:66px;max-width:calc(100% - 72px)}.sb-opts .sb-line{display:none}.sb-opts .sb-grp{gap:0}.sb-opts .sb-sw{width:36px}.sb-zoom{bottom:10px}.sb-btn{padding:0 10px}}' +
     /* Телефон — і стоячи, і лежачи. Полотно — головне: шапка коротша,
        а конспект, матеріали й домашнє згорнуті в рядок кнопок із лічильниками.
        Розгорнуте — одне за раз і не вище 40% екрана; досі все це стояло
@@ -228,49 +263,47 @@
           /* «До розкладу» — перша кнопка шапки, а не плаваюча поверх сторінки:
              плаваюча на компʼютері лежала на назві уроку, а на телефоні — на
              стрічці слайдів і масштабі. На телефоні підпис коротший.
-             Пробіл після стрілки — нерозривний: кнопка гнучка (inline-flex),
-             і звичайний пробіл на початку підпису зникав — «←Мій розклад». */
+             Відстань між стрілкою й підписом — gap кнопки. */
           (env.back
             ? '<a class="sb-btn sb-back" id="sb-back" href="' + esc(env.back) + '" aria-label="Мій розклад">' +
-                '←<span class="sb-wide">&nbsp;Мій розклад</span><span class="sb-narrow">&nbsp;Розклад</span></a>'
+                icon('back') + '<span class="sb-wide">Мій розклад</span><span class="sb-narrow">Розклад</span></a>'
             : '') +
           '<div class="sb-head"><div class="sb-ttl">' + say(meta.title || 'Урок') + '</div>' +
           '<div class="sb-sub">' + esc([meta.student, meta.date].filter(Boolean).join(' · ')) + '</div></div>' +
           '<div class="sb-sp">' +
             '<button class="sb-btn sb-ans" id="sb-ans" hidden></button>' +
             (canWrite
-              ? '<button class="sb-btn" id="sb-undo" title="Скасувати (Ctrl+Z)" disabled>↶</button>' +
-                '<button class="sb-btn" id="sb-redo" title="Повернути (Ctrl+Y)" disabled>↷</button>'
+              ? '<span class="sb-pair"><button class="sb-btn sq" id="sb-undo" title="Скасувати (Ctrl+Z)" aria-label="Скасувати" disabled>' + icon('undo') + '</button>' +
+                '<button class="sb-btn sq" id="sb-redo" title="Повернути (Ctrl+Y)" aria-label="Повернути" disabled>' + icon('redo') + '</button></span>'
               : '') +
-            /* На телефоні — самі стрілки: між ними номер слайда, і так зрозуміло.
-               Пробіл нерозривний: на планшеті кнопка гнучка, і звичайний губився. */
-            '<button class="sb-btn" id="sb-prev" aria-label="Попередній слайд">←<span class="sb-wide">&nbsp;Назад</span></button>' +
+            // між стрілками — номер слайда, тож підписи їм не потрібні
+            '<span class="sb-pair"><button class="sb-btn sq" id="sb-prev" title="Попередній слайд" aria-label="Попередній слайд">' + icon('left') + '</button>' +
             '<span class="sb-pos" id="sb-pos"></span>' +
-            '<button class="sb-btn" id="sb-next" aria-label="Наступний слайд"><span class="sb-wide">Далі&nbsp;</span>→</button>' +
+            '<button class="sb-btn sq" id="sb-next" title="Наступний слайд" aria-label="Наступний слайд">' + icon('right') + '</button></span>' +
           '</div>' +
         '</div>' +
         '<div class="sb-body" id="sb-body">' +
           '<canvas id="sb-canvas"></canvas>' +
-          '<div class="sb-name" id="sb-name"></div>' +
+          '<div class="sb-name" id="sb-name" hidden>Слайдів поки немає</div>' +
           (canWrite
             ? '<div class="sb-tools" id="sb-tools">' +
-                TOOLS.map(function (t) {
-                  return '<button class="sb-tl" data-tool="' + t[0] + '" title="' + esc(t[2]) + '">' + t[1] + '</button>';
-                }).join('') +
-                '<label class="sb-tl" title="Додати фото або скріншот (можна Ctrl+V)">🖼' +
+                TOOLS.map(function (g) { return g.map(toolButton).join('') + LINE; }).join('') +
+                '<label class="sb-tl" title="Додати фото або скріншот (можна Ctrl+V)">' + icon('image') +
                   '<input type="file" accept="image/*" multiple hidden id="sb-pic"></label>' +
                 /* Телефон: розвʼязання в зошиті фотографують просто зараз —
                    камера одразу, без вибору джерела. Мишею кнопки немає. */
-                '<label class="sb-tl sb-camtl" title="Сфотографувати">📷' +
+                '<label class="sb-tl sb-camtl" title="Сфотографувати">' + icon('camera') +
                   '<input type="file" accept="image/*" capture="environment" hidden id="sb-cam"></label>' +
+                LINE + toolButton(['ask', 'Питання чи нотатка під будь-яким шматочком дошки']) +
               '</div>' +
               '<div class="sb-opts" id="sb-opts"></div>' +
               /* На телефоні клавіші Delete немає, а гумка бере лише штрихи:
                  зайве фото, фігуру чи текст інакше було не прибрати. */
-              '<button class="sb-btn sb-del" id="sb-del" hidden>🗑 Видалити</button>'
+              '<button class="sb-btn sb-del" id="sb-del" hidden>' + icon('trash') + 'Видалити</button>'
             : '') +
-          '<div class="sb-zoom"><button id="sb-zo" title="Віддалити">−</button><span class="sb-zv" id="sb-zv">100%</span>' +
-            '<button id="sb-zi" title="Наблизити">+</button><button id="sb-zf" title="Вмістити" style="font-size:13px">⤢</button></div>' +
+          '<div class="sb-zoom"><button id="sb-zo" title="Віддалити" aria-label="Віддалити">' + icon('minus') + '</button><span class="sb-zv" id="sb-zv">100%</span>' +
+            '<button id="sb-zi" title="Наблизити" aria-label="Наблизити">' + icon('plus') + '</button>' +
+            '<button id="sb-zf" title="Вмістити все" aria-label="Вмістити все">' + icon('fit') + '</button></div>' +
         '</div>' +
         '<div class="sb-rail" id="sb-rail"></div>' +
         '<div id="sb-panels"></div>' +
@@ -349,7 +382,7 @@
         var cur = currentSlide();
         return !!(base && cur && !findItem(base, cur.id, it.id));
       },
-      onChange: function () { scheduleSend(); },
+      onChange: function () { scheduleSend(); paintAnswers(); },
       onSelect: function (sel) {
         var d = el('sb-del');
         if (d) d.hidden = !(sel && sel.length);
@@ -368,6 +401,13 @@
     try { answersRead = JSON.parse(localStorage.getItem(ASKED) || '[]') || []; } catch (e) { /* як уперше */ }
     var asks = !window.Asks ? null : window.Asks.layer(engine, {
       me: 'student',
+      slides: function () { return visible().map(function (s, i) { return { s: s, name: s.title || 'Слайд ' + (i + 1) }; }); },
+      go: function (sl, it) {
+        var a = it.a;
+        if (engine.slide.id !== sl) go(visible().indexOf(slideById(sl)), false);
+        engine.showBounds({ x1: a[0] - 150, y1: a[1] - 100, x2: a[2] + 150, y2: a[3] + 250 }, 1);
+      },
+      edge: function () { return { l: canWrite ? 80 : 10, r: 16, t: 16, b: 70 }; },
       seen: {
         has: function (k) { return answersRead.indexOf(k) >= 0; },
         add: function (k) {
@@ -376,22 +416,19 @@
           paintAnswers();
         }
       },
-      onClose: function () { engine.setTool(handBefore); }
+      onClose: function () { take(handBefore); }
     });
-    /** «Відповідь · 1» у шапці: репетитор відповів, а учень ще не читав. */
+    /** Кнопка в шапці: «Відповідь · 1» — репетитор відповів, а учень ще не читав; інакше «Питання» — список усіх. */
     function paintAnswers() {
-      var b = el('sb-ans'), list = asks ? asks.answers(visible()) : [];
-      b.hidden = !list.length;
-      b.textContent = (list.length === 1 ? 'Відповідь' : 'Відповіді') + ' · ' + list.length;
-      return list;
+      var b = el('sb-ans'), news = asks ? asks.answers() : [], n = asks ? asks.tally() : { open: 0, answered: 0, solved: 0 };
+      b.hidden = !(n.open + n.answered + n.solved);
+      b.classList.toggle('is-new', !!news.length);
+      b.innerHTML = icon('ask') + (news.length ? (news.length === 1 ? 'Відповідь' : 'Відповіді') + ' · ' + news.length : 'Питання');
+      return news;
     }
     el('sb-ans').onclick = function () {
       var next = paintAnswers()[0];
-      if (!next) return;
-      if (engine.slide.id !== next.sl) go(visible().indexOf(slideById(next.sl)), false);
-      var a = findItem(board, next.sl, next.id).a;
-      engine.showBounds({ x1: a[0] - 150, y1: a[1] - 100, x2: a[2] + 150, y2: a[3] + 250 }, 1);
-      asks.show(next.id);
+      if (next) asks.find(next); else asks.list();
     };
     var pres = null;                 // хто ще на дошці — див. startPresence
     engine.color = COLORS[0];
@@ -409,9 +446,9 @@
 
     function go(i, keepView) {
       var list = visible();
+      el('sb-name').hidden = !!list.length;
       if (!list.length) {
         el('sb-pos').textContent = '—';
-        el('sb-name').textContent = 'Слайдів поки немає';
         paintRail();
         return;
       }
@@ -423,7 +460,6 @@
       el('sb-pos').textContent = (idx + 1) + ' / ' + list.length;
       el('sb-prev').disabled = idx === 0;
       el('sb-next').disabled = idx === list.length - 1;
-      el('sb-name').innerHTML = say(s.title || ('Слайд ' + (idx + 1)));
       paintRail();
       paintZoom();
       try { localStorage.setItem(SAVE_KEY, s.id); } catch (e) {}
@@ -479,54 +515,67 @@
 
     /* ---------- Інструменти ---------- */
 
+    var figure = 'shape:rect';       // остання взята фігура: кнопка «Фігури» дає саме її
+    function inHand() { return engine.tool === 'shape' ? 'shape:' + engine.shape : engine.tool; }
+    function isFigure(t) { return FIGURES.some(function (f) { return f[0] === t; }); }
+
+    function mark(on) { return on ? ' on' : ''; }
+    function colorsHtml() {
+      return '<span class="sb-grp">' + COLORS.map(function (c) {
+        return '<button class="sb-sw' + mark(engine.color === c) + '" data-color="' + c + '" style="color:' + c + '" title="Колір" aria-label="Колір"><i></i></button>';
+      }).join('') + '</span>';
+    }
+    function widthsHtml() {
+      return LINE + '<span class="sb-grp">' + WIDTHS.map(function (w) {
+        return '<button class="sb-wd' + mark(engine.width === w) + '" data-width="' + w + '" title="Товщина" aria-label="Товщина ' + w + '"><i style="height:' + w + 'px"></i></button>';
+      }).join('') + '</span>';
+    }
+    // гумка кольору не має — лише розмір; його ж показує коло на дошці
+    function erasersHtml() {
+      return ERASERS.map(function (d, i) {
+        var px = 8 + i * 5;
+        return '<button class="sb-wd' + mark(engine.eraserSize === d) + '" data-eraser="' + d + '" title="Розмір гумки">' +
+          '<i style="width:' + px + 'px;height:' + px + 'px;background:none;border:1.5px solid #2B2950"></i></button>';
+      }).join('');
+    }
+    /** Налаштування того, що в руці; руці, вибору й питанню налаштовувати нічого. */
+    function optsHtml(t) {
+      if (t === 'eraser') return erasersHtml();
+      if (t === 'text') return colorsHtml();
+      if (t === 'pen') return colorsHtml() + widthsHtml();
+      return isFigure(t) ? '<span class="sb-grp">' + FIGURES.map(toolButton).join('') + '</span>' + LINE + colorsHtml() + widthsHtml() : '';
+    }
+
     function paintTools() {
-      var box = el('sb-tools');
+      var box = el('sb-tools'), t = inHand();
       if (!box) return;
-      box.querySelectorAll('[data-tool]').forEach(function (b) {
-        var t = b.getAttribute('data-tool');
-        var on = t.indexOf('shape:') === 0
-          ? engine.tool === 'shape' && engine.shape === t.slice(6)
-          : engine.tool === t;
-        b.classList.toggle('on', on);
+      if (isFigure(t)) figure = t;
+      el('sb-opts').innerHTML = optsHtml(t);
+      el('sb-body').querySelectorAll('[data-tool]').forEach(function (b) {
+        var its = b.getAttribute('data-tool');
+        b.classList.toggle('on', its === t || its === 'figs' && isFigure(t));
       });
-      var opts = el('sb-opts');
-      if (!opts) return;
-      // гумка кольору не має — лише розмір; його ж показує коло на дошці
-      if (engine.tool === 'eraser') {
-        opts.innerHTML = ERASERS.map(function (d, i) {
-          return '<button class="sb-wd' + (engine.eraserSize === d ? ' on' : '') + '" data-eraser="' + d + '" title="Розмір гумки">' +
-            '<i style="width:' + (8 + i * 5) + 'px;height:' + (8 + i * 5) + 'px;background:none;border:1.5px solid #3D3B63"></i></button>';
-        }).join('');
-        return;
+    }
+    function take(t) {
+      if (t === 'figs') t = figure;
+      if (t === 'ask') {
+        if (!asks) return;
+        if (engine.tool !== 'ask') handBefore = inHand();
+        toast('Торкніться місця або обведіть шматочок');
       }
-      opts.innerHTML =
-        COLORS.map(function (c) {
-          return '<button class="sb-sw' + (engine.color === c ? ' on' : '') + '" data-color="' + c +
-            '" style="background:' + c + '" title="Колір"></button>';
-        }).join('') +
-        '<span style="width:1px;height:22px;background:#E7E5F2"></span>' +
-        WIDTHS.map(function (w) {
-          return '<button class="sb-wd' + (engine.width === w ? ' on' : '') + '" data-width="' + w + '" title="Товщина">' +
-            '<i style="height:' + Math.max(2, w) + 'px"></i></button>';
-        }).join('');
+      if (t.indexOf('shape:') === 0) engine.setShape(t.slice(6)); else engine.setTool(t);
     }
 
     if (canWrite) {
       el('sb-tools').addEventListener('click', function (e) {
         var b = e.target.closest('[data-tool]');
-        if (!b) return;
-        var t = b.getAttribute('data-tool');
-        if (t === 'ask') {
-          if (!asks) return;
-          if (engine.tool !== 'ask') handBefore = engine.tool === 'shape' ? 'pen' : engine.tool;
-          toast('Торкніться місця або обведіть шматочок');
-        }
-        if (t.indexOf('shape:') === 0) engine.setShape(t.slice(6)); else engine.setTool(t);
+        if (b) take(b.getAttribute('data-tool'));
       });
       el('sb-opts').addEventListener('click', function (e) {
         var c = e.target.closest('[data-color]');
         var w = e.target.closest('[data-width]');
-        var er = e.target.closest('[data-eraser]');
+        var er = e.target.closest('[data-eraser]'), f = e.target.closest('[data-tool]');
+        if (f) { take(f.getAttribute('data-tool')); return; }
         if (er) engine.setEraserSize(er.getAttribute('data-eraser'));
         if (c) engine.color = c.getAttribute('data-color');
         if (w) engine.width = +w.getAttribute('data-width');
@@ -1114,10 +1163,10 @@
       label.querySelector('span').textContent = 'Надсилаю…';
       env.sendHomework(inp.getAttribute('data-hw'), [].slice.call(inp.files)).then(function () {
         toast('Фото надіслано репетитору');
-        label.querySelector('span').textContent = cam ? '📷 Сфотографувати ще' : '+ Додати ще фото';
+        label.querySelector('span').textContent = cam ? 'Сфотографувати ще' : '+ Додати ще фото';
       }).catch(function () {
         toast('Не вдалося надіслати фото — спробуйте ще раз');
-        label.querySelector('span').textContent = cam ? '📷 Сфотографувати' : '+ Додати фото розвʼязання';
+        label.querySelector('span').textContent = cam ? 'Сфотографувати' : '+ Додати фото розвʼязання';
       }).then(function () {
         label.classList.remove('busy');
         inp.value = '';

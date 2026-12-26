@@ -133,6 +133,32 @@ scenario('Що робив учень: усі місця, де був, і скі�
   w.V.boardActions['board-stlog'](); same(seen(eng), '', 'закрив колонку — рамок немає');
 });
 
+/* 26.12: «якщо питання не має в полі зору, тоді я маю якось бачити, як його знайти». */
+scenario('Питання учня: кнопка в шапці каже скільки й веде до них, хоч на іншому слайді', async function () {
+  var w = world(), st = w.student('Аня'), a = w.lesson(st, '2027-01-13T19:00:00'), b = w.S.getBoard(a);
+  function ask(id, x, v) { return { id: id, t: 'ask', by: 'student', a: [x, 0, x + 100, 50], v: v, pubAt: 1 }; }
+  b.slides.push({ id: 'sl-2', title: 'Задачі', items: [ask('q2', 9000, 'звідки 3?')] });
+  w.S.saveBoard(b);
+  require('vm').runInContext(require('fs').readFileSync(require('path').join(__dirname, '../share/engine/asks.js'), 'utf8'), w.screen);
+  var host = w.live('[data-host]'), btn = w.live('[data-ask-btn]'), label = w.live('span'), on = [];
+  btn.querySelector = function () { return label; };
+  w.screen.document.getElementById('board-canvas').parentElement = host;
+  w.open(a); await w.wait(1000); await settle();
+  var eng = w.V.boardEngine(), click = w.V.boardActions['board-asks'];
+  same([btn.hidden, label.textContent], [false, ' 1'], 'питання на іншому слайді — кнопка вже каже');
+  click();
+  var at = eng.toScreen(9000, 0);
+  ok(eng.slide.id === 'sl-2' && at.x > 0 && at.x < eng.cssW, 'натиснув — той слайд, і питання на екрані');
+  ok(/звідки 3/.test(host.querySelector('.ask-card').textContent), 'картку відкрито');
+  eng.lookAt(-9000, 0); click(); at = eng.toScreen(9000, 0);
+  ok(at.x > 0 && at.x < eng.cssW, 'відʼїхали далеко на тому самому слайді — вертає до питання');
+  host.querySelector('[data-ask-do="solve"]').click(); await w.wait(1000);
+  same([btn.hidden, label.textContent], [false, ''], 'вирішено — числа немає, а кнопка лишається: давнє теж можна знайти');
+  w.S.saveBoard(w.S.getBoard(a));
+  eng.slide.items.length = 0; eng.opts.onChange(); await w.wait(1000);
+  same(btn.hidden, true, 'питань немає зовсім — і кнопки немає');
+});
+
 scenario('Що робив учень: один раз — рядка «за всі рази» немає, а сотня місць не засипає дошку', async function () {
   var w = world(), st = w.student('Аня'), a = w.lesson(st, '2027-01-13T19:00:00'), s1 = w.S.getBoard(a).slides[0].id, trail = [];
   for (var i = 0; i < 100; i++) trail.push({ s: s1, a: 10 * i, b: 10 * i + (i === 70 ? 9 : 5), v: [500 * i, 0, 500 * i + 400, 300] });

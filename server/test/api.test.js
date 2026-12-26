@@ -192,6 +192,7 @@ test('частина учнівського штриха після гумки �
     { t: 'i+', s: 'a', it: { id: 'part2', by: 'student', t: 'p', d: [6, 0, 9, 0] } },
     { t: 'i+', s: 'a', it: { id: 'mine', t: 'p', d: [1, 1, 2, 2] } }])).status, 200);
   assert.equal((await student([{ t: 'i~', s: 'a', it: { id: 'part2', by: 'student', t: 'p', d: [7, 0, 9, 0] } }])).status, 200, 'змінити другу половину');
+  assert.equal((await student([{ t: 'i~', s: 'a', it: { id: 'st1', by: 'student', t: 'p', ok: 0 } }])).status, 200, 'змінити своє після репетитора (питання з відповіддю — відкрити знову)');
   assert.equal((await student([{ t: 'i-', s: 'a', ids: ['part2', 'st1'] }])).status, 200, 'стерти обидві');
   assert.equal((await student([{ t: 'i-', s: 'a', ids: ['mine'] }])).status, 400, 'репетиторове — ні');
   assert.equal((await student([{ t: 'i~', s: 'a', it: { id: 'mine', by: 'student', t: 'p' } }])).status, 400, 'і не перезаписати');

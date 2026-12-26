@@ -13,6 +13,12 @@ var P = B.parse(['@title Т', '@lead Гачок', '@scene terezy', '## Один'
   '== 1.1 1', 'Задача', '1) раз', '= $1$', '~ @modul c=1, r=5', '~ @axb', '2) два', '= $2$'].join('\n'));
 same(L.linesOf(P), ['@terezy', '@modul c=1, r=5', 'y = x^2', '@axb'], 'гачок, аркуші, приклади, пункти задач — і кожен раз');
 
+console.log('• Що просять показати');
+function asked() { var o = L.asked([].slice.call(arguments)); return [o.id, o.what, o.phone, o.scenes.map(function (q) { return q.line + (q.step ? ' → ' + q.step : ''); })]; }
+same(asked('a8/13'), ['a8/13', 'check', false, []], 'нічого — перевірка запису');
+same(asked('a8/13', '--dir=C:/x', '13.1,13.5', '--phone'), ['a8/13', '13.1,13.5', true, []], 'задачі на телефоні');
+same(asked('a8/13', '@odz 1/x + 3/(x-5) | x', 'y = x^2', '@terezy a=3 #2'), ['a8/13', 'scenes', false, ['@odz 1/x + 3/(x-5) | x', 'y = x^2', '@terezy a=3 → 2']], 'рядки креслень: кожен — окремо, риска в ньому своя, #2 — другий крок');
+
 console.log('• Креслення');
 var LIB = {
   dobra: { t: 'Добра', code: "S.view2d({ x: [0, 10], y: [0, 6], fit: true }); S.param('w', { min: 1, max: 9, value: 5, label: 'w' }); S.build(function (p) { S.rect(0, 0, 9, 3, { label: '$a$' }); });" },

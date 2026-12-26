@@ -7,7 +7,7 @@
      node tools/trainer_look.js a8/13 words [--phone]     те саме з відкритим «Докладніше»
      node tools/trainer_look.js a8/13 examples [--phone]  вкладка «Приклади», усе відкрито
      node tools/trainer_look.js a8/13 13.1,13.5 [--phone] ці задачі, усе відкрито; на широкому екрані — з кресленням
-     node tools/trainer_look.js a8/13 "@terezy a=3 | y = x^2"   самі рядки «Що показати?»
+     node tools/trainer_look.js a8/13 "@terezy a=3 #2" "y = x^2" [--phone]   самі рядки «Що показати?»; #2 — одразу другий крок
 
    Знімки, складена тема й профіль Chrome — у теці --dir=… (типово — тимчасова тека системи), для кожної теми своя.
    Спільного скрипт не чіпає: ні assets/data, ні assets/bank, тож кілька тем можна писати водночас.
@@ -258,11 +258,11 @@ async function tasks(P, B, list, wide) {
   return out;
 }
 /** Самі креслення: кожне у вікні 360×420, як поруч із задачею. */
-async function scenes(B, url, own, lines) {
-  var X = require('./trainerscene.js'), W = 360, H = 420, cols = Math.min(lines.length, 6), L = lines.map(function (l) { return X.T.sceneFor(l, X.lib); });
+async function scenes(B, url, own, asks, z) {
+  var X = require('./trainerscene.js'), W = z[0], H = z[1], lines = asks.map(function (q) { return q.line; }), cols = Math.min(lines.length, 6), L = lines.map(function (l) { return X.T.sceneFor(l, X.lib); });
   L.forEach(function (R, i) { if (!R.code) console.log(lines[i] + ' — ' + (R.draw ? 'креслить рушій дошки, дивіться в задачі' : 'не показано: ' + R.say)); });
-  own['/grid.html'] = ['text/html; charset=utf-8', '<body style="margin:0;background:#888"><script>' + WATCH + 'var L = ' + JSON.stringify(L.map(function (R) { return R.code || ''; })).replace(/</g, '\\u003c') + ';' +
-    'window.addEventListener("message", function (e) { if (!e.data || e.data.type !== "ready") return; var f = Array.from(document.querySelectorAll("iframe")).filter(function (x) { return x.contentWindow === e.source; })[0]; f.contentWindow.postMessage({ type: "load", role: "tutor", page: true, code: L[+f.dataset.i] }, "*"); });' +
+  own['/grid.html'] = ['text/html; charset=utf-8', '<body style="margin:0;background:#888"><script>' + WATCH + 'var L = ' + JSON.stringify(L.map(function (R, i) { return [R.code || '', { step: Math.max(0, asks[i].step - 1) }]; })).replace(/</g, '\\u003c') + ';' +
+    'window.addEventListener("message", function (e) { if (!e.data || e.data.type !== "ready") return; var f = Array.from(document.querySelectorAll("iframe")).filter(function (x) { return x.contentWindow === e.source; })[0]; f.contentWindow.postMessage({ type: "load", role: "tutor", page: true, code: L[+f.dataset.i][0], state: L[+f.dataset.i][1] }, "*"); });' +
     'L.forEach(function (c, i) { var f = document.createElement("iframe"); f.dataset.i = i; f.style.cssText = "position:absolute;border:0;background:#fff;width:' + W + 'px;height:' + H + 'px;left:" + (i % ' + cols + ') * ' + (W + 8) + ' + "px;top:" + Math.floor(i / ' + cols + ') * ' + (H + 8) + ' + "px"; f.src = "/scene.html"; document.body.appendChild(f); });</script>'];
   await B.size([Math.max(700, cols * (W + 8)), Math.ceil(lines.length / cols) * (H + 8)]);
   await B.send('Page.navigate', { url: url + '/grid.html' }); await wait(400);
@@ -298,7 +298,7 @@ async function pictures(o, dir, D) {
   var stop = setTimeout(function () { console.log('час вийшов'); process.exit(1); }, 280000), png = path.join(dir, o.what.replace(/[^\w.-]+/g, '_').slice(0, 40) + (o.phone ? '-phone' : '')), good = true;
   try {
     if (o.what === 'walk') good = say(await walk(P, B, D), 'пройдено: нічого не зламано');
-    else if (/[@=<>|]/.test(o.what)) { fs.writeFileSync(png + '.png', (await scenes(B, S.url, own, o.what.split('|').map(function (l) { return l.trim(); }))).b); console.log(png + '.png'); }
+    else if (o.what === 'scenes') { fs.writeFileSync(png + '.png', (await scenes(B, S.url, own, o.scenes, SIZES[o.phone ? 0 : 1])).b); console.log(png + '.png'); }
     else {
       await P.begin(z);
       var shots = SHOW[o.what] ? await SHOW[o.what](P, B) : await tasks(P, B, o.what.split(','), !o.phone);
@@ -312,9 +312,15 @@ async function pictures(o, dir, D) {
   return good;
 }
 
+/** Рядок запуску → { id, what, scenes: [{ line, step }], phone, dir }: рядок креслення впізнаємо за знаком чи пропуском у ньому. */
+function asked(args) {
+  var words = args.slice(1).filter(function (a) { return a.slice(0, 2) !== '--'; }), top = args.filter(function (a) { return /^--dir=/.test(a); })[0];
+  var draw = words.filter(function (w) { return /[@=<>|\s]/.test(w); }).map(function (w) { var m = /^(.*?)\s+#(\d+)$/.exec(w); return { line: m ? m[1] : w, step: m ? +m[2] : 0 }; });
+  return { id: args[0], what: draw.length ? 'scenes' : words[0] || 'check', scenes: draw, phone: args.indexOf('--phone') > 0, dir: top ? top.slice(6) : path.join(os.tmpdir(), 'trainer-look') };
+}
+
 async function main(args) {
-  var o = { id: args[0], what: args.filter(function (a) { return a.slice(0, 2) !== '--'; })[1] || 'check', phone: args.indexOf('--phone') > 0 };
-  var top = (args.filter(function (a) { return /^--dir=/.test(a); })[0] || '--dir=' + path.join(os.tmpdir(), 'trainer-look')).slice(6), dir = path.join(path.resolve(top), o.id.replace('/', '-'));
+  var o = asked(args), dir = path.join(path.resolve(o.dir), o.id.replace('/', '-'));
   var R = compose(o.id, dir);
   console.log(R.lines.join('\n'));
   if (!R.ok || o.what === 'check') return R.ok;
@@ -324,4 +330,4 @@ async function main(args) {
 
 if (require.main === module) main(process.argv.slice(2)).then(function (ok) { process.exit(ok ? 0 : 1); }, function (e) { console.log(e.stack); process.exit(1); });
 
-module.exports = { linesOf: linesOf, lay: lay, scan: scan, compose: compose };
+module.exports = { asked: asked, linesOf: linesOf, lay: lay, scan: scan, compose: compose };

@@ -105,6 +105,8 @@
     return /\\subset|⊂/.test(s) ? t.split('').reverse().join('') : t;
   }
 
+  /** Перелік готових цілих чисел: іншого запису в них немає. */
+  var WHOLE = /^[−-]?\d+(?:[;\s\\]+[−-]?\d+)*$/;
   /* Як прочитати відповідь, по черзі: undefined — це не про неї, далі; null — порівнювати нічого. */
   var READ = [
     function (s) { return !s || /якщо|при /i.test(s) ? null : undefined; },
@@ -118,7 +120,7 @@
     },
     function (s) { var v = named(s) > 1 && values(s); return v ? { k: 'vals', v: v } : v === null ? null : undefined; },
     function (s) { var p = points(s); return p ? { k: 'pts', v: p } : undefined; },
-    function (s, o) { var n = list(s); return n ? { k: 'set', v: n, look: o.look ? 1 : 0 } : undefined; },
+    function (s, o) { var n = list(s); return n ? { k: 'set', v: n, look: o.look && !WHOLE.test(s) ? 1 : 0 } : undefined; },
     function (s) { return sign(s) ? { k: 'sign', v: sign(s) } : undefined; },
     function (s, o) {
       var src = window.Plot.plainTex(bare(s));
@@ -194,12 +196,14 @@
     return wrong ? NO : left ? not('part', 'Правильно, але це ще не всі') : OK;
   }
 
+  /** Чи це те саме число: два цілі — лише точно (1023457896 і …897 — різні), інакше з похибкою eps. */
+  function alike(eps) { return function (w, g) { return Number.isInteger(w) && Number.isInteger(g) ? w === g : close(w, g, eps); }; }
   /** Перелік чисел, набраний так. */
   function numbers(c, s) {
     var got = list(s);
     if (!got) return unread(c.b && '{1, 2, 3}');
-    var R = matchAll(c.v, got, function (w, g) { return close(w, g, 1e-9); });
-    return R === NO && matchAll(c.v, got, function (w, g) { return close(w, g, 6e-3); }) === OK
+    var R = matchAll(c.v, got, alike(1e-9));
+    return R === NO && matchAll(c.v, got, alike(6e-3)) === OK
       ? not('near', 'Близько — а потрібна точна відповідь') : R;
   }
   var RANK = ['bad', 'no', 'near', 'part', 'ok'];

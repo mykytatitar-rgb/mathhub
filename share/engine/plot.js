@@ -140,8 +140,17 @@
       .replace(/\s+/g, '');
   }
 
+  /** Нескінченний десятковий: 1.2(7) = (127 − 12)/90; q — той самий дріб точно. */
+  function repeating(s, i) {
+    var m = /^(\d+)\.(\d*)\((\d+)\)/.exec(s.slice(i));
+    if (!m) return null;
+    var q = [Number(m[1] + m[2] + m[3]) - Number(m[1] + m[2]), Math.pow(10, m[2].length) * (Math.pow(10, m[3].length) - 1)];
+    return { n: m[0].length, tok: { t: 'num', v: q[0] / q[1], s: m[0].replace('.', ','), q: q } };
+  }
+
   function readNumber(s, i) {
-    var m = /^[0-9.]+/.exec(s.slice(i));
+    var m = /^[0-9.]+/.exec(s.slice(i)), period = repeating(s, i);
+    if (period) return period;
     if (m && !isFinite(Number(m[0]))) throw new Error('Незрозуміле число «' + m[0] + '»');
     if (m && s.charAt(i + m[0].length) === '°') return { n: m[0].length + 1, tok: { t: 'num', v: Number(m[0]) * Math.PI / 180, s: m[0].replace('.', ',') + '°' } };
     return m && { n: m[0].length, tok: { t: 'num', v: Number(m[0]) } };
@@ -247,12 +256,14 @@
       var t = peek();
       if (!t) throw new Error('Формула обірвалася');
       pos++;
-      if (t.t === 'num') return t.s ? { op: 'num', v: t.v, s: t.s } : { op: 'num', v: t.v };
+      if (t.t === 'num') return numeral(t);
       if (t.t === 'v') return t.v === 'x' ? { op: 'x' } : { op: 'v', v: t.v };
       if (t.t === 'fn') return call(t);
       if (t.t === '(') return closed(expr());
       throw new Error('Зайвий символ у формулі');
     }
+
+    function numeral(t) { return t.q ? { op: 'num', v: t.v, s: t.s, q: t.q } : t.s ? { op: 'num', v: t.v, s: t.s } : { op: 'num', v: t.v }; }
 
     function closed(node) {
       if (!eat(')')) throw new Error('Не вистачає закритої дужки');
@@ -271,11 +282,12 @@
       return closed(expr());
     }
 
-    /** Аргумент без дужок: sin 2x — це sin(2x), а sin x cos x — добуток двох. */
+    /** Аргумент без дужок: sin 2x — це sin(2x), а sin x cos x і √x(√x − 1) — добуток двох. */
     function bareArg(t) {
       if (!peek()) throw new Error('Після ' + (t.base ? 'основи' : t.v) + ' потрібен аргумент: ' + (t.base ? 'log_2' : t.v) + '(x)');
       var arg = power();
-      while (peek() && peek().im && tok[pos + 1].t !== 'fn') { pos++; arg = { op: '*', a: arg, b: power() }; }
+      var stop = t.v === 'sqrt' || t.v === 'cbrt' ? ['fn', '('] : ['fn'];
+      while (peek() && peek().im && stop.indexOf(tok[pos + 1].t) < 0) { pos++; arg = { op: '*', a: arg, b: power() }; }
       return arg;
     }
 
@@ -838,11 +850,11 @@
     return square() || squeezed();
   };
 
-  /** Вміст {…} чи (…), що починається з i (після пробілів), — або один знак — і де він скінчився. */
+  /** Вміст {…} чи (…), що починається з i (після пробілів), — або один знак чи одна команда (\pi) — і де він скінчився. */
   function braces(s, i) {
     while (s.charAt(i) === ' ') i++;
-    var open = s.charAt(i), close = { '{': '}', '(': ')' }[open];
-    if (!close) return { in: open, end: i + 1 };
+    var open = s.charAt(i), close = { '{': '}', '(': ')' }[open], one = /^(?:\\[a-z]+|)/i.exec(s.slice(i))[0] || open;
+    if (!close) return { in: one, end: i + one.length };
     for (var d = 0, j = i; j < s.length; j++) {
       if (s.charAt(j) === open) d++;
       else if (s.charAt(j) === close && !--d) return { in: s.slice(i + 1, j), end: j + 1 };
@@ -868,7 +880,7 @@
       .replace(/\\([a-z]+)/g, function (t, w) { return TEX_SIGN[w] || t; })
       .replace(/\\(?:(?:left|right|displaystyle|quad|qquad)(?![a-z])|[,;!:])/g, ' ')
       .replace(/\\lvert|\\rvert|\\mid|\\vert/g, '|').replace(/\\cdot|\\times/g, '*').replace(/\\operatorname\s*\{([^{}]*)\}/g, '\\$1 ')
-      .replace(/(^|[^\d.^_])(\d+)\s*\\[dt]?frac\{(\d+)\}\{(\d+)\}/g, '$1($2+$3/$4)');
+      .replace(/(^|[^\d.^_])(\d+)\s*\\[dt]?frac\s*(\d|\{\d+\})\s*(\d|\{\d+\})/g, '$1($2+$3/$4)');
     s = unfold(s, /\\[dt]?frac()/, 2, function (_, a, b) { return '((' + a + ')/(' + b + '))'; });
     s = unfold(s, /\\sqrt\s*\[([^\]]*)\]/, 1, function (n, a) { return n.trim() === '3' ? 'cbrt(' + a + ')' : '((' + a + ')^(1/(' + n + ')))'; });
     s = unfold(s, /\\sqrt()/, 1, function (_, a) { return 'sqrt(' + a + ')'; });

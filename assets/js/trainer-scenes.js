@@ -116,9 +116,18 @@
     return s.t;
   }
 
+  /** Рядок «// Слова: kola bik» у коді — чим буває запис до «|» і після нього; o — параметри. Порожньо — усе гаразд. */
+  function wordy(o, words) {
+    var L = o._ === undefined ? [] : String(o._).split('|').map(function (s) { return s.trim(); });
+    if (L.length > 2) return 'Показую щонайбільше дві множини поруч';
+    var bad = L.filter(function (s) { return words.indexOf(s) < 0; })[0];
+    return bad === undefined ? '' : 'Слова «' + bad + '» ця сцена не знає. Є: ' + words.join(', ');
+  }
+
   /** Сцена name з параметрами. Рядок «// = інша параметри» в коді — та сама сцена, що й інша. */
   function fromLibrary(lib, name, args) {
-    var twin = /^\s*\/\/ = (\S+) *(.*)$/m.exec(lib[name].code), bad = (NEEDS[name] || named)(args);
+    var twin = /^\s*\/\/ = (\S+) *(.*)$/m.exec(lib[name].code), words = /^\/\/ Слова: (.+)$/m.exec(lib[name].code);
+    var bad = words ? wordy(args, pieces(words[1])) : (NEEDS[name] || named)(args);
     if (bad) return ask(bad);
     var code = twin ? lib[twin[1]].code : lib[name].code;
     return { t: titleOf(lib[name], args), code: 'var ARGS = ' + JSON.stringify(Object.assign(twin ? argsOf(twin[2]) : {}, args)) + ';\n' + code };

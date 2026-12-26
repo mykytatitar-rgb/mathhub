@@ -294,6 +294,41 @@ same(p.caption(), '(2; 1) → (1; 3)\nx^2 + y^2 = 5: 8 пар, x^2 + y^2 = 10: 8
 same([show('@tochkykola n=25').caption().split('\n')[1], show('@tochkykola n=3').caption(), show('@tochkykola n=1').caption().split('\n')[1], show('@tochkykola n=2').caption()].join(' | '),
   'x^2 + y^2 = 25: 12 пар, x^2 + y^2 = 50: 12 пар | x^2 + y^2 = 3: пар немає\nx^2 + y^2 = 6: теж немає | x^2 + y^2 = 1: 4 пари, x^2 + y^2 = 2: 4 пари | (1; 1) → (0; 2)\nx^2 + y^2 = 2: 4 пари, x^2 + y^2 = 4: 4 пари', 'інші n');
 
+console.log('\n• Нескінченні множини');
+p = show('@numery 2n', 'Кожному — свій номер');
+same(p.caption() + ' | ' + p.labels(), 'n ↔ 2n\nкожне число має свій номер, і вільних номерів немає | n · 2n · 1 · 2 · 2 · 4 · 3 · 6 · 4 · 8 · 5 · 10 · 6 · 12 · … · …', 'парні числа — за номерами');
+p.drag(0, 90); same(p.labels().split(' · ').slice(-4).join(' '), '95 190 … …', 'і далеко — теж');
+function column(line) { return show(line).labels().split(' · ').slice(2, -2).filter(function (s, i) { return i % 2; }).join(' '); }
+same([column('@numery'), column('@numery tsili'), column('@numery prosti'), column('@numery bin'), column('@numery 4n+1'), column('@numery 2^n'), column('@numery 0.1^n')].join(' | '),
+  '2 4 6 8 10 12 | 0 1 −1 2 −2 3 | 2 3 5 7 11 13 | 1 10 11 100 101 110 | 5 9 13 17 21 25 | 2 4 8 16 32 64 | 0,1 0,01 0,001 0,0001 0,00001 0,000001', 'правила');
+p = show('@numery ratsionalni'); var Q = []; [0, 4, 8, 12].forEach(function (v) { p.drag(0, 1 + v); Q = Q.concat(p.labels().split(' · ').slice(2, -2).filter(function (s, i) { return i % 2; })); });
+same(Q.join(' '), '0 1 −1 [1|2] −[1|2] 2 −2 [1|3] −[1|3] 3 −3 [1|4] −[1|4] [2|3] −[2|3] [3|2]', 'раціональні — за висотою, скоротні пропущено');
+same(p.caption(), 'n ↔ раціональне число\nспершу висота 1, потім 2, 3, 4, …', 'і сказано, в якому порядку');
+p = show('@numery 2n | 2n-1'); same(p.caption().split('\n')[0] + ' ' + p.labels().split(' · ').slice(0, 6).join(' '), '2n ↔ 2n − 1 2n 2n − 1 2 1 4 3', 'обидві — не натуральні');
+refuse('@numery 5n', '2n'); refuse('@numery n | 2n | 3n', 'дві');
+
+p = show('@tochky', 'Точка ↔ точка');
+same(p.caption(), 'P на відрізку ↔ Q на півколі ↔ R на прямій\nщо ближче P до краю, то далі R', 'відрізок і пряма');
+same(['bik', 'kola', 'kolo', 'vidrizky', 'promin'].map(function (k) { return show('@tochky ' + k).caption(); }).join(' | '),
+  'X на стороні ↔ Y на діагоналі\nпряма через X перпендикулярна до сторони | X на малому колі ↔ Y на великому\nобидві — на одному промені з центра | X на колі ↔ Y на прямій\nпромінь — з виколотої точки | X на AB ↔ Y на CD\nобидві — на одному промені з точки O | M(0,5) ↔ N(2)\nближче до O — далі на промені', 'пʼять інших пар');
+p = show('@tochky promin'); p.drag(0, 1); same(p.caption().split('\n')[0], 'M(1) ↔ N(1)', 'точка A — сама собі пара'); p.drag(0, 0.2); same(p.caption().split('\n')[0], 'M(0,2) ↔ N(5)', 'обернене число');
+refuse('@tochky trykutnyk', 'vidrizky');
+
+p = show('@spiral', 'Цілі точки: обхід по спіралі');
+same([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 25, 26, 49].map(function (n) { p.drag(0, n); return p.caption().split('\n')[0]; }).join(' '),
+  '№ 1: (0; 0) № 2: (1; 0) № 3: (1; 1) № 4: (0; 1) № 5: (−1; 1) № 6: (−1; 0) № 7: (−1; −1) № 8: (0; −1) № 9: (1; −1) № 10: (2; −1) № 13: (2; 2) № 25: (2; −2) № 26: (3; −2) № 49: (3; −3)', 'як на рисунку книжки');
+
+p = show('@kantor', 'Діагональ Кантора');
+same(p.caption(), 'діагональ: 1, 0, 0, 1, 1, …\nміняємо кожну цифру: 0, 1, 1, 0, 0, …', 'нова послідовність');
+same([1, 5].map(function (k) { p.drag(0, k); return p.caption(); }).join(' | '), 'це не рядок 1: на місці 1 інша цифра\nі так — з кожним рядком | це не рядок 5: на місці 5 інша цифра\nі так — з кожним рядком', 'у списку її немає');
+
+p = show('@svoia', 'Кожній фігурі — своя ціла точка');
+same([p.caption(), show('@svoia kvadraty').caption(), show('@svoia kola').caption()].join(' | '), 'на відрізку [−4,3; −3,1] є ціле число −4\nвідрізки не перетинаються, тож числа різні | найближча до центра ціла точка — (−8; 7)\nдо неї менше за 1, а до сторони — 5 | найближча до центра ціла точка — (−2; 2)\nдо неї менше за 1, тож вона в крузі', 'відрізки, квадрати, кола');
+refuse('@svoia trykutnyky', 'kvadraty');
+
+p = show('@peremishaty', 'Точка квадрата → точка сторони');
+same(p.caption(), 'x = 0,37, y = 0,52\nцифри через одну: z = 0,3572', 'дві координати — в одну'); p.drag(0, 0.05); p.drag(1, 0.9); same(p.caption(), 'x = 0,05, y = 0,90\nцифри через одну: z = 0,0950', 'нулі не губляться');
+
 console.log('\n• Назва сцени');
 same(T.sceneFor('terezy', lib).t + ' | ' + T.sceneFor('Терези', lib).t + ' | ' + T.sceneFor('  @ terezy ', lib).t, 'Рівняння — це терези | Рівняння — це терези | Рівняння — це терези', 'і без «@», і українською');
 refuse('@nema', 'nema');

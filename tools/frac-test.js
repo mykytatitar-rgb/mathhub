@@ -134,6 +134,7 @@ scenario('Набірник: дріб і дужки на всю його висо
   same(MathFmt.text('Швидкість 60 км/год\nЧас'), 'Швидкість 60 км/год<br>Час', 'одиниці й рядки — як були');
   ok(/<span class="mf-bar" style="[^"]*border-top:/.test(MathFmt.text('$\\overline{abc}$')), 'риска над цифрами видна скрізь, де є формула: стиль — у ній самій');
   ok(/ <span style="white-space:nowrap">\(<span[^>]*>mod<\/span> 37\)<\/span>/.test(MathFmt.text('$a\\equiv b\\pmod{37}$')), '(mod 37) не рветься посередині рядка');
+  same(['$(16;2)$', '$\\text{НСД}(18;12)$', '$-4;\\ 4$', '$(1; 2)$'].map(function (t) { return MathFmt.text(t).replace(/<[^>]*>/g, ''); }).join(' | '), '(16;\u00A02) | НСД(18;\u00A012) | -4; 4 | (1; 2)', 'після крапки з комою — проміжок, а де він уже є, другого немає');
   ok(!/\\/.test(MathFmt.text('$\\cosec x + \\sinh x + \\cosh x + \\tanh x$')), 'косеканс і гіперболічні — назвами, без зворотної риски');
 });
 

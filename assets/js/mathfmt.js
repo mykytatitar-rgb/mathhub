@@ -361,7 +361,7 @@
       while (i < s.length && isVar(s.charAt(i))) { run += s.charAt(i); i++; }
       if (run) { out += '<i class="mf-v">' + run + '</i>'; continue; }
 
-      out += esc(c);
+      out += esc(c) + (c === ';' && /[^\s\\]/.test(s.charAt(i + 1)) ? '\u00A0' : '');      // (a; b), а не (a;b)
       i++;
     }
 
@@ -385,7 +385,7 @@
     var s = String(src == null ? '' : src);
     if (!s.trim()) return '';
     SHORT.forEach(function (r) { s = s.replace(r[0], r[1]); });
-    var html = parse(Frac.tex(s)), short = html.replace(/<[^>]*>/g, '').length <= 18;
+    var html = parse(Frac.tex(s)), short = html.replace(/<[^>]*>|\u00A0/g, '').length <= 18;
     return '<span class="mf' + (short ? ' mf--one' : '') + '">' + html + '</span>';
   };
 

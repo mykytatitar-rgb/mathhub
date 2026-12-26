@@ -17,7 +17,7 @@
      :! рядок                  головне — у рамці
      @say …                    одним реченням, своїми словами
      %% 2                      приклад із книжки, номер
-     == 1.12 2 дім ключ        задача: номер, рівень 1–4 (° • •• *), домашня, ключова
+     == 1.12 2 дім ключ с.7    задача: номер, рівень 1–4 (° • •• *), домашня, ключова, сторінка книжки
      ? підказка   1) пункт   - крок   = відповідь   ! варто знати   ~ що показати
      ^ рисунок                 рисунок до умови;  ^= рисунок — до відповіді (див. trainer_fig.js)
      & …                       чим перевірити (див. trainer_check.js) */
@@ -32,7 +32,7 @@ function pick(o, keys) {
   return out;
 }
 function tidyItem(it) { return pick(it, ['q', 'h', 'z', 's', 'a', 'fig', 'note', 'v', 'ck']); }
-function tidyTask(t) { return Object.assign(pick(t, ['n', 'l', 'home', 'key', 'q', 'fig', 'h']), { i: t.i.map(tidyItem) }); }
+function tidyTask(t) { return Object.assign(pick(t, ['n', 'l', 'home', 'key', 'pg', 'q', 'fig', 'h']), { i: t.i.map(tidyItem) }); }
 
 /** Дописати рядок до поля: { get, add } — так працюють і рядки-продовження. */
 function field(o, k) { return function (s) { o[k] = o[k] ? o[k] + '\n' + s : s; }; }
@@ -64,9 +64,10 @@ var MARKS = [
   [/^:([<!]?)\s+(.+)/, function (S, m) { var o = S.card || (S.t && item(S)); if (!o) throw new Error('аркуш — у картці чи в задачі'); ROW[m[1]](o.z = o.z || [], m[2]); return S.card && paragraphs(field(S.card, 'b')); }],
   [/^##\s+(.+)/, function (S, m) { S.t = S.it = null; S.card = { h: m[1] }; S.P.th.push(S.card); return paragraphs(field(S.card, 'b')); }],
   [/^%%\s+(\S+)$/, function (S, m) { S.card = S.it = null; S.t = { n: m[1], i: [] }; S.P.ex.push(S.t); return field(S.t, 'q'); }],
-  [/^==\s+(\d+\.\d+)\s+([1-4])((?:\s+(?:дім|ключ))*)$/, function (S, m) {
+  [/^==\s+(\d+\.\d+)\s+([1-4])((?:\s+(?:дім|ключ|с\.\d+))*)$/, function (S, m) {
     S.card = S.it = null;
-    S.t = { n: m[1], l: +m[2], home: /дім/.test(m[3]) ? 1 : undefined, key: /ключ/.test(m[3]) ? 1 : undefined, i: [] };
+    var page = /с\.(\d+)/.exec(m[3]);
+    S.t = { n: m[1], l: +m[2], home: /дім/.test(m[3]) ? 1 : undefined, key: /ключ/.test(m[3]) ? 1 : undefined, pg: page ? +page[1] : undefined, i: [] };
     S.P.ts.push(S.t);
     return field(S.t, 'q');
   }]
@@ -383,6 +384,11 @@ function drawings(P) {
   return P.ex.concat(P.ts).reduce(function (l, t) { return l.concat(t.fig, t.i.map(function (it) { return it.fig; })); }, []).filter(Boolean);
 }
 
+/** Сторінка кожної задачі: або жодної (старі теми), або в усіх і з цієї теми. */
+function strayPages(P) {
+  if (!P.ts.some(function (t) { return t.pg; })) return [];
+  return P.ts.filter(function (t) { return !(t.pg >= P.pg[0] && t.pg <= P.pg[1]); }).map(function (t) { return t.n + (t.pg ? ': с. ' + t.pg + ' — не з цієї теми (с. ' + P.pg.join('–') + ')' : ': не вказано сторінку'); });
+}
 /** Написаний пункт: що хибне, чого ніхто не підтвердив. n рахує підтверджене. */
 function faults(P, p, lib, n) {
   var out = [];
@@ -394,6 +400,7 @@ function faults(P, p, lib, n) {
     n[r.hand.length ? 'hand' : 'sure']++;
   });
   shown(P).forEach(function (x) { var l = leftover(x[1]); if (l) out.push(x[0] + ': на екрані лишиться «' + l + '»'); });
+  out = out.concat(strayPages(P));
   drawings(P).forEach(function (f) { try { fig(f); } catch (e) { out.push(e.message); } });
   if (Object.keys(lib).length) scenesOf(P).filter(function (s) { return !lib[s]; }).forEach(function (s) { out.push('немає креслення «' + s + '»'); });
   sceneLines(P).filter(function (l) { return lib[/^@(\w+)/.exec(l)[1]]; }).forEach(function (l) {

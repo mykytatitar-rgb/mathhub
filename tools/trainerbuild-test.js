@@ -260,6 +260,12 @@ function with_(files, o, look) {
   try { return look(build(o)); } finally { was.forEach(function (w) { if (w[1] === null) fs.unlinkSync(at(w[0])); else put(w[0], w[1]); }); }
 }
 function says(R, re) { return re.test(R.lines.join('\n')); }
+/* сторінка задачі: «Книжка, с. 7» відкриває саму задачу, а не початок теми */
+var PAGED = POINT.replace('== 1.1 1', '== 1.1 1 с.6').replace('== 1.2 2 дім', '== 1.2 2 дім с.7');
+with_({ 'src/a5/01.txt': PAGED }, {}, function (R) { ok(R.ok, 'задачі зі сторінками'); same(got('a5/1.json').ts.map(function (t) { return [t.n, t.home, t.pg]; }), [['1.1', undefined, 6], ['1.2', 1, 7]], 'сторінка задачі'); });
+with_({ 'src/a5/01.txt': PAGED.replace('с.7', 'с.9') }, {}, function (R) { ok(!R.ok && says(R, /1\.2: с\. 9 — не з цієї теми \(с\. 5–8\)/), 'чужа сторінка: ' + R.lines[0]); });
+with_({ 'src/a5/01.txt': PAGED.replace(' с.7', '') }, {}, function (R) { ok(!R.ok && says(R, /1\.2: не вказано сторінку/), 'одну забули: ' + R.lines[0]); });
+build();
 /** Поломка в написаному пункті: складач каже про неї, а на виході лишається старе. */
 function broken(from, to, re, m) {
   with_({ 'src/a5/01.txt': POINT.replace(from, to) }, {}, function (R) {

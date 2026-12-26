@@ -104,6 +104,8 @@ function page(code, o) {
     slider: function (i) { return short(all(root, 'sc-slider')[i || 0].kids[0].html); },
     value: function (i) { return short(all(root, 'sc-slider')[i || 0].kids[2].html); },
     sliders: function () { return all(root, 'sc-slider').map(function (s) { return short(s.kids[0].html); }).join(' · '); },
+    /** Повзунок: [найменше, найбільше, зараз]. */
+    range: function (i) { var r = all(root, 'sc-slider')[i].kids[1]; return [r.min, r.max, r.value].map(Number); },
     /** Рух повзунка; n — скільки кадрів минуло (0 — жодного). */
     drag: function (i, v, n) { var r = all(root, 'sc-slider')[i].kids[1]; r.value = String(v); r.on.input(); frames(n === undefined ? 400 : n); },
     wheel: function (dy, ev) { var got = fire(cv, 'wheel', Object.assign({ deltaY: dy, clientX: size.w / 2, clientY: size.h / 2 }, ev)); frames(400); return got.stopped; },
@@ -130,6 +132,8 @@ function page(code, o) {
     },
     /** Написи такого кольору — у тому порядку, як їх намальовано. */
     inked: function (color) { return all(root, 'sc-label').filter(function (x) { return !x.hidden && x.style.color === color; }).map(function (x) { return short(x.html); }).join(); },
+    /** Написи, яким у їхньому місці забракло місця: їх на екрані немає зовсім. */
+    gone: function () { return all(root, 'sc-label').filter(function (x) { return x.hidden && x.style.fontSize === '0px'; }).map(function (x) { return short(x.html); }); },
     alive: function () { return live.size; },
     drawn: function (test) { var out = []; shot.scene.traverse(function (x) { if (x.geometry && test(x)) out.push(x); }); return out; }
   };
@@ -471,6 +475,7 @@ var tight = p.labels(), small = p.boxes()[0];
 ok(small[2] - small[0] < 50 && small[2] - small[0] >= 40, 'у вужчий вміщається дрібнішим, але не меншим за 15 px: ' + (small[2] - small[0]).toFixed(1));
 p.drag(0, 0.4);
 same(tight + '|' + p.labels(), 'abcde|', 'а в замалому його немає');
+same(p.gone().join() + ' | ' + p.range(0).join(), 'abcde | 0.2,8,0.4', 'напис, що не вліз, і межі повзунка');
 p = page("S.view2d({ x: [0, 20], y: [0, 6], fit: true, pad: [0, 0] }); S.param('w', { min: 4, max: 20, step: 0.5, value: 20, label: 'w' }); S.build(function (p) { S.rect(0, 0, p.w, 3, { label: '$abcdefghijklmnopqrstuvwxyz$' }); });", { w: 516, h: 354 });
 var off = [], over = [], seen = 0;                         // 25,8 px в одиниці, 26 літер найдрібнішими — 210 px: видно від 8,5 — 24 рази донизу й 23 назад
 for (var turn = 0; turn < 64; turn++) {                   // вужче й вужче, аж напис зникне, — і назад

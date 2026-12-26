@@ -15,6 +15,7 @@
      &! every(1, 50, n => (n**3n - n) % 6n === 0n)      перевірка кодом
      &! finds(-50, 50, n => n * n < 9n)                 цілі, що підходять, — саме ті, що у відповіді
      &! is([...'око'])   &! yes(1 === 2)                відповідь — ці елементи; відповідь — «так» чи «ні» (∈ чи ∉)
+     &! is({ p: 3, q: 2 })     відповідь — p = 3, q = 2
      &! more(240, 285)         кого більше: «перших більше», «порівну», «других більше»
      &- звірено з книжкою      людина глянула сама
    Нічого не вдалось — задача потрапляє в «глянути самому». */
@@ -38,6 +39,8 @@ function gcd(a, b) { a = abs(a); b = abs(b); while (b) { var t = a % b; a = b; b
 function lcm(a, b) { return a && b ? abs(a * b) / gcd(a, b) : 0n; }
 /** Сума цифр; у відʼємного її немає — null. */
 function digits(n) { return n < 0n ? null : BigInt(n.toString().split('').reduce(function (s, d) { return s + +d; }, 0)); }
+/** Просте: рівно два дільники. Шукаємо лише до кореня: у більшого дільника пара менша. */
+function prime(n) { n = BigInt(n); for (var d = 2n; d * d <= n; d++) if (n % d === 0n) return false; return n > 1n; }
 /** Дія лише для цілих: від дробів — null. */
 function whole(act) { return function (a, b) { var v = a[1] === 1n && b[1] === 1n ? act(a[0], b[0]) : null; return v === null ? null : [v, 1n]; }; }
 function rat(n, d) {
@@ -311,7 +314,7 @@ var TOOLS = {
   every: function (a, b, fn) { for (var n = BigInt(a); n <= BigInt(b); n++) if (!fn(n)) return false; return true; },
   count: function (a, b, fn) { var k = 0; for (var n = BigInt(a); n <= BigInt(b); n++) if (fn(n)) k++; return k; },
   same: function (a, b) { return always({ a: Plot.expr(a), b: Plot.expr(b), op: '=' }, []); },
-  near: function (a, b) { return close(a, b, 1e-9); }, gcd: gcd, lcm: lcm, digits: digits, square: function (n) { return root(BigInt(n)) !== null; }, Math: Math,
+  near: function (a, b) { return close(a, b, 1e-9); }, gcd: gcd, lcm: lcm, digits: digits, prime: prime, square: function (n) { return root(BigInt(n)) !== null; }, Math: Math,
   min: function (src, at, v) { return extreme(src, at, v, 1); }, max: function (src, at, v) { return extreme(src, at, v, -1); }
 };
 /** Чи справді найменше (найбільше) значення виразу — v, і саме при x = at. */
@@ -459,9 +462,13 @@ function byValue(R, want, N, say, answer) {
   if (h === false) say('відповідь не дорівнює виразу умови');
   return h !== null;
 }
+/** Відповідь із коду так, як її набрали б: [1, 2] — «{1; 2}», { p: 3, q: 2 } — «p = 3; q = 2». */
+function typed(v) {
+  return v[Symbol.iterator] ? '{' + Array.from(v, String).join('; ') + '}' : Object.keys(v).map(function (n) { return n + ' = ' + v[n]; }).join('; ');
+}
 /** Те, що звіряє код із самою відповіддю want: елементи множини й вибір із кількох. */
 function answered(want) {
-  function is(list) { return Trainer.check(want, '{' + Array.from(list, String).join('; ') + '}').r === 'ok'; }
+  function is(v) { return Trainer.check(want, typed(v)).r === 'ok'; }
   return {
     is: is, yes: function (b) { return want.v === want.of[b ? 0 : 1]; },
     more: function (a, b) { return want.v === want.of[a > b ? 0 : a < b ? 2 : 1]; },

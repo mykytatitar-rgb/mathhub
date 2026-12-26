@@ -128,6 +128,8 @@ function page(code, o) {
         return [l, t, l + x.offsetWidth, t + x.offsetHeight, short(x.html)];
       });
     },
+    /** Написи такого кольору — у тому порядку, як їх намальовано. */
+    inked: function (color) { return all(root, 'sc-label').filter(function (x) { return !x.hidden && x.style.color === color; }).map(function (x) { return short(x.html); }).join(); },
     alive: function () { return live.size; },
     drawn: function (test) { var out = []; shot.scene.traverse(function (x) { if (x.geometry && test(x)) out.push(x); }); return out; }
   };

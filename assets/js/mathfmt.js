@@ -257,7 +257,7 @@
         if (name === 'overline' || name === 'bar' || name === 'widebar') {
           var og = readGroup(s, i);
           i = og.end;
-          out += '<span class="mf-bar">' + parse(og.body) + '</span>';
+          out += '<span class="mf-bar" style="display:inline-block;border-top:.075em solid;line-height:1.1;margin:0 .04em">' + parse(og.body) + '</span>';
           continue;
         }
 

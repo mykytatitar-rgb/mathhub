@@ -62,7 +62,7 @@
     var next = stat.nextLesson;
     var cur = S.curOf(id);
     /* Дошка в учня одна (рішення 12.12.26), тож і кнопка одна: відкриває її
-       на уроці, який зараз (S.lessonNow), — про нього шапка й «Проведено».
+       на уроці, який зараз (S.lessonNow), — про нього шапка дошки й «Проведено».
        16.12: заходили через перелік «останніх дошок», де зверху стояв урок
        11.09, з якого дошку почали, і шапка була про нього. Який урок
        «зараз», вирішує дотик (V.studentActions), а тут — лише чи є що відкрити. */
@@ -102,15 +102,20 @@
       actions: [
         { label: 'Контакти', icon: 'phone', act: 'contacts', arg: id, m: { order: 3 } },
         { label: 'Портал учня', icon: 'share', act: 'student-portal', arg: id, m: { order: 4 } },
-        canBoard ? { label: 'Дошка', icon: 'board', act: 'student-board', arg: id, m: { order: 0 } } : null,
         { label: 'Записати урок', icon: 'plus', act: 'lesson-add-for', arg: id, m: { order: 1, solid: true } },
         { label: 'Оплата', icon: 'wallet', act: 'pay-add', arg: id, m: { order: 2, only: true } },
         { label: 'Редагувати', icon: 'edit', act: 'student-edit', arg: id, solid: true, m: { order: 5, solid: false } }
-      ].filter(Boolean)
+      ]
     }) +
 
     '<div class="page page--overlap">' +
       '<div class="quick-row mb-3">' +
+        // найчастіше сюди заходять по дошку, тож вона перша й кольорова, а не одна з кнопок шапки
+        (canBoard ? '<button class="quick quick--board" data-act="student-board" data-arg="' + id + '">' +
+          '<div class="quick__icon">' + icon('board', 24) + '</div>' +
+          '<div style="min-width:0"><div class="quick__title">Дошка</div>' +
+          '<div class="small truncate">одна на всі уроки</div></div>' +
+          '<span class="quick__arrow">' + icon('chevronR', 22) + '</span></button>' : '') +
         /* Окремої картки «Домашка» тут немає навмисно: завдання живуть в уроках,
            тому те, що чекає на перевірку, показуємо просто в картці уроку. */
         '<button class="quick" data-act="tab" data-arg="lessons">' +
@@ -156,7 +161,7 @@
   }
 
   function overview(st, stat) {
-    /* Дошка учня — під кнопкою «Дошка» вгорі. В архіві — лише окремі давні
+    /* Дошка учня — картка «Дошка» вгорі. В архіві — лише окремі давні
        дошки, з часів, коли в кожного уроку була своя: їх відкриває свій урок. */
     var boards = S.boardsOf(st.id).filter(function (l) { return !S.holdsStudentBoard(l.id); });
     var recent = S.lessonsOf(st.id).filter(function (l) { return l.status === 'done'; }).slice(0, 4);

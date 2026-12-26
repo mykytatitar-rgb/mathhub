@@ -28,6 +28,16 @@ function heroBoard(w, page) {
   return b && (w.goes(function () { w.V.studentActions[b[1]](b[2]); }) || 'нікуди');
 }
 
+/* 26.12: «дошка учня не помітна, не явна» — була однією з пʼяти однакових кнопок у шапці. */
+scenario('Сторінка учня: дошка — перша й найпомітніша картка, і вхід до неї один', async function () {
+  var w = world(), st = w.student('Вікрам'), none = w.student('Без уроків');
+  w.lesson(st, '2026-12-13T19:00:00');
+  var page = w.V.student(st), cards = page.match(/<button class="quick[^>]*>/g);
+  same([/quick--board/.test(cards[0]), /data-act="student-board"/.test(cards[0]), cards.length], [true, true, 3], 'перша картка, поруч «Наступний урок» і «Баланс»');
+  same(page.match(/data-act="student-board"/g).length, 1, 'другої такої кнопки в шапці немає');
+  same(/student-board/.test(w.V.student(none)), false, 'уроків ще не було — і дошки немає');
+});
+
 /* 12.12: «а що робить ця кнопка? бо клікаючи на неї, нічого не змінилося» —
    на слайді не було жодного креслення, підписувати було нічого. */
 scenario('«Розміри» — лише на слайді, де є що підписати', async function () {

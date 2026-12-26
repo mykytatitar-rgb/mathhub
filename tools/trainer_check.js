@@ -36,8 +36,10 @@ var Plot = ctx.Plot, Trainer = ctx.Trainer;
 function abs(n) { return n < 0n ? -n : n; }
 function gcd(a, b) { a = abs(a); b = abs(b); while (b) { var t = a % b; a = b; b = t; } return a; }
 function lcm(a, b) { return a && b ? abs(a * b) / gcd(a, b) : 0n; }
+/** Сума цифр; у відʼємного її немає — null. */
+function digits(n) { return n < 0n ? null : BigInt(n.toString().split('').reduce(function (s, d) { return s + +d; }, 0)); }
 /** Дія лише для цілих: від дробів — null. */
-function whole(act) { return function (a, b) { return a[1] === 1n && b[1] === 1n ? [act(a[0], b[0]), 1n] : null; }; }
+function whole(act) { return function (a, b) { var v = a[1] === 1n && b[1] === 1n ? act(a[0], b[0]) : null; return v === null ? null : [v, 1n]; }; }
 function rat(n, d) {
   if (!d) return null;
   var g = gcd(n, d) || 1n;
@@ -72,15 +74,18 @@ var EXACT = {
 };
 var EXACT_FN = {
   abs: function (a) { return [abs(a[0]), a[1]]; },
-  sqrt: function (a) { var n = root(a[0]), d = root(a[1]); return n === null || d === null ? null : [n, d]; }
+  sqrt: function (a) { var n = root(a[0]), d = root(a[1]); return n === null || d === null ? null : [n, d]; },
+  digits: whole(digits)
 };
 
 /** Літера в цьому місці дерева; '' — тут не літера. */
 function nameOf(t) { return t.op === 'x' || t.op === 'v' ? t.v || 'x' : ''; }
-/** Точне значення дерева; null — точно не виходить (√2, sin). env — { літера: дріб }. */
+/** Значення літери дробом; наближене (корінь, знайдений чисельно) — null. */
+function fraction(v) { return Array.isArray(v) ? v : Number.isInteger(v) ? [BigInt(v), 1n] : null; }
+/** Точне значення дерева; null — точно не виходить (√2, sin). env — { літера: дріб або число }. */
 function exact(t, env) {
   if (t.op === 'num') return fromNumber(t.v);
-  if (nameOf(t)) return env[nameOf(t)] || null;
+  if (nameOf(t)) return fraction(env[nameOf(t)]);
   var a = exact(t.a, env), b = t.b ? exact(t.b, env) : a, by = t.op === 'fn' ? EXACT_FN[t.v] : EXACT[t.op];
   return a && b && by ? by(a, b) : null;
 }
@@ -135,10 +140,15 @@ function chain(src) {
   if (!m) return links(src);
   return links(m[1]).map(function (f) { return f.op === '≡' ? Object.assign(f, { mod: BigInt(m[2]) }) : f; });
 }
-/* НСД(a; b) і НСК(a; b): аргументи — окремі вирази. На час розбору на їхньому місці стоїть літера ω з номером. */
-var PAIR = { 'НСД': 'gcd', 'НСК': 'lcm' }, PAIR_AT = /\\text\{(НСД|НСК)\}\s*(?=\()/;
-function approx(act) { return function (a, b) { return Number.isInteger(a) && Number.isInteger(b) ? Number(act(BigInt(a), BigInt(b))) : NaN; }; }
-var HOW = { fn: Plot.USUAL.fn, two: Object.assign({ gcd: approx(gcd), lcm: approx(lcm) }, Plot.USUAL.two) };
+/* НСД(a; b), НСК(a; b) і S(n) — сума цифр: аргументи — окремі вирази. На час розбору на їхньому місці стоїть літера ω з номером. */
+var CALL = { 'НСД': ['gcd', 2], 'НСК': ['lcm', 2], S: ['digits', 1] }, CALL_AT = /(?:\\text\{(НСД|НСК)\}|(S))\s*(?=\()/;
+function approx(act) {
+  return function (a, b) {
+    var v = Number.isInteger(a) && (b === undefined || Number.isInteger(b)) ? act(BigInt(a), BigInt(b || 0)) : null;
+    return v === null ? NaN : Number(v);
+  };
+}
+var HOW = { fn: Object.assign({ digits: approx(digits) }, Plot.USUAL.fn), two: Object.assign({ gcd: approx(gcd), lcm: approx(lcm) }, Plot.USUAL.two) };
 /** Де закривається дужка, відкрита на місці i. */
 function shut(s, i) { for (var k = i, d = 0; k < s.length; k++) { d += s[k] === '(' ? 1 : s[k] === ')' ? -1 : 0; if (!d) return k; } return -1; }
 function graft(t, nodes) {
@@ -148,11 +158,11 @@ function graft(t, nodes) {
 /** Вираз із формули: { tree, vars, f }; f — null, коли не прочитати. */
 function read(tex) {
   var nodes = {}, names = [], s = tex;
-  for (var m, k = 0; (m = PAIR_AT.exec(s)); k++) {
-    var from = m.index + m[0].length, to = shut(s, from), two = split(s.slice(from + 1, to), ';').map(read);
-    if (to < 0 || two.length !== 2 || two.some(function (e) { return !e.f; })) return { f: null };
-    nodes['ω' + k] = { op: PAIR[m[1]], a: two[0].tree, b: two[1].tree };
-    names = names.concat(two[0].vars, two[1].vars);
+  for (var m, k = 0; (m = CALL_AT.exec(s)); k++) {
+    var from = m.index + m[0].length, to = shut(s, from), args = split(s.slice(from + 1, to), ';').map(read), how = CALL[m[1] || m[2]];
+    if (to < 0 || args.length !== how[1] || args.some(function (e) { return !e.f; })) return { f: null };
+    nodes['ω' + k] = args[1] ? { op: how[0], a: args[0].tree, b: args[1].tree } : { op: 'fn', v: how[0], a: args[0].tree };
+    names = args.reduce(function (l, e) { return l.concat(e.vars); }, names);
     s = s.slice(0, m.index) + '(ω_' + k + ')' + s.slice(to + 1);
   }
   var e = Plot.expr(Plot.plainTex(byDigits(s).replace(/_([0-9a-z])/gi, '_{$1}')));      // у TeX номер без дужок — один знак
@@ -198,7 +208,6 @@ var HOLDS = {
 };
 /** Різниця точними дробами; null — точно не виходить. */
 function exactDiff(f, env) {
-  if (!Object.keys(env).every(function (k) { return Array.isArray(env[k]); })) return null;
   var a = exact(f.a.tree, env), b = a && exact(f.b.tree, env);
   return b && Number(a[0] * b[1] - b[0] * a[1]);
 }
@@ -237,7 +246,7 @@ function sample(names, small) {
 }
 /** Чи завжди так: на багатьох випадкових числах, що справджують умови only. null — не порахувати. */
 function always(f, only) {
-  var names = vars(f), small = inPower(f.a.tree).concat(inPower(f.b.tree)), seen = 0, enough = PAIR_AT.test(f.src) ? 300 : 12;      // хибне про НСД часто справджується випадково
+  var names = vars(f), small = inPower(f.a.tree).concat(inPower(f.b.tree)), seen = 0, enough = CALL_AT.test(f.src) ? 300 : 12;      // хибне про НСД часто справджується випадково
   if (!names.length) return holds(f, {});
   for (var i = 0; i < 400 && seen < enough; i++) {
     var env = sample(names, small);
@@ -302,7 +311,7 @@ var TOOLS = {
   every: function (a, b, fn) { for (var n = BigInt(a); n <= BigInt(b); n++) if (!fn(n)) return false; return true; },
   count: function (a, b, fn) { var k = 0; for (var n = BigInt(a); n <= BigInt(b); n++) if (fn(n)) k++; return k; },
   same: function (a, b) { return always({ a: Plot.expr(a), b: Plot.expr(b), op: '=' }, []); },
-  near: function (a, b) { return close(a, b, 1e-9); }, gcd: gcd, lcm: lcm, square: function (n) { return root(BigInt(n)) !== null; }, Math: Math,
+  near: function (a, b) { return close(a, b, 1e-9); }, gcd: gcd, lcm: lcm, digits: digits, square: function (n) { return root(BigInt(n)) !== null; }, Math: Math,
   min: function (src, at, v) { return extreme(src, at, v, 1); }, max: function (src, at, v) { return extreme(src, at, v, -1); }
 };
 /** Чи справді найменше (найбільше) значення виразу — v, і саме при x = at. */

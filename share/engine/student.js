@@ -44,6 +44,7 @@
     ['pen', '✎', 'Олівець'],
     ['eraser', '◻', 'Гумка — стирає лише ваше'],
     ['text', 'T', 'Текст'],
+    ['ask', '?', 'Питання чи нотатка під будь-яким шматочком дошки'],
     ['shape:rect', '▭', 'Прямокутник'],
     ['shape:circle', '◯', 'Коло'],
     ['shape:tri-right', '◺', 'Прямокутний трикутник'],
@@ -129,6 +130,8 @@
     '.sb-tools{position:absolute;left:12px;top:50%;transform:translateY(-50%);background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(23,22,58,.13);padding:6px;display:flex;flex-direction:column;gap:3px;z-index:3;max-height:calc(100% - 24px);overflow-y:auto}' +
     '.sb-tl{width:40px;height:40px;border:0;background:none;border-radius:11px;cursor:pointer;font-size:17px;line-height:1;color:#3D3B63;display:flex;align-items:center;justify-content:center}' +
     '.sb-tl:hover{background:#F1EFFE;color:#3A31B0}.sb-tl.on{background:#4B3FDB;color:#fff}' +
+    '.sb-tl[data-tool="ask"]{background:#F1E9FF;color:#6D28D9;font-weight:800;font-size:20px}.sb-tl[data-tool="ask"].on{background:#6D28D9;color:#fff}' +
+    '.sb-ans{white-space:nowrap;background:#0B8A4F;border-color:#0B8A4F;color:#fff}.sb-ans:hover{background:#08703F;color:#fff}.sb-ans[hidden]{display:none}' +
     '.sb-opts{position:absolute;left:64px;bottom:16px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(23,22,58,.13);padding:8px;display:flex;gap:10px;align-items:center;z-index:3;flex-wrap:wrap;max-width:calc(100% - 180px)}' +
     '.sb-sw{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}.sb-sw.on{border-color:#17163A;box-shadow:0 0 0 2px #fff inset}' +
     '.sb-wd{width:30px;height:26px;border:0;background:none;cursor:pointer;border-radius:8px;display:flex;align-items:center;justify-content:center}.sb-wd.on,.sb-wd:hover{background:#F1EFFE}' +
@@ -234,6 +237,7 @@
           '<div class="sb-head"><div class="sb-ttl">' + say(meta.title || 'Урок') + '</div>' +
           '<div class="sb-sub">' + esc([meta.student, meta.date].filter(Boolean).join(' · ')) + '</div></div>' +
           '<div class="sb-sp">' +
+            '<button class="sb-btn sb-ans" id="sb-ans" hidden></button>' +
             (canWrite
               ? '<button class="sb-btn" id="sb-undo" title="Скасувати (Ctrl+Z)" disabled>↶</button>' +
                 '<button class="sb-btn" id="sb-redo" title="Повернути (Ctrl+Y)" disabled>↷</button>'
@@ -353,9 +357,42 @@
       onViewChange: paintZoom,
       onToolChange: paintTools,
       onTextPlace: placeText,
+      onAsk: function (a) { asks.compose(a); },
       // свій курсор — репетиторові, як у Miro (лише коли він на дошці)
       onCursor: function (w, sid) { if (pres) pres.cursor(w, sid); }
     });
+    /* Питання під шматочком дошки (asks.js). Надіслали чи передумали — у руці
+       знов те, чим писали. Яких відповідей ще не читали, памʼятає цей пристрій. */
+    var ASKED = 'vektor.sb.answers.' + token, handBefore = 'pen';
+    var answersRead = [];
+    try { answersRead = JSON.parse(localStorage.getItem(ASKED) || '[]') || []; } catch (e) { /* як уперше */ }
+    var asks = !window.Asks ? null : window.Asks.layer(engine, {
+      me: 'student',
+      seen: {
+        has: function (k) { return answersRead.indexOf(k) >= 0; },
+        add: function (k) {
+          answersRead = answersRead.concat(k).slice(-300);
+          try { localStorage.setItem(ASKED, JSON.stringify(answersRead)); } catch (e) {}
+          paintAnswers();
+        }
+      },
+      onClose: function () { engine.setTool(handBefore); }
+    });
+    /** «Відповідь · 1» у шапці: репетитор відповів, а учень ще не читав. */
+    function paintAnswers() {
+      var b = el('sb-ans'), list = asks ? asks.answers(visible()) : [];
+      b.hidden = !list.length;
+      b.textContent = (list.length === 1 ? 'Відповідь' : 'Відповіді') + ' · ' + list.length;
+      return list;
+    }
+    el('sb-ans').onclick = function () {
+      var next = paintAnswers()[0];
+      if (!next) return;
+      if (engine.slide.id !== next.sl) go(visible().indexOf(slideById(next.sl)), false);
+      var a = findItem(board, next.sl, next.id).a;
+      engine.showBounds({ x1: a[0] - 150, y1: a[1] - 100, x2: a[2] + 150, y2: a[3] + 250 }, 1);
+      asks.show(next.id);
+    };
     var pres = null;                 // хто ще на дошці — див. startPresence
     engine.color = COLORS[0];
     engine.width = WIDTHS[0];
@@ -400,6 +437,7 @@
 
     function paintRail() {
       var list = visible();
+      paintAnswers();
       var html = '', lastKind = null;
       list.forEach(function (s, i) {
         var kind = s.kind === 'hw' ? 'hw' : 'lesson';
@@ -482,6 +520,11 @@
         var b = e.target.closest('[data-tool]');
         if (!b) return;
         var t = b.getAttribute('data-tool');
+        if (t === 'ask') {
+          if (!asks) return;
+          if (engine.tool !== 'ask') handBefore = engine.tool === 'shape' ? 'pen' : engine.tool;
+          toast('Торкніться місця або обведіть шматочок');
+        }
         if (t.indexOf('shape:') === 0) engine.setShape(t.slice(6)); else engine.setTool(t);
       });
       el('sb-opts').addEventListener('click', function (e) {
@@ -889,6 +932,7 @@
       } else if (touchedCur) {
         go(idx, true);
       }
+      paintAnswers();                           // відповідь могла прийти й на інший слайд
     }
 
     setInterval(function () {

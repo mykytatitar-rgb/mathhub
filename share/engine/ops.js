@@ -274,6 +274,17 @@
     return false;
   };
 
+  /** Питання учня без відповіді на дошці: [{ sl — слайд, it }] (share/engine/asks.js). */
+  K.asks = function (board) {
+    var out = [];
+    ((board && board.slides) || []).forEach(function (sl) {
+      (sl.items || []).forEach(function (it) {
+        if (it && it.t === 'ask' && it.by === 'student' && !it.re && !it.ok) out.push({ sl: sl.id, it: it });
+      });
+    });
+    return out;
+  };
+
   // час появи обʼєкта — з його номера: it_<час base36><5 випадкових>
   function itemTime(it) {
     var m = it && /_([0-9a-z]{6,})$/.exec(String(it.id || ''));

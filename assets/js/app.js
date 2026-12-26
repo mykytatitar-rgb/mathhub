@@ -42,6 +42,7 @@
       'share/engine/turn.js',
       'share/engine/points.js',
       'share/engine/board.js',
+      'share/engine/asks.js',
       'assets/js/fracviz.js'              // «Дроби» у «Візуалізувати»
     ],
     /* Зміст бази формул: сотні доведень, потрібні лише в самій базі
@@ -616,6 +617,7 @@
       '</div>' +
 
       '<div class="side-foot">' +
+        (V.askSideItem ? V.askSideItem() : '') +
         (V.tgSideItem ? V.tgSideItem() : '') +
         '<button class="nav-item' + (path.indexOf('#/settings') === 0 ? ' is-active' : '') +
         '" data-act="nav" data-arg="#/settings" aria-label="Налаштування" title="Налаштування">' +
@@ -1654,6 +1656,7 @@
   if (V.formulaActions) Object.keys(V.formulaActions).forEach(function (k) { ACTIONS[k] = V.formulaActions[k]; });
   // деталі за графіками фінансів: стовпчик місяця, сектор учня
   if (V.financeActions) Object.keys(V.financeActions).forEach(function (k) { ACTIONS[k] = V.financeActions[k]; });
+  if (V.askActions) Object.assign(ACTIONS, V.askActions);
   // від учнів у Telegram: вікно, де вирішують, що куди опублікувати
   if (V.tgActions) Object.keys(V.tgActions).forEach(function (k) { ACTIONS[k] = V.tgActions[k]; });
   // сторінка учня: «Дошка» вибирає урок у мить дотику
@@ -1883,6 +1886,8 @@
     if (window.GCal && GCal.start) GCal.start();
     // завдання, переслані в Telegram, — у скриньку (кнопка «Telegram» на дошці)
     if (window.TgInbox) TgInbox.start();
+    // питання, які учні лишили на дошках
+    if (window.AskInbox) AskInbox.start();
 
     if (window.Vault && Vault.available()) {
       Vault.persist();

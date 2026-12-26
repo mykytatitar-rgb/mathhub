@@ -487,6 +487,8 @@
     engine.applyCursor();
     watchPubTip(canvas, engine);
     setTimeout(stLogUpdate, 0);              // лічильник на кнопці «Учень»
+    cur.asks = window.Asks && canvas.parentElement ? Asks.layer(engine, { me: 'tutor' }) : null;      // питання учня: позначки поверх дошки
+    setTimeout(askGoal, 0);
 
     /* Знімок стану, з яким дошку відкрили. Найгірше — коли за урок усе
        зникло; тоді ця точка й буде тим, до чого повертатись. */
@@ -2538,7 +2540,8 @@
     kind = kind || (copyFrom ? S.slideKind(copyFrom) : curKind());
     var s = S.newSlide('', kind);
     if (copyFrom) {
-      s.items = JSON.parse(JSON.stringify(copyFrom.items || []));
+      // питання учня в копії було б ще одним питанням
+      s.items = JSON.parse(JSON.stringify(copyFrom.items || [])).filter(function (it) { return it.t !== 'ask'; });
       s.bg = copyFrom.bg;
       s.hidden = copyFrom.hidden ? 1 : 0;
       s.title = (copyFrom.title || 'Слайд') + ' — копія';
@@ -7071,6 +7074,7 @@
   function stLogWhat(e) {
     if (e.kind === 'photo') return 'Фото';
     if (e.kind === 'text') return 'Текст «' + (e.text || '…') + '»';
+    if (e.kind === 'ask') return 'Питання «' + (e.text || '…') + '»';
     return e.ink ? 'Писав · ' + U.pl(e.n, 'штрих', 'штрихи', 'штрихів')
                  : 'Креслив · ' + U.pl(e.n, 'обʼєкт', 'обʼєкти', 'обʼєктів');
   }
@@ -7079,6 +7083,7 @@
     photo: '<rect x="2.5" y="4.5" width="15" height="11" rx="2"/><circle cx="7" cy="8.5" r="1.5"/><path d="M17.5 13l-4-4-6 6.5"/>',
     text: '<path d="M4 5h12M10 5v11M7.5 16h5"/>',
     draw: '<path d="M3 15c3-1 4-7 7-7s2 6 7 3"/>',
+    ask: '<path d="M7 7.5a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M10 15.6v.1"/>',
     visit: '<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.3"/>'
   };
 
@@ -7224,6 +7229,23 @@
       stShow({ x1: p.view[0], y1: p.view[1], x2: p.view[2], y2: p.view[3] });
       cur.engine.showSpot(p.view, { label: peerName(), color: PEER_COLOR });
     }
+    updateZoom();
+  }
+
+  /** Прийшли з «Питання» (views-asks.js) — показати саме це, з місцем навколо й відкритою карткою. */
+  function askGoal() {
+    var g = V.askGoal;
+    if (!cur || !cur.asks || !g || g.board !== cur.lessonId) return;
+    V.askGoal = null;
+    askShow(g.id);
+  }
+  function askShow(id) {
+    var q = null;
+    cur.board.slides.forEach(function (s, i) { (s.items || []).forEach(function (it) { if (it.id === id) q = { i: i, a: it.a }; }); });
+    if (!q) return;
+    if (q.i !== cur.index) selectSlide(q.i);
+    stShow({ x1: q.a[0] - 150, y1: q.a[1] - 100, x2: q.a[2] + 150, y2: q.a[3] + 250 });
+    cur.asks.show(id);
     updateZoom();
   }
 

@@ -2347,7 +2347,8 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .tg-err { color: var(--red); margin-bottom: 10px; }
 
 /* Від учнів у Telegram (views-tg.js) */
-.nav-item--tg { color: var(--brand-600); }
+.nav-item--tg, .nav-item--ask { color: var(--brand-600); }
+.ask-who { font-size: 18px; font-weight: 800; }
 .tg-who { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
   background: var(--brand-50); color: var(--brand-600); }
 .tg-dash .tg-who { width: 32px; height: 32px; }

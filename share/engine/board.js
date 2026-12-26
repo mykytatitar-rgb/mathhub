@@ -954,6 +954,7 @@
   /** Чи потрапляє точка (світові координати) в об'єкт. */
   function hitItem(it, x, y, tol) {
     var i, b;
+    if (it.t === 'ask') return false;                      // питання — позначка поверх дошки (asks.js), під ним усе доступне
     if (it.t === 'q') return it.o && it.r > 0 ? arcHit(it, x, y, tol) : false;
     if (it.t === 'd') return lineDist(it, x, y) <= tol + (it.w || 2) / 2;
     if (it.t === 'p') {
@@ -2915,6 +2916,7 @@
   }
 
   function drawItemBody(ctx, it, scale) {
+    if (it.t === 'ask') return;
     ctx.strokeStyle = it.c || '#0D2149';
     ctx.fillStyle = it.c || '#0D2149';
     ctx.lineWidth = lineW(it, it.w || 3, scale);
@@ -4286,7 +4288,7 @@
   Board.prototype.selectAll = function () {
     if (this.readOnly) return;
     this.setTool('select');
-    this.setSelection(this.items().slice());
+    this.setSelection(this.items().filter(function (it) { return it.t !== 'ask'; }));
     this.render();
   };
 
@@ -4587,10 +4589,10 @@
       var mine = (sl.items || []).filter(function (it) { return it && it.by === 'student'; });
       var draws = [], oldDraw = [];
       mine.forEach(function (it) {
-        var kind = it.t === 'i' ? 'photo' : it.t === 'x' ? 'text' : 'draw';
+        var kind = { i: 'photo', x: 'text', ask: 'ask' }[it.t] || 'draw';
         if (kind !== 'draw') {
           var e = entry(sl, si, kind, [it]);
-          if (kind === 'text') e.text = textStart(it.v);
+          if (it.v) e.text = textStart(it.v);
           (it.pubAt > 0 ? timed : old).push(e);
         } else if (it.pubAt > 0) draws.push(it);
         else oldDraw.push(it);
@@ -5328,7 +5330,7 @@
     var y1 = Math.min(r.y0, r.y1), y2 = Math.max(r.y0, r.y1);
     var self = this;
     return this.items().filter(function (it) {
-      if (!self.editable(it)) return false;
+      if (it.t === 'ask' || !self.editable(it)) return false;
       var b = itemBounds(it);
       return b && b.x1 <= x2 && b.x2 >= x1 && b.y1 <= y2 && b.y2 >= y1;
     });
@@ -5425,13 +5427,14 @@
       return;
     }
 
-    var fingerPans = kind === 'touch' && this._penSeen && this.tool !== 'select' && this.tool !== 'text';
+    var fingerPans = kind === 'touch' && this._penSeen && ['select', 'text', 'ask'].indexOf(this.tool) < 0;
     if (e.button === 1 || e.button === 2 || this.tool === 'hand' || this.spaceDown || fingerPans) {
       this._pan = { sx: p.x, sy: p.y, camx: this.cam.x, camy: this.cam.y, touch: kind === 'touch' };
       this.canvas.style.cursor = 'grabbing';
       return;
     }
     if (this.readOnly) return;
+    if (this.tool === 'ask') { this.band = { x0: w.x, y0: w.y, x1: w.x, y1: w.y, ask: 1 }; return; }
 
     /* Кладемо не в мить натискання, а коли відпустили: пальцем набір
        спершу підводять до місця, а другий палець перетворює жест на масштаб. */
@@ -6535,6 +6538,7 @@
 
   Board.prototype._bandTo = function (w) {
     this.band.x1 = w.x; this.band.y1 = w.y;
+    if (this.band.ask) { this.render(); return; }
     var found = this._itemsInRect(this.band);
     this.selection = this.band.add
       ? this.selection.filter(function (x) { return found.indexOf(x) < 0; }).concat(found)
@@ -6878,6 +6882,7 @@
       return;
     }
 
+    if (this.band && this.band.ask) { this._askUp(e.type === 'pointercancel'); return; }
     if (this.band) {
       this.band = null;
       if (this.opts.onSelect) this.opts.onSelect(this.selection);
@@ -7161,6 +7166,39 @@
     this.rememberInitialView();
     this.changed();
     return it;
+  };
+
+  /* ---------- Питання учня (показує asks.js) ---------- */
+
+  /** Обвели шматочок інструментом «Питання»; рука зрушила менш як на 8 px — це дотик у точку. */
+  Board.prototype._askUp = function (dropped) {
+    var r = this.band, tap = Math.hypot(r.x1 - r.x0, r.y1 - r.y0) * this.scale < 8;
+    this.band = null;
+    this.render();
+    if (dropped || !this.opts.onAsk) return;
+    this.opts.onAsk((tap ? [r.x0, r.y0, r.x0, r.y0]
+      : [Math.min(r.x0, r.x1), Math.min(r.y0, r.y1), Math.max(r.x0, r.x1), Math.max(r.y0, r.y1)]).map(round));
+  };
+
+  Board.prototype.addAsk = function (a, v) {
+    var it = ided({ t: 'ask', a: a, v: v });
+    this._asksDo(function (items) { return items.concat(it); });
+    return it;
+  };
+
+  Board.prototype.editAsk = function (id, p) {
+    this._asksDo(function (items) { items.forEach(function (it) { if (it.id === id) Object.assign(it, p); }); return items; });
+  };
+
+  Board.prototype.removeAsk = function (id) {
+    this._asksDo(function (items) { return items.filter(function (it) { return it.id !== id; }); });
+  };
+
+  Board.prototype._asksDo = function (change) {
+    if (this.readOnly || !this.slide) return;
+    this.snapshot();
+    this.slide.items = change(this.slide.items);
+    this.changed();
   };
 
   /**
@@ -8247,6 +8285,7 @@
     this._overDrawn = this._draw();
     this._placePeers();
     this._placeSpot();
+    if (this.opts.onFrame) this.opts.onFrame();
     this._placeMedia();
     this._inkSoon();
   };

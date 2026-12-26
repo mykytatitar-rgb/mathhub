@@ -66,7 +66,7 @@
        16.12: заходили через перелік «останніх дошок», де зверху стояв урок
        11.09, з якого дошку почали, і шапка була про нього. Який урок
        «зараз», вирішує дотик (V.studentActions), а тут — лише чи є що відкрити. */
-    var canBoard = !!S.lessonNow(id);
+    var canBoard = !!S.lessonNow(id), asks = V.asksOf ? V.asksOf(id) : 0;
 
     var counts = {
       lessons: stat.total,
@@ -114,7 +114,7 @@
         (canBoard ? '<button class="quick quick--board" data-act="student-board" data-arg="' + id + '">' +
           '<div class="quick__icon">' + icon('board', 24) + '</div>' +
           '<div style="min-width:0"><div class="quick__title">Дошка</div>' +
-          '<div class="small truncate">одна на всі уроки</div></div>' +
+          '<div class="small truncate">' + (asks ? U.pl(asks, 'питання', 'питання', 'питань') + ' від учня' : 'одна на всі уроки') + '</div></div>' +
           '<span class="quick__arrow">' + icon('chevronR', 22) + '</span></button>' : '') +
         /* Окремої картки «Домашка» тут немає навмисно: завдання живуть в уроках,
            тому те, що чекає на перевірку, показуємо просто в картці уроку. */

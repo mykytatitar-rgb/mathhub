@@ -392,6 +392,8 @@
     });
   }
 
+  V.boardImages = cabinetImageSource;      // картинки дошки поза самою дошкою (lessonink.js)
+
   /* Коли учень це опублікував: навели мишку на учнівське — підказка
      «Учень · сьогодні 14:32». Лише тут, у кабінеті: учень її не бачить.
      На дотику мишки немає — там той самий підпис у панелі виділеного. */
@@ -4249,10 +4251,14 @@
   /** Прочитати рукопис виділеного (функція board-latex): зміст блоками. Помилка — код у message. */
   function recognize(sel) {
     // картинка виділеного — те, що бачить розпізнавач
-    var image = Board.renderToCanvas({ items: sel }, 1000).toDataURL('image/png').split(',')[1];
+    return V.readBoard({ image: Board.renderToCanvas({ items: sel }, 1000).toDataURL('image/png').split(',')[1] });
+  }
+
+  /** Запит до розпізнавача (server/src/latex.ts): відповідь — розібраний JSON, помилка — код у message. */
+  V.readBoard = function (ask) {
     return Cloud.request('/functions/v1/board-latex', {
       method: 'POST',
-      body: JSON.stringify({ image: image })
+      body: JSON.stringify(ask)
     }).then(function (res) {
       if (res.ok) return res.json();
       return res.json().catch(function () { return {}; }).then(function (j) {
@@ -4262,8 +4268,9 @@
         throw er;
       });
     }, function () { throw new Error(navigator.onLine === false ? 'net' : 'unreachable'); });
-  }
+  };
 
+  V.readFailed = recognizeFailed;
   function recognizeFailed(err) {
     var code = err && err.message;
     if (code === 'moved') return;       // перейшли на інший слайд — мовчки нічого не кладемо

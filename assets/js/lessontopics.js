@@ -5,15 +5,16 @@
    тема стає на карті учня «Вивчаємо». Окремого поля для цього немає навмисно:
    текст і карта не можуть розійтися.
 
-   Пропонуємо за чергою: теми задач, які поклали на дошку цього уроку
-   (l.hint); те, що з учнем уже вивчають; далі — за програмою його класу.
+   Пропонуємо за чергою: прочитане з дошки цього уроку (l.guess — ставить
+   T.guess, lessonink.js); теми задач, які на неї поклали (l.hint); те, що з
+   учнем уже вивчають; далі — за програмою його класу.
 
    Перевірки: tools/topics-test.js. */
 
 (function () {
   'use strict';
 
-  var U = window.U, S = window.S, C = window.C, V = window.V, MAP = window.MATH_MAP;
+  var U = window.U, S = window.S, C = window.C, V = window.V, MAP = window.MATH_MAP, I = window.LessonInk;
   var icon = window.icon;
   var T = {};
   var SEP = ' · ', TRIAL = 'Пробний урок', RECENT_DAYS = 7;
@@ -85,7 +86,7 @@
       out.push({ id: id, name: byId[id].name });
     }
     if (!l.price && !has.length) out.push({ id: TRIAL, name: TRIAL });
-    (l.hint || []).forEach(add);
+    (l.guess || []).concat(l.hint || []).forEach(add);
     T.learning(st.id).forEach(add);
     // програма — від місця, де зупинились: спершу те, що після останньої початої теми
     var plan = program(st.grade), last = -1;
@@ -115,6 +116,29 @@
       .filter(function (t) { return t.r < 2; }), function (t) { return t.r; }).slice(0, max);
   };
 
+  /* ---------- Не памʼятаю: прочитати з дошки ---------- */
+
+  /** На уроці писали на дошці, і її ще не читали. */
+  T.canGuess = function (l) { return !l.guess && Cloud.signedIn() && I.drawn(l).length > 0; };
+
+  /** Прочитати дошки цих уроків по черзі; що знайшли — стає першим серед варіантів. */
+  T.guess = function (ids) {
+    return ids.reduce(function (before, id) {
+      return before.then(function () {
+        var l = S.get('lessons', id);
+        if (l.guess) return;                       // минулого разу зірвалось на наступному
+        return I.picture(l).then(function (cv) { return I.guess(l, cv); }).then(function (found) {
+          S.update('lessons', id, { guess: found });
+          repaint(id);
+        });
+      });
+    }, Promise.resolve());
+  };
+
+  function guessButton(ids) {
+    return ids.length ? '<button type="button" class="btn btn--soft btn--sm" data-act="topic-guess" data-arg="' + ids.join(',') + '">' + icon('board', 15) + '<span>Прочитати з дошки</span></button>' : '';
+  }
+
   /* ---------- На екрані ---------- */
 
   function chip(l, t, on) {
@@ -142,7 +166,8 @@
       return l.status === 'done' && !l.topic && l.date >= from && S.get('students', l.studentId);
     }), function (l) { return l.date; }, true).slice(0, 4);
     if (!list.length) return '';
-    return '<div class="card"><div class="card-head"><h2 class="card-title">Що проходили?</h2></div>' + list.map(function (l) {
+    return '<div class="card"><div class="card-head"><h2 class="card-title">Що проходили?</h2><span class="spacer"></span>' +
+      guessButton(list.filter(T.canGuess).map(function (l) { return l.id; })) + '</div>' + list.map(function (l) {
       var st = S.get('students', l.studentId);
       return '<div class="topic-line"><div class="row" style="gap:10px">' + C.avatar(st, 32) + '<b>' + U.esc(st.name) + '</b><span>' + U.fmtDateTime(l.date) + '</span></div>' + T.block(l, 3) + '</div>';
     }).join('') + '</div>';
@@ -160,8 +185,8 @@
     var now = T.learning(st.id);
     C.modal({
       title: 'Що проходили?', sub: st.name + ' · ' + U.fmtDateTime(l.date),
-      body: (l.topic ? '<div class="topic-row mb-2">' + chosen(l) + '</div>' : '') +
-        '<div class="topic-row" data-topic-found>' + found('') + '</div>' +
+      body: '<div data-topic-ink></div>' + (l.topic ? '<div class="topic-row mb-2">' + chosen(l) + '</div>' : '') +
+        '<div class="topic-row" data-topic-found>' + found('') + '</div>' + (T.canGuess(l) ? '<div class="mt-2">' + guessButton([l.id]) + '</div>' : '') +
         '<input class="input mt-2" type="search" data-topic-q placeholder="Інша тема — почніть писати" aria-label="Пошук теми">' +
         (now.length ? '<div class="field__label mt-2">Що вже знає</div><div class="topic-row">' + now.map(function (id) {
           return '<button type="button" class="chip" data-topic-known="' + id + '">' + U.esc(byId[id].name) + '</button>';
@@ -169,6 +194,10 @@
       buttons: [{ label: 'Готово', kind: 'btn--primary', act: 'ok', icon: 'check' }],
       onMount: function (root, close) {
         var q = root.querySelector('[data-topic-q]'), box = root.querySelector('[data-topic-found]');
+        I.picture(l).then(function (cv) {             // написане на цьому уроці — щоб згадати з одного погляду
+          if (cv) root.querySelector('[data-topic-ink]').innerHTML = '<img class="topic-ink" alt="Дошка цього уроку" src="' + cv.toDataURL('image/png') + '">';
+        });
+        U.onClick(root, '[data-act="topic-guess"]', function (el) { reading(el).then(function () { box.innerHTML = found(q.value.trim()); }); });
         q.addEventListener('input', function () { box.innerHTML = found(q.value.trim()); });
         q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && q.value.trim()) box.querySelector('[data-act]').click(); });
         U.onClick(root, '[data-act="topic-put"]', function () { setTimeout(close, 0); });      // тему вписала дія кабінету — вікно своє зробило
@@ -181,6 +210,21 @@
       }
     });
   };
+  /** Кнопка «Прочитати з дошки» працює: пише, що читає, і зникає, коли все прочитано. */
+  function reading(el) {
+    var ids = el.dataset.arg.split(','), label = el.querySelector('span');
+    el.disabled = true;
+    label.textContent = 'Читаю дошку…';
+    return T.guess(ids).then(function () {
+      el.remove();
+      if (!ids.some(function (id) { return S.get('lessons', id).guess.length; })) U.toast('З дошки не зрозуміло, що за тема');
+    }, function (e) {
+      el.disabled = false;
+      label.textContent = 'Прочитати з дошки';
+      V.readFailed(e);
+    });
+  }
+
   /** Урок щойно відмітили: теми ще немає — спитати. */
   T.after = function (lessonId) {
     if (!S.get('lessons', lessonId).topic) T.ask(lessonId);
@@ -193,7 +237,8 @@
       if (document.querySelector('#modal-root .modal')) App.refresh();     // за вікном — список, де тема теж видна
       repaint(id);
     },
-    'topic-ask': function (id) { T.ask(id); }
+    'topic-ask': function (id) { T.ask(id); },
+    'topic-guess': function (arg, el) { if (!el.closest('.modal')) reading(el); }        // у вікні — своя кнопка, з переліком під нею
   };
 
   window.LessonTopics = T;

@@ -75,6 +75,7 @@ function make(doc) {
     set textContent(s) { this.kids = [String(s)]; if (this.tag === 'textarea') this.value = String(s); },
     get innerHTML() { return this.kids.map(markup).join(''); },
     set innerHTML(s) { if (doc.activeElement !== this && this.contains(doc.activeElement)) doc.activeElement = doc.body; parse(this, s); },
+    remove: function () { var k = this.parentNode.kids; k.splice(k.indexOf(this), 1); this.parentNode = null; },
     all: function (test, out) {
       out = out || [];
       this.kids.forEach(function (k) { if (typeof k === 'string') return; if (test(k)) out.push(k); k.all(test, out); });

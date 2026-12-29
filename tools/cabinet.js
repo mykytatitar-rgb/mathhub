@@ -239,6 +239,28 @@ function world() {
   /* Частина екрана зі справжнім деревом: у ній можна друкувати й натискати (minidom.js). */
   w.live = function (sel) { return (w.parts[sel] = real.el()); };
   w.focused = function () { return real.activeElement; };
+  /* Вікна кабінету — не на екран, а в w.shown; w.form() відкриває останнє:
+     поля в ньому справжні, save() — кнопка «Зберегти» (false — не пустила). */
+  w.forms = function () {
+    w.shown = [];
+    w.refreshed = 0;
+    ctx.App = { refresh: function () { w.refreshed++; }, go: function () {} };
+    ctx.C.modal = function (o) { w.shown.push(o); };
+    w.form = function () {
+      var o = w.shown[w.shown.length - 1], root = w.live('[data-form]');
+      root.innerHTML = o.body;
+      if (o.onMount) o.onMount(root);
+      return {
+        root: root,
+        get: function (name) { return String(root.querySelector('[name="' + name + '"]').value); },
+        type: function (name, v) { minidom.type(root.querySelector('[name="' + name + '"]'), String(v)); },
+        text: function (sel) { return root.querySelector(sel).textContent.replace(/\u00a0/g, ' '); },
+        shows: function (sel) { var e = root.querySelector(sel); return !!e && !e.hidden; },
+        press: function (sel) { minidom.click(root.querySelector(sel)); },
+        save: function () { return o.buttons.filter(function (b) { return b.act === 'save'; })[0].onClick(root); }
+      };
+    };
+  };
   /* Клавіша на сторінці: code — яка саме на клавіатурі, key — що вона друкує в цій розкладці. */
   w.key = function (code, key, o) {
     var e = Object.assign({ code: code, key: key, target: real.body, preventDefault: function () {} }, o);

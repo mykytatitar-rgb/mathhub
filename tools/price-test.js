@@ -13,29 +13,11 @@ var same = cab.same, ok = cab.ok, scenario = cab.scenario;
 function world() {
   var w = cab.world(), db = w.S.db();
   db.students.length = db.payments.length = db.lessons.length = 0;
-  w.shown = [];
-  w.refreshed = 0;
-  w.screen.App = { refresh: function () { w.refreshed++; }, go: function () {} };
-  w.screen.C.modal = function (o) { w.shown.push(o); };
+  w.forms();
   w.preply = function (o) { return add(w, Object.assign({ channel: 'preply', gross: 60, price: 46.8, duration: 50, currency: 'USD' }, o)); };
   w.buki = function (o) { return add(w, Object.assign({ channel: 'buki', price: 1000, duration: 50, currency: 'UAH' }, o)); };
   w.les = function (st, date, min, price, status) {
     return w.S.add('lessons', { studentId: st.id, date: date + 'T10:00', duration: min, price: price, currency: st.currency, status: status || 'planned' });
-  };
-  /* Відкрити останнє вікно: поля в ньому справжні, save() — кнопка «Зберегти». */
-  w.form = function () {
-    var o = w.shown[w.shown.length - 1], root = w.live('[data-form]');
-    root.innerHTML = o.body;
-    if (o.onMount) o.onMount(root);
-    return {
-      root: root,
-      get: function (name) { return String(root.querySelector('[name="' + name + '"]').value); },
-      type: function (name, v) { D.type(root.querySelector('[name="' + name + '"]'), String(v)); },
-      text: function (sel) { return root.querySelector(sel).textContent.replace(/\u00a0/g, ' '); },
-      shows: function (sel) { var e = root.querySelector(sel); return !!e && !e.hidden; },
-      press: function (sel) { D.click(root.querySelector(sel)); },
-      save: function () { o.buttons.filter(function (b) { return b.act === 'save'; })[0].onClick(root); }
-    };
   };
   w.price = function (l) { return w.S.get('lessons', l.id).price; };
   return w;

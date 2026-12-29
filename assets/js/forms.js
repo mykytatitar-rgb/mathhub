@@ -73,6 +73,82 @@
     };
   }
 
+  /* Постійний розклад учня. Натиск на день додає урок, хрестик біля часу його
+     прибирає; видно лише дні, де уроки є. Набране лежить у прихованому полі
+     schedule — разом з рештою форми, тож вікно бачить і незбережений розклад. */
+  function slotDays() {
+    return [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+      return '<button type="button" class="chip" data-add-slot="' + d + '" title="Додати урок">' +
+        icon('plus', 15) + U.DAYS_SHORT[d % 7] + '</button>';
+    }).join('');
+  }
+
+  function bySlot(a, b) { return a.day - b.day || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0); }
+
+  /** Час нового уроку: як в інші дні, а коли цього дня всі вже є — за годину після останнього. */
+  function nextTime(slots, day) {
+    var own = slots.filter(function (s) { return s.day === day; }).map(function (s) { return s.time; }).sort();
+    var other = slots.map(function (s) { return s.time; }).sort().filter(function (t) { return t && own.indexOf(t) < 0; })[0];
+    if (other) return other;
+    var last = own.pop();
+    return last ? ('0' + Math.min(23, +last.slice(0, 2) + 1)).slice(-2) + last.slice(2) : '16:00';
+  }
+
+  function bindSlots(root) {
+    var box = root.querySelector('[data-slots]'), field = root.querySelector('[name="schedule"]');
+    var slots = JSON.parse(field.value);
+
+    function row(s, i) {
+      var day = U.DAYS_SHORT[s.day % 7];
+      return (i && slots[i - 1].day === s.day ? '' : (i ? '</div>' : '') + '<div class="wk-day"><b>' + day + '</b>') +
+        '<span class="wk-time"><input class="input" type="time" data-slot="' + i + '" value="' + U.esc(s.time) + '" aria-label="Час, ' + day + '">' +
+        '<button type="button" data-drop-slot="' + i + '" title="Прибрати ' + day + ' ' + U.esc(s.time) + '">' + icon('x', 16) + '</button></span>';
+    }
+    function draw() {
+      slots.sort(bySlot);
+      box.innerHTML = slots.map(row).join('') + (slots.length ? '</div>' : '');
+    }
+    function changed() {
+      draw();
+      field.value = JSON.stringify(slots);
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    box.addEventListener('input', function (e) {
+      slots[e.target.dataset.slot].time = e.target.value;
+      field.value = JSON.stringify(slots);
+    });
+    U.onClick(root, '[data-add-slot]', function (btn) {
+      var day = +btn.dataset.addSlot, s = { day: day, time: nextTime(slots, day) };
+      slots.push(s);
+      changed();
+      box.querySelector('[data-slot="' + slots.indexOf(s) + '"]').focus();
+    });
+    U.onClick(root, '[data-drop-slot]', function (btn) {
+      slots.splice(btn.dataset.dropSlot, 1);
+      changed();
+    });
+    draw();
+  }
+
+  /** Розклад із форми: за днем і часом, той самий час двічі — один урок. */
+  function readSlots(json) {
+    var seen = {};
+    return JSON.parse(json).filter(function (s) {
+      var k = s.day + '@' + s.time;
+      return !seen[k] && (seen[k] = 1);
+    }).sort(bySlot);
+  }
+
+  /** Стертий чи недописаний час: мовчки викинути — прибрати й уроки. Тож не пускаємо. */
+  function blankSlot(root, schedule) {
+    var blank = schedule.filter(function (s) { return !s.time; })[0];
+    if (!blank) return false;
+    U.toast(U.DAYS_SHORT[blank.day % 7] + ': впишіть час або приберіть урок хрестиком', 'err');
+    U.$$('[data-slot]', root).filter(function (el) { return !el.value; })[0].focus();
+    return true;
+  }
+
   F.student = function (id) {
     var st = id ? S.get('students', id) : null;
     var isNew = !st;
@@ -83,10 +159,6 @@
       phone: '', parent: '', telegram: '', target: '', meetUrl: '', schedule: []
     };
 
-    // день → усі його часи: уроків в один день буває два й більше
-    var sched = {};
-    (data.schedule || []).forEach(function (s) { (sched[s.day] = sched[s.day] || []).push(s.time); });
-
     /* Якщо колір учня не з нашого набору (старий запис, інша версія програми),
        треба все одно щось виділити. Інакше жоден кружечок не активний —
        і збереження падало на спробі прочитати колір із неіснуючого елемента,
@@ -96,24 +168,6 @@
     var swatches = S.COLORS.map(function (c) {
       return '<button type="button" class="swatch' + (c === activeColor ? ' is-active' : '') +
         '" data-color="' + c + '" style="background:' + c + '"></button>';
-    }).join('');
-
-    /* Кожен день — стовпчик полів часу. «+» під ним додає ще один урок
-       того ж дня; видно його, лише коли всі поля дня вже заповнені, —
-       інакше сім плюсів під порожніми днями були б просто шумом. */
-    function slotInput(d, t) {
-      return '<input class="input" type="time" data-day="' + d + '" value="' + U.esc(t || '') + '">';
-    }
-    var days = [1, 2, 3, 4, 5, 6, 7].map(function (d) {
-      var label = U.DAYS_SHORT[d % 7];
-      var times = (sched[d] || []).slice().sort();
-      return '<div class="week-day">' +
-        '<div class="week-day__l">' + label + '</div>' +
-        (times.length ? times : ['']).map(function (t) { return slotInput(d, t); }).join('') +
-        '<button type="button" class="week-day__add" data-add-slot="' + d + '"' +
-          (times.length ? '' : ' hidden') +
-          ' title="Ще один урок у ' + U.esc(label) + '" aria-label="Ще один урок цього дня">+</button>' +
-        '</div>';
     }).join('');
 
     var body =
@@ -142,12 +196,10 @@
       '<div class="price-note" data-gross-note hidden></div>' +
       C.field('Колір картки', '<div class="swatches" id="sw">' + swatches + '</div>') +
       '<div class="field"><label class="field__label">Постійний розклад</label>' +
-        // сім полів часу в ряд не влазили в телефон — там вони йдуть у два ряди
-        '<div class="week-slots">' + days + '</div>' +
-        '<div class="field__hint">Залиште порожнім, якщо в цей день уроку немає; ' +
-        'два й більше уроків в один день — «+» під часом. ' +
-        'Уроки за цим розкладом створюються самі — одразу після збереження й далі ' +
-        'на чотири тижні вперед щоразу, коли ви відкриваєте програму.</div>' +
+        '<input type="hidden" name="schedule" value="' + U.esc(JSON.stringify(data.schedule || [])) + '">' +
+        '<div class="wk-days">' + slotDays() + '</div><div data-slots></div>' +
+        '<div class="field__hint">Натисніть день, щоб додати урок. ' +
+        'Уроки створюються самі — на чотири тижні вперед.</div>' +
       '</div>' +
       '<div class="field-row">' +
         C.field('Телефон учня', C.input('phone', data.phone, 'type="tel" autocomplete="tel" placeholder="+380 …"')) +
@@ -208,6 +260,8 @@
           onClick: function (root) {
             var v = C.readForm(root);
             if (!v.name) { U.toast('Вкажіть ім\'я учня', 'err'); return false; }
+            v.schedule = readSlots(v.schedule);
+            if (blankSlot(root, v.schedule)) return false;
             if (!v.goal) v.goal = 'Без конкретної цілі';
             // Preply: вписують ціну на майданчику, а ціна уроку — те, що лишається
             if (v.channel === 'preply' && v.gross > 0) v.price = S.priceFor(v);
@@ -217,17 +271,6 @@
                збереження цілком — не зберігалися ні розклад, ні решта полів. */
             var swatch = root.querySelector('.swatch.is-active') || root.querySelector('.swatch');
             v.color = swatch ? swatch.dataset.color : (data.color || S.COLORS[0]);
-            // той самий час двічі — один урок; порядок — за днем і часом
-            var seenSlot = {};
-            v.schedule = U.$$('[data-day]', root)
-              .filter(function (el) {
-                var k = el.dataset.day + '@' + el.value;
-                if (!el.value || seenSlot[k]) return false;
-                seenSlot[k] = 1;
-                return true;
-              })
-              .map(function (el) { return { day: +el.dataset.day, time: el.value }; })
-              .sort(function (a, b) { return a.day - b.day || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0); });
             var oldSchedule = JSON.stringify((data.schedule || []));
             var newSchedule = JSON.stringify(v.schedule);
 
@@ -298,24 +341,7 @@
           price.channel();
         });
         var price = bindStudentPrice(root, data, isNew);
-
-        // «+» дня видно, коли всі його поля заповнені
-        function paintAdd(day) {
-          var add = root.querySelector('[data-add-slot="' + day + '"]');
-          if (!add) return;
-          add.hidden = U.$$('[data-day="' + day + '"]', root).some(function (el) { return !el.value; });
-        }
-        root.addEventListener('input', function (e) {
-          var d = e.target && e.target.dataset && e.target.dataset.day;
-          if (d) paintAdd(d);
-        });
-        U.onClick(root, '[data-add-slot]', function (btn) {
-          var d = btn.dataset.addSlot;
-          btn.insertAdjacentHTML('beforebegin', slotInput(d, ''));
-          btn.hidden = true;
-          var fresh = btn.previousElementSibling;
-          if (fresh) fresh.focus();
-        });
+        bindSlots(root);
       }
     });
   };

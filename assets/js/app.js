@@ -59,6 +59,8 @@
     beamer: [
       'assets/js/beamer.js',
       'assets/js/sheet.js',
+      'assets/js/spans.js',
+      'assets/js/sheetcheck.js',          // чи сходиться аркуш числами
       'assets/vendor/mathjax/tex-svg-full.js'
     ],
     // тренажер за підручниками: полиця в «Моє» і його сторінки

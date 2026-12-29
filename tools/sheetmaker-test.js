@@ -22,6 +22,8 @@ function desk() {
     if ('draft' in ask) { d.drafts.push(ask); return d.checks instanceof Error ? Promise.reject(d.checks) : Promise.resolve(d.checks || { lines: ask.draft.split('\n') }); }
     d.sent.push(ask); return d.says instanceof Error ? Promise.reject(d.says) : Promise.resolve(d.says);
   };
+  x.SheetCheck = { faults: function (p) { d.looked = p; return d.finds.length ? d.finds.shift() : []; } };
+  d.finds = [];
   d.M = x.SheetMaker; d.B = x.Board;
   d.b.cssW = 1000; d.b.cssH = 700;
   /** Покласти на слайд і виділити. */
@@ -272,7 +274,7 @@ scenario('Прочитане перевіряється вдруге, перш �
   d.checks = { lines: ['виправлено'] };
   d.M.fromSelection();
   return d.w.wait(1).then(function () {
-    same(d.drafts, [{ mode: 'sheet', draft: 'один\n|\nдва' }], 'перевіряти йде сам текст');
+    same(d.drafts, [{ mode: 'sheet', draft: 'один\n|\nдва', faults: [] }], 'перевіряти йде сам текст');
     same(d.sheets().map(function (it) { return it.tx.title; }), ['виправлено'], 'на дошці — перевірене');
     d.b.setSelection([d.b.items()[0]]);
     d.M.fromSelection();
@@ -287,6 +289,26 @@ scenario('Прочитане перевіряється вдруге, перш �
   }).then(function () {
     same(d.sheets().length, 4, 'перевірити не вийшло — прочитане не пропадає');
     ok(d.w.toasts.some(function (t) { return /звірте/.test(t); }), 'і сказано звірити самому');
+  });
+});
+
+scenario('Числа не сходяться — моделі кажемо, що саме; лишилось — кажемо людині', function () {
+  function fault(s) { return { say: s, tell: 'tell ' + s }; }
+  function run(finds) {
+    var d = desk();
+    d.finds = finds;
+    d.pick([pic(0, 0)]);
+    d.M.fromSelection();
+    return d.w.wait(1).then(function () { return [d.drafts.map(function (q) { return q.faults; }), d.w.toasts.filter(function (t) { return /Звірте/.test(t); }), d.sheets().length]; });
+  }
+  return run([[fault('А')], []]).then(function (r) {
+    same(r, [[['tell А']], [], 2], 'виправила з першого разу — тихо');
+    return run([[], [fault('Б')], []]);
+  }).then(function (r) {
+    same(r, [[[], ['tell Б']], [], 2], 'зламала сама — ще одна спроба');
+    return run([[fault('А')], [fault('Б')], [fault('В'), fault('Г')]]);
+  }).then(function (r) {
+    same(r, [[['tell А'], ['tell Б']], ['err: Звірте розвʼязання: В'], 2], 'третьої немає: аркуш на дошці, а де звірити — сказано');
   });
 });
 

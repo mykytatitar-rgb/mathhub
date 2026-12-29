@@ -223,9 +223,11 @@
     return hit.length ? M.free(boxes, Math.max.apply(null, hit.map(function (b) { return b.x2; })) + GAP, y, w, h) : x;
   };
 
+  function sheetsOf(text) { var T = window.Sheet; return T.pack(T.pages(text)); }
+
   /** Зміст → намальовані аркуші однієї висоти: [{ page, meta }]. */
   function draw(text) {
-    var T = window.Sheet, pages = T.pack(T.pages(text));
+    var T = window.Sheet, pages = sheetsOf(text);
     if (!pages.length) throw new Error('empty');
     var h = Math.max.apply(null, pages.map(function (p) { return T.svg(p).h; }));
     return Promise.all(pages.map(function (p) {
@@ -257,16 +259,26 @@
   }
 
   /* Прочитане ще раз іде на перевірку самим текстом: модель розвʼязує задачу
-     наново й виправляє. Окремим запитом — разом вони не вкладались би в час
-     одного. Перевірити не вийшло — беремо прочитане й кажемо звірити. */
-  function read(ask) {
+     наново й виправляє, а ми кажемо, що не сходиться за числами (sheetcheck.js).
+     Окремим запитом — разом вони не вкладались би в час одного. Не зійшлось і
+     після цього — ще одна спроба, далі аркуш лягає, як є, а людині сказано, де
+     звірити. ready — коли набір формул завантажено. */
+  function read(ask, ready) {
     function text(r) { return r.lines.join('\n'); }
-    return V.readBoard(Object.assign({ mode: 'sheet' }, ask)).then(function (r) {
-      return V.readBoard({ mode: 'sheet', draft: text(r) }).then(text, function () {
-        U.toast('Перевірити розвʼязання вдруге не вийшло — звірте відповідь', 'err');
-        return text(r);
+    function settle(t, left) {
+      return ready.then(function () {
+        var bad = window.SheetCheck.faults(sheetsOf(t));
+        if (left < 2 && !(left && bad.length)) {
+          if (bad.length) U.toast('Звірте розвʼязання: ' + bad[0].say, 'err');
+          return t;
+        }
+        return V.readBoard({ mode: 'sheet', draft: t, faults: bad.map(function (f) { return f.tell; }) }).then(function (r) { return settle(text(r), left - 1); }, function () {
+          U.toast('Перевірити розвʼязання вдруге не вийшло — звірте відповідь', 'err');
+          return t;
+        });
       });
-    });
+    }
+    return V.readBoard(Object.assign({ mode: 'sheet' }, ask)).then(function (r) { return settle(text(r), 2); });
   }
 
   /**
@@ -278,11 +290,12 @@
     if (!Cloud.signedIn()) { U.toast('Щоб оформити аркуш, увійдіть у кабінет', 'err'); return false; }
     if (ask.images && ask.images.length > LIMIT) { U.toast('За раз — не більше ' + LIMIT + ' скрінів', 'err'); return false; }
     var e = V.boardEngine(), board = V.boardCurrent().id, view = [e.cam.x, e.cam.y, e.scale].join(), slide = e.slide, key = JSON.stringify(ask);
+    var ready = window.App.need('beamer').then(function () { return window.Beamer.ready(); });
     V.boardBusy(true);
     U.toast(ask.video ? 'Дивлюся ролик і перевіряю розвʼязання — кілька хвилин' : 'Читаю й перевіряю розвʼязання — хвилину-дві');
     return Promise.all([
-      done[key] || read(ask),
-      window.App.need('beamer').then(function () { return window.Beamer.ready(); })
+      done[key] || read(ask, ready),
+      ready
     ]).then(function (r) {
       return draw(r[0]).then(function (sheets) {
         done[key] = r[0];

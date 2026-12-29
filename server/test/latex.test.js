@@ -97,6 +97,11 @@ test('аркуш: друга перевірка — лише текст черн
   assert.equal(parts.length, 1);
   assert.ok(parts[0].text.includes(SHEET));
   assert.match(parts[0].text, /independently/);
+  assert.doesNotMatch(parts[0].text, /numeric check/i, 'суперечностей немає — і не згадуємо');
+  const told = (await ask({ mode: 'sheet', draft: SHEET, faults: ['Sheet 2: a = -1', 5, 'x'.repeat(900), ...Array(20).fill('ще')] }, SHEET)).sent[0].body.contents[0].parts[0].text;
+  assert.match(told, /numeric check[\s\S]*\n- Sheet 2: a = -1\n/i);
+  assert.equal(told.match(/^- (Sheet|x{600}$|ще)/gm).length, 10, 'не більше десяти, кожна — коротка');
+  assert.ok(told.indexOf('numeric check') < told.indexOf('# Модуль'), 'чернетка — останньою');
   assert.equal((await ask({ mode: 'sheet', draft: 'x'.repeat(20001) }, SHEET)).status, 400);
 });
 

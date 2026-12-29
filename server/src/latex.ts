@@ -302,8 +302,9 @@ function parseTopics(text: string, list: string): string[] {
 /* ============================================================
    Режим sheet — розвʼязання аркушем: знімки (images, JPEG) чи уривок
    ролика (video) → { lines: [рядки аркуша] }; потім ті самі рядки ще раз
-   (draft) — модель розвʼязує задачу наново й виправляє чернетку. Види
-   рядків читає й малює assets/js/sheet.js — тут вони лише описані моделі.
+   (draft; faults — що не сходиться за числами) — модель розвʼязує задачу
+   наново й виправляє чернетку. Види рядків читає й малює
+   assets/js/sheet.js — тут вони лише описані моделі.
    ============================================================ */
 
 /* String.raw обовʼязковий: у звичайному рядку «\le» стає «le», а «\frac» — сміттям, і
@@ -378,13 +379,19 @@ const CHECK = `Below is a draft sheet. Solve its problem independently from the 
 
 `;
 
+/** Що кабінет знайшов підстановкою чисел (assets/js/sheetcheck.js) — моделі до відома. */
+function clashes(faults: unknown): string {
+  const list = (Array.isArray(faults) ? faults : []).filter((x) => typeof x === "string" && x).slice(0, 10).map((x) => "- " + x.slice(0, 600));
+  return list.length ? `A numeric check of this draft found contradictions. For each one decide which of the two lines is wrong, and correct it everywhere:\n${list.join("\n")}\n\n` : "";
+}
+
 /** Тіло запиту → що читати; null — нема чого. */
 // deno-lint-ignore no-explicit-any
 function sheetAsk(body: any): Ask | null {
   const images = (Array.isArray(body.images) ? body.images : []).filter((x: unknown) => typeof x === "string" && x).slice(0, 12);
   const note = body.note ? `\nThe tutor asks: ${String(body.note).slice(0, 500)}` : "";
   const v = body.video, draft = String(body.draft || "");
-  if (draft) return draft.length > 20000 ? null : { system: SHEET_SYSTEM, solve: true, images: [], prompt: CHECK + draft };
+  if (draft) return draft.length > 20000 ? null : { system: SHEET_SYSTEM, solve: true, images: [], prompt: CHECK + clashes(body.faults) + "The draft:\n\n" + draft };
   if (v && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(v.url)) {
     const from = Math.max(0, Math.floor(Number(v.from) || 0));
     const to = Math.floor(Number(v.to) || 0);

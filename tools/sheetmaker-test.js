@@ -268,6 +268,16 @@ scenario('Не вийшло: сказано чому, дошка ціла', func
   });
 });
 
+scenario('Дошку закрили, поки читав: повернувся, натиснув — аркуш одразу', function () {
+  var d = desk(), lesson = d.w.lesson(d.w.student('Перший'), '2026-12-13T12:00:00');
+  function press() { d.w.open(lesson); d.b = d.w.V.boardEngine(); return d.M.make({ images: ['той самий'] }, null); }
+  press();
+  d.w.leave();
+  return d.w.wait(1).then(function () { press(); return d.w.wait(1); }).then(function () {
+    same([d.sent.length, d.sheets().length], [1, 2], 'прочитане не пропало й удруге не читалось');
+  });
+});
+
 scenario('Прочитане перевіряється вдруге, перш ніж лягти на дошку', function () {
   var d = desk();
   d.pick([pic(0, 0)]);

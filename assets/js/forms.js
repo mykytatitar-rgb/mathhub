@@ -383,7 +383,7 @@
           '</datalist>') +
       '</div>' +
       C.field('Тема уроку', C.input('topic', data.topic, 'placeholder="Напр. Логарифмічні нерівності" list="topic-list"') +
-        '<datalist id="topic-list">' + S.TOPICS.map(function (t) { return '<option value="' + U.esc(t) + '">'; }).join('') + '</datalist>') +
+        '<datalist id="topic-list">' + MATH_MAP.topics.map(function (t) { return '<option value="' + U.esc(t.name) + '">'; }).join('') + '</datalist>') +
       '<div class="field-row">' +
         C.field('Статус', C.select('status', data.status, Object.keys(S.LESSON_STATUS).map(function (k) {
           return { value: k, label: S.LESSON_STATUS[k].label };
@@ -460,8 +460,10 @@
               var lr = v.currency === 'UAH' ? 0 : S.exactRate({ date: v.date }, v.currency);
               v.rate = lr > 0 ? lr : undefined;
             }
+            var hadTopic = isNew ? '' : ls.topic;
             if (isNew) { S.add('lessons', v); U.toast('Урок додано', 'ok'); }
             else { S.editLesson(id, v); }
+            LessonTopics.mark(v.studentId, hadTopic, v.topic);
             S.refreshPreply();                   // «Проведено» могли поставити й тут
             refresh();
           } }
@@ -580,7 +582,7 @@
       '<div class="row row--wrap" style="gap:6px 10px;color:var(--muted);font-size:13px;font-weight:600">' +
       icon('clock', 15) + U.fmtDateTime(ls.date) + ' · ' + U.fmtRelative(ls.date) +
       '<span class="spacer">' + U.money(ls.price || 0, S.lessonCur(ls)) + '</span></div>' +
-      '<div style="font-size:17px;font-weight:750;margin-top:8px">' + Frac.html(ls.topic || 'Тема не вказана') + '</div>' +
+      LessonTopics.block(ls, 4) +
       (ls.price > 0 && S.channelOf(ls.studentId).id === 'preply'
         ? C.preplySum(S.preplyLesson(ls), S.lessonCur(ls), ls.duration || 60) : '') +
       (ls.status === 'cancelled' || ls.status === 'missed'
@@ -652,6 +654,7 @@
                 S.completeLesson(id, true);
                 U.toast('Проведено й оплачено · ' + U.money(ls.price || 0, S.lessonCur(ls)), 'ok');
                 refresh();
+                setTimeout(function () { LessonTopics.after(id); }, 60);
               } }
       ].filter(Boolean),
 

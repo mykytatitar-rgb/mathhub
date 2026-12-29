@@ -374,7 +374,8 @@
         (C.touchy() ? ' data-act="lesson-open" data-arg="' + lesson.id + '"' : '') + '>' +
       '<div class="lesson-row__date">' + icon('clock', 14) + U.fmtDateTime(lesson.date) +
       ' <span class="muted">· ' + U.fmtRelative(lesson.date) + '</span></div>' +
-      '<div class="lesson-row__title">' + Frac.html(lesson.topic || 'Урок без теми') + '</div>' +
+      '<div class="lesson-row__title">' + (lesson.topic || lesson.status !== 'done' ? Frac.html(lesson.topic || 'Урок без теми')
+        : '<button type="button" class="chip" data-act="topic-ask" data-arg="' + lesson.id + '">' + icon('plus', 14) + 'Що проходили</button>') + '</div>' +
       '<div class="lesson-row__meta">' + rowMeta(lesson, hw) + '</div>' +
       '</div>' +
       '<button class="btn btn--soft" data-act="lesson-open" data-arg="' + lesson.id + '">' +

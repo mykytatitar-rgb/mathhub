@@ -914,6 +914,7 @@
       } else {
         S.completeLesson(arg, true);
         U.toast('Проведено й оплачено · ' + U.money(l.price || 0, S.lessonCur(l)), 'ok');
+        LessonTopics.after(arg);
       }
       App.render();
     },
@@ -1664,6 +1665,7 @@
   // деталі за графіками фінансів: стовпчик місяця, сектор учня
   if (V.financeActions) Object.keys(V.financeActions).forEach(function (k) { ACTIONS[k] = V.financeActions[k]; });
   if (V.askActions) Object.assign(ACTIONS, V.askActions);
+  Object.assign(ACTIONS, V.topicActions);
   // від учнів у Telegram: вікно, де вирішують, що куди опублікувати
   if (V.tgActions) Object.keys(V.tgActions).forEach(function (k) { ACTIONS[k] = V.tgActions[k]; });
   // сторінка учня: «Дошка» вибирає урок у мить дотику

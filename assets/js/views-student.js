@@ -167,6 +167,13 @@
     }).join('<br>');
   }
 
+  /** Скільки учень скасував чи пропустив за три місяці — і скільки це грошей. */
+  function lossStat(id) {
+    var x = S.lossReport(U.addDays(U.today(), -90), U.today()).students.filter(function (s) { return s.id === id; })[0];
+    return x ? C.stat('Скасовано', x.n, Math.round(x.n / x.of * 100) + '% уроків · ' + U.money(Math.round(x.uah), 'UAH') + ' за 3 місяці', 'alert', 'red')
+      : C.stat('Скасовано', 0, 'жодного за 3 місяці', 'alert', 'green');
+  }
+
   function overview(st, stat) {
     /* Дошка учня — картка «Дошка» вгорі. В архіві — лише окремі давні
        дошки, з часів, коли в кожного уроку була своя: їх відкриває свій урок. */
@@ -195,8 +202,7 @@
            і те, що чекає на перевірку, видно значком у картці уроку. */
         '<div class="grid grid--2">' +
           C.stat('Проведено', stat.done, U.pl(stat.planned, 'попереду', 'попереду', 'попереду'), 'book') +
-          C.stat('Пропуски', stat.missed, stat.missed ? 'варто обговорити' : 'жодного', 'alert',
-            stat.missed ? 'red' : 'green') +
+          lossStat(st.id) +
         '</div>' +
 
         (st.target ? '<div class="card">' +

@@ -479,6 +479,7 @@
       }];
       board.slides.push(slide);
       S.saveBoard(board);
+      LessonTopics.hint(lesson.id, p.t.slice(0, p.n));     // головні теми задачі (без n — усі) запропонуємо після уроку
       var stu = S.get('students', lesson.studentId);
       U.toast('Задача на дошці уроку' + (stu ? ' — ' + stu.name : ''), 'ok');
     },

@@ -1431,7 +1431,7 @@
   S.lossReport = function (from, to) {
     var a = U.ymd(from), b = U.ymd(to);
     var order = reasonDefs();
-    var reasons = {}, students = {};
+    var reasons = {}, students = {}, all = {};      // all — скільки уроків в учня було б без втрат
     var r = { worked: { n: 0, min: 0, uah: 0 }, lost: { n: 0, min: 0, uah: 0 }, late: 0,
               partial: false, lessons: [] };
     function add(sum, l) {
@@ -1444,8 +1444,9 @@
     db.lessons.forEach(function (l) {
       var d = String(l.date || '').slice(0, 10);
       if (d < a || d > b) return;
+      if (l.status !== 'done' && l.status !== 'cancelled' && l.status !== 'missed') return;
+      all[l.studentId] = (all[l.studentId] || 0) + 1;
       if (l.status === 'done') { add(r.worked, l); return; }
-      if (l.status !== 'cancelled' && l.status !== 'missed') return;
       var v = add(r.lost, l);
       var why = l.status === 'missed' ? 'noshow' : (l.cancelReason || 'none');
       var at = U.toDate(l.date).getTime();
@@ -1464,11 +1465,11 @@
       x.label = def ? def.label : k;
       return x;
     }).sort(function (x, y) { return y.n - x.n || (rank[x.id] == null ? 99 : rank[x.id]) - (rank[y.id] == null ? 99 : rank[y.id]); });
-    r.students = Object.keys(students).map(function (k) { return students[k]; })
+    r.students = Object.keys(students).map(function (k) { return Object.assign(students[k], { of: all[k] }); })
       .sort(function (x, y) { return y.uah - x.uah || y.n - x.n; });
     r.lessons.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
-    var all = r.worked.min + r.lost.min;
-    r.share = all ? r.lost.min / all : 0;
+    var min = r.worked.min + r.lost.min;
+    r.share = min ? r.lost.min / min : 0;
     r.perHour = r.worked.min ? r.worked.uah / (r.worked.min / 60) : 0;
     return r;
   };

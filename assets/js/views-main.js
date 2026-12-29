@@ -292,6 +292,7 @@
             '</div>' +
             '<div class="list">' + todayHtml + '</div>' +
           '</div>' +
+          LessonTopics.card() +
 
           '<div class="card card--pad0">' +
             '<div class="card-head" style="padding:22px 24px 14px;margin:0">' +
@@ -364,7 +365,8 @@
 
     var cards = list.length ? list.map(function (s) {
       var stat = S.studentStats(s.id);
-      var next = stat.nextLesson;
+      var next = stat.nextLesson, now = LessonTopics.learning(s.id)[0];
+      var known = V.studentMapProgress ? V.studentMapProgress(s.id).pct : 0;
       return '<button class="stu-card" data-act="student-open" data-arg="' + s.id + '">' +
         '<div class="stu-card__strip" style="background:' + s.color + '"></div>' +
         '<div class="row" style="gap:13px;align-items:flex-start">' +
@@ -374,22 +376,21 @@
             '<div class="stu-card__sub truncate" title="' + U.esc(s.goal) + '">' +
             U.esc(s.grade) + ' · ' + U.esc(s.goal) + '</div>' +
           '</div>' +
-          /* Кільце — скільки з карти учень уже знає, у межах його карти. */
-          C.ring(V.studentMapProgress ? V.studentMapProgress(s.id).pct : 0, 44, 5) +
+          /* Кільце — скільки з карти учень уже знає, у межах його карти. Порожнє нічого не каже, тож його й немає. */
+          (known ? C.ring(known, 44, 5) : '') +
         '</div>' +
 
         '<div class="stu-card__badges">' + C.channelTag(s.id) + ' ' + C.balanceBadge(stat.balance, s.price, S.curOf(s.id), stat) +
         (stat.hwPending ? ' ' + C.badge(U.pl(stat.hwPending, 'ДЗ', 'ДЗ', 'ДЗ') + ' в роботі', 'badge--amber') : '') +
         '</div>' + C.preplySumOf(s) +
+        (now ? '<div class="stu-card__now">Вивчаємо: <b>' + U.esc(LessonTopics.name(now)) + '</b></div>' : '') +
 
         '<div class="stu-card__stats">' +
           '<div><div class="stu-card__stat-v">' + stat.done + '</div>' +
           '<div class="stu-card__stat-l">уроків</div></div>' +
-          '<div><div class="stu-card__stat-v">' + stat.hwPending + '</div>' +
-          '<div class="stu-card__stat-l">ДЗ в роботі</div></div>' +
           '<div style="min-width:0"><div class="stu-card__stat-v" style="font-size:14px;padding-top:3px">' +
           (next ? U.fmtDate(next.date) + ' ' + U.fmtTime(next.date) : '—') + '</div>' +
-          '<div class="stu-card__stat-l">наступний</div></div>' +
+          '<div class="stu-card__stat-l">' + (next ? U.fmtRelative(next.date) : 'наступного немає') + '</div></div>' +
         '</div>' +
         '</button>';
     }).join('') : C.empty('users',
@@ -974,7 +975,7 @@
     return '<div class="loss-list">' + rows.map(function (x) {
       return '<div class="loss-row">' +
         '<span class="loss-row__name">' + nameOf(x) + '</span>' +
-        '<span class="loss-row__meta">' + lessonsText(x.n) + ' · ' + hoursText(x.min) + ' · <b>' + U.esc(uahText(x.uah)) + '</b></span>' +
+        '<span class="loss-row__meta">' + (x.of ? x.n + ' з ' + U.pl(x.of, 'уроку', 'уроків', 'уроків') : lessonsText(x.n)) + ' · ' + hoursText(x.min) + ' · <b>' + U.esc(uahText(x.uah)) + '</b></span>' +
         '<span class="loss-row__bar"><i style="width:' + Math.max(3, x.n / max * 100).toFixed(1) + '%"></i></span>' +
       '</div>';
     }).join('') + '</div>';
@@ -1087,11 +1088,11 @@
       '<div class="chart chart--mini">' + chart + '</div>' +
       (r.lost.n
         ? '<div class="fin-h">Чому скасовують</div><div data-loss-bars>' + lossBars(r.reasons, reasonName) + '</div>' +
-          '<div class="fin-h">Скасовані й пропущені уроки</div>' + r.lessons.map(lossLine).join('') +
           '<div class="fin-h">Хто скасовує</div>' + lossBars(r.students, function (x) {
             var st = S.get('students', x.id);
             return U.esc(st ? st.name : 'Видалений учень');
-          })
+          }) +
+          '<div class="fin-h">Скасовані й пропущені уроки</div>' + r.lessons.map(lossLine).join('')
         : '<div class="muted small" style="padding:12px 0">Цього місяця жоден урок не скасовано й не пропущено.</div>') +
       (r.partial ? '<div class="field__hint mt-2">Для частини уроків у валюті немає курсу — вони в гривнях не пораховані.</div>' : '') +
       '<div class="field__hint mt-2">«В останню мить» — скасовано менш ніж за добу до початку або учень не прийшов. ' +

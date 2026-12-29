@@ -120,7 +120,7 @@ function engine(o) {
   ctx.window = ctx;
   vm.createContext(ctx);
   // noFrac, noSys — стара сторінка учня, яка про frac.js чи planesys.js (і turn.js) ще не знає
-  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], o.plot && !o.noSys ? ['relation', 'locus', 'planesys', 'turn'].map(function (f) { return 'share/engine/' + f + '.js'; }) : [], 'share/engine/board.js').forEach(function (f) {
+  (o.noFrac ? [] : ['share/engine/frac.js']).concat('share/engine/points.js', 'share/engine/constructions.js', o.solids ? ['share/engine/solids.js'] : [], o.plot ? ['share/engine/plot.js'] : [], o.plot && !o.noSys ? ['relation', 'locus', 'planesys', 'params', 'turn'].map(function (f) { return 'share/engine/' + f + '.js'; }) : [], 'share/engine/board.js').forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });
   var changes = 0;
@@ -2664,6 +2664,92 @@ scenario('Після повороту все інше на графіку пра
   var P = d.e.Board.bakePrimitives(d.g); ok(P.length > 40 && P.every(function (q) { return (q.a || q.p).every(isFinite); }), 'і в старій копії уроку: ' + P.length);
 });
 
+/* 29.12.2026: «цей пучок прямих що ти зробив вище на дошці можна робити?» */
+function pencil(rows, w, o) {
+  var d = turnOf(rows || ['x|x|+2', '(a-1)x'], Object.assign({ turn: 0, ya: -4, yb: 8, xa: -7.5, xb: 7.5 }, w), o), T = d.e.Board;   // 53⅓ px на одиницю
+  d.a = function (l) { return T.params(d.g).filter(function (p) { return p.l === (l || 'a'); })[0].v; };
+  d.at = function (x, y) { return [500 + 160 / 3 * x, 740 - 160 / 3 * (y + 4)]; };
+  d.line = function (c, k, b) { return d.look().along(c, function (x, y) { return y - k * x - (b || 0); }).filter(function (l) { return l.alpha === 1; }).length; };
+  return d;
+}
+scenario('Літера у формулі: пряма стоїть за числом, а запис лишається з літерою', function () {
+  var d = pencil(null, { cross: 1 });
+  same([d.a(), d.line(RED2, 3)].join(), '4,1', 'числа ще не обрали — починаємо там, де розвʼязків найбільше: a = 4, y = 3x');
+  ok(d.look().said.join('|').indexOf('y = (a − 1)x') >= 0 && d.look().said.indexOf('a = 4') >= 0, 'підпис: ' + d.look().said.join(' | '));
+  same(d.rows(), 'x|x|+2 | (a-1)x', 'у рядку — літера');
+  function shared() { return d.look().dots.filter(function (p) { return p.c === '#17163A'; }).map(function (p) { return p.s; }).join(' '); }
+  same(shared(), '●(1; 3) ●(2; 6)', 'спільні точки — на ній');
+  d.b.setParam(d.g, 'a', 5); same([d.a(), d.line(RED2, 3), d.line(RED2, 4)].join(), '5,0,1', 'a = 5: пряма y = 4x');
+  d.b.setParam(d.g, 'a', 1 + 2 * Math.SQRT2); ok(/●\(1.41; 4\)/.test(shared()), 'дотик теж позначено: ' + shared());
+  d.b.setParam(d.g, 'a', 1); same([d.line(RED2, 0), shared()].join(), '1,●(−1.41; 0)', 'a = 1: точка одна');
+  d.b.setParam(d.g, 'a', 1 + 2 * Math.SQRT2);
+  ok( /a = 1 \+ 2/.test(d.look().said.join('|')), 'дотик — точним числом: ' + d.look().said.join(' | '));
+  d.b.setGraph(d.g, { cnt: 1 }); ok(/a = .*· 2 розв’язки/.test(d.look().said.join('|')), 'просили лічити — скільки їх, видно на площині: ' + d.look().said.join(' | '));
+  for (var i = 0; i < 4 && d.a() !== 4; i++) { d.b.undo(); d.take(); } same([d.a(), i].join(), '4,2', 'два кроки назад — як було: повзунок — один крок');
+});
+scenario('Вікно — таке, щоб видно було всі спільні точки й дотик', function () {
+  function sees(rows, pts) {
+    var e = engine({ plot: true }), g = e.b.addGraph(rows);
+    return pts.every(function (p) { return p[0] > g.xa && p[0] < g.xb && p[1] > g.ya && p[1] < g.yb; }) ? '' : [g.xa, g.xb, g.ya, g.yb].join(' ');
+  }
+  same(sees(['x|x|+2', '(a-1)x'], [[1, 3], [2, 6], [-3.56, -10.7], [Math.SQRT2, 4]]), '', 'a = 4: усі три, і дотик при a = 1 + 2√2');
+  same(sees(['x^2+ax+7'], [[-1.6, 0], [-4.41, 0]].slice(0, 1)), '', 'одна функція — її нулі');
+  same(sees(['x^3', 'ax'], [[0, 0]]), '', 'і далекі точки вікна не псують');
+  var e0 = engine({ plot: true }), g0 = e0.b.addGraph(['x|x|+2', '(a-1)x']); same([g0.xa, g0.xb, ((g0.a[2] - g0.a[0]) / (g0.a[3] - g0.a[1])).toFixed(2)].join(), '-5,5,1.25', 'рамка й ширина — звичайні: інакше вийшла б вузька вежа');
+  e0.b.setGraph(g0, { xa: -1, auto: 1, fns: e0.Board.graphFns(g0) }); same([g0.xa, g0.xb].join(), '-5,5', 'і «Підібрати» — так само');
+  function win(rows) { var g = engine({ plot: true }).b.addGraph(rows); return [g.xa, g.xb, g.ya, g.yb].join(' '); }
+  same(win(['x^4', '50ax']), win(['x^4', '50x']), 'точка на висоті в сотню одиниць вікна не розтягує');
+});
+scenario('Пучок: блідо — решта прямих, і точка, крізь яку йдуть усі', function () {
+  var d = pencil(['x|x|', 'ax-x-2']), s = d.look();
+  function faint(s) { return s.lines.filter(function (l) { return l.c === RED2 && l.alpha < 0.5; }).length; }
+  ok(faint(s) >= 8, 'інші прямі пучка: ' + faint(s));
+  ok(s.said.indexOf('(0; −2)') >= 0, 'центр підписано: ' + s.said.join(' | '));
+  d.b.setGraph(d.g, { fam: 0 }); s = d.look(); same([faint(s), s.said.indexOf('(0; −2)')].join(), '0,-1', 'вимкнули — немає');
+  d = pencil(['x^2', '2x+a']); s = d.look(); same([faint(s), s.said.filter(function (w) { return /;/.test(w); }).length].join(), '0,0', 'паралельні — не пучок, самі не зʼявляються');
+  same([d.e.Board.hasPencil(d.g), d.e.Board.hasPencil(pencil().g)].join(), 'false,true', 'панель теж це знає');
+  d = pencil(['x^2+1']); same(faint(d.look()), 0, 'без літери — нічого');
+});
+scenario('Пряму пучка ведуть рукою: a — таке, щоб вона йшла крізь мишу', function () {
+  var d = pencil(null, { pv: { a: 5 } });
+  d.lead(1, 4, 2, 6); same(d.a(), 4, 'узяли за саму пряму, привели в (2; 6) — a = 4');
+  same(d.b.selection[0] === d.g, true, 'графік виділено'); same(d.g.a.join(), '100,100,900,740', 'а рамка на місці');
+  d.lead(1, 3, 2, 5.7); ok(Math.abs(d.a() - (1 + 2 * Math.SQRT2)) < 1e-9, 'біля дотику — рівно дотик: ' + d.a());
+  d.lead(1, 2.83, 2, 5.7, { shiftKey: true }); same(d.a(), 3.85, 'з Shift — не липне');
+  d.lead(1, 2.85, 0.01, 7); same(d.a() === 3.85 || d.a() > 100, true, 'над центром — нічого страшного: ' + d.a());
+  d.b.undo(); d.take(); same(d.a(), 3.85, 'одне перетягування — один крок назад');
+  d.lead(-3, 0.5, -2, 0.5); same([d.a(), d.g.a[0] > 100].join(), '3.85,true', 'порожнє місце — рух площини');
+  d = pencil(null, { pv: { a: 3 } }); d.take(); var h = handle(d.b, 'pv'); var hx = (h.x - 500) * 3 / 160, hy = (740 - h.y) * 3 / 160 - 4;
+  ok(Math.abs(hy - 2 * hx) < 0.02 && hx > 3 && hy < 7.5, 'і маркер — на самій прямій, далеко від центра, та не при краї: ' + [hx, hy]);
+  d.lead(hx, hy, 2, 2); same(d.a(), 2, 'за маркер — так само');
+  d.lead(2, 2, 2, 5.96); same(d.a(), 4, 'біля цілого — рівно ціле');
+  d = pencil(['x|x|+2', '(a-1)x'], { pv: { a: 5 } }); d.lead(1, 4, 1, 2.86); ok(Math.abs(d.a() - (1 + 2 * Math.SQRT2)) < 1e-9, 'і межа, і ціле поруч — те, що ближче: ' + d.a());
+  d.lead(1, 2.83, 1, 2.98); same(d.a(), 4, 'ближче до цілого — ціле');
+});
+scenario('Дві літери: y = kx + b; криві, кола й системи — теж', function () {
+  var d = pencil(['kx+b']); same([d.a('k'), d.a('b'), d.line(BLUE, 1, 1)].join(), '1,1,1', 'обидві мають число');
+  d.b.setParam(d.g, 'b', -2); same([d.line(BLUE, 1, -2), d.e.Board.params(d.g).filter(function (p) { return p.led; })[0].l].join(), '1,b', 'повели b — вона й ведеться');
+  d.b.setParam(d.g, 'k', 3); same(d.line(BLUE, 3, -2), 1, 'k — а b лишилась');
+  d = pencil(['x^2+y^2 = a', 'y > x'], { pv: { a: 9 } }); ok(d.look().said.join('|').indexOf('x² + y² = a') >= 0, 'коло: ' + d.look().said.join(' | '));
+  ok(d.look().along(BLUE, function (x, y) { return Math.hypot(x, y) - 3; }, 0.02).length >= 1, 'радіус 3');
+  d = pencil(['√(x+a) = x']); same(d.e.Board.params(d.g).length, 0, 'рівняння з x і a — як було: a на осі');
+  d = pencil(null, { pv: { a: 'сміття', __proto__: null } }); same(d.a(), 4, 'зіпсоване число — як не обране');
+  d = pencil(['x^2', 'ax'], { pv: { a: 2 }, one: 1, dot: 1, pts: 1, p1: 1, pf: 1, zero: 1, asy: 1, der: 1, tan: 1, integ: 1, ia: 0, ib: 1, odz: 1, turn: 1 }); d.look();
+  same(d.e.Board.turnables(d.g).map(function (t) { return t.i; }).join(), '0', 'на градуси крутиться лише рядок без літери');
+  ['bakePrimitives', 'bakeFrames'].forEach(function (k) { d.e.Board[k](JSON.parse(JSON.stringify(d.g))); });
+});
+scenario('Літеру ведуть — учень бачить це одразу', function () {
+  var sent = [], due = [], d = pencil(null, { pv: { a: 5 } }, { setTimeout: function (fn) { due.push(fn); return due.length; } });
+  d.b.opts.onRoll = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
+  due.length = 0; d.lead(1, 4, 2, 6); due.splice(0).forEach(function (fn) { fn(); });
+  same(JSON.stringify(sent[sent.length - 1].v), '{"a":4}', 'їде число');
+  sent.length = 0; d.b.setParam(d.g, 'a', 2); due.splice(0).forEach(function (fn) { fn(); }); same(JSON.stringify(sent[0].v), '{"a":2}', 'і з повзунка');
+  var s = pencil(null, { pv: { a: 5 } }); s.g.id = d.g.id;
+  s.b.showRoll(sent[0]); same(s.a(), 2, 'в учня — так само');
+  [null, 'x', [1], { a: 'три' }, { a: 1 / 0 }, { __proto__: 5 }, { abc: 1 }].forEach(function (v) { s.b.showRoll({ sl: 'sl1', id: d.g.id, v: v }); });
+  same(JSON.stringify(s.g.pv), '{"a":2}', 'зіпсоване — повз');
+});
+
 scenario('Повертають — учень бачить це одразу', function () {
   var sent = [], due = [], d = turnOf(['x+3', 'x^2'], {}, { setTimeout: function (fn) { due.push(fn); return due.length; } }), p = ray(0, 3, 2, 60);
   d.b.opts.onRoll = function (m) { sent.push(JSON.parse(JSON.stringify(m))); };
@@ -2687,6 +2773,8 @@ scenario('Повернути числом: на скільки завгодно 
   // одиниці по осях різні — кут на око не той; увімкнули поворот — одиниці однакові
   var q = graphOf(['x+3'], { xa: -5, xb: 5, ya: -30, yb: 50 }), W = B.turnStart(q.g);
   q.b.setGraph(q.g, W); ok(Math.abs((q.g.xb - q.g.xa) / 800 - (q.g.yb - q.g.ya) / 640) < 1e-9 && q.g.turn === 1, 'однакові: ' + [q.g.xa, q.g.xb, q.g.ya, q.g.yb]);
+  q.b.setGraph(q.g, B.turnStop(q.g)); same([q.g.xa, q.g.xb, q.g.ya, q.g.yb, q.g.turn, q.g.tw].join(), '-5,5,-30,50,0,', 'вимкнули — вікно, як було');
+  q.b.setGraph(q.g, B.turnStart(q.g)); q.g.xa = -7; q.b.setGraph(q.g, B.turnStop(q.g)); same([q.g.xa, q.g.turn].join(), '-7,0', 'а масштаб, змінений тим часом руками, — лишається');
   q = graphOf(['x+3']); same(JSON.stringify(B.turnStart(q.g)), '{"turn":1}', 'і так однакові — вікно не чіпаємо');
 });
 

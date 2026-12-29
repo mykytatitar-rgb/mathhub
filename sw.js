@@ -114,6 +114,7 @@ var CODE = {
   './share/engine/relation.js': 'e4687414b2173b37',
   './share/engine/locus.js': 'be2310070f7e9fe0',
   './share/engine/planesys.js': '763e4c09ce2086e5',
+  './share/engine/params.js': '0000000000000000',
   './share/engine/solids.js': '032760516abac91e',
   './share/engine/factors.js': '99829a7e46f5a812',
   './share/engine/intervals.js': '08d93acc35927778',

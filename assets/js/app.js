@@ -34,6 +34,7 @@
       'share/engine/relation.js',
       'share/engine/locus.js',
       'share/engine/planesys.js',
+      'share/engine/params.js',
       'share/engine/factors.js',
       'share/engine/intervals.js',
       'share/engine/solids.js',

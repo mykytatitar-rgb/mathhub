@@ -1161,11 +1161,11 @@
     return r;
   }
   /** Чи придатний поворот у рядка ex. Криву під кутом переписали на пряму — вже ні: у прямої кут — у самій формулі,
-      окремо буває лише прямовисна. */
+      окремо буває лише прямовисна. Рядок із параметром крутить сам параметр. */
   function goodTurn(ex, tu) {
     if (!window.Turn || !Turn.ok(tu)) return false;
     var f = tu[0] && fnOf(ex), L = f && Turn.line(f);
-    return !L || (tu[0] === 90 && L.k === 0);
+    return !tu[0] || (!!f && (!L || (tu[0] === 90 && L.k === 0)));
   }
   /** Набране в рядку → { n, op, ex } або { ex, rel }. Рядки питають по кілька разів на кадр, а розбирати досить раз. */
   function readRow(ex) {
@@ -1176,7 +1176,7 @@
   }
   function moved(f) { return !!f.tu && Turn.moved(f); }
   /** Рядки, намальовані так, як записані: повернута крива — вже не функція й не умова, вона лише малюнок. */
-  function standing(it) { return graphFns(it).filter(function (f) { return !moved(f); }); }
+  function standing(it) { return liveFns(it).filter(function (f) { return !moved(f); }); }
   /** Лише функції: те, що має значення при кожному x, — по них котять точку, шукають нулі й асимптоти. */
   function curvesOf(it) { return standing(it).filter(function (f) { return !f.rel; }); }
   /** Чи рядки — одна система: є нерівність або рівняння, і розглядають їх разом (it.sys). */
@@ -1195,10 +1195,123 @@
   function primeOf(f) { return (f && f.n ? f.n.replace('(x)', '') : 'f') + ' ′'; }
   /** Як зветься вертикальна вісь: у рівнянні з x і a — a; усі функції — «a», то й вісь a; f(x), g(x) чи різні — y. */
   function axisLetter(it) {
-    var fns = curvesOf(it), names = fns.length ? fns.map(function (f) { return f.n || 'y'; }) : [it.n || 'y'];
+    var all = graphFns(it).filter(function (f) { return !moved(f); }), fns = all.filter(function (f) { return !f.rel; });      // записи з літерами: параметр і вибирають з огляду на вісь
+    var names = fns.length ? fns.map(function (f) { return f.n || 'y'; }) : [it.n || 'y'];
     var same = names.every(function (n) { return n.indexOf('(') < 0 && fnLetter(n) === fnLetter(names[0]); });
-    return (window.PlaneSys && PlaneSys.letter(standing(it))) || (same ? fnLetter(names[0]) : 'y');
+    return (window.PlaneSys && PlaneSys.letter(all)) || (same ? fnLetter(names[0]) : 'y');
   }
+
+  /* ---------- Параметр (params.js): it.pv = { a: 3 } — числа, it.pl — літера, яку ведуть ---------- */
+
+  /** Літери в рядках площини, які веде повзунок. */
+  function lettersOf(it) {
+    var fns = graphFns(it), up = axisLetter(it);
+    return window.Params ? once(['lets', up].concat(fns.map(function (f) { return f.ex + '|' + (f.n || '') + (f.rel || ''); })).join('\n'), function () { return Params.letters(fns, up); }) : [];
+  }
+  /** Число літери l; ще не обрали (чи в базі сміття) — таке, де розвʼязків найбільше. */
+  function valueOf(it, l) {
+    var v = Object(it.pv)[l];
+    return typeof v === 'number' && isFinite(v) ? v : Params.start(countsOf(it, l, function () { return 1; }));
+  }
+  /** Скільки розвʼязків за кожного l; of — числа решти літер. */
+  function countsOf(it, l, of) {
+    var env = {};
+    lettersOf(it).forEach(function (k) { if (k !== l) env[k] = of(it, k); });
+    var eq = Params.equation(graphFns(it));
+    return eq ? Params.counts(Params.put(eq, env), l) : [];
+  }
+  function envOf(it) { return lettersOf(it).reduce(function (env, l) { env[l] = valueOf(it, l); return env; }, {}); }
+
+  /** Рядки, якими їх малювати: замість параметрів — уже числа. */
+  function liveFns(it) {
+    var fns = graphFns(it);
+    if (lettersOf(it).length) {
+      var env = envOf(it), key = JSON.stringify(env);
+      fns.forEach(function (f) { f.ex = once('put|' + key + f.ex, function () { return Params.put(f.ex, env); }); });
+    }
+    return fns;
+  }
+
+  /** Рядки з літерою l — лише функції: { i — номер, ex — запис, c — колір, at — центр пучка або null }. */
+  function rowsWith(it, l) {
+    if (!l) return [];
+    var env = envOf(it);
+    return graphFns(it).map(function (f, i) { return { i: i, ex: f.ex, c: f.c, own: !f.rel && Params.letters([f], '').indexOf(l) >= 0 }; })
+      .filter(function (r) { return r.own; }).map(function (r) { r.at = Params.centre(r.ex, l, env); return r; });
+  }
+  /** Літера, яку ведуть: обрана, а ні — та, що крутить пряму, інакше — перша. */
+  function ledLetter(it) {
+    var all = lettersOf(it);
+    return all.indexOf(it.pl) >= 0 ? it.pl : all.filter(function (l) { return rowsWith(it, l).some(function (r) { return r.at; }); })[0] || all[0];
+  }
+
+  /** Для панелі: [{ l — літера, v — число, led — чи її ведуть, counts — скільки розвʼязків за кожного числа }]. */
+  Board.params = function (it) {
+    var led = ledLetter(it);
+    return lettersOf(it).map(function (l) { return { l: l, v: valueOf(it, l), led: l === led, counts: countsOf(it, l, valueOf) }; });
+  };
+  function setValue(it, l, v) {
+    it.pv = Object.assign({}, it.pv);
+    it.pv[l] = v;
+  }
+
+  /** Пучки площини: блідо видно решту прямих і центр, доки не вимкнуть (it.fam). */
+  function pencilsOf(it) { return rowsWith(it, ledLetter(it)).filter(function (r) { return r.at; }); }
+  Board.hasPencil = function (it) { return pencilsOf(it).length > 0; };
+  function familyOf(it) { return it.fam === 0 ? [] : pencilsOf(it); }
+  function drawFamily(ctx, it, m) {
+    var l = ledLetter(it), env = envOf(it);
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    familyOf(it).forEach(function (r) {
+      for (var v = -6; v <= 6; v++) {
+        var at = Object.assign({}, env), f;
+        at[l] = v;
+        f = Math.abs(v - env[l]) > 0.05 && fnOf(Params.put(r.ex, at));
+        if (f) drawCurve(ctx, it, m, f, r.c, { w: Math.max(1, (it.w || 2) * 0.5, 1.2 * (m.px || 1)) });
+      }
+    });
+    ctx.restore();
+  }
+
+  /** Рядок із літерою, за який узялись у w (не далі reach пікселів): його номер; жодного — −1. */
+  function familyUnder(it, w, px, reach) {
+    var m = planeMap(it), live = liveFns(it);
+    return rowsWith(it, ledLetter(it)).reduce(function (best, r) {
+      var f = fnOf(live[r.i].ex), near = f && nearOnCurve(f, m, w.x, w.y, px);
+      return near && near.d <= Math.min(reach, best.d) ? { i: r.i, d: near.d } : best;
+    }, { i: -1, d: Infinity }).i;
+  }
+  /** Маркер, за який ведуть літеру: на самій лінії, ближче до краю рамки. */
+  function familyHandle(it, m) {
+    var r = rowsWith(it, ledLetter(it))[0], f = r && fnOf(liveFns(it)[r.i].ex), W = m.win;
+    var x = f ? farthest(f, W, r.at ? r.at[0] : (W.xa + W.xb) / 2) : null;
+    return x == null ? [] : [{ id: 'pv', x: m.sx(x), y: m.sy(f(x)) }];
+  }
+  /** Найдальше від mid місце, де крива ще в рамці й не при самому краї; немає — null. */
+  function farthest(f, W, mid) {
+    var best = null, edge = (W.yb - W.ya) * 0.05;
+    for (var i = 2; i <= 58; i++) {
+      var x = W.xa + (W.xb - W.xa) * i / 60, y = f(x);
+      if (y > W.ya + edge && y < W.yb - edge && (best == null || Math.abs(x - mid) >= Math.abs(best - mid))) best = x;
+    }
+    return best;
+  }
+  /** Лінію rz.row ведуть до w: літера — така, щоб лінія йшла крізь мишу; липне до межі й до цілого (free — ні). */
+  function leadFamily(it, rz, w, px, free) {
+    var m = planeMap(it), l = ledLetter(it), rows = rowsWith(it, l), r = rows.filter(function (q) { return q.i === rz.row; })[0] || rows[0];
+    var env = envOf(it), x = m.mx(w.x), y = m.my(w.y), v = Params.lead(r.ex, l, env, x, y);
+    /** На скільки пікселів лінія за числа c розминеться з мишею. */
+    function off(c) {
+      var f = fnOf(Params.put(r.ex, Object.assign({}, env, pair(l, c)))), k = f ? Plot.slopeAt(f, x) * m.ky / m.kx : NaN;
+      return f ? Math.abs(f(x) - y) * m.ky / px / Math.hypot(1, k) : Infinity;
+    }
+    var stops = free ? [] : Params.stops(countsOf(it, l, valueOf)).concat(Math.floor(v), Math.ceil(v)).filter(function (c) { return off(c) <= 6; });
+    stops.sort(function (p, q) { return off(p) - off(q); });
+    setValue(it, l, stops.length ? stops[0] : Math.round(v * 100) / 100);
+  }
+  function pair(l, v) { var o = {}; o[l] = v; return o; }
+
   Board.graphFns = graphFns;
   Board.graphRow = named;
   /** Прямовисна пряма — «x = 2»; решті рядків — порожньо, вони й так записані формулою. */
@@ -1209,7 +1322,7 @@
   Board.GRAPH_COLORS = GRAPH_COLORS;
 
   /** Перша функція площини — для похідної, площі й двох точок; повернута — вже ні. */
-  function planeFn(it) { var g = graphFns(it)[0]; return g && !moved(g) ? fnOf(g.ex) : null; }
+  function planeFn(it) { var g = liveFns(it)[0]; return g && !moved(g) ? fnOf(g.ex) : null; }
 
   function fnOf(src) {
     if (planeCache[src] !== undefined) return planeCache[src];
@@ -1626,6 +1739,7 @@
   /** Звичайні функції — самі; рівняння, нерівності й усе в системі малює PlaneSys (старій сторінці без нього — хоча б межа). */
   function drawCurves(ctx, it, m) {
     var M = planeSys(it);
+    drawFamily(ctx, it, m);
     curvesOf(it).forEach(function (g) { var f = fnOf(g.ex); if (f && !(M && (M.on || g.op))) drawCurve(ctx, it, m, f, g.c); });
     m.lines = m.lines || [];
     graphFns(it).filter(moved).forEach(function (g) { var f = fnOf(g.ex); if (f) drawCurve(ctx, it, m, f, g.c, { tu: g.tu, path: m.lines }); });
@@ -1672,7 +1786,12 @@
   /** Увімкнути поворот: 45° має й виглядати на 45°, тож одиниці по осях стають однаковими. */
   Board.turnStart = function (it) {
     var m = planeMap(it), even = Math.abs(m.kx - m.ky) < m.kx * 0.01;
-    return Object.assign({ turn: 1 }, even ? {} : widened(m.win, it.a));
+    return Object.assign({ turn: 1 }, even ? {} : Object.assign(widened(m.win, it.a), { tw: m.win }));
+  };
+  /** Вимкнути: вікно, яке для кутів розсунули, — як було. */
+  Board.turnStop = function (it) {
+    var was = it.tw, wide = was && widened(was, it.a), same = wide && Object.keys(was).every(function (k) { return wide[k] === it[k]; });       // масштаб міняли руками — лишається той
+    return Object.assign({ turn: 0, tw: null }, same ? was : {});
   };
 
   /** Напрям від центра повороту до w у градусах; над самим центром напряму немає — null. */
@@ -1711,13 +1830,16 @@
     }, { i: -1, d: Infinity }).i;
   }
 
-  /** Особливі точки: перетини графіків між собою (cross) і з осями (zero). */
+  function inBox(W, p) { return p[0] >= W.xa && p[0] <= W.xb && p[1] >= W.ya && p[1] <= W.yb; }
+
+  /** Особливі точки: центр пучка, перетини графіків між собою (cross) і з осями (zero). */
   function drawCrossings(ctx, it, m, fsz) {
-    var fns = graphFns(it).filter(function (f) { return !f.rel; }), r = Math.max(3.5, (it.w || 2) * 1.5, 3.5 * (m.px || 1));
+    var fns = liveFns(it).filter(function (f) { return !f.rel; }), r = Math.max(3.5, (it.w || 2) * 1.5, 3.5 * (m.px || 1));
     function mark(p, color) {
       ctx.beginPath(); ctx.arc(m.sx(p.x), m.sy(p.y), r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
       labelPoint(ctx, it, m, fsz, p.x, p.y, '(' + tidyNum(p.x).s + '; ' + tidyNum(p.y).s + ')');
     }
+    familyOf(it).forEach(function (q) { if (q.at && inBox(m.win, q.at)) mark({ x: q.at[0], y: q.at[1] }, q.c); });
     if (it.zero) fns.forEach(function (f) { onAxes(f, m.win).forEach(function (p) { mark(p, f.c); }); });
     if (it.cross && !isSystem(it)) fns.forEach(function (f, i) {      // у системі спільні точки позначить PlaneSys
       fns.slice(i + 1).forEach(function (g) { meetings(f, g, m.win).forEach(function (p) { mark(p, '#17163A'); }); });
@@ -1937,7 +2059,12 @@
   function legendOf(it) {
     var fns = graphFns(it), y = axisLetter(it), der = it.der && planeFn(it);
     return fns.map(function (f) { return { s: rowText(f, y), c: f.c }; })
-      .concat(der ? [{ s: (fns[0].n ? '' : 'y = ') + primeOf(fns[0]) + '(x)', c: '#F79009' }] : []);
+      .concat(der ? [{ s: (fns[0].n ? '' : 'y = ') + primeOf(fns[0]) + '(x)', c: '#F79009' }] : [], Board.params(it).map(function (p) { return { s: valueText(p, it.cnt), c: '#17163A' }; }));
+  }
+  /** «a = 3», а просили лічити — «a = 3 · 1 розв’язок». */
+  function valueText(p, count) {
+    var many = count && p.led ? PlaneSys.amount(Params.at(p.counts, p.v)) : '';
+    return p.l + ' = ' + exactNum(p.v, 1000) + (many ? ' · ' + many : '');
   }
   /* Формули рядками: у системи — кожна умова на своєму, решта — скільки влізе в рамку. up, down — скільки рядок займає вгору
      й униз (у кеглях). Ширини — за EM: стільки ж рядків має нарахувати й той, хто полотна не має (рамка виділення). */
@@ -4852,7 +4979,7 @@
     return [
       { id: 'nw', x: a[0], y: a[1] }, { id: 'ne', x: a[2], y: a[1] },
       { id: 'se', x: a[2], y: a[3] }, { id: 'sw', x: a[0], y: a[3] }
-    ].concat(pointHandles(it, m), levelShown(it) ? { id: 'flev', x: a[2], y: m.sy(it.lev) } : [], turnHandles(it, m));
+    ].concat(pointHandles(it, m), levelShown(it) ? { id: 'flev', x: a[2], y: m.sy(it.lev) } : [], turnHandles(it, m), familyHandle(it, m));
   }
   /** Маркери повороту: 'tu' — крутити, 'tc' — центр. */
   function turnHandles(it, m) {
@@ -4890,10 +5017,10 @@
     f: {
       say: function (it) {
         var rows = graphFns(it).map(function (g, i) { return g.tu && [i, g.ex, g.tu]; }).filter(Boolean);
-        return Object.assign({ x: it.p1, f: it.pf || 0 }, typeof it.lev === 'number' ? { p: it.lev } : {}, it.turn && rows.length ? { r: rows } : {});
+        return Object.assign({ x: it.p1, f: it.pf || 0 }, typeof it.lev === 'number' ? { p: it.lev } : {}, it.turn && rows.length ? { r: rows } : {}, it.pv ? { v: it.pv } : {});
       },
       take: function (it, m) {
-        var x = parseFloat(m.x), p = parseFloat(m.p), n = takeTurns(it, m.r);
+        var x = parseFloat(m.x), p = parseFloat(m.p), n = takeTurns(it, m.r) || takeValues(it, m.v);
         if (isFinite(x)) { it.p1 = x; it.pf = Number(m.f) || 0; }
         if (isFinite(p)) it.lev = p;
         return isFinite(x) || isFinite(p) || n;
@@ -4908,6 +5035,13 @@
       take: function (it, m) { var pr = parseFloat(m.pr); if (isFinite(pr)) it.pr = pr; return isFinite(pr); }
     }
   };
+
+  /** Числа літер, які поставив репетитор: { a: 3 }. Чи є серед них придатні. */
+  function takeValues(it, v) {
+    var good = Object.keys(Object(v)).filter(function (l) { return /^[a-zα-ω]\w?$/i.test(l) && typeof v[l] === 'number' && isFinite(v[l]); });
+    good.forEach(function (l) { setValue(it, l, v[l]); });
+    return good.length > 0;
+  }
 
   /** Рядки, які повернув репетитор: [[номер, формула, поворот], …]. Чи є серед них придатні. */
   function takeTurns(it, list) {
@@ -4929,15 +5063,15 @@
   };
 
   /**
-   * Що на площині hit можна вести, взявши тут (w): 'flev' — рівень a = …, 'fx1' — точку, 'tu' — поворот (обидва
-   * беруться й за саму криву); нічого — ''.
+   * Що на площині hit можна вести, взявши тут (w): 'flev' — рівень a = …, 'fx1' — точку, 'tu' — поворот, 'pv' —
+   * літеру у формулі (усі три беруться й за саму криву); нічого — ''.
    */
   Board.prototype._gripAt = function (w, hit) {
     if (!hit || hit.t !== 'f' || this._inBunch(hit)) return '';
     var m = planeMap(hit), px = 1 / this.scale, reach = this._coarse ? 20 : 9;
     if (levelShown(hit) && Math.abs(m.sy(hit.lev) - w.y) <= reach * px) return 'flev';
     if (onCurve(hit, m, w, px, reach)) return 'fx1';
-    return curveUnder(hit, w, px, reach) >= 0 ? 'tu' : '';
+    return curveUnder(hit, w, px, reach) >= 0 ? 'tu' : familyUnder(hit, w, px, reach) >= 0 ? 'pv' : '';
   };
   /** Чи виділено обʼєкт разом з іншими: тоді тягнуть усі, а не його маркер. */
   Board.prototype._inBunch = function (it) { return this.selection.length > 1 && this.selection.indexOf(it) >= 0; };
@@ -4993,6 +5127,10 @@
     tu: {
       grab: function (it, rz, w, px) { it.ti = curveUnder(it, w, px, Infinity); rz.th = bearing(it, turning(it), w, px); },
       lead: turnTo
+    },
+    pv: {
+      grab: function (it, rz, w, px) { rz.row = familyUnder(it, w, px, Infinity); },
+      lead: function (it, rz, w, px, free) { leadFamily(it, rz, { x: w.x + rz.dx, y: w.y + rz.dy }, px, free); }
     },
     tc: { lead: function (it, rz, w, px, free) { moveCentre(it, w.x + rz.dx, w.y + rz.dy, px, free); } }
   };
@@ -6748,12 +6886,12 @@
         var h = this._handleAt(w.x, w.y);
         if (h) {
           var cs = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize',
-                     sw: 'nesw-resize', p1: 'crosshair', p2: 'crosshair', flev: 'ns-resize', tu: 'grab', tc: 'move',
+                     sw: 'nesw-resize', p1: 'crosshair', p2: 'crosshair', flev: 'ns-resize', tu: 'grab', pv: 'grab', tc: 'move',
                      gnw: 'nwse-resize', gse: 'nwse-resize', gne: 'nesw-resize', gsw: 'nesw-resize' };
           this.canvas.style.cursor = cs[h.id] || 'pointer';
         } else {
           var under = this._hitTest(w.x, w.y);
-          this.canvas.style.cursor = this._turnAt(w, under) ? 'pointer' : { flev: 'ns-resize', fx1: 'pointer', tu: 'grab' }[this._gripAt(w, under)] || (under ? 'move' : 'default');
+          this.canvas.style.cursor = this._turnAt(w, under) ? 'pointer' : { flev: 'ns-resize', fx1: 'pointer', tu: 'grab', pv: 'grab' }[this._gripAt(w, under)] || (under ? 'move' : 'default');
         }
       }
       return;
@@ -7953,7 +8091,28 @@
   /** Вікно, де видно все головне: у рівнянь, нерівностей і систем — їхній розвʼязок, у функцій — за Plot. */
   function bestWindow(it, fns) {
     var M = planeSys(it);
-    return M && M.open ? PlaneSys.view(M) : Plot.autoWindow(fns.map(function (f) { return fnOf(f.ex); }), fns.map(function (f) { return f.ex; }).join(' '));
+    return M && M.open ? PlaneSys.view(M) : reaching(Plot.autoWindow(fns.map(function (f) { return fnOf(f.ex); }), fns.map(function (f) { return f.ex; }).join(' ')), sharedPoints(it));
+  }
+
+  /** Спільні точки кривих із параметром (в однієї — нулі): за нинішнього числа й на межах, де їх кількість змінюється. */
+  function sharedPoints(it) {
+    var l = ledLetter(it), rows = graphFns(it), env = envOf(it);
+    if (!l || !Params.equation(rows)) return [];
+    return [].concat.apply([], [env[l]].concat(Params.stops(countsOf(it, l, valueOf)).slice(0, 4)).map(function (v) {
+      var f = rows.map(function (r) { return Params.put(r.ex, Object.assign({}, env, pair(l, v))); });
+      return crossings(f[0], f[1] || '', SEARCH);
+    }));
+  }
+  var SEARCH = { xa: -12, xb: 12, ya: -15, yb: 15 };             // далі за це вікно не тягнемо: клітинки стали б дрібні
+  /** Вікно w, розсунуте так, щоб точки list були в ньому не на самому краю. Одиниці по осях тоді різні: з однаковими
+      високе вікно розтяглося б і вшир, а точки злиплися б. */
+  function reaching(w, list) {
+    list.forEach(function (p) {
+      if (!inBox(w, [p.x, p.y])) w.square = false;
+      w.xa = Math.min(w.xa, Math.floor(p.x - 0.5)); w.xb = Math.max(w.xb, Math.ceil(p.x + 0.5));
+      w.ya = Math.min(w.ya, Math.floor(p.y - 0.5)); w.yb = Math.max(w.yb, Math.ceil(p.y + 0.5));
+    });
+    return w;
   }
 
   /** Рамка a вже на дошці: добираємо той бік вікна, якого бракує, — клітинки лишаються квадратними. */
@@ -7977,7 +8136,7 @@
     fns = fns.map(named);
     putRows(it, fns);
     if (!it.auto) return;
-    var w = bestWindow(it, fns);
+    var w = bestWindow(it, liveFns(it));
     if (it.a && (w.square || it.turn)) w = widened(w, it.a);
     ['xa', 'xb', 'ya', 'yb'].forEach(function (k) { it[k] = Math.round(w[k] * 100) / 100; });
     return w;
@@ -8007,6 +8166,16 @@
     this.render();
   };
 
+  /** Поставити літеру l на v — і тепер ведуть її. Поспіль — один крок назад; учень бачить одразу. */
+  Board.prototype.setParam = function (it, l, v) {
+    this.beginEdit('pv:' + it.id + ':' + l);
+    it.pl = l;
+    setValue(it, l, v);
+    this._rolled(it);
+    this.changed();
+    this.render();
+  };
+
   /** Площина, яку зараз видно на екрані: остання з кількох; жодної — null. */
   Board.prototype.planeInView = function () {
     var p = this.toWorld(0, 0), q = this.toWorld(this.cssW, this.cssH);
@@ -8019,6 +8188,7 @@
   Board.prototype.joinGraphs = function (list) {
     var it = list[0], rest = list.slice(1), used = [];
     this.snapshot();
+    it.pv = Object.assign.apply(null, [{}].concat(list.map(function (g) { return g.pv; }).reverse()));
     fitGraph(it, [].concat.apply([], list.map(graphFns)).map(function (f) {
       var free = used.indexOf(f.c) < 0 ? f.c : GRAPH_COLORS.filter(function (c) { return used.indexOf(c) < 0; })[0] || f.c;
       used.push(free);

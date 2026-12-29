@@ -5723,7 +5723,7 @@
   }
 
   function planeDialog(it) {
-    var first = Board.graphFns(it)[0], own = !first || !(first.rel || first.op);      // нерівності й рівняння правлять у панелі «Графік»
+    var first = Board.graphFns(it)[0], own = !first || !(first.rel || first.op || Board.params(it).length);      // нерівності, рівняння й літери правлять у панелі «Графік»
     function chk(name, on, label) {
       return '<label class="check"><input type="checkbox" name="' + name + '"' +
         (on ? ' checked' : '') + '><span>' + label + '</span></label>';

@@ -58,25 +58,34 @@
   var KEYS = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['|x|', '|x|'], [Frac.html('a/b'), '/'], ['≤', '≤'], ['≥', '≥'], ['π', 'π'], ['sin', 'sin '], ['cos', 'cos '], ['tg', 'tg '], ['ln', 'ln '], ['log', 'log_2(']];
   // @ — літера вертикальної осі
   var CHIPS = [['zero', 'Перетини з осями', 'Нулі функції й точка на вертикальній осі'], ['cross', 'Перетини графіків', 'Спільні точки графіків'],
-    ['sys', 'Система', 'Усі рядки разом: видно лише спільне. Вимкнути — кожен окремо'], ['odz', 'ОДЗ', 'Заборонене — заштриховано, умови — словами'],
+    ['sys', 'Система', 'Усі рядки разом: видно лише спільне. Вимкнути — кожен окремо'], ['two', 'Двома графіками', 'Ліва й права частини — окремо, @ веде повзунок'], ['fam', 'Увесь пучок', 'Блідо — прямі за інших @ і точка, крізь яку всі проходять'],
+    ['odz', 'ОДЗ', 'Заборонене — заштриховано, умови — словами'],
     ['lev', 'Пряма @ = …', 'Тягніть її вгору-вниз: видно, скільки розв’язків'], ['cnt', 'Скільки розв’язків', 'За кожного @ — таблицею'], ['xy', 'Координати', 'Координати точок на графіку'],
     ['asy', 'Асимптоти'], ['der', 'Похідна f ′'],
     ['turn', 'Крутити', 'Візьміть пряму чи криву й ведіть: видно, на скільки градусів вона стоїть'],
     ['dot', 'Точка', 'Котиться по графіку, поруч — її координати'], ['same', 'Усі x', 'Усі x, за яких значення таке саме, як у точці'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
   // з чого почати, коли панель порожня: [як видно, що надрукувати]
-  var EXAMPLES = [['y = x²', 'x^2'], ['y > x²', 'y > x^2'], ['x² + y² = 9', 'x^2+y^2 = 9'], ['√(x + a) = x', '√(x+a) = x']];
+  var EXAMPLES = [['y = x²', 'x^2'], ['y > x²', 'y > x^2'], ['x² + y² = 9', 'x^2+y^2 = 9'], ['√(x + a) = x', '√(x+a) = x'], ['y = a(x − 3) + 2', 'a(x-3)+2']];
 
   /* Кнопка, що нічого б не змінила, лише збиває. Тож кожна — лише там, де з неї є толк: похідна й площа — для функції
      в першому рядку, точка й асимптоти — для будь-якої, система — коли є що складати, ОДЗ — коли є що забороняти. */
   /** Перший рядок-нерівність з однією літерою: її показує й метод інтервалів; немає — порожньо. */
   G.oneLetter = function () { return Board.graphFns(item).filter(function (f) { return f.rel && !Intervals.of(f.ex).err; }).map(function (f) { return f.ex; })[0] || ''; };
 
+  /** Літера, яку ведуть повзунком: { l, v, counts }; немає — null. */
+  function led() { return Board.params(item).filter(function (p) { return p.led; })[0] || null; }
+  /** Чи площина — рівняння з параметром, розкладене на дві функції (item.whole — яким воно було). */
+  function isPair(fns) { return !!item.whole && fns.length === 2 && !!led() && !!Params.equation(fns); }
+  /** Єдине рівняння площини — двома функціями: [ліва, права]; не таке — null. */
+  function halves(fns) { return fns.length === 1 && fns[0].rel ? Params.split(fns[0].ex, Board.axisLetter(item)) : null; }
+
   function usable(k) {
-    var fns = Board.graphFns(item), M = Board.system(item), curves = M.on ? 0 : fns.filter(function (f) { return !f.rel; }).length;
+    var fns = Board.graphFns(item), M = Board.system(item), curves = M.on ? 0 : fns.filter(function (f) { return !f.rel; }).length, p = led();
     var first = curves && !fns[0].rel;
     var need = { zero: curves, cross: curves > 1, asy: curves, dot: curves, tan: curves, same: curves && isOn('dot'), der: first, integ: first, rn: first,
-      sys: M.open && fns.length > 1, odz: M.all.dom.length, xy: M.open, lev: fns.length, cnt: fns.length,
+      sys: M.open && fns.length > 1, odz: M.all.dom.length, xy: M.open, lev: fns.length, cnt: p ? p.counts.length : fns.length,
+      two: halves(fns) || isPair(fns), fam: Board.hasPencil(item),
       turn: Board.turnables(item).length };
     return !(k in need) || !!need[k];
   }
@@ -86,9 +95,10 @@
     same: function () { return Board.showsAll(item); },
     tan: function () { return !!item.tan && item.pts !== 0; },
     odz: function () { return PlaneSys.showsOdz(item, Board.system(item)); },
-    lev: function () { return Board.levelShown(item); }
+    lev: function () { return Board.levelShown(item); },
+    two: function () { return isPair(Board.graphFns(item)); }
   };
-  ['grid', 'nums', 'sys', 'xy'].forEach(function (k) { IS_ON[k] = function () { return item[k] !== 0; }; });      // увімкнені, доки не вимкнуть
+  ['grid', 'nums', 'sys', 'xy', 'fam'].forEach(function (k) { IS_ON[k] = function () { return item[k] !== 0; }; });      // увімкнені, доки не вимкнуть
   function isOn(k) { return IS_ON[k] ? IS_ON[k]() : !!item[k]; }
 
   function rowHtml(r, i) {
@@ -134,12 +144,20 @@
   /** Скільки розвʼязків за кожного a; рядок — кнопка: пряма a = … стає туди. */
   function countHtml() {
     if (!item.cnt) return '';
-    var M = Board.system(item), W = Board.planeWin(item), list = PlaneSys.counts(M);
+    var p = led();
+    return p ? countRows(p.counts, p.l, { ya: -10, yb: 10 }, 'data-gpto', function (s) { return Params.inSet(s, p.v); }) : levelCounts();
+  }
+  function levelCounts() {
+    var M = Board.system(item), list = PlaneSys.counts(M);
     if (!list.length) return '<div class="graph-cnt"><p>Таблицею цього не записати. Увімкніть пряму ' + U.esc(M.up) + ' = … і ведіть її: корені видно на графіку.</p></div>';
+    return countRows(list, M.up, Board.planeWin(item), 'data-glev', function (s) { return Board.levelShown(item) && PlaneSys.within(s, item.lev); });
+  }
+  /** Таблиця: скільки розвʼязків — і за яких l. Кнопка (attr) ставить l туди; W — які l видно, isOn — чи воно вже там. */
+  function countRows(list, l, W, attr, isOn) {
     return '<div class="graph-cnt">' + list.map(function (g) {
       return '<div><b>' + PlaneSys.amount(g.n) + '</b><span>' + g.sets.map(function (s) {
-        return '<button data-glev="' + PlaneSys.inside(s, W) + '"' + (Board.levelShown(item) && PlaneSys.within(s, item.lev) ? ' class="is-on"' : '') + ' title="Поставити пряму сюди">' +
-          Frac.html(PlaneSys.range(s, M.up, function (v) { return Board.num(v, 1000); })) + '</button>';
+        return '<button ' + attr + '="' + PlaneSys.inside(s, W) + '"' + (isOn(s) ? ' class="is-on"' : '') + ' title="Поставити ' + l + ' сюди">' +
+          Frac.html(PlaneSys.range(s, l, function (v) { return Board.num(v, 1000); })) + '</button>';
       }).join(' ') + '</span></div>';
     }).join('') + '</div>';
   }
@@ -150,6 +168,16 @@
       U.esc(typeof item[k] === 'number' ? Board.num(item[k], 1000) : String(dflt)) + '"></label>';
   }
   function levelHtml() { return isOn('lev') ? '<div class="graph-area">' + num('lev', 'Пряма ' + U.esc(Board.axisLetter(item)) + ' =') + '</div>' : ''; }
+
+  /** Літера у формулі: повзунок і число. */
+  function paramsHtml() {
+    return (item ? Board.params(item) : []).map(function (p) {
+      var far = Math.max(10, Math.ceil(Math.abs(p.v)));
+      return '<div class="graph-turn" data-gpar="' + U.esc(p.l) + '"><span>' + Plot.show({ op: 'v', v: p.l }) + ' =</span>' +
+        '<input class="w-range" type="range" data-gpr min="' + -far + '" max="' + far + '" step="0.1" value="' + p.v + '" aria-label="' + U.esc(p.l) + '">' +
+        '<input class="input" data-gpv value="' + Board.num(p.v, 1000) + '" title="Число чи вираз: 3; −1/2; 1+2√2"></div>';
+    }).join('');
+  }
 
   /** Кут кожного рядка: повзунок і число. У прямої — кут нахилу, у решти — поворот. */
   function turnHtml() {
@@ -181,7 +209,8 @@
     if (!item) return '<div class="field__hint">Напишіть формулу й натисніть Enter — графік з’явиться на дошці. Або торкніться прикладу:</div>' +
       '<div class="graph-chips graph-eg">' + EXAMPLES.map(function (e) { return '<button class="graph-chip" data-geg="' + U.esc(e[1]) + '">' + U.esc(e[0]) + '</button>'; }).join('') +
       '<button class="graph-chip" data-gaxes>Лише осі</button></div>';
-    var up = U.esc(Board.axisLetter(item));
+    var up = U.esc(Board.axisLetter(item)), p = led();
+    function lettered(s, k) { return s.replace('@', p && /^(two|fam|cnt)$/.test(k) ? p.l : up); }
     // масштаб осей — одразу під формулами: по нього ходять найчастіше
     return '<div class="graph-area"><span class="muted small">Осі</span>' +
         '<button class="btn btn--soft btn--sm" data-gzoom="0.5" title="Ближче">' + icon('zoomIn', 15) + '</button>' +
@@ -190,8 +219,8 @@
         '<button class="btn btn--ghost btn--sm" data-act="board-plane">Точно…</button></div>' + turnHtml() +
       '<div class="graph-chips">' + CHIPS.filter(function (c) { return usable(c[0]); }).map(function (c) {
         return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '"' +
-          (c[2] ? ' title="' + c[2].replace('@', up) + '"' : '') + '>' + c[1].replace('@', up) + '</button>';
-      }).join('') + (G.oneLetter() ? '<button class="graph-chip" data-act="board-graph-iv" title="Вісь, знаки, відповідь">Метод інтервалів</button>' : '') + '</div>' + domHtml() + levelHtml() + countHtml() + asyHtml() + areaHtml() +
+          (c[2] ? ' title="' + lettered(c[2], c[0]) + '"' : '') + '>' + c[1].replace('@', up) + '</button>';
+      }).join('') + (G.oneLetter() ? '<button class="graph-chip" data-act="board-graph-iv" title="Вісь, знаки, відповідь">Метод інтервалів</button>' : '') + '</div>' + domHtml() + levelHtml() + '<div data-gcounts>' + countHtml() + '</div>' + asyHtml() + areaHtml() +
       '<button class="btn btn--ghost btn--sm graph-new" data-gnew title="Поруч, на своїх осях">' + icon('graph', 14) + 'Новий графік</button>';
   }
 
@@ -201,13 +230,18 @@
     if (!rows.length || rows[rows.length - 1].src) rows.push(blankRow());
     b.innerHTML = '<div class="board-log__head"><b>Графік</b><button class="icon-btn" data-act="board-graph" aria-label="Закрити" title="Закрити">' +
         icon('x', 16) + '</button></div>' +
-      '<div class="graph-body"><div data-grows>' + rows.map(rowHtml).join('') + '</div>' +
+      '<div class="graph-body"><div data-grows>' + rows.map(rowHtml).join('') + '</div><div data-gletters>' + paramsHtml() + '</div>' +
       (item ? '<button class="btn btn--soft btn--sm graph-more" data-gmore>' + icon('plus', 14) + 'Ще графік на цих осях</button>' : '') +
       '<div class="graph-keys">' + KEYS.map(function (k) { return '<button data-gkey="' + U.esc(k[1]) + '">' + k[0] + '</button>'; }).join('') + '</div>' +
       '<div data-gtools>' + toolsHtml() + '</div></div>';
   }
 
-  function renderTools() { var t = box() && box().querySelector('[data-gtools]'); if (t) t.innerHTML = toolsHtml(); }
+  function renderTools() {
+    var t = box() && box().querySelector('[data-gtools]');
+    if (!t) return;
+    t.innerHTML = toolsHtml();
+    box().querySelector('[data-gletters]').innerHTML = paramsHtml();
+  }
 
   /* ---------- Дії ---------- */
 
@@ -287,10 +321,16 @@
 
   /** Чого рядок не намалювати; порожньо — усе гаразд. Умови ділять одну пару літер — x і ту, що вже на осі. */
   function wrong(r) {
-    var whole = isWhole(r.src);
-    if (!whole && !r.op) return Plot.compile(r.src).err || '';
-    var up = PlaneSys.letter(rows.filter(function (q) { return q !== r && q.ex; }).map(function (q) { return { ex: q.ex, rel: isWhole(q.ex) }; }));
-    return PlaneSys.wrong({ ex: r.src, op: r.op, rel: whole }, up);
+    var whole = isWhole(r.src), others = rows.filter(function (q) { return q !== r && q.ex; }).map(function (q) { return { ex: q.ex, n: q.n, rel: isWhole(q.ex) }; });
+    var all = others.concat({ ex: r.src, n: r.n, rel: whole }), letters = Params.letters(all, PlaneSys.letter(all)), up = PlaneSys.letter(others);
+    /** Чого не намалювати, коли всі літери — v. */
+    function at(v) {
+      var env = {};
+      letters.forEach(function (l) { env[l] = v; });
+      var ex = letters.length ? Params.put(r.src, env) : r.src;
+      return whole || r.op ? PlaneSys.wrong({ ex: ex, op: r.op, rel: whole }, up) : Plot.compile(ex).err || '';
+    }
+    return letters.length && [-0.7, 2].some(function (v) { return !at(v); }) ? '' : at(0.7);      // √(−a) чи 1/(a − 1): досить, щоб хоч десь щось було
   }
 
   /** Змінили назву біля формули. Недописану чи дивну («f(») не беремо: лишається попередня. */
@@ -353,6 +393,39 @@
     if (!t.hasAttribute('data-gdeg')) el.querySelector('[data-gdeg]').value = Board.num(degOf(now), 10);
   }
 
+  /** Літеру l поставили на v — числом, повзунком чи з таблиці: усе, крім того, що під рукою (t), — нове. */
+  function setLetter(l, v, t) {
+    quietly(function () { engine().setParam(item, l, v); });
+    showLetters(t);
+  }
+  function showLetters(t) {
+    Board.params(item).forEach(function (p) {
+      var el = box().querySelector('[data-gpar="' + p.l + '"]'), bar = el && el.querySelector('[data-gpr]'), inp = el && el.querySelector('[data-gpv]');
+      if (bar && bar !== t) bar.value = String(p.v);
+      if (inp && inp !== t) inp.value = Board.num(p.v, 1000);
+    });
+    box().querySelector('[data-gcounts]').innerHTML = countHtml();
+  }
+  /** Повзунок біля значення, на якому відповідь змінюється, стає рівно на нього; цілі — самі собою. */
+  function caught(l, v) {
+    var p = Board.params(item).filter(function (q) { return q.l === l; })[0];
+    return v === Math.round(v) ? v : Params.stops(p.counts).filter(function (s) { return Math.abs(s - v) < 0.06; })[0] || v;
+  }
+
+  /** Рівняння ↔ дві функції; a лишається те саме: було прямою a = … — стало повзунком, і навпаки. */
+  function halved(on) { return on ? apart(Board.graphFns(item)[0]) : together(Board.graphFns(item)); }
+  /* whole — яким було рівняння й чи стояла на ньому пряма a = …: кнопка вдруге повертає саме його. */
+  function apart(f) {
+    var up = Board.axisLetter(item), shown = Board.levelShown(item), pv = {};
+    if (shown) pv[up] = item.lev;
+    return { fns: halves([f]).map(function (ex, i) { return { ex: ex, c: i ? Board.GRAPH_COLORS.filter(function (c) { return c !== f.c; })[0] : f.c }; }),
+      n: 'y', pv: pv, pl: up, lev: null, auto: 1, whole: [f.ex, shown] };
+  }
+  function together(fns) {
+    var p = led(), ex = Params.join([fns[0].ex, fns[1].ex]), was = Params.join(Params.split(item.whole[0], p.l) || []) === ex ? item.whole : [ex, true];
+    return { fns: [{ ex: was[0], c: fns[0].c }], lev: was[1] ? p.v : null, auto: 1, whole: null };
+  }
+
   /* Точка на графіку одна, її вмикають і «Точка», і «Дотична». dot — просили саме точку: тоді без дотичної вона лишається. */
   function point(patch) { return Object.assign({ pts: 1, one: 1, sec: 0, quot: 0, hlab: 0, p1: Board.dotStart(item) }, patch); }
   var CHIP_ACT = {
@@ -360,8 +433,9 @@
     tan: function (on) { return on ? point({ tan: 1 }) : { tan: 0, pts: item.dot ? 1 : 0 }; },
     integ: function (on) { return Object.assign({ integ: on ? 1 : 0 }, bounds()); },
     rn: function (on) { return Object.assign({ rn: on ? 6 : 0 }, bounds()); },
-    turn: function (on) { return on ? Board.turnStart(item) : { turn: 0 }; },
-    lev: function (on) { return { lev: on ? Board.levelStart(item) : null }; }
+    turn: function (on) { return on ? Board.turnStart(item) : Board.turnStop(item); },
+    lev: function (on) { return { lev: on ? Board.levelStart(item) : null }; },
+    two: halved
   };
   function bounds() {
     return typeof item.ia === 'number' && typeof item.ib === 'number' ? {} : { ia: 0, ib: 2 };
@@ -379,13 +453,14 @@
     'data-gop': function (op, t, r) { signed(t.closest('[data-row]'), r, op); redraw(); if (item) renderTools(); },
     'data-geg': function (ex) { var inp = box().querySelector('[data-gex]'); inp.value = ex; typed(inp, true); },
     'data-glev': function (v) { levelAt(Number(v)); renderTools(); },
+    'data-gpto': function (v) { setLetter(led().l, Number(v)); },
     'data-gdel': function (v, t, r) { rows.splice(rows.indexOf(r), 1); redraw(); render(); },
     'data-gkey': function (v) { insert(v); },
     'data-gchip': function (k) {
       var on = !isOn(k), patch = {};
       patch[k] = on ? 1 : 0;
       change(CHIP_ACT[k] ? CHIP_ACT[k](on) : patch);
-      renderTools();
+      if (k === 'two') load(item); else renderTools();
     },
     'data-grk': function (v) { change({ rk: v }); renderTools(); },
     'data-gzoom': function (v) { quietly(function () { engine().zoomGraph(item, Number(v)); }); renderTools(); },
@@ -424,15 +499,20 @@
     else if (t.hasAttribute('data-grn')) {
       change({ rn: Number(t.value) });
       box().querySelector('[data-grnval]').textContent = t.value;
-    } else if (t.closest('[data-gturn]')) {
-      if (isFinite(typedNum(t))) spun(t, typedNum(t));
-    } else if (t.hasAttribute('data-gnum')) {
-      var v = typedNum(t);
-      if (!isFinite(v)) return;
-      if (t.getAttribute('data-gnum') === 'lev') return levelAt(v);
-      var p = {}; p[t.getAttribute('data-gnum')] = v;
-      change(p);
-    }
+    } else if (t.closest('[data-gpar]')) letterMoved(t, t.closest('[data-gpar]').getAttribute('data-gpar'));
+    else if (isFinite(typedNum(t))) numberTyped(t, typedNum(t));
+  }
+  /** Повели повзунок літери l (липне до межі) чи вписали її число. */
+  function letterMoved(t, l) {
+    var n = t.hasAttribute('data-gpr') ? caught(l, Number(t.value)) : typedNum(t);
+    if (isFinite(n)) setLetter(l, n, t);
+  }
+  function numberTyped(t, v) {
+    if (t.closest('[data-gturn]')) return spun(t, v);
+    var k = t.getAttribute('data-gnum'), p = {};
+    if (k === 'lev') return levelAt(v);
+    p[k] = v;
+    if (k) change(p);
   }
 
   function onKey(e) {
@@ -476,7 +556,7 @@
 
   /** Крутити чи ні — кнопкою біля самого графіка. */
   G.turn = function (it) {
-    engine().setGraph(it, it.turn ? { turn: 0 } : Board.turnStart(it));
+    engine().setGraph(it, it.turn ? Board.turnStop(it) : Board.turnStart(it));
     if (isOpen() && item) renderTools();
   };
   G.canTurn = function (it) { return Board.turnables(it).length > 0; };
@@ -499,7 +579,7 @@
   G.sync = function () {
     if (writing || !isOpen()) return;
     var it = current();
-    if (loaded(it)) { item = it; if (!box().contains(document.activeElement)) renderTools(); }
+    if (loaded(it)) { item = it; if (!box().contains(document.activeElement)) renderTools(); else if (it) showLetters(); }
     else if (it || item) load(it);
   };
 

@@ -58,6 +58,7 @@
     // рукопис на дошці → слайд Beamer: набір слайда й MathJax (2 МБ) — лише коли перетворюють
     beamer: [
       'assets/js/beamer.js',
+      'assets/js/sheet.js',
       'assets/vendor/mathjax/tex-svg-full.js'
     ],
     // тренажер за підручниками: полиця в «Моє» і його сторінки

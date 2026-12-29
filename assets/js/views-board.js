@@ -979,6 +979,7 @@
         }
         if (pasted.length) { e.preventDefault(); pastePictures(pasted); return; }
       }
+      if (SheetMaker.paste(e.clipboardData && e.clipboardData.getData('text/plain'), cur.engine.hasClipboard())) { e.preventDefault(); return; }
       // картинки в буфері немає — вставляємо скопійовані об'єкти дошки
       if (cur.engine.hasClipboard()) {
         e.preventDefault();
@@ -3445,6 +3446,7 @@
     var out = [
       [ready, readerButton('board-calligraphy', 'Каліграфія — переписати розбірливо й охайно',
         '<b style="font-family:\'Segoe Print\',\'Segoe Script\',cursive;font-size:13px;font-weight:600">Аа</b>', ' sel-bar__btn--tex')],
+      [ink || photo, readerButton('board-sheet', 'Аркуш — красиво оформити розвʼязання з виділеного', icon('note', 16))],
       [ink, readerButton('board-typeset', 'Друкований вигляд — слайд LaTeX Beamer', '<b>T<sub>E</sub>X</b>', ' sel-bar__btn--tex')],
       [ready, readerButton('board-ink-graph', 'Графік за написаною формулою', icon('graph', 16))],
       [photo, readerButton('board-ink-graph', 'Графік за умовою з картинки', icon('graph', 16))],
@@ -4253,6 +4255,12 @@
     // картинка виділеного — те, що бачить розпізнавач
     return V.readBoard({ image: Board.renderToCanvas({ items: sel }, 1000).toDataURL('image/png').split(',')[1] });
   }
+
+  /** Чи щось саме читає дошку; з аргументом — сказати це панелі виділеного. */
+  V.boardBusy = function (on) {
+    if (on !== undefined) { typesetBusy = on; if (cur) updateSelBar(); }
+    return typesetBusy;
+  };
 
   /** Запит до розпізнавача (server/src/latex.ts): відповідь — розібраний JSON, помилка — код у message. */
   V.readBoard = function (ask) {

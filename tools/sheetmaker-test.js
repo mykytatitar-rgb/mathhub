@@ -1,0 +1,172 @@
+/* Аркуш на дошку: з виділеного й з ролика.
+
+   Запуск:  node tools/sheetmaker-test.js
+
+   Справжні кабінет, дошка й sheetmaker.js (cabinet.js). Підставні: розпізнавач, набір формул
+   (Beamer, Sheet) і сховище картинок — «аркушем» тут є кожна частина відповіді між «|». */
+
+'use strict';
+var cab = require('./cabinet'), D = require('./minidom');
+var same = cab.same, ok = cab.ok, scenario = cab.scenario;
+var LINK = 'https://www.youtube.com/watch?v=-a-9CF4IFUk&t=10080s';
+
+function desk() {
+  var d = cab.desk(), w = d.w, x = w.screen;
+  w.forms();
+  x.App.need = function () { return Promise.resolve(); };
+  x.Sheet = { pages: function (t) { return t.split('|').filter(Boolean).map(function (s) { return { title: s, blocks: [], look: 'sheet' }; }); }, svg: function (p) { return { h: p.title.length * 100 }; } };
+  x.Beamer = { ready: function () { return Promise.resolve(); }, render: function (p) { d.drawn.push(p.h); return Promise.resolve({}); } };
+  x.ImgStore.ingest = function () { return Promise.resolve({ key: 'k' + d.drawn.length, w: 1000, h: 500 }); };
+  d.drawn = []; d.sent = []; d.says = { lines: ['один', '|', 'два'] };
+  w.V.readBoard = function (ask) { d.sent.push(ask); return d.says instanceof Error ? Promise.reject(d.says) : Promise.resolve(d.says); };
+  d.M = x.SheetMaker; d.B = x.Board;
+  d.b.cssW = 1000; d.b.cssH = 700;
+  /** Покласти на слайд і виділити. */
+  d.pick = function (items) { items.forEach(function (it) { d.b.items().push(it); }); d.b.setSelection(items); return items; };
+  d.sheets = function () { return d.b.items().filter(function (it) { return it.tx; }); };
+  return d;
+}
+function pic(x, y, k) { return { id: 'p' + x + '_' + y, t: 'i', k: k || 'фото', r: 1, a: [x, y, x + 100, y + 100] }; }
+function ink(x, y) { return { id: 's' + x + '_' + y, t: 'p', c: '#000', w: 2, d: [x, y, x + 20, y + 20] }; }
+
+scenario('Час і посилання', function () {
+  var M = desk().M;
+  same(['2:48:00', '168', '168s', '2h48m', '2:48', '0', '', 'абв', '2:', '1:2:3:4'].map(M.seconds), [10080, 168, 168, 10080, 168, 0, null, null, null, null], 'час пишуть по-різному');
+  same([10080, 168, 5, 3601].map(M.clock), ['2:48:00', '2:48', '0:05', '1:00:01'], 'показуємо, як YouTube');
+  var url = 'https://www.youtube.com/watch?v=-a-9CF4IFUk';
+  same([LINK, 'https://youtu.be/-a-9CF4IFUk?si=q&t=2h48m', 'https://m.youtube.com/watch?app=desktop&v=-a-9CF4IFUk', ' https://youtube.com/live/-a-9CF4IFUk?t=60 '].map(M.video),
+    [{ url: url, from: 10080 }, { url: url, from: 10080 }, { url: url, from: 0 }, { url: url, from: 60 }], 'усі види посилань');
+  same(['https://example.com/watch?v=-a-9CF4IFUk', 'див. ' + LINK, 'https://www.youtube.com/@channel', '', null, 'https://youtu.be/-a-9CF4IFUkx'].map(M.video), [null, null, null, null, null, null], 'решта — просто текст');
+});
+
+scenario('Знімки: кожна картинка окремо, з написаним на ній', function () {
+  var d = desk(), a = pic(0, 0), b = pic(500, 0), on = ink(520, 20), off = ink(0, 900), edge = ink(90, 90);
+  function names(items) { return d.M.shots(items, d.B.itemBounds).map(function (s) { return s.map(function (it) { return it.id; }); }); }
+  same(names([on, b, off, a, edge]), [[b.id, on.id], [a.id, edge.id], [off.id]], 'порядок картинок — як клали; решта — останньою');
+  same(names([on, off]), [[on.id, off.id]], 'самий рукопис — одним знімком');
+  same(names([pic(0, 0, 'х'), pic(50, 0, 'у'), ink(60, 20)]).map(function (s) { return s.length; }), [2, 1], 'написане на двох одразу — раз');
+});
+
+scenario('Виділив знімки, натиснув «Аркуш» — оформлене праворуч', function () {
+  var d = desk();
+  d.pick([pic(0, 0), pic(120, 0)]);
+  d.b.items().push(ink(700, 50));                         // праворуч уже щось є
+  d.w.V.boardActions['board-sheet']();
+  same(d.w.V.boardBusy(), true, 'поки читає — кнопка зайнята');
+  d.w.V.boardActions['board-sheet']();
+  return d.w.wait(1).then(function () {
+    same([d.sent.length, d.sent[0].mode, d.sent[0].images.length], [1, 'sheet', 2], 'один запит, два знімки');
+    var s = d.sheets();
+    same([s.map(function (it) { return it.tx.title; }), d.drawn], [['один', 'два'].map(function (t, i) { return ['один\n', '\nдва'][i]; }), [500, 500]], 'два аркуші однакової висоти');
+    same(s.map(function (it) { return it.a[0]; }), [760, 760 + 550 + 40], 'на вільному місці, один за одним');
+    same([s[0].a[1], s[0].a[2] - s[0].a[0]], [0, 550], 'угорі — врівень із виділеним; ширина — трохи більша за пів екрана');
+    same([d.w.V.boardBusy(), d.b.selection.length], [false, 2], 'готово, аркуші виділені');
+    ok(d.b.cam.x + d.b.cssW / 2 / d.b.scale > 760, 'і видно їх, а не те місце, де стояли');
+    d.b.undo();
+    same(d.sheets().length, 0, 'один крок назад прибирає все');
+  });
+});
+
+scenario('Поки читав, людина поїхала деінде — екран не смикаємо; те саме вдруге — з памʼяті', function () {
+  var d = desk();
+  d.pick([pic(0, 0)]);
+  d.M.fromSelection();
+  d.b.cam = { x: 5000, y: 5000 };
+  return d.w.wait(1).then(function () {
+    same([d.b.cam.x, d.sheets().length], [5000, 2], 'аркуші лягли, екран на місці');
+    ok(/праворуч/.test(d.w.toasts[d.w.toasts.length - 1]), 'і сказано де');
+    d.b.setSelection([d.b.items()[0]]);
+    d.M.fromSelection();
+    return d.w.wait(1);
+  }).then(function () { same([d.sent.length, d.sheets().length], [1, 4], 'другого запиту немає'); });
+});
+
+scenario('Ролик: вставив посилання — віконце, звідки й доки', function () {
+  var d = desk(), w = d.w;
+  function paste(text) {
+    var stopped = 0;
+    w.pastes.slice().forEach(function (fn) { fn({ clipboardData: { items: [], getData: function () { return text; } }, preventDefault: function () { stopped++; } }); });
+    return stopped;
+  }
+  same([paste('просто текст'), w.shown.length], [0, 0], 'звичайний текст дошка не чіпає');
+  same([paste(LINK), w.shown.length, w.shown[0].title], [1, 1, 'Аркуш із відео'], 'посилання — питає');
+  var f = w.form();
+  same([f.get('from'), f.text('[data-said="from"]'), f.text('[data-said="to"]')], ['2:48:00', '2 год 48 хв', ''], 'час узято з посилання і сказано словами');
+  f.type('to', '2:48');
+  same(f.text('[data-said="to"]'), '2 хв 48 с', '«2:48» — це хвилини, і це видно');
+  same([f.save(), d.sent.length], [false, 0], 'кінець раніше за початок — не пускає');
+  f.type('to', '3:11:00');
+  f.save();
+  return w.wait(1).then(function () {
+    same(d.sent, [{ mode: 'sheet', video: { url: 'https://www.youtube.com/watch?v=-a-9CF4IFUk', from: 10080, to: 11460 } }], 'іде лише адреса й час');
+    same(d.sheets().length, 2, 'аркуші на дошці');
+    d.b.setSelection([d.sheets()[0]]);
+    d.b.copySelection();
+    paste(LINK);
+    same([w.shown.length, d.sheets().length], [1, 3], 'скопіював на дошці — вставляється воно, а не старе посилання');
+    d.B.clipboard = null;
+    paste(LINK);
+    same(w.shown.length, 2, 'нічого не копіював — знову питає');
+    f = w.form();
+    f.type('from', '');
+    f.save();
+    return w.wait(1);
+  }).then(function () { same(d.sent[1].video, { url: 'https://www.youtube.com/watch?v=-a-9CF4IFUk', from: 0, to: 0 }, 'порожньо — з початку, кінець знайде сам'); });
+});
+
+scenario('Не вийшло: сказано чому, дошка ціла', function () {
+  var d = desk(), n;
+  d.pick([pic(0, 0)]);
+  n = d.b.items().length;
+  d.says = new Error('busy');
+  d.M.fromSelection();
+  return d.w.wait(1).then(function () {
+    ok(/ліміт/.test(d.w.toasts[d.w.toasts.length - 1]), 'ліміт — так і каже');
+    d.says = { lines: [''] };
+    d.M.fromSelection();
+    return d.w.wait(1);
+  }).then(function () {
+    ok(/розібрати/.test(d.w.toasts[d.w.toasts.length - 1]), 'порожньо — теж');
+    same([d.b.items().length, d.w.V.boardBusy()], [n, false], 'на дошці нічого зайвого, кнопка вільна');
+    d.w.screen.Cloud.signedIn = function () { return false; };
+    d.M.fromSelection();
+    same(d.sent.length, 2, 'без входу нічого не шлемо');
+  });
+});
+
+scenario('Дошку закрили чи перегорнули слайд', function () {
+  var d = desk();
+  d.pick([pic(0, 0)]);
+  d.M.fromSelection();
+  d.w.V.boardActions['board-slide-add']();                 // порожній слайд: у куті екрана — точка (−500; −350)
+  return d.w.wait(1).then(function () {
+    same(d.sheets().map(function (it) { return it.a.slice(0, 2); })[0], [-460, -310], 'інший слайд — аркуші лягають на відкритий, у кут екрана');
+    d.b.setSelection([d.sheets()[0]]);
+    d.says = { lines: ['три'] };
+    d.b.items().push(ink(0, 0));
+    d.b.setSelection([d.b.items()[2]]);
+    d.M.fromSelection();
+    d.w.leave();
+    return d.w.wait(1);
+  }).then(function () {
+    ok(/поверніться/.test(d.w.toasts[d.w.toasts.length - 1]), 'закрили — нічого не пропало: ' + d.w.toasts[d.w.toasts.length - 1]);
+    var one = d.w.lesson(d.w.student('Перший'), '2026-12-13T12:00:00'), two = d.w.lesson(d.w.student('Другий'), '2026-12-13T13:00:00');
+    d.w.open(one);
+    d.b = d.w.V.boardEngine();
+    d.says = { lines: ['чотири'] };
+    d.pick([pic(0, 0, 'інше')]);
+    d.b.selection[0].a = [0, 0, 77, 77];
+    d.M.make({ images: ['тільки для першого'] }, null);
+    d.w.open(two);
+    d.b = d.w.V.boardEngine();
+    return d.w.wait(1);
+  }).then(function () { same(d.sheets().length, 0, 'на дошку іншого учня чужий аркуш не лягає'); });
+});
+
+scenario('Кнопка є там, де є що оформлювати', function () {
+  var d = desk(), bar = d.w.live('[data-sel-bar]');
+  function has(items) { d.b.items().length = 0; d.pick(items); d.w.V.boardBusy(false); return bar.innerHTML.indexOf('board-sheet') >= 0; }
+  same([has([ink(0, 0)]), has([pic(0, 0)]), has([{ id: 'r', t: 'r', c: '#000', w: 2, a: [0, 0, 9, 9] }])], [true, true, false], 'рукопис, знімок — так; прямокутник — ні');
+});
+
+cab.run();

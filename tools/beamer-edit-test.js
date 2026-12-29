@@ -46,6 +46,8 @@ eq('решта ціла', edited.blocks.slice(1), tx.blocks.slice(1));
 eq('без заголовка', B.fromLines('$$a$$\n\n$$ b $$', { lang: 'en' }),
   { title: '', blocks: [{ kind: 'math', tex: 'a' }, { kind: 'math', tex: 'b' }], lang: 'en' });
 
+eq('заголовок — лише перший рядок', B.fromLines('$$a$$\n# b', {}).title, '');
+
 /* 22.12: «символ дробу усюди має бути горизонтальним! усюди!!!!» — і на слайді, і в написі, і у файлі .tex. */
 var fr = { title: 'Частка: 3/4 класу', blocks: [
   { kind: 'text', tex: 'Взяти 1/2 зошита і $a/b$ до 60 км/год' },

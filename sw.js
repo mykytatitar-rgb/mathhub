@@ -132,6 +132,8 @@ var CODE = {
 /* Ці зберігаються, коли вперше знадобляться: великі або зрідка потрібні. */
 var LATER = {
   './assets/js/beamer.js': '9803d7f40030475a',
+  './assets/js/sheet.js': '0000000000000000',
+  './assets/js/sheetmaker.js': '0000000000000000',
   './assets/js/pdfpages.js': '644d79c32999ed38',
   './assets/vendor/mathjax/tex-svg-full.js': 'a4354ff94fd868ae',
   './assets/vendor/pdfjs/pdf.min.js': '5b5799e6f8c68066',

@@ -28,7 +28,8 @@
         macros: {
           tg: '\\operatorname{tg}', ctg: '\\operatorname{ctg}',
           arctg: '\\operatorname{arctg}', arcctg: '\\operatorname{arcctg}',
-          cosec: '\\operatorname{cosec}'
+          cosec: '\\operatorname{cosec}',
+          cut: ['{\\color[RGB]{217,45,32}\\cancel{\\color[RGB]{23,22,58}{#1}}}', 1]          // скорочене — червоною рискою (аркуш, sheet.js)
         }
       },
       svg: { fontCache: 'none', mtextFont: "Georgia, 'Times New Roman', 'Noto Serif', serif" },      // кирилиці у шрифті MathJax немає: \text — словом, а не розрідженими літерами
@@ -213,6 +214,21 @@
 
   var B = {};
 
+  /* Чим набирає рядки сусід — аркуш розвʼязання (sheet.js). */
+  B.kit = {
+    math: math, placeMath: placeMath, flow: flow, lineWidth: lineWidth,
+    /** Набрати рівним шрифтом кабінету; weight — жирність. */
+    sans: function (fn, weight) {
+      var was = [FONT, WEIGHT];
+      FONT = SANS; WEIGHT = weight || '';
+      try { return fn(); } finally { FONT = was[0]; WEIGHT = was[1]; }
+    }
+  };
+  function slideSvg(slide) { return slide.look === 'sheet' ? window.Sheet.svg(slide) : frameSvg(slide); }
+  /** Види рядків, яких немає у звичайному слайді. */
+  function kindsOf(tx) { return tx && tx.look === 'sheet' ? window.Sheet.kinds : []; }
+  function kindOf(tx, b) { return kindsOf(tx).filter(function (k) { return k.kind === b.kind; })[0]; }
+
   /** MathJax готовий до набору (вантажиться разом із цим файлом). */
   B.ready = function () {
     var mj = window.MathJax;
@@ -223,7 +239,7 @@
   /** Слайд → PNG (Blob). */
   B.render = function (slide) {
     return B.ready().then(function () {
-      var fr = frameSvg(slide);
+      var fr = slideSvg(slide);
       return new Promise(function (resolve, reject) {
         var url = URL.createObjectURL(new Blob([fr.svg], { type: 'image/svg+xml' }));
         var img = new Image();
@@ -372,7 +388,7 @@
       '\\providecommand{\\arctg}{\\operatorname{arctg}}',
       '\\providecommand{\\arcctg}{\\operatorname{arcctg}}',
       '\\providecommand{\\cosec}{\\operatorname{cosec}}',
-      '',
+      frames.some(function (f) { return f.look === 'sheet'; }) ? '\\usepackage{cancel}\n\\providecommand{\\cut}[1]{\\cancel{#1}}\n' : '',
       '\\begin{document}',
       ''
     ];
@@ -383,7 +399,9 @@
       (f.blocks || []).forEach(function (b) {
         if (b.kind === 'item' && !inList) { out.push('\\begin{itemize}'); inList = true; }
         if (b.kind !== 'item' && inList) { out.push('\\end{itemize}'); inList = false; }
-        if (b.kind === 'item') out.push('  \\item ' + texMixed(b.tex));
+        var own = kindOf(f, b);
+        if (own) out.push(own.tex(b, texMixed), '');
+        else if (b.kind === 'item') out.push('  \\item ' + texMixed(b.tex));
         else if (b.kind === 'math') out.push('\\[', '  ' + Frac.tex(b.tex), '\\]');
         else if (b.kind === 'figure') out.push('\\textit{(' + texMixed(b.tex) + ')}', '');
         else out.push(texMixed(b.tex), '');
@@ -404,7 +422,9 @@
   B.toLines = function (tx) {
     var out = tx.title ? ['# ' + tx.title] : [];
     (tx.blocks || []).forEach(function (b) {
-      if (b.kind === 'math') out.push('$$ ' + b.tex + ' $$');
+      var own = kindOf(tx, b);
+      if (own) out.push(own.write(b));
+      else if (b.kind === 'math') out.push('$$ ' + b.tex + ' $$');
       else if (b.kind === 'item') out.push('- ' + b.tex);
       else if (b.kind === 'figure') out.push('(рисунок: ' + b.tex + ')');
       else out.push(b.tex);
@@ -413,11 +433,14 @@
   };
 
   B.fromLines = function (text, old) {
-    var tx = { title: '', blocks: [], lang: (old && old.lang) || 'uk' }, m;
-    String(text).split('\n').forEach(function (line, i) {
-      var s = line.trim();
+    var tx = { title: '', blocks: [], lang: (old && old.lang) || 'uk' }, m, own = kindsOf(old);
+    if (own.length) { tx.look = old.look; tx.h = old.h; }
+    String(text).split('\n').forEach(function (line) {
+      var s = line.trim(), b = null;
       if (!s) return;
-      if (i === 0 && /^#\s/.test(s)) tx.title = s.slice(2).trim();
+      own.some(function (k) { b = k.read(s); return b; });
+      if (b) tx.blocks.push(b);
+      else if (!tx.title && !tx.blocks.length && /^#\s/.test(s)) tx.title = s.slice(2).trim();
       else if ((m = /^\$\$([\s\S]*)\$\$$/.exec(s))) tx.blocks.push({ kind: 'math', tex: m[1].trim() });
       else if (/^-\s/.test(s)) tx.blocks.push({ kind: 'item', tex: s.slice(2).trim() });
       else if ((m = FIG.exec(s))) tx.blocks.push({ kind: 'figure', tex: m[1].trim() });
@@ -428,7 +451,7 @@
 
   /** Те саме, що піде на дошку, але одразу SVG — для живого перегляду. */
   B.previewSvg = function (tx, color) {
-    return (color ? inkSvg(tx, color) : frameSvg(tx)).svg;
+    return (color ? inkSvg(tx, color) : slideSvg(tx)).svg;
   };
 
   window.Beamer = B;

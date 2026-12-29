@@ -17,7 +17,7 @@ console.log('• Системи й сукупності');
 has('\\begin{cases}7x>1,\\\\ 10x<13\\end{cases}', '(' + String((1 / 7).toFixed(10)).replace('.', ',') + '; 1,3)'); has('\\left[\\begin{array}{l}x<1,\\\\ x>3\\end{array}\\right.', '(−∞; 1) ∪ (3; +∞)');
 has('\\begin{cases}x>2,\\\\ \\left[\\begin{array}{l}x=1,\\\\ x=3\\end{array}\\right.\\end{cases}', '{3}'); has('\\left[\\begin{array}{l}\\begin{cases}x\\ge 0,\\\\ x<1\\end{cases}\\\\ x\\ge 5\\end{array}\\right.', '[0; 1) ∪ [5; +∞)');
 console.log('• Рівняння: де вираз не має змісту, там і кореня немає');
-has('\\frac{x^2-25}{x-5}=10', '∅'); has('\\frac{x^2-25}{x-5}=x+5', '(−∞; 5) ∪ (5; +∞)'); has('x^2+2x+\\frac{3}{x-8}=\\frac{3}{x-8}+80', '{−10}'); has('\\frac{(x-1)^2}{x-1}=0', '∅'); has('\\sqrt{x}+\\sqrt{-x}=0', '{0}'); has('|x|+|x-6|=6', '[0; 6]'); has('x^2-5x+6=0', '{2} ∪ {3}');
+has('\\frac{x^2-25}{x-5}=10', '∅'); has('\\frac{x^2-25}{x-5}=x+5', '(−∞; 5) ∪ (5; +∞)'); has('x^2+2x+\\frac{3}{x-8}=\\frac{3}{x-8}+80', '{−10}'); has('\\frac{(x-1)^2}{x-1}=0', '∅'); has('\\sqrt{x}+\\sqrt{-x}=0', '{0}'); has('|x|+|x-6|=6', '[0; 6]'); has('x^2-5x+6=0', '{2} ∪ {3}'); has('x^3=0', '{0}'); has('(1+x+x^2)(1+x+x^2+x^3+x^4)=(1+x+x^2+x^3)^2', '{0}'); has('x^4(x^2-1)^2(3x+1)^3=0', '{−1} ∪ {−0,3333333333} ∪ {0} ∪ {1}');
 console.log('• Область визначення');
 def('\\frac{1}{4-\\frac{4}{x}}', '(−∞; 0) ∪ (0; 1) ∪ (1; +∞)'); def('\\sqrt{x+4}\\cdot\\frac{1}{x}', '[−4; 0) ∪ (0; +∞)'); def('\\frac{x}{|x|-3}', '(−∞; −3) ∪ (−3; 3) ∪ (3; +∞)'); def('x^2+1', '(−∞; +∞)'); def('\\frac{5}{\\sqrt{x}}', '(0; +∞)'); def('x^{-2}', '(−∞; 0) ∪ (0; +∞)');
 ok(!V.parse('x+1') && !V.parse('\\begin{array}{l}x\\end{array}') && V.letters(V.parse('\\begin{cases}x>a,\\\\ y<1\\end{cases}')).join() === 'x,a,y', 'не умова — null; літери — всі');

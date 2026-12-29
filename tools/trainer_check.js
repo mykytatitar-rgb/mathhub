@@ -377,7 +377,8 @@ function notes(list, spans) {
    ============================================================ */
 
 /** Умова: з чого складена й про що просить. */
-function reading(q) {
+function reading(text) {
+  var q = text.replace(/(знаменник[а-яіїєґ]*:?\s*)\$[^$]+\$/gi, '$1');               // «до знаменника b⁵» — яким має бути запис, а не вираз
   var all = facts(q).filter(function (f) { return !f.junk; }), about = /(?:сум|добут|різниц|кільк|обернен)[а-яіїєґʼ]*\s+(?:[а-яіїєґʼ]+\s+){0,3}корен/i.test(q), F = math(q).filter(function (m) { return !m.when; });
   return {
     sets: F.map(function (m) { return Sets.parse(m.tex); }).filter(Boolean), last: F.length ? F[F.length - 1].tex : '',
@@ -480,6 +481,16 @@ function numbersOf(want, envs) {
 }
 /** Чого з list немає серед other. */
 function missing(list, other) { return list.filter(function (v) { return !other.some(function (g) { return close(v, g, 1e-9); }); }); }
+/** «… , якщо m = −1, n = 1»: самі числа вже в умові; null — є й інша рівність. */
+function given(R) {
+  var env = {}, plain = R.exprs.length && R.eqs.length && R.eqs.every(function (f) {
+    var v = f.op === '=' && lone(f);
+    if (!v || v in env || f.b.vars.length) return false;
+    env[v] = exact(f.b.tree, {}) || f.b.f({});
+    return true;
+  });
+  return plain ? env : null;
+}
 /** Числа, що справджують умову: рівності умови, а тоді й відповідь. */
 function byNumbers(R, want, N, say) {
   if (!N.env.length) return false;
@@ -655,7 +666,7 @@ function valueOfY(s, was) { return facts(s).reduce(function (y, f) { return lone
 /** Кінець останньої формули рядка — з нього починається наступний рядок «= …». */
 function tail(s, was) { var m = math(s).pop(); return m ? split(split(m.tex, '=').pop(), ',;')[0] : was; }
 /** Рядки аркуша → [{ t, only: умови гілки, y: чому досі дорівнював y (null — у кожній гілці свій) }]; на початку перед очима — умова q. */
-var NO_ROOTS = /нема|не має|не підход|сторонн|∅|\\varnothing/i;
+var NO_ROOTS = /нема|не має|не підход|сторонн|неможлив|суперечн|не буває|∅|\\varnothing/i;
 function onSheet(z, q) {
   var out = [], S = { end: tail(q, ''), y: /\\begin\{cases\}/.test(q) ? null : valueOfY(q) };          // у функції зі шматків у кожній гілці свій «y» — перший там і є означенням
   function add(t, only) {
@@ -686,8 +697,10 @@ function checkSheet(z, q, S, say) {
 }
 
 function checkItem(task, it) {
+  seed = 7;                                             // ті самі проби, хоч тему складають саму, хоч усі разом
   var q = (task.q || '') + ' ' + (it.q || ''), R = (define([q].concat(it.s || [])), reading(q)), N = notes(it.ck, R.eqs.some(function (f) { return f.op !== '='; })), ask = Trainer.wants(task, it), want = R.none ? { k: 'none' } : ask, bad = [];
   var say = function (m) { bad.push(m); };
+  if (!N.env.length && !N.par.length && !R.domain && given(R)) N.env.push(given(R));
   // явна перевірка кодом замінює здогад, про що питали: «якою цифрою закінчується» — не «чому дорівнює»
   var seen = N.js.length ? [byCode(N, want, say)] : [bySet, byRoots, byPairs, byNames, byNumbers, byIdentity, bySign, byBounds, byOrder, byEach, byValue].map(function (by) { return by(R, want, N, say, it.a); });
   judged(ask, it.a, say);

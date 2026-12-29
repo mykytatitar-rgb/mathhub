@@ -106,6 +106,8 @@
   /** Вибір: «так» чи «ні», ∈ чи ∉, «необхідно» чи «достатньо», A чи B, кого більше, котрий рисунок. */
   var PAIRS = [['так', 'ні'], ['необхідно', 'достатньо'], ['A', 'B'], ['перших більше', 'порівну', 'других більше'], ['раціональне', 'ірраціональне'],
     ['перше', 'друге'], ['додатний', 'відʼємний'], ['додатне', 'відʼємне'], ['два додатні', 'два відʼємні', 'різних знаків'], ['а', 'б', 'в', 'г']];
+  /* «б, є, ж» — котрі з перелічених в умові; одна літера — вибір кнопкою. */
+  var LETTERED = /^[а-яіїєґ](?:\s*[,;]\s*[а-яіїєґ])+$/;
   function pick(s) {
     var of = PAIRS.filter(function (p) { return p.indexOf(s) >= 0; })[0], n = /^(?:(?!\\mid)[^а-яіїєґ])*\\(not)?in(?![a-z])\s*(?:\\mathbb|[A-Z])/i.exec(s);
     if (of) return { k: 'choice', v: s, of: of };
@@ -152,6 +154,7 @@
   var READ = [
     function (s) { return !s || /якщо|при /i.test(s) ? null : undefined; },
     pick,
+    function (s) { return LETTERED.test(s) ? { k: 'items', v: letters(s) } : undefined; },
     function (s) { return /^[A-Z](?:\s*\\supset\s*[A-Z])+$/.test(s) ? { k: 'row', v: order(s) } : undefined; },
     function (s) { return CANT.test(s) && s.length < 40 ? { k: 'cant' } : undefined; },
     function (s) { return onlyWord(s) ? { k: word(s) } : undefined; },
@@ -206,7 +209,7 @@
     [/скорот/i, ['one', 'reduced']],
     [/виконайте (?:дії|дію|додавання|віднімання|множення|ділення|піднесення)|спрост|у вигляді (?:раціонального |нескоротного )?дробу|знайдіть (?:суму|різницю|добуток|частку)/i, ['one', 'reduced', 'tidy']]
   ];
-  var BETWEEN = /нерівн|проміж|област[а-яіїєґ]* визначення|визначен/i, PLACE = /(?:^|[^а-яіїєґ])пар[аиу]?(?![а-яіїєґ])|точк|координат/i;
+  var BETWEEN = /нерівн|проміж|зміст|допустим|област[а-яіїєґ]* визначення|визначен/i, PLACE = /(?:^|[^а-яіїєґ])пар[аиу]?(?![а-яіїєґ])|точк|координат/i;
 
   /** Умови на літери з тексту — «якщо k ≤ 0», «0 < a < 1»: env → чи справджено. Літери, якої в env немає, вони не стосуються. */
   function limits(q) {
@@ -457,7 +460,7 @@
       var R = numbers(c, t), split = c.b ? numbers(c, t.replace(/,(?=\S)/g, ';')) : R;
       return RANK.indexOf(split.r) > RANK.indexOf(R.r) ? split : R;
     },
-    items: function (c, s) { return matchAll(c.v, letters(inside(s) || s), function (w, g) { return w === g; }); },
+    items: function (c, s) { return matchAll(c.v, letters((inside(s) || s).replace(/\)/g, ' ').replace(/\s(?:і|та)\s/g, ' ')), function (w, g) { return w === g; }); },
     row: function (c, s) { var got = order(s); return got.length !== c.v.length ? unread('C ⊃ A ⊃ B') : got === c.v ? OK : NO; },
     pts: function (c, s) {
       var got = points(s) || points('(' + s.replace(/,\s/g, ';') + ')');

@@ -89,9 +89,9 @@ module.exports = function (Plot, Spans) {
     }
     return out;
   }
-  /** Майже дріб із малим знаменником — він і є: тоді рівність у ньому точна. */
-  function snap(x) {
-    for (var q = 1; q <= 60; q++) { var p = Math.round(x * q); if (Math.abs(x - p / q) < 2e-6 / q) return p / q; }
+  /** Майже дріб із малим знаменником — він і є: тоді рівність у ньому точна. Кратний корінь видно лише приблизно, тож там досить, що в дробі саме нуль. */
+  function snap(x, f) {
+    for (var q = 1; q <= 60; q++) { var r = Math.round(x * q) / q, off = Math.abs(x - r) * q; if (off < 2e-6 || (off < 0.02 && Math.abs(f(r)) < 1e-15)) return r; }
     return x;
   }
 
@@ -115,8 +115,8 @@ module.exports = function (Plot, Spans) {
   function solve(c, name, env, M) {
     var edges = [], put = function (x) { var e = Object.assign({}, env); e[name] = x; return e; }, is = compile(c);
     turns(c).forEach(function (t) {
-      var f = Plot.code(t);
-      zeros(function (x) { return f(put(x)); }, M || 60).map(snap).forEach(function (x) { if (!edges.some(function (y) { return Math.abs(x - y) < 1e-6; })) edges.push(x); });
+      var f = Plot.code(t), g = function (x) { return f(put(x)); };
+      zeros(g, M || 60).map(function (x) { return snap(x, g); }).forEach(function (x) { if (!edges.some(function (y) { return Math.abs(x - y) < 1e-6; })) edges.push(x); });
     });
     // область з однієї точки (√x + √−x) чисельно не видно: цілі й половини питаємо завжди
     for (var k = -24; k <= 24; k++) if (is(put(k / 2)) && edges.indexOf(k / 2) < 0) edges.push(k / 2);

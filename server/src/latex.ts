@@ -101,8 +101,14 @@ function parseSlide(text: string): Slide | null {
 // detail — що саме сказав постачальник: кабінет показує це в повідомленні,
 // щоб причину було видно одразу, без журналів Supabase.
 class RecognizerError extends Error {
-  constructor(public code: string, public status: number, public detail = "") {
+  code: string;
+  status: number;
+  detail: string;
+  constructor(code: string, status: number, detail = "") {
     super(code);
+    this.code = code;
+    this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -110,7 +116,7 @@ function envGet(k: string): string | undefined { return ENV[k]; }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function viaClaude(image: string): Promise<string> {
+async function viaClaude(image: string, system: string, prompt: string): Promise<string> {
   const client = new Anthropic({ apiKey: envGet("ANTHROPIC_API_KEY") });
   try {
     const response = await client.beta.messages.create({
@@ -123,12 +129,12 @@ async function viaClaude(image: string): Promise<string> {
       betas: ["server-side-fallback-2026-06-01"],
       fallbacks: [{ model: "claude-opus-5" }],
       output_config: { effort: "low" },
-      system: SYSTEM,
+      system,
       messages: [{
         role: "user",
         content: [
           { type: "image", source: { type: "base64", media_type: "image/png", data: image } },
-          { type: "text", text: PROMPT },
+          { type: "text", text: prompt },
         ],
       }],
     });
@@ -167,7 +173,8 @@ function googleMessage(body: any): string {
    мить, а далі запасна модель. Вичерпаний ліміт однієї моделі (429) — теж
    привід спробувати іншу: квоти в них окремі. Що саме сказав Google,
    повертаємо кабінету, щоб причину було видно одразу. */
-async function viaGemini(image: string, key: string): Promise<string> {
+async function viaGemini(image: string, system: string, prompt: string): Promise<string> {
+  const key = envGet("GEMINI_API_KEY")!;
   const tried: Record<string, string> = {};    // остання відповідь кожної моделі
   let limited = false;
   for (const model of geminiModels()) {
@@ -178,12 +185,12 @@ async function viaGemini(image: string, key: string): Promise<string> {
           method: "POST",
           headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
           body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SYSTEM }] },
+            systemInstruction: { parts: [{ text: system }] },
             contents: [{
               role: "user",
               parts: [
                 { inlineData: { mimeType: "image/png", data: image } },
-                { text: PROMPT },
+                { text: prompt },
               ],
             }],
             generationConfig: { responseMimeType: "application/json" },
@@ -214,6 +221,53 @@ async function viaGemini(image: string, key: string): Promise<string> {
   const detail = Object.values(tried).join(" · ").slice(0, 400);
   if (limited) throw new RecognizerError("busy", 429, detail);
   throw new RecognizerError("api", 502, detail);
+}
+
+/* Хто розпізнав і за скільки — кабінету: «довго й криво» буває тоді,
+   коли Claude збився і виручав Gemini, а звідси цього не видно. */
+type Read = { text: string; via: string; ms: number; fallback?: string };
+
+async function readImage(image: string, system: string, prompt: string): Promise<Read> {
+  const started = Date.now();
+  const done = (text: string, via: string, fallback?: string) => ({ text, via, ms: Date.now() - started, fallback });
+  if (!envGet("ANTHROPIC_API_KEY")) return done(await viaGemini(image, system, prompt), "gemini");
+  try {
+    return done(await viaClaude(image, system, prompt), "claude");
+  } catch (error) {
+    if (!envGet("GEMINI_API_KEY")) throw error;
+    console.error("claude failed, trying gemini", error);
+    const why = error instanceof RecognizerError
+      ? `${error.code}${error.detail ? ": " + error.detail : ""}`
+      : String(error).slice(0, 200);
+    return done(await viaGemini(image, system, prompt), "gemini", why);
+  }
+}
+
+/* ============================================================
+   Режим topics — що проходили на уроці: шматки дошки, написані на
+   одному уроці (image), і теми карти «id — назва» рядками (topics).
+   Відповідь — { topics: [id, …] }, головна перша; порожньо — не видно.
+   ============================================================ */
+
+const TOPICS_SYSTEM = `You see what a maths tutor and one student wrote on a shared whiteboard during ONE lesson: several fragments of the board in the order they were written, possibly with pasted screenshots of problems. The handwriting is Ukrainian, English or Russian.
+
+Decide what the lesson was about and pick the matching topics from the tutor's list.
+
+- Judge by what is actually being solved: the problem statements, formulas, methods and drawings. Routine arithmetic inside a longer solution is not a topic.
+- Pick 1 to 3 topics, the main one first. Prefer the most specific topic that fits; add a second or third only if the lesson clearly covered it too.
+- Use only ids from the list, exactly as written.
+- If the picture does not show enough to tell, return an empty list. Do not guess from the student's grade alone.
+
+Return only a JSON object: {"topics": ["id", ...]}`;
+
+function parseTopics(text: string, list: string): string[] {
+  const known = new Set(list.split("\n").map((line) => line.split(" — ")[0].trim()));
+  try {
+    const raw = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    return (Array.isArray(raw.topics) ? raw.topics : []).filter((id: string) => known.has(id)).slice(0, 3);
+  } catch {
+    return [];
+  }
 }
 
 /* ============================================================
@@ -391,31 +445,16 @@ export async function latex(req: Request, env: Record<string, string | undefined
   }
 
   try {
-    /* Хто розпізнав і за скільки — кабінету: «довго й криво» буває тоді,
-       коли Claude збився і виручав Gemini, а звідси цього не видно. */
-    const started = Date.now();
-    let text: string;
-    let via = "claude";
-    let fallback = "";
-    if (anthropicKey) {
-      try {
-        text = await viaClaude(image);
-      } catch (error) {
-        if (!geminiKey) throw error;
-        console.error("claude failed, trying gemini", error);
-        fallback = error instanceof RecognizerError
-          ? `${error.code}${error.detail ? ": " + error.detail : ""}`
-          : String(error).slice(0, 200);
-        via = "gemini";
-        text = await viaGemini(image, geminiKey);
-      }
-    } else {
-      via = "gemini";
-      text = await viaGemini(image, geminiKey!);
+    if (body.mode === "topics") {
+      const list = String(body.topics || "").slice(0, 30000);
+      const { text, ...how } = await readImage(image, TOPICS_SYSTEM,
+        `Student: ${String(body.grade || "unknown").slice(0, 60)}\n\nTopics (id — name):\n${list}`);
+      return json({ topics: parseTopics(text, list), ...how }, 200, origin);
     }
+    const { text, ...how } = await readImage(image, SYSTEM, PROMPT);
     const slide = parseSlide(text);
     if (!slide || !slide.blocks.length) return json({ error: "empty" }, 422, origin);
-    return json({ ...slide, via, ms: Date.now() - started, fallback: fallback || undefined }, 200, origin);
+    return json({ ...slide, ...how }, 200, origin);
   } catch (error) {
     if (error instanceof RecognizerError) {
       return json({ error: error.code, detail: error.detail || undefined }, error.status, origin);

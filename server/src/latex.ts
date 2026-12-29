@@ -119,7 +119,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /* Що прочитати й на що відповісти. video — уривок ролика YouTube: його вміє
    дивитись лише Gemini (адресу бере сам Google, нічого не качаємо). */
 type Video = { url: string; from: number; to: number };
-type Ask = { system: string; prompt: string; images: string[]; mime?: string; video?: Video };
+// solve — розвʼязати й написати рядками, а не переписати в JSON: думати глибше, відповідати простим текстом
+type Ask = { system: string; prompt: string; images: string[]; mime?: string; video?: Video; solve?: boolean };
 
 async function viaClaude({ system, prompt, images, mime }: Ask): Promise<string> {
   const client = new Anthropic({ apiKey: envGet("ANTHROPIC_API_KEY") });
@@ -188,8 +189,19 @@ function geminiVideo({ url, from, to }: Video) {
   };
 }
 
-async function viaGemini({ system, prompt, images, mime, video }: Ask): Promise<string> {
-  const key = envGet("GEMINI_API_KEY")!;
+/* У режимі JSON моделі гублять риски формул («\\le» → «le»), тож solve його не просить.
+   thinkingLevel знають лише моделі від третьої. */
+function geminiConfig(model: string, { solve, video }: Ask) {
+  return {
+    ...(solve ? {} : { responseMimeType: "application/json" }),
+    ...(solve && !/gemini-[12]\b/.test(model) ? { thinkingConfig: { thinkingLevel: "HIGH" } } : {}),
+    // дрібний рукопис із ролика читається лише у високій якості кадру
+    ...(video ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {}),
+  };
+}
+
+async function viaGemini(ask: Ask): Promise<string> {
+  const { system, prompt, images, mime, video } = ask, key = envGet("GEMINI_API_KEY")!;
   const tried: Record<string, string> = {};    // остання відповідь кожної моделі
   let limited = false;
   for (const model of geminiModels()) {
@@ -209,8 +221,7 @@ async function viaGemini({ system, prompt, images, mime, video }: Ask): Promise<
                 { text: prompt },
               ],
             }],
-            // дрібний рукопис із ролика читається лише у високій якості кадру
-            generationConfig: { responseMimeType: "application/json", ...(video ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {}) },
+            generationConfig: geminiConfig(model, ask),
           }),
         },
       );
@@ -290,70 +301,109 @@ function parseTopics(text: string, list: string): string[] {
 
 /* ============================================================
    Режим sheet — розвʼязання аркушем: знімки (images, JPEG) чи уривок
-   ролика (video) → { lines: [рядки аркуша] }. Види рядків читає й малює
-   assets/js/sheet.js — тут вони лише описані моделі.
+   ролика (video) → { lines: [рядки аркуша] }; потім ті самі рядки ще раз
+   (draft) — модель розвʼязує задачу наново й виправляє чернетку. Види
+   рядків читає й малює assets/js/sheet.js — тут вони лише описані моделі.
    ============================================================ */
 
-const SHEET_SYSTEM = `You turn a worked maths problem into a clean, laconic solution sheet for a Ukrainian maths tutor's whiteboard. The source is screenshots, photos of handwriting, or a fragment of a video lesson, in Ukrainian, Russian or English.
+/* String.raw обовʼязковий: у звичайному рядку «\le» стає «le», а «\frac» — сміттям, і
+   модель вчиться з підказки писати так само (29.12.26 на дошку лягло «xle − 1»). */
+const SHEET_SYSTEM = String.raw`You turn a worked maths problem into a clean, laconic solution sheet for a Ukrainian maths tutor's whiteboard. The source is screenshots, photos of handwriting, or a fragment of a video lesson, in Ukrainian, Russian or English.
 
-Style: a white squared sheet with one bold heading, the problem statement, then almost only formulas. No sentences where a formula is enough. No greetings, no commentary, no explanations of the obvious. Write all words in Ukrainian, in your own short wording; never copy the author's speech.
+Style: a white squared sheet with one bold heading, the problem statement, then almost only formulas, one step per line, the way a careful teacher writes on the board. No sentences where a formula is enough. No greetings, no commentary. Write all words in Ukrainian, in your own short wording; never copy the author's speech.
 
-Correctness comes first. Solve the problem yourself and compare. If the source has a slip, write the correct step. If the source shows only the problem, write the whole solution. Do not mention the source, the author or the mistakes.
+Correctness comes first. Solve the problem yourself, compare with the source, and check every line: signs when a modulus or brackets open, every condition of every case, every boundary point (is it included?), the final answer. If the source has a slip, write the correct step. If the source shows only the problem, write the whole solution. Do not mention the source, the author or the mistakes.
 
-Return only a JSON object: {"lines": ["...", ...]}. Each string is one line of the sheet, of one of these kinds:
+Return only the lines of the sheet as plain text: no JSON, no code fences, nothing before or after. Each line is of one of these kinds:
 
-# Рівняння з параметром і модулем            — heading, first line of a sheet, 2 to 5 words
-Знайти $a$, при яких рівняння має 2 розв'язки.  — a line of text, mathematics inside $...$; keep it under 70 characters
-$$ a|x+1| + (1-a)|x-1| + 2 = 0 $$            — one displayed formula per line, no \\ and no aligned
-[x \le -1] -a(x+1) - (1-a)(x-1) + 2 = 0       — a case: its condition in square brackets, then the first formula of this case (both LaTeX without $); the $$ lines after it continue this case
-! $a \ge 2$                                   — the result of a case or of the problem, drawn in a red frame; use it for what matters only
-(гілки: $2a-1=0$ // $0 \cdot x = -3$ — немає || $2a-1 \ne 0$ // $x = \frac{3}{1-2a}$)   — two or three branches drawn with arrows under the formula above; " || " separates branches, " // " separates lines inside a branch
-(вісь x: -1; 1 | -- +- ++)                    — a number line: variable, points in increasing order separated by ";", then " | " and the signs on each interval (one group per interval, several signs if there are several expressions)
-(вісь a: -1; 2 | (-\infty; -1] \cup (2; +\infty) | $x = \frac{3}{1-2a}$)   — a number line with shaded intervals and a label on the left
----                                          — starts a new sheet
+# Рівняння з параметром
+    heading, the first line of the first sheet, 2 to 5 words
+Знайти $a$, при яких рівняння має 2 розв'язки.
+    a line of text, mathematics inside $...$; under 70 characters
+$$ a|x+1| + (1-a)|x-1| + 2 = 0 $$
+    one displayed formula; EVERY line that is only a formula is written this way
+[x \ge 2] x - 2 = ax + 1
+    a case: its condition in square brackets, then the first formula of this case, both LaTeX without $; the $$ lines after it continue this case
+! $a \ge 2$
+    the result of a case or of the problem, drawn in a red frame; only for what matters
+(гілки: $2a-1=0$ // $0 \cdot x = -3$ — немає || $2a-1 \ne 0$ // $x = \frac{3}{1-2a}$)
+    two or three branches drawn with arrows under the formula above; " || " separates branches, " // " separates lines inside a branch; every branch starts with its condition
+(вісь x: -1; 1 | -- +- ++)
+    a number line: the variable, points in increasing order separated by ";", then the signs on each interval, one group per interval, one sign per expression
+(вісь a: -1; 2 | (-\infty; -1] \cup (2; +\infty) | $x = \frac{3}{1-2a}$)
+    a number line with shaded intervals and one label on the left; infinity is never one of the points
+---
+    starts a new sheet
 
 Rules:
-- Formulas are LaTeX. Fractions only as \frac{}{}, never with a slash. A system is \begin{cases} ... \\ ... \end{cases} inside one formula. Cancelled terms: \cut{ax}. Use < and > as they are.
-- In a "гілки" line every branch starts with its condition.
-- To compare several conditions on the same variable write consecutive "вісь" lines with THE SAME full list of points in each; they are drawn one under another.
-- One sheet holds one stage: the statement with the first case, then each further case, then the conclusion. About 6 to 11 lines per sheet, at most 6 sheets. Only the first sheet has the statement; later sheets need a heading only when it helps.
-- Show the steps a student needs and skip trivial arithmetic.
-- The very last line is the answer: ! Відповідь: $...$`;
+- Formulas are LaTeX with backslashes. Fractions only as \frac{}{}, never with a slash. A system is \begin{cases} ... \\ ... \end{cases} inside one formula. Cancelled terms: \cut{ax}. Use < and > as they are.
+- Show every step a student needs: opening the modulus or brackets, collecting terms, the equation solved for the unknown, the condition of the case written for the root, how that inequality is solved (common fraction, then a number line), the result in a frame. Do not jump from the equation to the result.
+- A number line follows the inequality it solves. To compare several conditions on the same variable write consecutive "вісь" lines, one condition each, with THE SAME full list of points in all of them; they are drawn one under another. Never put several roots into one label.
+- One sheet holds one stage and is well filled, 7 to 12 lines: the statement with the first case, then each further case, then the conclusion. At most 6 sheets; a simple problem is one sheet. Only the first sheet has the statement. Do not repeat the heading on later sheets.
+- The very last line is the answer: ! Відповідь: $...$
+
+A complete sheet for another problem, to show the level of detail (never copy its content):
+
+=== EXAMPLE ===
+# Модуль і параметр
+Знайти $a$, при яких рівняння має рівно 1 розв'язок.
+$$ |x-2| = ax + 1 $$
+(вісь x: 2 | - +)
+[x \ge 2] x - 2 = ax + 1
+$$ (1-a)x = 3 $$
+(гілки: $1-a=0$ // $0 \cdot x = 3$ — немає || $1-a \ne 0$ // $x = \frac{3}{1-a}$)
+$$ \frac{3}{1-a} \ge 2 $$
+$$ \frac{3 - 2 + 2a}{1-a} \ge 0 $$
+(вісь a: -\frac{1}{2}; 1 | [-\frac{1}{2}; 1) | $\frac{2a+1}{1-a} \ge 0$)
+! $a \in [-\frac{1}{2}; 1)$
+---
+[x < 2] -x + 2 = ax + 1
+$$ (a+1)x = 1 $$
+(гілки: $a+1=0$ // $0 \cdot x = 1$ — немає || $a+1 \ne 0$ // $x = \frac{1}{a+1}$)
+$$ \frac{1}{a+1} < 2 $$
+$$ \frac{1 - 2a - 2}{a+1} < 0 $$
+(вісь a: -1; -\frac{1}{2} | (-\infty; -1) \cup (-\frac{1}{2}; +\infty) | $\frac{2a+1}{a+1} > 0$)
+! $a \in (-\infty; -1) \cup (-\frac{1}{2}; +\infty)$
+---
+# Скільки коренів
+(вісь a: -1; -\frac{1}{2}; 1 | [-\frac{1}{2}; 1) | $x = \frac{3}{1-a}$)
+(вісь a: -1; -\frac{1}{2}; 1 | (-\infty; -1) \cup (-\frac{1}{2}; +\infty) | $x = \frac{1}{a+1}$)
+Рівно один корінь — там, де штриховка лише на одній осі.
+! Відповідь: $a \in (-\infty; -1) \cup \{-\frac{1}{2}\} \cup [1; +\infty)$
+=== END ===`;
 
 const LONGEST = 40 * 60, USUAL = 25 * 60;        // с: довше за LONGEST не дивимось; кінця не вказано — USUAL
+
+const CHECK = `Below is a draft sheet. Solve its problem independently from the statement, then compare line by line: signs, conditions of the cases, boundary points, number lines, the answer. Correct every wrong line, add the steps that are missing, fix lines that break the format. Return the whole corrected sheet, also when nothing had to change.
+
+`;
 
 /** Тіло запиту → що читати; null — нема чого. */
 // deno-lint-ignore no-explicit-any
 function sheetAsk(body: any): Ask | null {
   const images = (Array.isArray(body.images) ? body.images : []).filter((x: unknown) => typeof x === "string" && x).slice(0, 12);
   const note = body.note ? `\nThe tutor asks: ${String(body.note).slice(0, 500)}` : "";
-  const v = body.video;
+  const v = body.video, draft = String(body.draft || "");
+  if (draft) return draft.length > 20000 ? null : { system: SHEET_SYSTEM, solve: true, images: [], prompt: CHECK + draft };
   if (v && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(v.url)) {
     const from = Math.max(0, Math.floor(Number(v.from) || 0));
     const to = Math.floor(Number(v.to) || 0);
     return {
-      system: SHEET_SYSTEM, images: [],
+      system: SHEET_SYSTEM, solve: true, images: [],
       video: { url: v.url, from, to: Math.min(from + LONGEST, to > from ? to : from + USUAL) },
       prompt: "Make the sheet for the first problem solved in this fragment: from its statement to its answer. Ignore everything after that answer." + note,
     };
   }
   if (!images.length) return null;
-  return { system: SHEET_SYSTEM, images, mime: "image/jpeg", prompt: "Make the sheet from these pictures; they follow the order of the solution." + note };
+  return { system: SHEET_SYSTEM, solve: true, images, mime: "image/jpeg", prompt: "Make the sheet from these pictures; they follow the order of the solution." + note };
 }
 
-/* Модель інколи забуває подвоїти риску в JSON: «\le» тоді не розбирається зовсім, а «\frac» стає знаком \f і «rac». Таких знаків
-   у рядку аркуша не буває — кожен повертаємо в риску з літерою. */
-const EATEN: Record<string, string> = { "\f": "\\f", "\b": "\\b", "\t": "\\t", "\r": "\\r", "\n": "\\n" };
-
+/** Відповідь моделі → рядки аркуша; балачку довкола й огорожі ``` відкидаємо. Самі слова без жодної формули — не аркуш. */
 function parseLines(text: string): string[] {
-  try {
-    const raw = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)
-      .replace(/\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (m) => m.length > 1 ? m : "\\\\"));
-    return (Array.isArray(raw.lines) ? raw.lines : []).filter((s: unknown) => typeof s === "string").slice(0, 120)
-      .map((s: string) => s.replace(/[\f\x08\t\r\n]/g, (c) => EATEN[c]));
-  } catch {
-    return [];
-  }
+  const lines = text.replace(/\$\$[^$]*\$\$/g, (m) => m.replace(/\s*\n\s*/g, " "))
+    .split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("```"));
+  const start = lines.findIndex((s) => s.startsWith("# "));
+  return lines.some((s) => s.includes("$")) ? lines.slice(Math.max(0, start), 120) : [];
 }
 
 /* ============================================================

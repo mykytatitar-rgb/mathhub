@@ -13,7 +13,7 @@
      (вісь a: -1; 2 | (-\infty; -1] \cup (2; +\infty) | $x = 3 - 2a$)     штриховка й підпис збоку
      ---                               новий аркуш
 
-   Кілька осей підряд стоять одна під одною: ті самі точки — на одній вертикалі.
+   Кілька осей однієї літери підряд стоять одна під одною: ті самі точки — на одній вертикалі.
 
    Перевірки: tools/sheet-test.js. */
 
@@ -24,6 +24,31 @@
   var INK = '#17163A', RED = '#D92D20', GRID = '#E8EBF4';
   var W = 1080, PAD = 60, CELL = 36, FS = 32, GAP = 20;
   var TALL = 1116;                 // квадратний аркуш: 31 клітинка
+
+  /* ---------- Множина на осі ---------- */
+
+  // (a; b], [a; b) чи {a; b}; дужки бувають і \left( … \right], а \; усередині — лише відступ, не межа
+  var RANGE = /(?:\\left\s*)?([\[(])((?:\\;|[^;])*);((?:\\;|[^\[\]()]|\([^()]*\))*?)(?:\\right\s*)?([\])])|\\\{(.*?)\\\}/g;
+  function flat(s) { return s.replace(/\\[;,:! ]|\\quad|\s+/g, '').replace(/−/g, '-'); }
+  function endless(s) { return /inf|∞/.test(s); }
+
+  /** «(−∞; −1] ∪ {2}» → [{ l: '(', from: '-\infty', to: '-1', r: ']' }, { l: '[', from: '2', to: '2', r: ']' }]. */
+  T.spans = function (on) {
+    var out = [];
+    on.replace(RANGE, function (_, l, from, to, r, dots) {
+      if (l) out.push({ l: l, from: flat(from), to: flat(to), r: r });
+      else flat(dots.replace(/\\;/g, ' ')).split(';').forEach(function (p) { out.push({ l: '[', from: p, to: p, r: ']' }); });
+    });
+    return out;
+  };
+  /** Число запису; з літерами — NaN. */
+  function num(tex) { var P = window.Plot, e = P.expr(P.plainTex(tex)); return e.f && !e.vars.length ? e.f({}) : NaN; }
+  /** Номер точки: однаковий запис або те саме число (0,5 і 1/2). */
+  function find(at, tex) {
+    var s = flat(tex), v = num(tex);
+    for (var i = 0; i < at.length; i++) if (flat(at[i]) === s || Math.abs(num(at[i]) - v) < 1e-9) return i;
+    return -1;
+  }
 
   /* ---------- Рядок ↔ блок ---------- */
 
@@ -56,7 +81,12 @@
         if (!m) return null;
         parts = m[2].split(/\s\|\s/).map(trim);
         b = { kind: 'axis', name: m[1].trim(), at: parts.shift().split(/\s*;\s*/).filter(function (p) { return p && !endless(p); }) };
-        parts.forEach(function (p) { b[/^[+\-−\s]+$/.test(p) ? 'signs' : /^[\[(].*;.*[\])]$/.test(p) ? 'on' : 'tag'] = p; });
+        parts.forEach(function (p) {
+          var on = p.replace(/^\$\s*(?:[a-z]\w*\s*\\in(?![a-z])\s*)?(.*)\$$/i, '$1');
+          if (/^[+\-−\s]+$/.test(p)) b.signs = p;
+          else if (/^\\(varnothing|emptyset)$/.test(on) || (T.spans(on).length && !on.replace(RANGE, '').replace(/\\cup|\s/g, ''))) b.on = on;
+          else b.tag = p;
+        });
         return b;
       },
       write: function (b) { return '(вісь ' + b.name + ': ' + [b.at.join('; '), b.signs, b.on, b.tag].filter(filled).join(' | ') + ')'; },
@@ -91,23 +121,38 @@
 
   /* ---------- Вісь: де точки, що заштриховано ---------- */
 
-  function flat(s) { return s.replace(/\s+/g, '').replace(/−/g, '-'); }
-  function endless(s) { return /inf|∞/.test(s); }
-
   /**
    * Вісь → { dots: ['full' | 'open' | 'tick', …], shade: [[від, до], …] }, де
    * місця — номери точок: −1 — лівий край осі (−∞), at.length — правий.
    */
   T.axis = function (b) {
-    var names = b.at.map(flat), dots = names.map(function () { return b.on ? 'tick' : 'full'; }), shade = [];
-    (b.on || '').replace(/([\[(])([^;]*);((?:[^\[\]()]|\([^()]*\))*)([\])])/g, function (_, l, from, to, r) {
-      var i = names.indexOf(flat(from)), j = endless(to) ? names.length : names.indexOf(flat(to));
-      if (i >= 0) dots[i] = l === '[' ? 'full' : 'open';
-      if (j < names.length && j >= 0) dots[j] = r === ']' ? 'full' : 'open';
-      shade.push([i, j]);
+    var dots = b.at.map(function () { return b.on ? 'tick' : 'full'; }), shade = [];
+    function mark(i, own) { if (dots[i]) dots[i] = own || dots[i] === 'full' ? 'full' : 'open'; }
+    T.spans(b.on || '').forEach(function (s) {
+      var i = endless(s.from) ? -1 : find(b.at, s.from), j = endless(s.to) ? b.at.length : find(b.at, s.to);
+      mark(i, s.l === '[');
+      mark(j, s.r === ']');
+      if (i < j && (i >= 0 || endless(s.from))) shade.push([i, j]);
     });
     return { dots: dots, shade: shade };
   };
+
+  /** Усі точки цих осей за зростанням — разом із краями штриховки, яких у переліку забули. */
+  function points(rows) {
+    var at = [];
+    function add(p) { if (!endless(p) && find(at, p) < 0) at.push(p); }
+    rows.forEach(function (r) {
+      r.at.forEach(add);
+      T.spans(r.on || '').forEach(function (s) { add(s.from); add(s.to); });
+    });
+    return at.map(num).every(isFinite) ? at.sort(function (p, q) { return num(p) - num(q); }) : at;
+  }
+  /** Осі поруч: однієї літери — з тими самими точками; де є знаки — кожна зі своїми. */
+  function level(rows) {
+    var alike = rows.every(function (r) { return r.name === rows[0].name && !r.signs; });
+    return rows.map(function (r) { return Object.assign({}, r, { at: points(alike ? rows : [r]) }); });
+  }
+  function shared(rows) { return rows.length > 1 && rows.every(function (r) { return r.name === rows[0].name && r.at.join() === rows[0].at.join(); }); }
 
   /* ---------- Малюнок ---------- */
 
@@ -189,6 +234,7 @@
 
     /** Осі, що йдуть підряд: спільні краї, точки — на одних вертикалях. */
     axes: function (rows, pen) {
+      rows = level(rows);
       var tagW = Math.max.apply(null, rows.map(function (r) { return r.tag ? K.lineWidth(r.tag, FS * 0.9) + 40 : 0; }));
       var x0 = PAD + tagW, x1 = W - PAD - 50, seen = [];
       function at(r, i) { return x0 + (x1 - x0) * (i + 1) / (r.at.length + 1); }
@@ -213,7 +259,7 @@
         });
         pen.y = y + 16 + low + 14;
       });
-      if (rows.length > 1) pen.svg = rows[0].at.map(function (_, i) {
+      if (shared(rows)) pen.svg = rows[0].at.map(function (_, i) {
         return line(at(rows[0], i), seen[0][1], at(rows[0], i), pen.y - 8, '#9AA0BC', 2, '3 9');
       }).join('') + pen.svg;
       pen.y += GAP;

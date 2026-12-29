@@ -22,7 +22,7 @@ function world() {
   } };
   win.document = { createElement: function () { return { getContext: function () { return { measureText: function (s) { return { width: s.length * 17 }; } }; } }; } };
   vm.createContext(win);
-  ['share/engine/frac.js', 'assets/js/beamer.js', 'assets/js/sheet.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), win, { filename: f }); });
+  ['share/engine/frac.js', 'share/engine/plot.js', 'assets/js/beamer.js', 'assets/js/sheet.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), win, { filename: f }); });
   return { T: win.Sheet, B: win.Beamer, asked: asked };
 }
 function attrs(svg, tag) {
@@ -105,6 +105,36 @@ scenario('Вісь: які точки зафарбовано і що заштр�
   same(axis('(−1; 2)'), { dots: ['open', 'open'], shade: [[0, 1]] }, 'мінус буває й довгий');
   same(axis('[f(1); 2]', ['f(1)', '2']), { dots: ['full', 'full'], shade: [[0, 1]] }, 'дужки в самому числі');
   same(T.axis({ at: ['0'], signs: '- +' }), { dots: ['full'], shade: [] }, 'лише знаки');
+  same(axis('[\\; 2; +\\infty)'), { dots: ['tick', 'full'], shade: [[1, 2]] }, 'проміжок «\\;» — не межа');
+  same(axis('\\left(-\\infty;\\, -1\\right]'), { dots: ['full', 'tick'], shade: [[-1, 0]] }, 'великі дужки');
+  same(axis('(-\\infty; -1) \\cup \\{2\\}'), { dots: ['open', 'full'], shade: [[-1, 0]] }, 'окреме число — точкою');
+  same(axis('\\{-1\\} \\cup (-1; 2)'), { dots: ['full', 'open'], shade: [[0, 1]] }, 'точка разом із проміжком від неї — зафарбована');
+  same(axis('[0{,}5; 2)', ['\\frac{1}{2}', '2']), { dots: ['full', 'open'], shade: [[0, 1]] }, '0,5 і 1/2 — та сама точка');
+  same(axis('(0; 2)'), { dots: ['tick', 'open'], shade: [] }, 'невідомий край — не нескінченність');
+});
+
+scenario('Штриховка: як її не запиши', function () {
+  var T = world().T;
+  function on(s) { var b = T.pages('(вісь a: -1; 2 | ' + s + ' | $x$)')[0].blocks[0]; return [b.on, b.tag]; }
+  ['[2; +\\infty)', '\\left[2; +\\infty\\right)', '\\{2\\}', '\\{-1\\} \\cup [2; +\\infty)', '\\varnothing'].forEach(function (s) { same(on(s), [s, '$x$'], s); });
+  same(on('$a \\in [2; +\\infty)$'), ['[2; +\\infty)', '$x$'], 'з літерою і знаками $');
+  same(T.pages('(вісь a: -1; 2 | $|a| < 1$)')[0].blocks[0].tag, '$|a| < 1$', 'а формула — це підпис');
+});
+
+scenario('Краю немає серед точок осі — вона зʼявляється сама, на своєму місці', function () {
+  var w = world();
+  function draw(t) { w.asked.length = 0; var s = w.T.svg(w.T.pages(t)[0]).svg; return { s: s, dots: attrs(s, 'circle'), hatch: hatch(s), names: w.asked.slice() }; }
+  var a = draw('(вісь a: \\frac{1}{2}; 2 | (-\\infty; -1] \\cup (2; +\\infty) | $x$)');
+  same(a.dots.map(function (d) { return d.fill; }), ['#17163A', '#fff'], '−1 і 2');
+  same(a.names.filter(function (t) { return /^(-1|2|\\dfrac\{1\}\{2\})$/.test(t); }), ['-1', '\\dfrac{1}{2}', '2'], 'за зростанням');
+  ok(a.hatch.some(function (l) { return l.x2 < a.dots[0].cx + 1; }), 'ліворуч від −1 заштриховано');
+  var two = draw('(вісь a: 2 | (2; +\\infty) | $x$)\n(вісь a: -1 | (-\\infty; -1) | $y$)');
+  same([two.dots.length, two.dots[0].cx > two.dots[1].cx], [2, true], 'осі однієї літери мають ті самі точки, тож 2 — правіше за −1');
+  var other = draw('(вісь a: 2 | (2; +\\infty))\n(вісь x: 5 | (5; +\\infty))');
+  same([other.dots.length, attrs(other.s, 'line').some(function (l) { return l['stroke-dasharray']; })], [2, false], 'різні літери — кожна зі своїми точками, без пунктиру');
+  ok(!attrs(draw('(вісь a: 2 | (2; +\\infty))\n(вісь x: 2 | (2; +\\infty))').s, 'line').some(function (l) { return l['stroke-dasharray']; }), 'навіть коли число те саме');
+  same(draw('(вісь x: 1 | - +)\n(вісь x: 2 | - +)').dots.length, 2, 'осі зі знаками лишаються, як написано');
+  same(draw('(вісь x: a | (-\\infty; a) \\cup (b; +\\infty))').dots.length, 2, 'літери — у порядку запису');
 });
 
 scenario('Малюнок осей: спільні вертикалі, штриховка рівно між точками', function () {

@@ -1247,8 +1247,8 @@ scenario('Скільки приніс кожен канал: оплати, ур�
   var p1 = st('П1', 'preply', { currency: 'USD', price: 20 }), p2 = st('П2', 'preply', { archived: true }), b = st('Б', 'buki'), n = st('Н');
   st('Без уроків', 'buki');
   les(p1, '2020-03-02T16:00', { price: 20, currency: 'USD', rate: 25 }); pay(p1, '2020-03-02T17:00', 20, { currency: 'USD', rate: 25 });
-  les(p2, '2020-02-03T16:00'); les(p2, '2020-03-03T16:00', { duration: 90 }); pay(p2, '2020-03-03T17:00', 700);
-  les(b, '2020-03-04T16:00'); les(b, '2020-03-05T16:00', { status: 'cancelled' });
+  les(p2, '2020-03-03T16:00', { duration: 90 }); les(p2, '2020-02-03T16:00'); pay(p2, '2020-03-03T17:00', 700);
+  les(b, '2020-03-04T16:00'); les(b, '2020-02-05T16:00', { status: 'cancelled' });
   les(n, '2020-04-01T16:00'); pay(n, '2020-03-31T16:00', 100);
 
   var r = S.channelReport(new Date(2020, 2, 1), new Date(2020, 2, 31));
@@ -1258,6 +1258,7 @@ scenario('Скільки приніс кожен канал: оплати, ур�
     'Preply: два учні (один в архіві), 2 уроки, 150 хв, на 1000 ₴, нових — один');
   same(p.students.map(function (x) { return x.id; }).join(), p2.id + ',' + p1.id, 'учні каналу — від найбільшої оплати');
   same([r[1].students.length, r[1].lessons, r[1].fresh].join(), '1,1,1', 'Букі: учень з уроком, але без оплати — теж видно; без уроків і оплат — ні');
+  same(r[2].fresh, 0, 'хто заплатив наперед, а почав у квітні, — новий у квітні, а не в березні');
   same(S.channelReport().map(function (c) { return c.id + ':' + c.lessons + ':' + c.students.length; }).join(), 'preply:3:2,buki:1:1,none:1:1',
     'без дат — за весь час');
   same(S.channelReport(new Date(2019, 0, 1), new Date(2019, 0, 31)).length, 0, 'порожній місяць — порожньо');

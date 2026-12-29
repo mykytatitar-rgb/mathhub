@@ -73,6 +73,7 @@ scenario('Сторінка «Учні»: мітка на картці й від�
   ok(/data-act="filter-ch" data-arg="preply"[^>]*>Preply <[^>]*>1</.test(all), 'кнопка «Preply 1» — без архівних');
   ok(!/data-act="filter-ch" data-arg="word"/.test(all), 'каналу, з якого нікого, немає');
   ok(/ch-tag[^>]*#FF7AAC[^>]*>Preply</.test(all), 'на картці — мітка в кольорі каналу');
+  same(all.split('ch-tag').length - 1, 2, 'без каналу — без мітки');
   var one = w.V.students({ ch: 'buki' });
   ok(/Боря/.test(one) && !/Аня|Віра/.test(one.split('В архіві')[0]), 'відбір лишає тих, хто з Букі');
   ok(/data-act="filter-ch" data-arg=""[^>]*>Букі/.test(one), 'ще раз на вибраний — знову всі');
@@ -115,8 +116,9 @@ scenario('«Фінанси»: картка «Звідки учні» і розб
   w.V.financeActions['fin-channel']('buki|2026-12');
   t = text(w.shown[1].body);
   ok(w.shown[1].title === 'Букі' && /Боря/.test(t) && !/Аня/.test(t), 'канал відкривається списком своїх учнів');
+  w.S.add('payments', { studentId: w.ids['Аня'], date: '2026-10-10T12:00', amount: 500, currency: 'UAH' });
   w.V.financeActions['fin-channel']('preply|all');
-  ok(/весь час/.test(w.shown[2].sub) && /Аня/.test(text(w.shown[2].body)), 'і за весь час');
+  ok(/весь час/.test(w.shown[2].sub) && /3 500 ₴/.test(text(w.shown[2].body)), 'і за весь час — з усіма місяцями');
   w.V.financeActions['fin-channel']('buki|2026-11');
   ok(/нічого/.test(text(w.shown[3].body)), 'порожній місяць — так і сказано');
 });

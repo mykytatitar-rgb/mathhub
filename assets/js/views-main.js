@@ -380,7 +380,7 @@
 
         '<div class="stu-card__badges">' + C.channelTag(s.id) + ' ' + C.balanceBadge(stat.balance, s.price, S.curOf(s.id), stat) +
         (stat.hwPending ? ' ' + C.badge(U.pl(stat.hwPending, 'ДЗ', 'ДЗ', 'ДЗ') + ' в роботі', 'badge--amber') : '') +
-        '</div>' +
+        '</div>' + C.preplySumOf(s) +
 
         '<div class="stu-card__stats">' +
           '<div><div class="stu-card__stat-v">' + stat.done + '</div>' +
@@ -686,10 +686,8 @@
     '</button>';
   }
 
-  function finRow(r, total, key) {
-    var st = S.get('students', r.id);
-    var name = st ? st.name : 'Видалений учень';
-    var share = total > 0 ? r.uah / total : 0;
+  /** Другий рядок учня: оплати, уроки, борг. */
+  function finMeta(r) {
     var meta = [];
     if (r.pays.length) meta.push(U.pl(r.pays.length, 'оплата', 'оплати', 'оплат'));
     else meta.push('оплат не було');
@@ -697,12 +695,19 @@
     var owed = r.earned - r.uah;
     if (r.lessons.length && owed > 0.5) meta.push('<span class="fin-owe">не оплачено ' + U.esc(uahText(owed)) + '</span>');
     if (r.noRate) meta.push('частина без курсу');
+    return meta;
+  }
+
+  function finRow(r, total, key, more) {
+    var st = S.get('students', r.id);
+    var name = st ? st.name : 'Видалений учень';
+    var share = total > 0 ? r.uah / total : 0;
     var sub = [origText(r.cur), total > 0 && r.uah > 0 ? Math.round(share * 100) + '%' : ''].filter(Boolean).join(' · ');
     return moneyRow({
       act: 'fin-student', arg: r.id + '|' + key,
       mark: st ? C.avatar(st, 32) : '<span class="fin-row__ph"></span>',
       name: U.esc(name) + (st && st.archived ? ' <span class="badge badge--grey">архів</span>' : ''),
-      meta: meta, uah: r.uah, share: share, color: (st && st.color) || '#6E9DFF', sub: sub
+      meta: finMeta(r).concat(more || []), uah: r.uah, share: share, color: (st && st.color) || '#6E9DFF', sub: sub
     });
   }
 
@@ -857,7 +862,27 @@
         '<div class="card-sub">дохід за каналами</div></div>' +
         '<button type="button" class="btn btn--ghost btn--sm" data-act="fin-channels" data-arg="' + key + '">' +
           'Розбір' + icon('chevronR', 15) + '</button></div>' +
-      pie + (ask ? '<div class="fin-links">' + ask + '</div>' : '') + '</div>';
+      pie + preplyLost(mStart, mEnd) + (ask ? '<div class="fin-links">' + ask + '</div>' : '') + '</div>';
+  }
+
+  /** Рядок картки: скільки цього місяця забрав Preply. Натиск — розбір за учнями. */
+  function preplyLost(from, to) {
+    var r = S.preplyReport(from, to);
+    return r.lost > 0.5 ? '<button type="button" class="preply-lost" data-act="fin-channel" data-arg="preply|' + monthKey(from) + '">' +
+      '<span>Preply забрав</span><b>' + U.esc(uahText(r.lost)) + '</b><span>' + U.esc(origText(r.lostCur)) + '</span>' +
+      icon('chevronR', 16) + '</button>' : '';
+  }
+
+  /** Три числа Preply: заплатили учні — забрав майданчик — лишилось. */
+  function preplyTiles(r) {
+    function tile(name, big, small, cls) {
+      return '<div class="fin-tile"><span>' + name + '</span><b' + (cls ? ' class="' + cls + '"' : '') + '>' + U.esc(big) + '</b><small>' + U.esc(small) + '</small></div>';
+    }
+    return '<div class="fin-tiles mb-2">' +
+      tile('Учні заплатили', uahText(r.paid), lessonsText(r.lessons)) +
+      tile('Preply забрав', uahText(r.lost), origText(r.lostCur), r.lost > 0.5 ? 'fin-neg' : '') +
+      tile('Лишилось вам', uahText(r.got), r.paid ? Math.round(r.got / r.paid * 100) + '% від заплаченого' : '') +
+      tile('Пробні', String(r.trials), 'за них Preply не платить') + '</div>';
   }
 
   function channelRows(rows, arg, metaOf) {
@@ -892,10 +917,13 @@
   V.finChannel = function (arg) {
     var parts = String(arg || '').split('|'), id = parts[0], all = parts[1] === 'all', b = monthBounds(parts[1]);
     var rows = (all ? S.channelReport() : S.channelReport(b.start, b.end)).filter(function (g) { return g.id === id; });
+    var cut = id === 'preply' ? (all ? S.preplyReport() : S.preplyReport(b.start, b.end)) : null;
     finShow(S.channel(id).label, all ? 'учні каналу за весь час' : monthTitle(b) + ' · учні каналу', '<div data-fin>' +
       (all ? '' : finNav('fin-channel', function (k) { return U.esc(id + '|' + k); }, b)) +
-      (id === 'preply' ? '<div class="price-note">' + C.preplyState() + '</div>' : '') +
-      (rows.length ? '<div class="fin-list">' + rows[0].students.map(function (r) { return finRow(r, rows[0].uah, b.key); }).join('') + '</div>'
+      (cut ? preplyTiles(cut) + '<div class="price-note">' + C.preplyState() + '</div>' : '') +
+      (rows.length ? '<div class="fin-list">' + rows[0].students.map(function (r) {
+        return finRow(r, rows[0].uah, b.key, cut && cut.by[r.id] ? 'Preply забрав ' + uahText(cut.by[r.id]) : '');
+      }).join('') + '</div>'
         : '<div class="muted" style="padding:10px 0 4px">Цього місяця з каналу нічого.</div>') +
       '<div class="fin-links"><button type="button" class="btn btn--ghost btn--sm" data-act="fin-channels" data-arg="' + b.key + '">' +
         icon('chevronL', 15) + 'Усі канали</button></div></div>');

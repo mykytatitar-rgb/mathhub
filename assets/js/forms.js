@@ -49,9 +49,7 @@
       var v = C.readForm(root), on = v.channel === 'preply', note = root.querySelector('[data-gross-note]');
       root.querySelector('[data-net]').hidden = on;
       root.querySelector('[data-gross]').hidden = note.hidden = !on;
-      note.textContent = v.gross > 0
-        ? 'На руки ' + U.money(S.priceFor(v), v.currency) + ' за ' + (v.duration || 60) + ' хв · комісія ' + S.preplyCut() + '%'
-        : 'Впишіть ціну, яку учень бачить на Preply, — тут буде, скільки лишиться на руки.';
+      note.innerHTML = C.preplySumOf(v) || 'Впишіть ціну, яку учень бачить на Preply, — тут буде, скільки забере майданчик і скільки лишиться вам.';
     }
     field('price').addEventListener('input', function () { byHand = true; });
     field('duration').addEventListener('input', function () {
@@ -438,6 +436,7 @@
             }
             if (isNew) { S.add('lessons', v); U.toast('Урок додано', 'ok'); }
             else { S.editLesson(id, v); }
+            S.refreshPreply();                   // «Проведено» могли поставити й тут
             refresh();
           } }
       ].filter(Boolean),
@@ -459,9 +458,8 @@
         var from = data, byHand = false;
         function paintNote() {
           var s = S.get('students', from.studentId) || {}, min = Number(dur.value);
-          root.querySelector('[data-price-note]').textContent =
-            s.channel === 'preply' && s.gross > 0 && Number(price.value) === S.priceFor(s, min)
-              ? U.money(S.grossFor(s, min), s.currency) + ' на Preply мінус ' + S.preplyCut() + '%' : '';
+          root.querySelector('[data-price-note]').innerHTML = Number(price.value) === S.priceFor(s, min)
+            ? C.preplySumOf(Object.assign({}, s, { duration: min })) : '';
         }
         price.addEventListener('input', function () { byHand = true; paintNote(); });
         dur.addEventListener('input', function () {
@@ -557,6 +555,8 @@
       icon('clock', 15) + U.fmtDateTime(ls.date) + ' · ' + U.fmtRelative(ls.date) +
       '<span class="spacer">' + U.money(ls.price || 0, S.lessonCur(ls)) + '</span></div>' +
       '<div style="font-size:17px;font-weight:750;margin-top:8px">' + Frac.html(ls.topic || 'Тема не вказана') + '</div>' +
+      (ls.price > 0 && S.channelOf(ls.studentId).id === 'preply'
+        ? C.preplySum(S.preplyLesson(ls), S.lessonCur(ls), ls.duration || 60) : '') +
       (ls.status === 'cancelled' || ls.status === 'missed'
         ? '<div class="small" style="margin-top:8px;color:var(--muted)">Причина: <b>' + U.esc(S.lossReasonLabel(ls)) + '</b>' +
             (ls.cancelNote ? ' · ' + U.esc(ls.cancelNote) : '') + '</div>'

@@ -137,6 +137,88 @@ scenario('Змінили тривалість уроку — ціна й опл�
   same(S.balance(part.studentId), -500, 'оплату на іншу суму не чіпаємо');
 });
 
+/* ---------- Скільки забирає Preply ---------- */
+
+scenario('Скільки забрав Preply з кожного уроку', function () {
+  var w = world(), S = w.S, st = w.preply();
+  function split(l) { var x = S.preplyLesson(S.get('lessons', l.id)); return [x.paid, x.lost, x.got, x.cut]; }
+  same(split(w.les(st, '2026-12-20', 80, 70.2)), [90, 19.8, 70.2, 22], '80 хв: учень платить 90 $, Preply бере 19,80 $');
+  same(split(w.les(st, '2026-12-05', 50, 46, 'done')), [60, 14, 46, 22], 'записано 46 — це ті самі 60 $');
+  same(split(w.les(st, '2026-10-05', 50, 45, 'done')), [60, 15, 45, 25], 'до 24.11 комісія була 25 %');
+  same(split(w.les(st, '2026-10-06', 50, 30, 'done')), [40, 10, 30, 25], 'тоді ціна на Preply була інша — відновлено з суми');
+  same(split(w.les(w.preply({ gross: 62.5 }), '2026-12-05', 50, 48.75, 'done')), [62.5, 13.75, 48.75, 22], 'ціна не ціла — береться вписана');
+});
+
+scenario('Комісія впала — минуле лишається з тією, що була', function () {
+  var w = world(), S = w.S, st = w.preply();
+  S.setPreply({ total: 499 });
+  var a = w.les(st, '2026-12-10', 50, 46.8), b = w.les(st, '2026-12-11', 50, 46.8), c = w.les(st, '2026-12-12', 50, 46.8);
+  S.completeLesson(a.id, true);
+  S.completeLesson(b.id, true);
+  S.setPreply({ cut: 30 });
+  same([S.get('lessons', a.id).cut, S.get('lessons', b.id).cut], [22, 18], 'перший — ще 22 %, після 500-ї години — 18 %, і налаштування їх не міняють');
+  same(S.preplyLesson(S.get('lessons', a.id)).lost, 13.2, 'і забрав Preply стільки, скільки тоді');
+  S.uncompleteLesson(b.id);
+  same(S.get('lessons', b.id).cut, undefined, 'проведення зняли — і комісію теж');
+  w.F.lesson(c.id);
+  var f = w.form();
+  f.root.querySelector('[name="status"]').value = 'done';
+  f.save();
+  same(S.get('lessons', c.id).cut, 18, '«Проведено» у формі — те саме');
+});
+
+scenario('Скільки забрав Preply за місяць і за весь час', function () {
+  var w = world(), S = w.S, a = w.preply(), b = w.preply({ archived: true }), buki = w.buki();
+  function done(st, date, min, price) {
+    var l = w.les(st, date, min, price, 'done');
+    S.update('lessons', l.id, { rate: 40 });
+    S.setLessonPaid(l.id, true);
+  }
+  done(a, '2026-12-05', 50, 46.8);
+  done(a, '2026-12-06', 80, 70.2);
+  done(a, '2026-12-01', 50, 0);
+  done(b, '2026-10-05', 50, 45);
+  done(buki, '2026-12-05', 50, 1000);
+  w.les(a, '2026-12-07', 50, 46.8);
+  var r = S.preplyReport(new Date(2026, 11, 1), new Date(2026, 11, 31));
+  same([r.paid, r.lost, r.got, r.lessons, r.trials, r.lostCur.USD], [6000, 1320, 4680, 2, 1, 33], 'грудень: 150 $ − 33 $ = 117 $ за курсом 40; пробний окремо');
+  same([S.preplyReport().lost, S.preplyReport().by[b.id]], [1920, 600], 'за весь час — і з архівним');
+
+  w.V.financeActions['fin-channel']('preply|2026-12');
+  var t = w.shown[0].body.replace(/<[^>]*>/g, ' ').replace(/[\s\u00a0]+/g, ' ');
+  ok(/Учні заплатили 6 000 ₴/.test(t) && /Preply забрав 1 320 ₴ 33 \$/.test(t) && /Лишилось вам 4 680 ₴ 78%/.test(t) && /Пробні 1/.test(t), 'вікно каналу: заплатили, забрав, лишилось, пробні');
+  ok(/3 уроки на 4 680 ₴ · Preply забрав 1 320 ₴/.test(t), 'і в рядку учня');
+  w.V.financeActions['fin-channel']('buki|2026-12');
+  ok(!/забрав/.test(w.shown[1].body), 'Букі нічого не забирає');
+  done(b, '2026-11-05', 50, 0);
+  w.V.financeActions['fin-channel']('preply|2026-11');
+  ok(/1 урок на 0 ₴/.test(w.shown[2].body.replace(/\u00a0/g, ' ')) && w.shown[2].body.split('забрав').length === 2, 'лише пробний — у рядку учня про комісію нічого');
+  var page = w.V.finance({});
+  ok(/data-act="fin-channel" data-arg="preply\|2026-12"[^>]*><span>Preply забрав<\/span><b>1 320 ₴/.test(page.replace(/[\u00a0]/g, ' ')), 'на «Фінансах» — одразу на сторінці');
+  var only = world(), l = only.les(only.buki(), '2026-12-05', 50, 1000, 'done');
+  only.S.setLessonPaid(l.id, true);
+  ok(/Звідки учні/.test(only.V.finance({})) && !/забрав/.test(only.V.finance({})), 'без Preply — немає й рядка');
+});
+
+scenario('Ціна на Preply і втрата — видно, де видно учня', function () {
+  var w = world(), st = w.preply({ price: 70.2, duration: 80 }), b = w.buki({ gross: 60 });
+  function text(h) { return h.replace(/<[^>]*>/g, ' ').replace(/[\s\u00a0]+/g, ' ').replace(/ ,/g, ','); }
+  var sum = /90 \$ − 19,8 \$ = 70,2 \$/;
+  var list = text(w.V.students({}));
+  ok(sum.test(list), 'картка в «Учнях»');
+  same(list.split('Preply 22%').length - 1, 1, 'а в учня з Букі — ні');
+  var page = text(w.V.student(st.id));
+  ok(sum.test(page) && /Preply 90 \$ → вам 70,2 \$/.test(page), 'сторінка учня: шапка й «Умови»');
+  ok(!/Preply|→ вам/.test(text(w.V.student(b.id))), 'у Букі — нічого про Preply');
+  var l = w.les(st, '2026-12-20', 50, 46.8), trial = w.les(st, '2026-12-21', 50, 0);
+  w.F.lessonView(l.id);
+  ok(/60 \$ − 13,2 \$ = 46,8 \$/.test(text(w.shown[0].body)), 'картка уроку — за його час');
+  w.F.lessonView(trial.id);
+  ok(!/preply-sum/.test(w.shown[1].body), 'пробний — без розрахунку');
+  w.F.lessonView(w.les(b, '2026-12-22', 50, 1000).id);
+  ok(!/preply-sum/.test(w.shown[2].body), 'Букі — теж');
+});
+
 /* ---------- Форми ---------- */
 
 scenario('Форма уроку: ставлю хвилини — ціна рахується сама', function () {
@@ -145,7 +227,7 @@ scenario('Форма уроку: ставлю хвилини — ціна рах
   var f = w.form();
   f.type('duration', 60);
   same(f.get('price'), '54.6', '60 хв');
-  ok(/^70 \$ на Preply/.test(f.text('[data-price-note]')) && /22%/.test(f.text('[data-price-note]')), 'і видно, з чого: ' + f.text('[data-price-note]'));
+  ok(/^70 \$ − 15,4 \$ = 54,6 \$.*22%/.test(f.text('[data-price-note]')), 'і видно, з чого: ' + f.text('[data-price-note]'));
   f.type('duration', 80);
   same(f.get('price'), '70.2', '80 хв — від початкової, а не від проміжної');
   f.type('duration', '');
@@ -192,11 +274,11 @@ scenario('Форма учня з Preply: ціна на майданчику → 
   await w.wait(100);
   same(w.shown.length, 1, 'нічого не змінили — нічого й не питає');
   same([f.get('gross'), f.shows('[data-gross]'), f.shows('[data-net]')], ['60', true, false], 'питає ціну на Preply, а не «чисту»');
-  ok(/46,8 \$ за 50 хв/.test(f.text('[data-gross-note]')), 'на руки: ' + f.text('[data-gross-note]'));
+  ok(/^60 \$ − 13,2 \$ = 46,8 \$.*за 50 хв/.test(f.text('[data-gross-note]')), 'на руки: ' + f.text('[data-gross-note]'));
   f.type('duration', 80);
-  ok(/70,2 \$ за 80 хв/.test(f.text('[data-gross-note]')), 'інший час — інша сума: ' + f.text('[data-gross-note]'));
+  ok(/^90 \$ − 19,8 \$ = 70,2 \$.*за 80 хв/.test(f.text('[data-gross-note]')), 'інший час — інша сума: ' + f.text('[data-gross-note]'));
   f.type('gross', 50);
-  ok(/58,5 \$ за 80 хв/.test(f.text('[data-gross-note]')), 'інша ціна — теж');
+  ok(/^75 \$ − 16,5 \$ = 58,5 \$/.test(f.text('[data-gross-note]')), 'інша ціна — теж');
   f.save();
   var now = w.S.get('students', st.id);
   same([now.gross, now.duration, now.price], [50, 80, 58.5], 'збережено');

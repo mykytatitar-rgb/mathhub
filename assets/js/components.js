@@ -77,6 +77,23 @@
       (h < t.at ? ', до ' + t.next + '% лишилось ' + C.hours(t.at - h) : '');
   };
 
+  /**
+   * Ціна учня Preply очима репетитора: «90 $ − 19,8 $ = 70,2 $» — скільки
+   * платить учень, скільки забирає майданчик, скільки лишається. x — з
+   * S.preplyLesson.
+   */
+  C.preplySum = function (x, cur, minutes) {
+    return '<div class="preply-sum"><b>' + U.money(x.paid, cur) + ' − <i>' + U.money(x.lost, cur) + '</i> = ' + U.money(x.got, cur) + '</b> за ' + minutes + ' хв' +
+      '<span>учень платить − Preply ' + x.cut + '% = вам</span></div>';
+  };
+
+  /** Те саме для звичайного уроку учня; не Preply — порожньо. */
+  C.preplySumOf = function (st) {
+    if (st.channel !== 'preply' || !(st.gross > 0)) return '';
+    var min = st.duration || 60, paid = S.grossFor(st, min), got = S.priceFor(st, min);
+    return C.preplySum({ paid: paid, got: got, lost: paid - got, cut: S.preplyCut() }, st.currency, min);
+  };
+
   C.lessonBadge = function (status) {
     var cfg = S.LESSON_STATUS[status] || S.LESSON_STATUS.planned;
     return C.badge(cfg.label, cfg.badge);

@@ -1025,7 +1025,7 @@
      були ще до нього. Точка відліку — 24.11.2026: саме тоді ціни, які Микита
      рахував руками, перейшли з 25 % на 22 % (28,5 → 29,5; 40,5 → 42), а Preply
      робить це на 200-й годині. Далі — усе проведене в кабінеті. */
-  S.PREPLY = { cut: 22, next: 18, at: 500, hours: 200, since: '2026-11-24' };
+  S.PREPLY = { cut: 22, next: 18, at: 500, hours: 200, since: '2026-11-24', before: 25 };
 
   /** Чинні умови: cut % зараз, next % — коли годин стане at. Свої — у «Налаштуваннях». */
   S.preplyTerms = function () { return Object.assign({}, S.PREPLY, db.tutor && db.tutor.preply); };
@@ -1035,13 +1035,16 @@
   /** Скільки годин Preply в уроці: 25 хв — пів, 50 — одна, 80 — півтори, 110 — дві. */
   function preplyHoursIn(min) { return min <= 50 ? min / 50 : 1 + (min - 50) / 60; }
 
-  function taughtSince(day) {
+  /** Проведені уроки учнів Preply від цього дня, за датою. */
+  function taughtFrom(day) {
     var on = {};
     db.students.forEach(function (s) { if (onPreply(s)) on[s.id] = 1; });
-    return U.sum(db.lessons.filter(function (l) {
+    return U.sortBy(db.lessons.filter(function (l) {
       return l.status === 'done' && on[l.studentId] && String(l.date) >= day;
-    }), function (l) { return preplyHoursIn(l.duration || 60); });
+    }), function (l) { return l.date; });
   }
+  function hoursOf(l) { return preplyHoursIn(l.duration || 60); }
+  function taughtSince(day) { return U.sum(taughtFrom(day), hoursOf); }
 
   /** Скільки годин проведено на Preply за весь час. */
   S.preplyHours = function () {
@@ -1100,13 +1103,58 @@
    * відкидав (60 $ − 22 % = 46,80 → 46), тож підходить будь-яка ціла ціна з
    * [net; net + 1); з них береться кругла, як ставлять на майданчику.
    */
-  S.guessGross = function (net, minutes) {
-    var share = preplyHoursIn(minutes || 60) * (100 - S.preplyCut()) / 100;
+  S.guessGross = function (net, minutes, cut) {
+    var share = preplyHoursIn(minutes || 60) * (100 - (cut == null ? S.preplyCut() : cut)) / 100;
     var best = 0;
     for (var g = Math.ceil(net / share - 1e-9); g < (net + 1) / share - 1e-9; g++) {
       if (!best || !(g % 5)) best = g;
     }
     return best || cents(net / share);
+  };
+
+  /* Проведеному урокові — комісія, яка тоді діяла: з неї видно, скільки забрав
+     Preply, і коли вона зміниться, минуле не перерахується. */
+  function stampCuts() {
+    var t = S.preplyTerms(), h = t.hours;
+    taughtFrom(t.since).forEach(function (l) {
+      if (l.cut == null) S.update('lessons', l.id, { cut: h >= t.at ? t.next : t.cut });
+      h += hoursOf(l);
+    });
+  }
+
+  /**
+   * Урок Preply по-чесному, у валюті уроку: paid — скільки заплатив учень,
+   * got — скільки дісталось репетиторові, lost — скільки забрав майданчик.
+   * Ціну на Preply могли відтоді змінити: нинішню беремо, лише коли з неї
+   * виходить сума цього уроку, інакше — відновлюємо з самої суми.
+   */
+  S.preplyLesson = function (l) {
+    var st = S.get('students', l.studentId) || {}, min = l.duration || 60, got = l.price || 0;
+    var cut = l.cut != null ? l.cut : String(l.date) < S.PREPLY.since ? S.PREPLY.before : S.preplyCut();
+    var usual = st.gross > 0 ? S.priceFor(st, min, cut) : 0;
+    var gross = usual >= got && usual < got + 1 ? st.gross : S.guessGross(got, min, cut);
+    var paid = cents(gross * preplyHoursIn(min));
+    return { paid: paid, got: got, lost: cents(paid - got), cut: cut };
+  };
+
+  /**
+   * Скільки забрав Preply за період (без дат — за весь час), у гривнях за
+   * курсом уроку; lostCur — те саме у валютах уроків. Пробний урок Preply
+   * забирає цілком, і скільки за нього заплатили, кабінет не знає — такі
+   * лише рахуються: trials. by — втрачене за учнями.
+   */
+  S.preplyReport = function (from, to) {
+    var r = { paid: 0, got: 0, lost: 0, lostCur: {}, lessons: 0, trials: 0, by: {} };
+    S.doneLessonsBetween(from || new Date(2000, 0, 1), to || new Date(2100, 0, 1)).forEach(function (l) {
+      if (S.channelOf(l.studentId).id !== 'preply') return;
+      if (!l.price) { r.trials++; return; }
+      var x = S.preplyLesson(l), cur = S.lessonCur(l);
+      r.lessons++;
+      r.lostCur[cur] = cents((r.lostCur[cur] || 0) + x.lost);
+      ['paid', 'got', 'lost'].forEach(function (k) { r[k] += S.uahOf(l, x[k], cur) || 0; });
+      r.by[l.studentId] = (r.by[l.studentId] || 0) + (S.uahOf(l, x.lost, cur) || 0);
+    });
+    return r;
   };
 
   /**
@@ -1117,6 +1165,7 @@
    */
   S.refreshPreply = function (oldCuts) {
     var changed = 0;
+    stampCuts();
     var t = S.preplyTerms(), cut = S.preplyCut(), cuts = [t.cut, t.next].concat(oldCuts || []);
     S.students().filter(function (st) {
       return onPreply(st) && (st.gross > 0 || (st.price > 0 && S.curOf(st.id) !== 'UAH'));
@@ -2647,6 +2696,7 @@
     var l = S.get('lessons', lessonId);
     if (!l) return false;
     l.status = 'planned';
+    delete l.cut;
     S.setLessonPaid(lessonId, false);
     S.save();
     S.refreshPreply();

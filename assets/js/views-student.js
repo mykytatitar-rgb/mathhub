@@ -45,6 +45,12 @@
     }).join('');
   }
 
+  /** Для шапки: « 90 $ → вам 70,2 $». */
+  function preplyShort(st) {
+    return st.channel === 'preply' && st.gross > 0
+      ? ' ' + U.money(S.grossFor(st, st.duration), S.curOf(st.id)) + ' → вам ' + U.money(st.price, S.curOf(st.id)) : '';
+  }
+
   V.student = function (id, tab) {
     var st = S.get('students', id);
     if (!st) {
@@ -94,7 +100,7 @@
         U.esc(U.initials(st.name)) + '</div>',
       title: st.name,
       // архівного учня видно одразу, інакше незрозуміло, чому його немає в розкладі
-      sub: [st.grade, st.goal, (S.channel(st.channel).id === 'none' ? '' : S.channel(st.channel).label), (st.archived ? 'в архіві' : '')]
+      sub: [st.grade, st.goal, (S.channel(st.channel).id === 'none' ? '' : S.channel(st.channel).label + preplyShort(st)), (st.archived ? 'в архіві' : '')]
         .filter(Boolean).join(' · '),
       /* На телефоні рядок кнопок гортається, і видно лише перші дві-три.
          Тож там першими — щоденні: записати урок і оплату (без неї оплату
@@ -328,13 +334,10 @@
 
         '<div class="card">' +
           '<div class="card-head"><div><h2 class="card-title">Умови</h2></div></div>' +
+          C.preplySumOf(st) +
           '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
             '<span class="small muted">Ціна уроку</span><span class="bold">' +
             U.money(st.price, S.curOf(st.id)) + '</span></div>' +
-          (st.channel === 'preply' && st.gross > 0
-            ? '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
-              '<span class="small muted">На Preply</span><span class="bold">' + U.money(st.gross, S.curOf(st.id)) +
-              ' за 50 хв, мінус ' + S.preplyCut() + '%</span></div>' : '') +
           '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
             '<span class="small muted">Тривалість</span><span class="bold">' + (st.duration || 60) + ' хв</span></div>' +
           '<div class="row" style="justify-content:space-between;padding:8px 0">' +

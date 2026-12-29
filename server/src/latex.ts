@@ -116,7 +116,12 @@ function envGet(k: string): string | undefined { return ENV[k]; }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function viaClaude(image: string, system: string, prompt: string): Promise<string> {
+/* Що прочитати й на що відповісти. video — уривок ролика YouTube: його вміє
+   дивитись лише Gemini (адресу бере сам Google, нічого не качаємо). */
+type Video = { url: string; from: number; to: number };
+type Ask = { system: string; prompt: string; images: string[]; mime?: string; video?: Video };
+
+async function viaClaude({ system, prompt, images, mime }: Ask): Promise<string> {
   const client = new Anthropic({ apiKey: envGet("ANTHROPIC_API_KEY") });
   try {
     const response = await client.beta.messages.create({
@@ -133,7 +138,8 @@ async function viaClaude(image: string, system: string, prompt: string): Promise
       messages: [{
         role: "user",
         content: [
-          { type: "image", source: { type: "base64", media_type: "image/png", data: image } },
+          // deno-lint-ignore no-explicit-any
+          ...images.map((data) => ({ type: "image", source: { type: "base64", media_type: mime || "image/png", data } }) as any),
           { type: "text", text: prompt },
         ],
       }],
@@ -173,7 +179,16 @@ function googleMessage(body: any): string {
    мить, а далі запасна модель. Вичерпаний ліміт однієї моделі (429) — теж
    привід спробувати іншу: квоти в них окремі. Що саме сказав Google,
    повертаємо кабінету, щоб причину було видно одразу. */
-async function viaGemini(image: string, system: string, prompt: string): Promise<string> {
+const FRAMES = 150;      // стільки кадрів із ролика досить, щоб побачити кожен рядок, і вміщається в безкоштовний ліміт
+
+function geminiVideo({ url, from, to }: Video) {
+  return {
+    fileData: { fileUri: url },
+    videoMetadata: { startOffset: `${from}s`, endOffset: `${to}s`, fps: Math.min(1, Math.round(1000 * FRAMES / (to - from)) / 1000) },
+  };
+}
+
+async function viaGemini({ system, prompt, images, mime, video }: Ask): Promise<string> {
   const key = envGet("GEMINI_API_KEY")!;
   const tried: Record<string, string> = {};    // остання відповідь кожної моделі
   let limited = false;
@@ -189,11 +204,13 @@ async function viaGemini(image: string, system: string, prompt: string): Promise
             contents: [{
               role: "user",
               parts: [
-                { inlineData: { mimeType: "image/png", data: image } },
+                ...(video ? [geminiVideo(video)] : []),
+                ...images.map((data) => ({ inlineData: { mimeType: mime || "image/png", data } })),
                 { text: prompt },
               ],
             }],
-            generationConfig: { responseMimeType: "application/json" },
+            // дрібний рукопис із ролика читається лише у високій якості кадру
+            generationConfig: { responseMimeType: "application/json", ...(video ? { mediaResolution: "MEDIA_RESOLUTION_HIGH" } : {}) },
           }),
         },
       );
@@ -227,19 +244,20 @@ async function viaGemini(image: string, system: string, prompt: string): Promise
    коли Claude збився і виручав Gemini, а звідси цього не видно. */
 type Read = { text: string; via: string; ms: number; fallback?: string };
 
-async function readImage(image: string, system: string, prompt: string): Promise<Read> {
+async function read(ask: Ask): Promise<Read> {
   const started = Date.now();
   const done = (text: string, via: string, fallback?: string) => ({ text, via, ms: Date.now() - started, fallback });
-  if (!envGet("ANTHROPIC_API_KEY")) return done(await viaGemini(image, system, prompt), "gemini");
+  if (!envGet("ANTHROPIC_API_KEY") || (ask.video && envGet("GEMINI_API_KEY"))) return done(await viaGemini(ask), "gemini");
+  if (ask.video) throw new RecognizerError("no-key", 503);
   try {
-    return done(await viaClaude(image, system, prompt), "claude");
+    return done(await viaClaude(ask), "claude");
   } catch (error) {
     if (!envGet("GEMINI_API_KEY")) throw error;
     console.error("claude failed, trying gemini", error);
     const why = error instanceof RecognizerError
       ? `${error.code}${error.detail ? ": " + error.detail : ""}`
       : String(error).slice(0, 200);
-    return done(await viaGemini(image, system, prompt), "gemini", why);
+    return done(await viaGemini(ask), "gemini", why);
   }
 }
 
@@ -265,6 +283,74 @@ function parseTopics(text: string, list: string): string[] {
   try {
     const raw = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     return (Array.isArray(raw.topics) ? raw.topics : []).filter((id: string) => known.has(id)).slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
+/* ============================================================
+   Режим sheet — розвʼязання аркушем: знімки (images, JPEG) чи уривок
+   ролика (video) → { lines: [рядки аркуша] }. Види рядків читає й малює
+   assets/js/sheet.js — тут вони лише описані моделі.
+   ============================================================ */
+
+const SHEET_SYSTEM = `You turn a worked maths problem into a clean, laconic solution sheet for a Ukrainian maths tutor's whiteboard. The source is screenshots, photos of handwriting, or a fragment of a video lesson, in Ukrainian, Russian or English.
+
+Style: a white squared sheet with one bold heading, the problem statement, then almost only formulas. No sentences where a formula is enough. No greetings, no commentary, no explanations of the obvious. Write all words in Ukrainian, in your own short wording; never copy the author's speech.
+
+Correctness comes first. Solve the problem yourself and compare. If the source has a slip, write the correct step. If the source shows only the problem, write the whole solution. Do not mention the source, the author or the mistakes.
+
+Return only a JSON object: {"lines": ["...", ...]}. Each string is one line of the sheet, of one of these kinds:
+
+# Рівняння з параметром і модулем            — heading, first line of a sheet, 2 to 5 words
+Знайти $a$, при яких рівняння має 2 розв'язки.  — a line of text, mathematics inside $...$; keep it under 70 characters
+$$ a|x+1| + (1-a)|x-1| + 2 = 0 $$            — one displayed formula per line, no \\ and no aligned
+[x \le -1] -a(x+1) - (1-a)(x-1) + 2 = 0       — a case: its condition in square brackets, then the first formula of this case (both LaTeX without $); the $$ lines after it continue this case
+! $a \ge 2$                                   — the result of a case or of the problem, drawn in a red frame; use it for what matters only
+(гілки: $2a-1=0$ // $0 \cdot x = -3$ — немає || $2a-1 \ne 0$ // $x = \frac{3}{1-2a}$)   — two or three branches drawn with arrows under the formula above; " || " separates branches, " // " separates lines inside a branch
+(вісь x: -1; 1 | -- +- ++)                    — a number line: variable, points in increasing order separated by ";", then " | " and the signs on each interval (one group per interval, several signs if there are several expressions)
+(вісь a: -1; 2 | (-\infty; -1] \cup (2; +\infty) | $x = \frac{3}{1-2a}$)   — a number line with shaded intervals and a label on the left
+---                                          — starts a new sheet
+
+Rules:
+- Formulas are LaTeX. Fractions only as \frac{}{}, never with a slash. A system is \begin{cases} ... \\ ... \end{cases} inside one formula. Cancelled terms: \cut{ax}. Use < and > as they are.
+- In a "гілки" line every branch starts with its condition.
+- To compare several conditions on the same variable write consecutive "вісь" lines with THE SAME full list of points in each; they are drawn one under another.
+- One sheet holds one stage: the statement with the first case, then each further case, then the conclusion. About 6 to 11 lines per sheet, at most 6 sheets. Only the first sheet has the statement; later sheets need a heading only when it helps.
+- Show the steps a student needs and skip trivial arithmetic.
+- The very last line is the answer: ! Відповідь: $...$`;
+
+const LONGEST = 40 * 60, USUAL = 25 * 60;        // с: довше за LONGEST не дивимось; кінця не вказано — USUAL
+
+/** Тіло запиту → що читати; null — нема чого. */
+// deno-lint-ignore no-explicit-any
+function sheetAsk(body: any): Ask | null {
+  const images = (Array.isArray(body.images) ? body.images : []).filter((x: unknown) => typeof x === "string" && x).slice(0, 12);
+  const note = body.note ? `\nThe tutor asks: ${String(body.note).slice(0, 500)}` : "";
+  const v = body.video;
+  if (v && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(v.url)) {
+    const from = Math.max(0, Math.floor(Number(v.from) || 0));
+    const to = Math.floor(Number(v.to) || 0);
+    return {
+      system: SHEET_SYSTEM, images: [],
+      video: { url: v.url, from, to: Math.min(from + LONGEST, to > from ? to : from + USUAL) },
+      prompt: "Make the sheet for the first problem solved in this fragment: from its statement to its answer. Ignore everything after that answer." + note,
+    };
+  }
+  if (!images.length) return null;
+  return { system: SHEET_SYSTEM, images, mime: "image/jpeg", prompt: "Make the sheet from these pictures; they follow the order of the solution." + note };
+}
+
+/* Модель інколи забуває подвоїти риску в JSON: «\le» тоді не розбирається зовсім, а «\frac» стає знаком \f і «rac». Таких знаків
+   у рядку аркуша не буває — кожен повертаємо в риску з літерою. */
+const EATEN: Record<string, string> = { "\f": "\\f", "\b": "\\b", "\t": "\\t", "\r": "\\r", "\n": "\\n" };
+
+function parseLines(text: string): string[] {
+  try {
+    const raw = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)
+      .replace(/\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})|\\/g, (m) => m.length > 1 ? m : "\\\\"));
+    return (Array.isArray(raw.lines) ? raw.lines : []).filter((s: unknown) => typeof s === "string").slice(0, 120)
+      .map((s: string) => s.replace(/[\f\x08\t\r\n]/g, (c) => EATEN[c]));
   } catch {
     return [];
   }
@@ -393,6 +479,20 @@ async function sceneViaClaude(prompt: string, image: string, code: string, error
   }
 }
 
+/** Зміст → відповідь кабінету: порожній — 422, помилка — її код. */
+async function answer(origin: string | null, make: () => Promise<object | null>): Promise<Response> {
+  try {
+    const made = await make();
+    return made ? json(made, 200, origin) : json({ error: "empty" }, 422, origin);
+  } catch (error) {
+    if (error instanceof RecognizerError) {
+      return json({ error: error.code, detail: error.detail || undefined }, error.status, origin);
+    }
+    console.error(error);
+    return json({ error: "server", detail: String(error).slice(0, 240) }, 500, origin);
+  }
+}
+
 export async function latex(req: Request, env: Record<string, string | undefined>, caller: string | null): Promise<Response> {
   ENV = env;
   const origin = req.headers.get("origin");
@@ -426,40 +526,34 @@ export async function latex(req: Request, env: Record<string, string | undefined
       return json({ error: "image" }, 400, origin);
     }
     if (!prompt && !image && !code) return json({ error: "empty" }, 400, origin);
-    try {
-      const scene = parseScene(await sceneViaClaude(prompt, image, code, error,
-        body.mode === "manim" ? MANIM_SYSTEM : SCENE_SYSTEM));
-      if (!scene) return json({ error: "empty" }, 422, origin);
-      return json(scene, 200, origin);
-    } catch (err) {
-      if (err instanceof RecognizerError) {
-        return json({ error: err.code, detail: err.detail || undefined }, err.status, origin);
-      }
-      console.error(err);
-      return json({ error: "server", detail: String(err).slice(0, 240) }, 500, origin);
-    }
+    return answer(origin, async () => parseScene(await sceneViaClaude(prompt, image, code, error,
+      body.mode === "manim" ? MANIM_SYSTEM : SCENE_SYSTEM)));
+  }
+  if (body.mode === "sheet") {
+    const ask = sheetAsk(body);
+    if (!ask || ask.images.reduce((n, x) => n + x.length, 0) > 16_000_000) return json({ error: "image" }, 400, origin);
+    return answer(origin, async () => {
+      const { text, ...how } = await read(ask);
+      const lines = parseLines(text);
+      return lines.length ? { lines, ...how } : null;
+    });
   }
   // PNG у base64 без префікса data:, не більше ~6 МБ
   if (!image || image.length > 8_000_000 || !/^[A-Za-z0-9+/=]+$/.test(image)) {
     return json({ error: "image" }, 400, origin);
   }
 
-  try {
+  return answer(origin, async () => {
     if (body.mode === "topics") {
       const list = String(body.topics || "").slice(0, 30000);
-      const { text, ...how } = await readImage(image, TOPICS_SYSTEM,
-        `Student: ${String(body.grade || "unknown").slice(0, 60)}\n\nTopics (id — name):\n${list}`);
-      return json({ topics: parseTopics(text, list), ...how }, 200, origin);
+      const { text, ...how } = await read({
+        system: TOPICS_SYSTEM, images: [image],
+        prompt: `Student: ${String(body.grade || "unknown").slice(0, 60)}\n\nTopics (id — name):\n${list}`,
+      });
+      return { topics: parseTopics(text, list), ...how };
     }
-    const { text, ...how } = await readImage(image, SYSTEM, PROMPT);
+    const { text, ...how } = await read({ system: SYSTEM, prompt: PROMPT, images: [image] });
     const slide = parseSlide(text);
-    if (!slide || !slide.blocks.length) return json({ error: "empty" }, 422, origin);
-    return json({ ...slide, ...how }, 200, origin);
-  } catch (error) {
-    if (error instanceof RecognizerError) {
-      return json({ error: error.code, detail: error.detail || undefined }, error.status, origin);
-    }
-    console.error(error);
-    return json({ error: "server", detail: String(error).slice(0, 240) }, 500, origin);
-  }
+    return slide && slide.blocks.length ? { ...slide, ...how } : null;
+  });
 }

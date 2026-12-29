@@ -40,7 +40,7 @@ function makeCtx(cvId) {
   return new Proxy(target, {
     get: function (t, k) {
       if (k in t) return t[k];
-      return function () { keep(t, k); if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font, al: t.textAlign, c: t.strokeStyle, fill: t.fillStyle, w: t.lineWidth, dash: t.dash || '', alpha: t.globalAlpha }); };
+      return function () { keep(t, k); if (paint) paint.push({ cv: cvId, op: k, a: Array.prototype.slice.call(arguments), font: t.font, al: t.textAlign, sh: t.shadowBlur, lw: t.lineWidth, c: t.strokeStyle, fill: t.fillStyle, w: t.lineWidth, dash: t.dash || '', alpha: t.globalAlpha }); };
     },
     set: function (t, k, v) { t[k] = v; return true; }
   });
@@ -1409,6 +1409,68 @@ scenario('Письмо підряд на списаному слайді: між
     return v.indexOf('path@' + it.d[0].toFixed(1) + ',' + it.d[1].toFixed(1)) < 0;
   }).length, 0, 'і всі 304 на екрані');
   ok(n > 0 && n < 60, 'три штрихи підряд — малюється лише нове: ' + n + ' ліній, а не всі 300 старих щоразу');
+});
+
+scenario('Дошка на сто екранів: у кадрі малюється лише те, що на екрані', function () {
+  var e = engine(), b = e.b, i;
+  function lines() {
+    paint = [];
+    b.render(); frameNow(b);
+    var at = paint.filter(function (p) { return p.op === 'moveTo'; }).map(function (p) { return p.a.join(); });
+    paint = null;
+    return b.items().filter(function (it) { return at.indexOf(it.d[0] + ',' + it.d[1]) >= 0; }).map(function (it) { return it.id; }).join(' ');
+  }
+  function pen(id, d, o) { b.items().push(Object.assign({ id: id, t: 'p', c: '#000', w: 4, d: d }, o)); }
+  for (i = 0; i < 200; i++) pen('far' + i, [5000 + i * 90, 100, 5040 + i * 90, 130, 5060 + i * 90, 90]);
+  pen('тут', [100, 100, 150, 120, 200, 90]);
+  pen('навскіс', [-300, 350, 1400, 360]);                 // жодної точки на екрані, а лінія через увесь
+  pen('край', [-60, 200, -30, 210, -1, 220]);             // край товстої лінії ще видно
+  pen('товста', [1009, 300, 1030, 310, 1050, 300], { w: 24 });
+  pen('зверху', [400, -90, 420, -70, 440, -40]);
+  pen('знизу', [400, 760, 420, 780, 440, 740]);
+  pen('ліворуч', [-90, 300, -70, 320, -40, 300]);
+  pen('праворуч', [1040, 300, 1070, 320, 1090, 300]);
+  same(lines(), 'тут навскіс край товста', 'на екрані — усе видиме, і нічого зайвого');
+  b.cam = { x: 5000, y: 0 };
+  same(lines(), 'far0 far1 far2 far3 far4 far5 far6 far7 far8 far9 far10 far11', 'посунули дошку — видно те, що там');
+  b.cam = { x: 0, y: 0 }; b.scale = 0.1;
+  ok(/^far0 .*far\d+ тут /.test(lines()) && lines().split(' ').length > 50, 'віддалили — видно більше');
+  b.scale = 1;
+  var cv = e.Board.renderToCanvas({ items: b.items() }, 400);
+  ok(cv.width === 400, 'мініатюра — увесь слайд');
+});
+
+scenario('Ореол учнівського не росте, коли дошку віддаляють', function () {
+  var e = engine(), b = e.b, C = null;
+  b.items().push({ id: 'u', t: 'p', c: '#000', w: 4, d: [100, 100, 150, 120, 200, 90], by: 'student' },
+    { id: 'm', t: 'p', c: '#000', w: 4, d: [100, 200, 150, 220, 200, 190] });
+  function halo(scale) {
+    b.scale = scale;
+    paint = [];
+    b.render(); frameNow(b);
+    C = paint.filter(function (p) { return p.op === 'stroke' && p.lw === 4; }).map(function (p) { return p.sh || 0; });
+    paint = null;
+    return C.join();
+  }
+  same([halo(1), halo(2), halo(0.5), halo(0.1)].join(' | '), '9,0 | 9,0 | 4.5,0 | 0,0', 'зблизька — 9 px, далі меншає разом із написаним і зникає');
+});
+
+scenario('Віддалений штрих — без зайвих точок, зблизька — точка в точку', function () {
+  var e = engine(), b = e.b, d = [], i;
+  for (i = 0; i < 400; i++) d.push(100 + i * 2, 300 + (i % 2));
+  b.items().push({ id: 'l', t: 'p', c: '#000', w: 4, d: d });
+  function curve(scale) {
+    b.scale = scale;
+    paint = [];
+    b.render(); frameNow(b);
+    var got = paint.filter(function (p) { return p.op === 'quadraticCurveTo' || p.op === 'lineTo' && p.a[0] === 898; });
+    paint = null;
+    return got;
+  }
+  same([curve(1).length, curve(0.3).length].join(), '399,399', 'поки написане читається — усі точки');
+  var far = curve(0.05);
+  ok(far.length < 70 && far.length > 20, 'здалека — досить і ' + far.length);
+  same(far[far.length - 1].a.join(), '898,301', 'а кінець — на місці');
 });
 
 scenario('Написане видно одразу й таким самим, як після повного перемальовування', function () {

@@ -2901,6 +2901,29 @@
 
   Board.setDrawScope = setDrawScope;
 
+  /** Точки штриха, які на цьому масштабі можна розрізнити: здалека сусідні лягають в один піксель. */
+  function seenPoints(d, scale) {
+    if (scale >= 0.25) return d;             // тут рукопис ще читають
+    var step = 0.7 / scale, out = [d[0], d[1]], x = d[0], y = d[1], end = d.length - 2;
+    for (var i = 2; i < end; i += 2) {
+      if (Math.abs(d[i] - x) < step && Math.abs(d[i + 1] - y) < step) continue;
+      out.push(x = d[i], y = d[i + 1]);
+    }
+    out.push(d[end], d[end + 1]);
+    return out;
+  }
+
+  /** Штрих цілком поза прямокутником v — [x1, y1, x2, y2] у координатах дошки. */
+  function strokeOutside(d, v) {
+    var x1 = d[0], x2 = x1, y1 = d[1], y2 = y1;
+    for (var i = 2; i < d.length; i += 2) {
+      var x = d[i], y = d[i + 1];
+      if (x < x1) x1 = x; else if (x > x2) x2 = x;
+      if (y < y1) y1 = y; else if (y > y2) y2 = y;
+    }
+    return x2 < v[0] || x1 > v[2] || y2 < v[1] || y1 > v[3];
+  }
+
   function drawItem(ctx, it, scale) {
     ctx.save();
     try { drawItemBody(ctx, it, scale); } finally { ctx.restore(); }
@@ -2929,8 +2952,11 @@
        Не перефарбовуємо: колір міг обрати сам учень. Замість цього легкий
        ореол — його видно на будь-якому кольорі й він не заважає читати. */
     if (it.by === 'student') {
-      ctx.shadowColor = 'rgba(147, 51, 234, .55)';
-      ctx.shadowBlur = 9 / (scale || 1);
+      /* Розмиття — у пікселях екрана: масштаб полотна на нього не діє. Ділили
+         на масштаб — і здалека ореол ставав плямою в сотні пікселів, а кадр
+         тривав секунди. Далі від дошки він меншає разом із написаним. */
+      var halo = 9 * Math.min(1, scale || 1);
+      if (halo > 1) { ctx.shadowColor = 'rgba(147, 51, 234, .55)'; ctx.shadowBlur = halo; }
     }
 
     var i, x, y, w, h;
@@ -2994,13 +3020,13 @@
         ctx.fill();
         return;
       }
+      var d = seenPoints(it.d, scale || 1);
       ctx.beginPath();
-      ctx.moveTo(it.d[0], it.d[1]);
-      for (i = 2; i < it.d.length - 2; i += 2) {
-        var mx = (it.d[i] + it.d[i + 2]) / 2, my = (it.d[i + 1] + it.d[i + 3]) / 2;
-        ctx.quadraticCurveTo(it.d[i], it.d[i + 1], mx, my);
+      ctx.moveTo(d[0], d[1]);
+      for (i = 2; i < d.length - 2; i += 2) {
+        ctx.quadraticCurveTo(d[i], d[i + 1], (d[i] + d[i + 2]) / 2, (d[i + 1] + d[i + 3]) / 2);
       }
-      ctx.lineTo(it.d[it.d.length - 2], it.d[it.d.length - 1]);
+      ctx.lineTo(d[d.length - 2], d[d.length - 1]);
       ctx.stroke();
       return;
     }
@@ -3864,14 +3890,9 @@
 
   /** Перерахувати геометрію всіх побудов слайда з їхніх батьківських фігур. */
   Board.prototype.syncConstructions = function () {
-    var items = this.items();
-    var byId = {}, i, has = false;
-    for (i = 0; i < items.length; i++) {
-      if (items[i].id) byId[items[i].id] = items[i];
-      if (items[i].t === 'd') has = true;
-    }
-    if (!has) return;
-    var Cn = window.Constructions;
+    var items = this.items(), i;
+    if (!items.some(function (it) { return it.t === 'd'; })) return;
+    var byId = idMap(items), Cn = window.Constructions;
     for (i = 0; i < items.length; i++) {
       var it = items[i];
       if (it.t !== 'd') continue;
@@ -8400,8 +8421,19 @@
     this.syncConstructions();
     var items = this.items();
     setDrawScope(items);
-    for (var i = 0; i < items.length; i++) drawItem(ctx, this._spin ? this._spun(items[i]) : items[i], this.scale);
+    for (var i = 0; i < items.length; i++) {
+      var it = this._spin ? this._spun(items[i]) : items[i];
+      if (it.t !== 'p' || this._onScreen(it)) drawItem(ctx, it, this.scale);
+    }
     ctx.restore();
+  };
+
+  /* Дошка учня — на всі уроки: тисячі штрихів на сотню екранів завширшки, а
+     видно з них один. Решту малювати нема чого — рух і масштаб ішли б по
+     кілька кадрів на секунду. 10 — запас на ореол учнівського (9 px). */
+  Board.prototype._onScreen = function (it) {
+    var c = this.cam, k = 1 / this.scale, m = (it.w || 3) / 2 + 10 * k;
+    return !strokeOutside(it.d, [c.x - m, c.y - m, c.x + this.cssW * k + m, c.y + this.cssH * k + m]);
   };
 
   /* Те, що поверх основи: штрих чи фігура, що зараз малюються, дуга,

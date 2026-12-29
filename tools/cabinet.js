@@ -269,7 +269,7 @@ function world() {
   };
   /* Ctrl+V: у буфері — ці файли. */
   w.paste = function (files) {
-    var e = { clipboardData: { items: files.map(function (f) { return { type: f.type, getAsFile: function () { return f; } }; }) }, preventDefault: function () {} };
+    var e = { clipboardData: { items: files.map(function (f) { return { type: f.type, getAsFile: function () { return f; } }; }), getData: function () { return ''; } }, preventDefault: function () {} };
     w.pastes.slice().forEach(function (fn) { fn(e); });
     return settle();
   };

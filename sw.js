@@ -80,6 +80,7 @@ var CODE = {
   './assets/js/figurecard.js': 'c4ce782e3d907754',
   './assets/js/clipimage.js': '16aae252ba0516d1',
   './assets/js/views-board.js': 'cf65cfb86c089663',
+  './assets/js/sheetmaker.js': '0000000000000000',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',
   './assets/js/views-tg.js': '1281fc18243d19ea',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
@@ -133,7 +134,6 @@ var CODE = {
 var LATER = {
   './assets/js/beamer.js': '9803d7f40030475a',
   './assets/js/sheet.js': '0000000000000000',
-  './assets/js/sheetmaker.js': '0000000000000000',
   './assets/js/pdfpages.js': '644d79c32999ed38',
   './assets/vendor/mathjax/tex-svg-full.js': 'a4354ff94fd868ae',
   './assets/vendor/pdfjs/pdf.min.js': '5b5799e6f8c68066',

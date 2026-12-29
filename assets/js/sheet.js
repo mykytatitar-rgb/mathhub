@@ -23,6 +23,7 @@
   var B = window.Beamer, K = B.kit, T = {};
   var INK = '#17163A', RED = '#D92D20', GRID = '#E8EBF4';
   var W = 1080, PAD = 60, CELL = 36, FS = 32, GAP = 20;
+  var TALL = 1116;                 // квадратний аркуш: 31 клітинка
 
   /* ---------- Рядок ↔ блок ---------- */
 
@@ -54,7 +55,7 @@
         var m = /^\(вісь\s+([^:]+):(.*)\)$/.exec(s), b, parts;
         if (!m) return null;
         parts = m[2].split(/\s\|\s/).map(trim);
-        b = { kind: 'axis', name: m[1].trim(), at: parts.shift().split(/\s*;\s*/).filter(filled) };
+        b = { kind: 'axis', name: m[1].trim(), at: parts.shift().split(/\s*;\s*/).filter(function (p) { return p && !endless(p); }) };
         parts.forEach(function (p) { b[/^[+\-−\s]+$/.test(p) ? 'signs' : /^[\[(].*;.*[\])]$/.test(p) ? 'on' : 'tag'] = p; });
         return b;
       },
@@ -62,10 +63,30 @@
       tex: function (b, say) { return (b.tag ? say(b.tag) + ': ' : '') + (b.on ? '$' + b.name + ' \\in ' + b.on + '$' : '$' + b.name + '$: $' + b.at.join(';\\ ') + '$ (' + b.signs + ')'); } }
   ];
 
-  /** Текст → аркуші; рядок «---» починає новий. */
+  /** Рядок із самої формули, записаний як текст, — формулою. */
+  function dressed(s) {
+    return /[=<>]|\\[a-z]/.test(s) && !/[а-яіїєґ$]/i.test(s) && !/^\s*([#!\[]|- )/.test(s) ? '$$ ' + s.trim() + ' $$' : s;
+  }
+
+  /** Текст → аркуші; рядок «---» починає новий. Заголовок, той самий, що на попередніх, удруге не пишемо. */
   T.pages = function (text) {
-    return text.split(/^\s*-{3,}\s*$/m).map(function (t) { return B.fromLines(t, { lang: 'uk', look: 'sheet' }); })
-      .filter(function (p) { return p.title || p.blocks.length; });
+    var seen = {};
+    return text.split(/^\s*-{3,}\s*$/m).map(function (t) {
+      var p = B.fromLines(t.split('\n').map(dressed).join('\n'), { lang: 'uk', look: 'sheet' });
+      if (seen[p.title]) p.title = '';
+      seen[p.title] = true;
+      return p;
+    }).filter(function (p) { return p.title || p.blocks.length; });
+  };
+
+  /** Сусідні аркуші без власного заголовка — разом, доки вміщаються на один квадратний. */
+  T.pack = function (pages) {
+    return pages.reduce(function (out, p) {
+      var last = out[out.length - 1], both = last && !p.title && Object.assign({}, last, { blocks: last.blocks.concat(p.blocks) });
+      if (both && T.svg(both).h <= TALL) out[out.length - 1] = both;
+      else out.push(p);
+      return out;
+    }, []);
   };
 
   /* ---------- Вісь: де точки, що заштриховано ---------- */

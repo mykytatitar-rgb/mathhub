@@ -14,11 +14,14 @@ function desk() {
   var d = cab.desk(), w = d.w, x = w.screen;
   w.forms();
   x.App.need = function () { return Promise.resolve(); };
-  x.Sheet = { pages: function (t) { return t.split('|').filter(Boolean).map(function (s) { return { title: s, blocks: [], look: 'sheet' }; }); }, svg: function (p) { return { h: p.title.length * 100 }; } };
+  x.Sheet = { pages: function (t) { return t.split('|').filter(Boolean).map(function (s) { return { title: s, blocks: [], look: 'sheet' }; }); }, svg: function (p) { return { h: p.title.length * 100 }; }, pack: function (p) { return d.pack ? d.pack(p) : p; } };
   x.Beamer = { ready: function () { return Promise.resolve(); }, render: function (p) { d.drawn.push(p.h); return Promise.resolve({}); } };
   x.ImgStore.ingest = function () { return Promise.resolve({ key: 'k' + d.drawn.length, w: 1000, h: 500 }); };
-  d.drawn = []; d.sent = []; d.says = { lines: ['один', '|', 'два'] };
-  w.V.readBoard = function (ask) { d.sent.push(ask); return d.says instanceof Error ? Promise.reject(d.says) : Promise.resolve(d.says); };
+  d.drawn = []; d.sent = []; d.drafts = []; d.says = { lines: ['один', '|', 'два'] };
+  w.V.readBoard = function (ask) {
+    if ('draft' in ask) { d.drafts.push(ask); return d.checks instanceof Error ? Promise.reject(d.checks) : Promise.resolve(d.checks || { lines: ask.draft.split('\n') }); }
+    d.sent.push(ask); return d.says instanceof Error ? Promise.reject(d.says) : Promise.resolve(d.says);
+  };
   d.M = x.SheetMaker; d.B = x.Board;
   d.b.cssW = 1000; d.b.cssH = 700;
   /** Покласти на слайд і виділити. */
@@ -261,6 +264,38 @@ scenario('Не вийшло: сказано чому, дошка ціла', func
     d.M.fromSelection();
     same(d.sent.length, 2, 'без входу нічого не шлемо');
   });
+});
+
+scenario('Прочитане перевіряється вдруге, перш ніж лягти на дошку', function () {
+  var d = desk();
+  d.pick([pic(0, 0)]);
+  d.checks = { lines: ['виправлено'] };
+  d.M.fromSelection();
+  return d.w.wait(1).then(function () {
+    same(d.drafts, [{ mode: 'sheet', draft: 'один\n|\nдва' }], 'перевіряти йде сам текст');
+    same(d.sheets().map(function (it) { return it.tx.title; }), ['виправлено'], 'на дошці — перевірене');
+    d.b.setSelection([d.b.items()[0]]);
+    d.M.fromSelection();
+    return d.w.wait(1);
+  }).then(function () {
+    same([d.sent.length, d.drafts.length, d.sheets().length], [1, 1, 2], 'удруге — з памʼяті, без нових запитів');
+    d.checks = new Error('busy');
+    d.pick([pic(900, 900, 'інше')]);
+    d.b.selection[0].a = [900, 900, 950, 1000];
+    d.M.make({ images: ['інше'] }, null);
+    return d.w.wait(1);
+  }).then(function () {
+    same(d.sheets().length, 4, 'перевірити не вийшло — прочитане не пропадає');
+    ok(d.w.toasts.some(function (t) { return /звірте/.test(t); }), 'і сказано звірити самому');
+  });
+});
+
+scenario('Напівпорожні аркуші лягають разом', function () {
+  var d = desk();
+  d.pack = function (pages) { return [Object.assign({}, pages[0], { title: pages.length + ' в одному' })]; };
+  d.pick([pic(0, 0)]);
+  d.M.fromSelection();
+  return d.w.wait(1).then(function () { same(d.sheets().map(function (it) { return it.tx.title; }), ['2 в одному'], 'один замість двох'); });
 });
 
 scenario('Дошку закрили чи перегорнули слайд', function () {

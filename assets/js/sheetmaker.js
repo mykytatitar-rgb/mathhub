@@ -142,7 +142,7 @@
         '<label class="field"><span class="field__label">Посилання на YouTube</span>' +
           '<input class="input" name="link" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"></label>' +
         '<div data-when hidden><div class="row mt-3" style="gap:12px;align-items:flex-start">' + timeField('from', 'Від', '2:48:00') + timeField('to', 'До', 'сам знайде кінець') + '</div></div>' +
-        '<p class="mt-3">Читає Gemini від Google: скріни — до хвилини, відео — 1–3. На дошці можна працювати далі.</p>',
+        '<p class="mt-3">Gemini від Google читає й перевіряє розвʼязання: скріни — хвилину-дві, відео — довше. На дошці можна працювати далі.</p>',
       buttons: [
         { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
         { label: 'Оформити', kind: 'btn--primary', act: 'save', icon: 'sheet', onClick: function (root) {
@@ -225,7 +225,7 @@
 
   /** Зміст → намальовані аркуші однієї висоти: [{ page, meta }]. */
   function draw(text) {
-    var T = window.Sheet, pages = T.pages(text);
+    var T = window.Sheet, pages = T.pack(T.pages(text));
     if (!pages.length) throw new Error('empty');
     var h = Math.max.apply(null, pages.map(function (p) { return T.svg(p).h; }));
     return Promise.all(pages.map(function (p) {
@@ -256,6 +256,19 @@
     e.render();
   }
 
+  /* Прочитане ще раз іде на перевірку самим текстом: модель розвʼязує задачу
+     наново й виправляє. Окремим запитом — разом вони не вкладались би в час
+     одного. Перевірити не вийшло — беремо прочитане й кажемо звірити. */
+  function read(ask) {
+    function text(r) { return r.lines.join('\n'); }
+    return V.readBoard(Object.assign({ mode: 'sheet' }, ask)).then(function (r) {
+      return V.readBoard({ mode: 'sheet', draft: text(r) }).then(text, function () {
+        U.toast('Перевірити розвʼязання вдруге не вийшло — звірте відповідь', 'err');
+        return text(r);
+      });
+    });
+  }
+
   /**
    * ask — { images } або { video }; near — рамка виділеного (аркуші стануть
    * праворуч від неї). Екран до готового аркуша переводимо, лише якщо людина
@@ -266,9 +279,9 @@
     if (ask.images && ask.images.length > LIMIT) { U.toast('За раз — не більше ' + LIMIT + ' скрінів', 'err'); return false; }
     var e = V.boardEngine(), board = V.boardCurrent().id, view = [e.cam.x, e.cam.y, e.scale].join(), slide = e.slide, key = JSON.stringify(ask);
     V.boardBusy(true);
-    U.toast(ask.video ? 'Дивлюся ролик, 1–3 хвилини' : 'Оформлюю, до хвилини');
+    U.toast(ask.video ? 'Дивлюся ролик і перевіряю розвʼязання — кілька хвилин' : 'Читаю й перевіряю розвʼязання — хвилину-дві');
     return Promise.all([
-      done[key] || V.readBoard(Object.assign({ mode: 'sheet' }, ask)).then(function (r) { return r.lines.join('\n'); }),
+      done[key] || read(ask),
       window.App.need('beamer').then(function () { return window.Beamer.ready(); })
     ]).then(function (r) {
       return draw(r[0]).then(function (sheets) {

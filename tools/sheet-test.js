@@ -65,6 +65,38 @@ scenario('Кілька аркушів; звичайний слайд нових 
   same(w.B.fromLines('! $a$\n[1] b', { lang: 'uk' }).blocks.map(function (b) { return b.kind; }), ['text', 'text'], 'у слайді це просто текст');
 });
 
+scenario('Зразок із підказки сервера: кожен рядок програма знає й малює без помилок', function () {
+  var w = world(), src = fs.readFileSync(path.join(__dirname, '..', 'server/src/latex.ts'), 'utf8');
+  var example = /=== EXAMPLE ===\n([\s\S]*?)\n=== END ===/.exec(src)[1], pages = w.T.pages(example);
+  same(pages.map(function (p) { return p.title; }), ['Модуль і параметр', '', 'Скільки коренів'], 'аркуші');
+  same(pages.map(function (p) { return w.B.toLines(p); }).join('\n---\n'), example, 'прочитано й записано назад без змін');
+  var kinds = {};
+  pages.forEach(function (p) { p.blocks.forEach(function (b) { kinds[b.kind] = 1; }); w.T.svg(p); });
+  same(Object.keys(kinds).sort(), ['axis', 'case', 'fork', 'key', 'math', 'text'], 'усі види рядків');
+  same(w.asked.filter(function (t) { return /^\\text/.test(t); }), [], 'жодної формули з помилкою');
+  var last = pages[2].blocks;
+  same([w.T.axis(last[0]).dots, w.T.axis(last[1]).dots], [['tick', 'full', 'open'], ['open', 'open', 'tick']], 'точки на осях');
+});
+
+scenario('Що модель пише не так, як просили, — стає на місце', function () {
+  var T = world().T;
+  function kinds(t) { return T.pages(t)[0].blocks.map(function (b) { return b.kind; }); }
+  same(kinds('x = 3 - 2a\n(2a-1)x + 3 = 0\n3 - 2a \\le -1\nЗнайти $a$\nПри a = 2 коренів немає\nx\n- x = 1'), ['math', 'math', 'math', 'text', 'text', 'text', 'item'], 'формула без $$ — формулою; слова — словами');
+  same(T.pages('(вісь a: -\\infty; -1; 2; +\\infty | (-\\infty; -1) \\cup (2; +\\infty))')[0].blocks[0].at, ['-1', '2'], 'нескінченність — не точка на осі');
+  same(T.pages('# Т\n$$ x $$\n---\n# Т\n$$ y $$\n---\n# Інша\n$$ z $$').map(function (p) { return p.title; }), ['Т', '', 'Інша'], 'той самий заголовок удруге не пишемо');
+});
+
+scenario('Напівпорожні аркуші стають одним', function () {
+  var w = world();
+  function packed(t) { return w.T.pack(w.T.pages(t)).map(function (p) { return p.title + ':' + p.blocks.length; }); }
+  function rows(n) { return new Array(n + 1).join('$$ x $$\n'); }
+  same(packed(rows(3) + '---\n' + rows(4) + '---\n' + rows(2)), [':9'], 'усе вміщається на один');
+  var tall = packed(rows(12) + '---\n' + rows(12) + '---\n' + rows(2));
+  same(tall, [':12', ':14'], 'повний лишається сам, короткий кінець — до попереднього');
+  same(packed(rows(2) + '---\n# Висновок\n' + rows(2)), [':2', 'Висновок:2'], 'зі своїм заголовком — своїм аркушем');
+  ok(w.T.pack(w.T.pages(rows(12) + '---\n' + rows(14))).every(function (p) { return w.T.svg(p).h <= 1116; }), 'і жоден не вищий за квадратний');
+});
+
 scenario('Вісь: які точки зафарбовано і що заштриховано', function () {
   var T = world().T;
   function axis(on, at) { return T.axis({ at: at || ['-1', '2'], on: on }); }

@@ -1183,18 +1183,22 @@
     return base.concat(own, S.CANCEL_REASONS.filter(function (r) { return r.id === 'other'; }));
   };
 
-  /** Причина за назвою: наявна (без огляду на регістр) або нова своя. Повертає id. */
-  S.addCancelReason = function (label) {
+  /* Свій варіант у списку: наявний із такою назвою (без огляду на регістр) або
+     новий у tutor[key]. Повертає id; порожня назва — порожньо. */
+  function addOwn(key, known, label) {
     var t = String(label || '').replace(/\s+/g, ' ').trim();
     if (!t) return '';
-    var same = S.cancelReasons().filter(function (r) { return r.label.toLowerCase() === t.toLowerCase(); })[0];
+    var same = known.filter(function (r) { return r.label.toLowerCase() === t.toLowerCase(); })[0];
     if (same) return same.id;
     var rec = { id: U.uid('c'), label: t };
     db.tutor = db.tutor || {};
-    db.tutor.cancelReasons = ((db.tutor.cancelReasons) || []).concat([rec]);
+    db.tutor[key] = (db.tutor[key] || []).concat([rec]);
     S.save();
     return rec.id;
-  };
+  }
+
+  /** Причина за назвою: наявна або нова своя. Повертає id. */
+  S.addCancelReason = function (label) { return addOwn('cancelReasons', S.cancelReasons(), label); };
 
   function reasonDefs() { return S.cancelReasons().concat(LOSS_EXTRA); }
 
@@ -1269,6 +1273,101 @@
     r.share = all ? r.lost.min / all : 0;
     r.perHour = r.worked.min ? r.worked.uah / (r.worked.min / 60) : 0;
     return r;
+  };
+
+  /* ============================================================
+     Канал: звідки прийшов учень
+     ============================================================
+
+     Учень памʼятає лише id каналу (student.channel). Готові — нижче, кольори
+     майданчиків — їхні власні. Свої («Instagram», «Школа №5») лежать у
+     tutor.channels і синхронізуються, як решта налаштувань. */
+
+  S.CHANNELS = [
+    { id: 'preply', label: 'Preply',     color: '#FF7AAC' },
+    { id: 'buki',   label: 'Букі',       color: '#70C516' },
+    { id: 'word',   label: 'Сарафанка',  color: '#F79009' },
+    { id: 'social', label: 'Соцмережі',  color: '#7A5AF8' }
+  ];
+  var OWN_COLORS = ['#06AED4', '#B54708', '#0E9384', '#D92D20', '#175CD3', '#667085'];
+  var NO_CHANNEL = { id: 'none', label: 'Не вказано', color: '#AAA8C2' };
+
+  function allChannels() {
+    var own = (db.tutor && db.tutor.channels) || [];
+    return S.CHANNELS.concat(own.map(function (c, i) {
+      return { id: c.id, label: c.label, color: OWN_COLORS[i % OWN_COLORS.length] };
+    }));
+  }
+
+  /** Канали на вибір: готові й ті свої, що в когось уже стоять. keep — ще й щойно вписаний. */
+  S.channels = function (keep) {
+    var used = {};
+    used[keep] = 1;
+    db.students.forEach(function (s) { used[s.channel] = 1; });
+    return allChannels().filter(function (c, i) { return i < S.CHANNELS.length || used[c.id]; });
+  };
+
+  /** Канал за назвою: наявний або новий свій. Повертає id. */
+  S.addChannel = function (label) { return addOwn('channels', allChannels(), label); };
+
+  /** Канал учня — завжди з назвою й кольором; невідомий чи порожній — «Не вказано». */
+  S.channelOf = function (studentId) {
+    var s = S.get('students', studentId);
+    return allChannels().filter(function (c) { return s && c.id === s.channel; })[0] || NO_CHANNEL;
+  };
+
+  /** Період по учнях: оплати й проведені уроки, у гривнях за курсом дня. */
+  S.moneyByStudent = function (from, to) {
+    var by = {};
+    function row(id) {
+      return by[id] || (by[id] = { id: id, uah: 0, cur: {}, pays: [], lessons: [], earned: 0, noRate: false });
+    }
+    S.paymentsBetween(from, to).forEach(function (p) {
+      var r = row(p.studentId), c = S.paymentCur(p);
+      r.cur[c] = (r.cur[c] || 0) + (Number(p.amount) || 0);
+      r.pays.push(p);
+      var v = S.uahOf(p, p.amount, c);
+      if (v == null) r.noRate = true; else r.uah += v;
+    });
+    S.doneLessonsBetween(from, to).forEach(function (l) {
+      var r = row(l.studentId);
+      r.lessons.push(l);
+      var v = S.uahOf(l, l.price || 0, S.lessonCur(l));
+      if (v != null) r.earned += v;
+    });
+    return Object.keys(by).map(function (k) { return by[k]; });
+  };
+
+  /** Перший проведений урок кожного учня: id → «2026-12-04». */
+  function firstLessons() {
+    var out = {};
+    db.lessons.forEach(function (l) {
+      var d = String(l.date || '').slice(0, 10);
+      if (l.status === 'done' && !(out[l.studentId] <= d)) out[l.studentId] = d;
+    });
+    return out;
+  }
+
+  /**
+   * Що дав кожен канал: дохід, уроки, години й скільки учнів уперше прийшло.
+   * Без дат — за весь час. students — рядки S.moneyByStudent, від найбільшого.
+   */
+  S.channelReport = function (from, to) {
+    from = from || new Date(2000, 0, 1);
+    to = to || new Date(2100, 0, 1);
+    var first = firstLessons(), a = U.ymd(from), b = U.ymd(to), by = {};
+    U.sortBy(S.moneyByStudent(from, to), function (r) { return r.uah; }, true).forEach(function (r) {
+      var c = S.channelOf(r.id);
+      var g = by[c.id] || (by[c.id] = { id: c.id, label: c.label, color: c.color, students: [],
+                                        uah: 0, earned: 0, lessons: 0, min: 0, fresh: 0 });
+      g.students.push(r);
+      g.uah += r.uah;
+      g.earned += r.earned;
+      g.lessons += r.lessons.length;
+      g.min += U.sum(r.lessons, function (l) { return Number(l.duration) || 60; });
+      if (first[r.id] >= a && first[r.id] <= b) g.fresh++;
+    });
+    return U.sortBy(Object.keys(by).map(function (k) { return by[k]; }), function (g) { return g.uah; }, true);
   };
 
   /** Надходження за період у розрізі валют: {UAH: 12500, USD: 180}. */

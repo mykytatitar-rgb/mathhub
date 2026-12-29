@@ -1213,5 +1213,55 @@ scenario('Останній слайд — на всіх пристроях, а �
 
 function localStorage_size(S) { return JSON.stringify(S.boardStarts()).length; }
 
+/* 29.12: «поділ на канал приходу учня (Preply, Букі, сарафанка), щоб у розрізі
+   звідки прийшов учень теж мати розуміння». */
+scenario('Звідки прийшов учень: канали — готові й свої', function () {
+  var S = freshStore().S;
+  S.db().students.length = 0;
+  function ids(keep) { return S.channels(keep).map(function (c) { return c.id; }).join(); }
+  same(ids(), 'preply,buki,word,social', 'готові канали');
+  same(S.CHANNELS[0].color + S.CHANNELS[1].color, '#FF7AAC#70C516', 'Preply — рожевий, Букі — зелений');
+  var a = S.add('students', { name: 'Аня', price: 500, currency: 'UAH' });
+  same(S.channelOf(a.id).id + '|' + S.channelOf(a.id).label, 'none|Не вказано', 'поки не вказано — так і сказано');
+  var own = S.addChannel('  Школа   №5 ');
+  same(ids(), 'preply,buki,word,social', 'свій, якого ще ні в кого немає, у списку не висить');
+  same(ids(own), 'preply,buki,word,social,' + own, 'щойно вписаний — видно, поки його вибирають');
+  S.update('students', a.id, { channel: own });
+  same(S.channelOf(a.id).label, 'Школа №5', 'учень зі своїм каналом');
+  same(ids(), 'preply,buki,word,social,' + own, 'а далі він — у списку нарівні з готовими');
+  same(S.addChannel('школа №5') + '|' + S.addChannel('БУКІ') + '|' + S.addChannel('  '), own + '|buki|', 'та сама назва — той самий канал; порожнє — нічого');
+  var two = S.addChannel('Instagram');
+  S.update('students', a.id, { channel: two });
+  var cs = S.channels(own).map(function (c) { return c.color; });
+  same(cs.filter(function (c, i) { return c && cs.indexOf(c) === i; }).length, 6, 'у кожного каналу власний колір');
+  S.update('students', a.id, { channel: 'c_якого_немає' });
+  same(S.channelOf(a.id).id, 'none', 'невідомий канал — «не вказано», а не порожнє місце');
+});
+
+scenario('Скільки приніс кожен канал: оплати, уроки, нові учні', function () {
+  var S = freshStore().S, db = S.db();
+  db.students.length = db.lessons.length = db.payments.length = 0;
+  function st(name, ch, x) { return S.add('students', Object.assign({ name: name, price: 500, currency: 'UAH', channel: ch, schedule: [] }, x || {})); }
+  function les(s, date, x) { return S.add('lessons', Object.assign({ studentId: s.id, date: date, duration: 60, price: 500, currency: 'UAH', status: 'done' }, x || {})); }
+  function pay(s, date, n, x) { return S.add('payments', Object.assign({ studentId: s.id, date: date, amount: n, currency: 'UAH' }, x || {})); }
+  var p1 = st('П1', 'preply', { currency: 'USD', price: 20 }), p2 = st('П2', 'preply', { archived: true }), b = st('Б', 'buki'), n = st('Н');
+  st('Без уроків', 'buki');
+  les(p1, '2020-03-02T16:00', { price: 20, currency: 'USD', rate: 25 }); pay(p1, '2020-03-02T17:00', 20, { currency: 'USD', rate: 25 });
+  les(p2, '2020-02-03T16:00'); les(p2, '2020-03-03T16:00', { duration: 90 }); pay(p2, '2020-03-03T17:00', 700);
+  les(b, '2020-03-04T16:00'); les(b, '2020-03-05T16:00', { status: 'cancelled' });
+  les(n, '2020-04-01T16:00'); pay(n, '2020-03-31T16:00', 100);
+
+  var r = S.channelReport(new Date(2020, 2, 1), new Date(2020, 2, 31));
+  same(r.map(function (c) { return c.id + ':' + c.uah; }).join(), 'preply:1200,none:100,buki:0', 'від найбільшого доходу; долари — за курсом оплати');
+  var p = r[0];
+  same([p.label, p.color, p.students.length, p.lessons, p.min, p.earned, p.fresh].join(), 'Preply,#FF7AAC,2,2,150,1000,1',
+    'Preply: два учні (один в архіві), 2 уроки, 150 хв, на 1000 ₴, нових — один');
+  same(p.students.map(function (x) { return x.id; }).join(), p2.id + ',' + p1.id, 'учні каналу — від найбільшої оплати');
+  same([r[2].students.length, r[2].lessons, r[2].fresh].join(), '1,1,1', 'Букі: учень з уроком, але без оплати — теж видно; без уроків і оплат — ні');
+  same(S.channelReport().map(function (c) { return c.id + ':' + c.lessons + ':' + c.students.length; }).join(), 'preply:3:2,none:1:1,buki:1:1',
+    'без дат — за весь час');
+  same(S.channelReport(new Date(2019, 0, 1), new Date(2019, 0, 31)).length, 0, 'порожній місяць — порожньо');
+});
+
 console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
 process.exit(fails ? 1 : 0);

@@ -641,28 +641,6 @@
     return U.moneyMap(map);
   }
 
-  /** Місяць по учнях: оплати й проведені уроки, у гривнях за курсом. */
-  function monthByStudent(b) {
-    var by = {};
-    function row(id) {
-      return by[id] || (by[id] = { id: id, uah: 0, cur: {}, pays: [], lessons: [], earned: 0, noRate: false });
-    }
-    S.paymentsBetween(b.start, b.end).forEach(function (p) {
-      var r = row(p.studentId), c = S.paymentCur(p);
-      r.cur[c] = (r.cur[c] || 0) + (Number(p.amount) || 0);
-      r.pays.push(p);
-      var v = S.uahOf(p, p.amount, c);
-      if (v == null) r.noRate = true; else r.uah += v;
-    });
-    S.doneLessonsBetween(b.start, b.end).forEach(function (l) {
-      var r = row(l.studentId);
-      r.lessons.push(l);
-      var v = S.uahOf(l, l.price || 0, S.lessonCur(l));
-      if (v != null) r.earned += v;
-    });
-    return Object.keys(by).map(function (k) { return by[k]; });
-  }
-
   function finShow(title, sub, body) {
     var box = document.querySelector('#modal-root [data-fin]');
     var sheet = box && box.closest('.modal');
@@ -722,7 +700,7 @@
   /** Хто скільки приніс за місяць. */
   V.finMonth = function (key) {
     var b = monthBounds(key);
-    var rows = monthByStudent(b);
+    var rows = S.moneyByStudent(b.start, b.end);
     var total = U.sum(rows, function (r) { return r.uah; });
     var earned = U.sum(rows, function (r) { return r.earned; });
     var pays = U.sum(rows, function (r) { return r.pays.length; });
@@ -767,7 +745,7 @@
     var id = parts[0], b = monthBounds(parts[1]);
     var st = S.get('students', id);
     var name = st ? st.name : 'Видалений учень';
-    var rows = monthByStudent(b);
+    var rows = S.moneyByStudent(b.start, b.end);
     var total = U.sum(rows, function (r) { return r.uah; });
     var r = rows.filter(function (x) { return x.id === id; })[0] ||
       { id: id, uah: 0, cur: {}, pays: [], lessons: [], earned: 0 };

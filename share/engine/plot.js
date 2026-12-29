@@ -467,6 +467,9 @@
    * переходить через нуль і лишається малою, у розриві — злітає. Для
    * нерівностей це принципово різні точки: корінь може входити у
    * відповідь, розрив — ніколи.
+   *
+   * У дотику — (x − √2)² — знак не міняється, а крок сітки повз точку
+   * проскакує. Його видає низина |f|, яка доходить до нуля (dip).
    */
   P.roots = function (f, a, b) {
     var out = [];
@@ -497,7 +500,7 @@
     }
 
     var gapL = null;                          // де почалася діра в області визначення
-    var prevX = a, prevY = f(a);
+    var prevX = a, prevY = f(a), beforeY = NaN;
     if (!isNaN(prevY) && Math.abs(prevY) < 1e-12) push(a, 'root');
     if (isNaN(prevY)) gapL = a;
 
@@ -515,10 +518,13 @@
           else { push(gapL, 'pole'); push(gapR, 'pole'); }
           gapL = null;
         }
-        prevX = x; prevY = y;
+        prevX = x; beforeY = NaN; prevY = y;
         continue;
       }
 
+      var low = dip(f, x, h, [beforeY, prevY, y]);
+      if (low != null) push(low, 'root');
+      beforeY = prevY;
       if (Math.abs(y) < 1e-12) { push(x, 'root'); prevX = x; prevY = y; continue; }
 
       if ((prevY < 0) !== (y < 0)) {
@@ -542,6 +548,19 @@
     out.sort(function (p, q) { return p.x - q.x; });
     return out;
   };
+
+  /** Де f торкається нуля між вузлами x − 2h, x − h, x (значення в них — v), не міняючи знака; не торкається — null. */
+  function dip(f, x, h, v) {
+    var side = v[1] < 0 ? -1 : 1, g = v.map(function (y) { return y * side; });
+    if (!(g[1] > 0 && Math.min(g[0], g[2]) >= g[1])) return null;               // NaN чи інший знак поруч — не дотик
+    var lo = x - 2 * h, hi = x;
+    for (var k = 0; k < 60; k++) {
+      var third = (hi - lo) / 3;
+      if (f(lo + third) * side < f(hi - third) * side) hi -= third; else lo += third;
+    }
+    var at = (lo + hi) / 2;
+    return f(at) * side < 1e-4 * Math.max(g[0], g[2]) ? at : null;              // не нуль, а низина над віссю, — не дотик
+  }
 
   /**
    * Розвʼязати нерівність методом інтервалів.

@@ -106,6 +106,11 @@ ok(Plot.show(Plot.expr('x_1+x_2^2').tree) === 'x₁ + x₂²', 'номер лі�
 console.log('• Корені: досить точні, щоб упізнати √2 чи 1/3');
 function root(src, want) { var r = Plot.roots(Plot.compile(src).f, -5, 5).map(function (p) { return p.x; }); ok(r.length === want.length && r.every(function (x, i) { return Math.abs(x - want[i]) < 1e-11; }), src + ' → ' + r.join('; ')); }
 root('x^2-2', [-Math.SQRT2, Math.SQRT2]); root('3x-1', [1 / 3]); root('x^2-4', [-2, 2]);
+/* 29.12: пряма торкалась кривої в (√2; 4), а позначки не було: знак у дотику не міняється. */
+function touch(src, want, a, b) { var r = Plot.roots(Plot.compile(src).f, a == null ? -5 : a, b == null ? 5 : b).map(function (p) { return p.x; }); ok(r.length === want.length && r.every(function (x, i) { return Math.abs(x - want[i]) < 1e-6; }), 'дотик: ' + src + ' → ' + r.join('; ')); }
+touch('(x-√2)^2', [Math.SQRT2]); touch('-(x-√2)^2', [Math.SQRT2]); touch('x^2-2x+1', [1], -5.1, 5.1); touch('x|x|+2-2√2*x', [-Math.SQRT2 - 2, Math.SQRT2]); touch('|x-√3|', [Math.sqrt(3)]); touch('(x-√2)^2(x-3)', [Math.SQRT2, 3]); touch('sin(x)^2', [-Math.PI, 0, Math.PI]);
+touch('(x-√2)^2+0,001', []); touch('x^2+1', []); touch('1/x^2', [0]); touch('e^x', []); touch('5', []);
+var two = Plot.solveIneq(Plot.compile('(x-√2)^2').f, '>', -5, 5); ok(two.spans.length === 2 && two.marks.length === 1 && two.marks[0].o === 1, '(x − √2)² > 0 — усі, крім √2');
 
 console.log('• Вікно: графік видно, осі в кадрі, клітинки квадратні');
 function win(list) { return Plot.autoWindow(list.map(function (s) { return Plot.compile(s).f; }), list.join(' ')); }

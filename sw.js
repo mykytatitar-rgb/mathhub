@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v325';
+var VERSION = 'vektor-v326';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -79,8 +79,8 @@ var CODE = {
   './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
   './assets/js/figurecard.js': 'c4ce782e3d907754',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': 'cf65cfb86c089663',
-  './assets/js/sheetmaker.js': '0000000000000000',
+  './assets/js/views-board.js': '86f26009aec984fa',
+  './assets/js/sheetmaker.js': '99a0a913cdd80f5a',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',
   './assets/js/views-tg.js': '1281fc18243d19ea',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
@@ -93,7 +93,7 @@ var CODE = {
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': '991ddb36dee2ff8c',
-  './assets/js/app.js': '10fac74780b10d49',
+  './assets/js/app.js': '265dff6ea5a2bc76',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -122,7 +122,7 @@ var CODE = {
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/asks.js': '412bed012e62cef4',
-  './share/engine/board.js': '705e38c5580680b6',
+  './share/engine/board.js': '4a59f9fcb7974dbf',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
   './assets/js/spans.js': '6e8fe2a596f0c604',
   './assets/js/trainer.js': '086d7275f9ec775f',
@@ -132,8 +132,8 @@ var CODE = {
 
 /* Ці зберігаються, коли вперше знадобляться: великі або зрідка потрібні. */
 var LATER = {
-  './assets/js/beamer.js': '9803d7f40030475a',
-  './assets/js/sheet.js': '0000000000000000',
+  './assets/js/beamer.js': 'd77b98f1e935bd5b',
+  './assets/js/sheet.js': 'bfe9e25c2f561d90',
   './assets/js/pdfpages.js': '644d79c32999ed38',
   './assets/vendor/mathjax/tex-svg-full.js': 'a4354ff94fd868ae',
   './assets/vendor/pdfjs/pdf.min.js': '5b5799e6f8c68066',

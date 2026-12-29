@@ -331,6 +331,10 @@
           '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
             '<span class="small muted">Ціна уроку</span><span class="bold">' +
             U.money(st.price, S.curOf(st.id)) + '</span></div>' +
+          (st.channel === 'preply' && st.gross > 0
+            ? '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
+              '<span class="small muted">На Preply</span><span class="bold">' + U.money(st.gross, S.curOf(st.id)) +
+              ' за 50 хв, мінус ' + S.preplyCut() + '%</span></div>' : '') +
           '<div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)">' +
             '<span class="small muted">Тривалість</span><span class="bold">' + (st.duration || 60) + ' хв</span></div>' +
           '<div class="row" style="justify-content:space-between;padding:8px 0">' +

@@ -67,6 +67,16 @@
     return c.id === 'none' ? '' : '<span class="badge ch-tag" style="--ch:' + c.color + '">' + U.esc(c.label) + '</span>';
   };
 
+  /** «12,5 год» */
+  C.hours = function (h) { return String(Math.round(h * 10) / 10).replace('.', ',') + ' год'; };
+
+  /** Скільки годин на Preply й коли комісія впаде. */
+  C.preplyState = function () {
+    var t = S.preplyTerms(), h = S.preplyHours();
+    return 'Комісія ' + S.preplyCut() + '% · проведено ' + C.hours(h) +
+      (h < t.at ? ', до ' + t.next + '% лишилось ' + C.hours(t.at - h) : '');
+  };
+
   C.lessonBadge = function (status) {
     var cfg = S.LESSON_STATUS[status] || S.LESSON_STATUS.planned;
     return C.badge(cfg.label, cfg.badge);

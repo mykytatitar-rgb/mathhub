@@ -573,7 +573,7 @@ scenario('Нова ціна учня — лише урокам зі старою
   var prepaid = S.add('lessons', { studentId: st.id, date: isoIn(4, '10:00'), status: 'planned', price: 500, currency: 'UAH' });
   S.setLessonPaid(prepaid.id, true);
   var past = S.add('lessons', { studentId: st.id, date: isoIn(-2, '10:00'), status: 'planned', price: 500, currency: 'UAH' });
-  var list = S.plannedToReprice(st.id, 500, 'UAH').map(function (l) { return l.id; });
+  var list = S.plannedToReprice(st).map(function (l) { return l.id; });
   same(list.join(','), plain.id, 'лише звичайний майбутній урок');
   ok(list.indexOf(discount.id) < 0 && list.indexOf(prepaid.id) < 0 && list.indexOf(past.id) < 0,
     'знижка, оплачений наперед і минулий — не чіпаються');

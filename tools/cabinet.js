@@ -150,7 +150,7 @@ function world() {
     Number: Number, RegExp: RegExp, Error: Error, TypeError: TypeError, Intl: Intl, WeakMap: WeakMap, Map: Map, Set: Set,
     Uint8Array: Uint8Array, Blob: Blob, AbortController: AbortController,
     isNaN: isNaN, parseFloat: parseFloat, parseInt: parseInt, escape: escape,
-    encodeURIComponent: encodeURIComponent, decodeURIComponent: decodeURIComponent,
+    Event: Event, encodeURIComponent: encodeURIComponent, decodeURIComponent: decodeURIComponent,
     atob: function (s) { return Buffer.from(s, 'base64').toString('binary'); },
     crypto: { getRandomValues: function (a) { for (var i = 0; i < a.length; i++) a[i] = Math.random() * 256; return a; } },
     devicePixelRatio: 1, innerWidth: 1400, innerHeight: 800,

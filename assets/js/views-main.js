@@ -894,6 +894,7 @@
     var rows = (all ? S.channelReport() : S.channelReport(b.start, b.end)).filter(function (g) { return g.id === id; });
     finShow(S.channel(id).label, all ? 'учні каналу за весь час' : monthTitle(b) + ' · учні каналу', '<div data-fin>' +
       (all ? '' : finNav('fin-channel', function (k) { return U.esc(id + '|' + k); }, b)) +
+      (id === 'preply' ? '<div class="price-note">' + C.preplyState() + '</div>' : '') +
       (rows.length ? '<div class="fin-list">' + rows[0].students.map(function (r) { return finRow(r, rows[0].uah, b.key); }).join('') + '</div>'
         : '<div class="muted" style="padding:10px 0 4px">Цього місяця з каналу нічого.</div>') +
       '<div class="fin-links"><button type="button" class="btn btn--ghost btn--sm" data-act="fin-channels" data-arg="' + b.key + '">' +
@@ -910,6 +911,7 @@
     }).join('') + '</div>');
     C.bindChannelPick(document.querySelector('#modal-root [data-fin]'), function (id, box) {
       S.update('students', box.closest('[data-ch-for]').getAttribute('data-ch-for'), { channel: id });
+      S.refreshPreply();                             // «чиста» ціна учня Preply — у ціну на майданчику
       window.App.refresh();                          // сторінка позаду
     });
   };
@@ -919,9 +921,7 @@
      скільки це грошей і чому. Суми — у гривнях за курсом уроку
      (S.lossReport); причину питають, коли скасовують (F.cancelLesson). */
 
-  function hoursText(min) {
-    return String(Math.round(min / 60 * 10) / 10).replace('.', ',') + ' год';
-  }
+  function hoursText(min) { return C.hours(min / 60); }
 
   function lessonsText(n) { return U.pl(n, 'урок', 'уроки', 'уроків'); }
 
@@ -2869,6 +2869,23 @@
       }).join('') + '</div>' + body + '</div>';
   }
 
+  /** Комісія Preply: від неї рахуються ціни уроків. Немає учнів звідти — немає й картки. */
+  V.preplyCard = function () {
+    if (!S.db().students.some(function (s) { return s.channel === 'preply'; })) return '';
+    var t = S.preplyTerms();
+    function num(name, label, v) { return C.field(label, C.input(name, v, C.numAttrs('type="number" min="0" step="any"'))); }
+    return '<div class="card">' +
+      '<div class="card-head"><div><h2 class="card-title">Комісія Preply</h2>' +
+      '<div class="card-sub">від неї рахуються ціни уроків</div></div></div>' +
+      '<div id="preply-form">' +
+        '<div class="field-row">' + num('cut', 'Комісія зараз, %', t.cut) + num('total', 'Проведено годин', S.preplyHours()) + '</div>' +
+        '<div class="field-row">' + num('next', 'Комісія далі, %', t.next) + num('at', 'Від якої години', t.at) + '</div>' +
+        '<button class="btn btn--primary" data-act="preply-save">' + icon('check', 16) + 'Зберегти</button>' +
+      '</div>' +
+      '<div class="price-note mt-2">Година на Preply — 50 хв, урок на 80 хв — півтори. Нові проведені уроки додаються самі.</div>' +
+    '</div>';
+  };
+
   V.settings = function () {
     var t = S.db().tutor;
 
@@ -2898,6 +2915,7 @@
         '</div>' +
 
         '<div class="stack">' +
+          V.preplyCard() +
           (function () {
             var R = window.Rates;
             if (!R) return '';

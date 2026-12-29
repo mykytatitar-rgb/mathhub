@@ -835,8 +835,8 @@
     }
 
     if (d.mode === 'resize' && d.newDuration) {
-      S.update('lessons', d.id, { duration: d.newDuration });
-      U.toast('Тривалість: ' + d.newDuration + ' хв', 'ok');
+      var sized = S.setLessonDuration(d.id, d.newDuration);
+      U.toast(d.newDuration + ' хв · ' + U.money(sized.price || 0, S.lessonCur(sized)), 'ok');
     } else if (d.newDay != null && d.newMinutes != null) {
       var newIso = d.newDay + 'T' + U.pad(Math.floor(d.newMinutes / 60)) + ':' + U.pad(d.newMinutes % 60);
       var lesson = S.get('lessons', d.id);

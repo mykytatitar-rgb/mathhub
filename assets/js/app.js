@@ -1062,6 +1062,12 @@
       App.render();
     },
 
+    'preply-save': function () {
+      S.setPreply(C.readForm(document.getElementById('preply-form')));
+      U.toast('Ціни перераховано', 'ok');
+      App.render();
+    },
+
     'tutor-save': function () {
       var root = document.getElementById('tutor-form');
       var v = C.readForm(root);
@@ -1846,8 +1852,9 @@
       made += S.dedupeTemplateLessons();
       // прибирання, відкладене, поки дошки сервера були невідомі
       if (S.runTidy) made += S.runTidy();
-      made += (window.Cloud && Cloud.housekeeping)
-        ? Cloud.housekeeping(S.autoFillTemplates) : S.autoFillTemplates();
+      // спершу ціни учнів Preply за нинішньою комісією — нові уроки візьмуть їх уже такими
+      var fill = function () { return S.refreshPreply() + S.autoFillTemplates(); };
+      made += (window.Cloud && Cloud.housekeeping) ? Cloud.housekeeping(fill) : fill();
     } catch (e) { console.warn('autoFill:', e); }
     return made;
   }

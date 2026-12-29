@@ -978,25 +978,174 @@
     return true;
   };
 
-  /**
-   * Заплановані наперед уроки, яким можна поставити нову ціну учня: лише ті,
-   * що досі мають його стару ціну й валюту. Урок зі своєю ціною (знижка,
-   * подвійне заняття) чи вже оплачений наперед не чіпаємо: там сума
-   * домовлена окремо, а оплата за урок — на стару.
-   */
-  S.plannedToReprice = function (studentId, oldPrice, oldCur) {
+  /** Заплановані наперед і ще не оплачені уроки учня: у них ціну можна міняти. */
+  function plannedAhead(studentId, cur) {
     var now = new Date();
     var linked = {};
     db.payments.forEach(function (p) { if (p.lessonId) linked[p.lessonId] = 1; });
-    oldPrice = Number(oldPrice) || 0;
     return db.lessons.filter(function (l) {
       return l.studentId === studentId && l.status === 'planned' && U.toDate(l.date) >= now &&
-        !l.paid && !linked[l.id] &&
-        (Number(l.price) || 0) === oldPrice && S.lessonCur(l) === oldCur;
+        !l.paid && !linked[l.id] && S.lessonCur(l) === cur;
+    });
+  }
+
+  /**
+   * Заплановані наперед уроки, яким можна поставити нові умови учня: лише ті,
+   * що досі мають ціну за старими (was — учень, яким він був). Урок зі своєю
+   * ціною (знижка) чи вже оплачений наперед не чіпаємо: там сума домовлена
+   * окремо, а оплата за урок — на стару.
+   */
+  S.plannedToReprice = function (was) {
+    return plannedAhead(was.id, was.currency || S.curOf(was.id)).filter(function (l) {
+      return (Number(l.price) || 0) === S.priceFor(was, l.duration);
+    });
+  };
+
+  /** Поставити цим урокам нинішні умови учня. Урок зі своїм часом лишається зі своїм. */
+  S.repriceAhead = function (lessons, was) {
+    var st = S.get('students', was.id);
+    lessons.forEach(function (l) {
+      var min = l.duration === was.duration ? st.duration : l.duration;
+      S.update('lessons', l.id, { duration: min, price: S.priceFor(st, min), currency: S.curOf(st.id), rate: undefined });
     });
   };
 
   function cents(x) { return Math.round(x * 100) / 100; }
+
+  /* ============================================================
+     Ціна уроку: від часу й мінус комісія Preply
+     ============================================================
+
+     Звичайний учень: price — за duration хвилин, інший час — пропорційно.
+     Учень із Preply: gross — ціна на майданчику за годину, а price рахується
+     з неї й зберігається поруч, тож баланс, розклад і звіти беруть price, як
+     у всіх. Комісію платить лише Preply; Букі — без неї.
+
+     Комісія падає від кількості проведених годин. Кабінет знає не всі: перші
+     були ще до нього. Точка відліку — 24.11.2026: саме тоді ціни, які Микита
+     рахував руками, перейшли з 25 % на 22 % (28,5 → 29,5; 40,5 → 42), а Preply
+     робить це на 200-й годині. Далі — усе проведене в кабінеті. */
+  S.PREPLY = { cut: 22, next: 18, at: 500, hours: 200, since: '2026-11-24' };
+
+  /** Чинні умови: cut % зараз, next % — коли годин стане at. Свої — у «Налаштуваннях». */
+  S.preplyTerms = function () { return Object.assign({}, S.PREPLY, db.tutor && db.tutor.preply); };
+
+  function onPreply(st) { return st.channel === 'preply'; }
+
+  /** Скільки годин Preply в уроці: 25 хв — пів, 50 — одна, 80 — півтори, 110 — дві. */
+  function preplyHoursIn(min) { return min <= 50 ? min / 50 : 1 + (min - 50) / 60; }
+
+  function taughtSince(day) {
+    var on = {};
+    db.students.forEach(function (s) { if (onPreply(s)) on[s.id] = 1; });
+    return U.sum(db.lessons.filter(function (l) {
+      return l.status === 'done' && on[l.studentId] && String(l.date) >= day;
+    }), function (l) { return preplyHoursIn(l.duration || 60); });
+  }
+
+  /** Скільки годин проведено на Preply за весь час. */
+  S.preplyHours = function () {
+    var t = S.preplyTerms();
+    return cents(t.hours + taughtSince(t.since));
+  };
+
+  /** Комісія, %, для наступного уроку. */
+  S.preplyCut = function () {
+    var t = S.preplyTerms();
+    return S.preplyHours() >= t.at ? t.next : t.cut;
+  };
+
+  function byTime(st, price, from, to) {
+    if (from === to) return price;
+    var x = price * (onPreply(st) ? preplyHoursIn(to) / preplyHoursIn(from) : to / from);
+    return (st.currency || S.curOf(st.id)) === 'UAH' ? Math.round(x) : cents(x);
+  }
+
+  /** Скільки платить учень Preply за стільки хвилин — ще до комісії. */
+  S.grossFor = function (st, minutes) { return cents(st.gross * preplyHoursIn(minutes || 60)); };
+
+  /** Скільки отримає репетитор за урок цього учня на стільки хвилин. cut — не нинішня комісія, а ця. */
+  S.priceFor = function (st, minutes, cut) {
+    var min = minutes || st.duration || 0;
+    if (onPreply(st) && st.gross > 0) {
+      return cents(st.gross * preplyHoursIn(min || 60) * (100 - (cut == null ? S.preplyCut() : cut)) / 100);
+    }
+    return byTime(st, Number(st.price) || 0, st.duration || min, min);
+  };
+
+  /** Ціна цього уроку, якби він тривав стільки хвилин. Своя ціна росте так само, пробний лишається за 0. */
+  S.priceAt = function (l, minutes) {
+    var st = S.get('students', l.studentId) || {}, from = l.duration || 60, usual = S.priceFor(st, from);
+    return l.price == null || l.price === usual ? S.priceFor(st, minutes) : byTime(st, l.price, from, minutes);
+  };
+
+  /** Змінити урок. Оплата рівно за нього йде за новою ціною — інакше «Оплачено» ставало боргом. */
+  S.editLesson = function (id, patch) {
+    var was = (S.get('lessons', id) || {}).price;
+    var l = S.update('lessons', id, patch);
+    if (l && l.price !== was) {
+      db.payments.forEach(function (p) {
+        if (p.lessonId === id && p.amount === was) S.update('payments', p.id, { amount: l.price || 0 });
+      });
+    }
+    return l;
+  };
+
+  S.setLessonDuration = function (id, minutes) {
+    return S.editLesson(id, { duration: minutes, price: S.priceAt(S.get('lessons', id), minutes) });
+  };
+
+  /**
+   * Ціна на Preply за тією, яку репетитор порахував сам. Копійки він
+   * відкидав (60 $ − 22 % = 46,80 → 46), тож підходить будь-яка ціла ціна з
+   * [net; net + 1); з них береться кругла, як ставлять на майданчику.
+   */
+  S.guessGross = function (net, minutes) {
+    var share = preplyHoursIn(minutes || 60) * (100 - S.preplyCut()) / 100;
+    var best = 0;
+    for (var g = Math.ceil(net / share - 1e-9); g < (net + 1) / share - 1e-9; g++) {
+      if (!best || !(g % 5)) best = g;
+    }
+    return best || cents(net / share);
+  };
+
+  /**
+   * Ціни учнів Preply — за нинішньою комісією: в учня й у запланованих уроках.
+   * Учень, у якого ціна ще «чиста», записана руками, отримує ціну на Preply
+   * (у гривнях майданчик не платить — таку не чіпаємо). Удруге нічого не міняє.
+   * Повертає, скільки цін змінилось. oldCuts — комісії, які щойно перестали діяти.
+   */
+  S.refreshPreply = function (oldCuts) {
+    var changed = 0;
+    var t = S.preplyTerms(), cut = S.preplyCut(), cuts = [t.cut, t.next].concat(oldCuts || []);
+    S.students().filter(function (st) {
+      return onPreply(st) && (st.gross > 0 || (st.price > 0 && S.curOf(st.id) !== 'UAH'));
+    }).forEach(function (st) {
+      var gross = st.gross > 0 ? 0 : S.guessGross(st.price, st.duration);
+      var usual = plannedAhead(st.id, S.curOf(st.id)).filter(function (l) {
+        return gross ? S.guessGross(l.price, l.duration) === gross
+          : cuts.some(function (c) { return l.price === S.priceFor(st, l.duration, c); });
+      });
+      if (gross) S.update('students', st.id, { gross: gross });
+      usual.concat(st).forEach(function (x) {
+        var price = S.priceFor(st, x.duration, cut);
+        if (x.price === price) return;
+        S.update(x === st ? 'students' : 'lessons', x.id, { price: price });
+        changed++;
+      });
+    });
+    return changed;
+  };
+
+  /** Нові умови Preply: { cut, next, at, total }. total — скільки годин показує сам Preply. */
+  S.setPreply = function (v) {
+    var was = S.preplyTerms(), t = Object.assign({}, was);
+    ['cut', 'next', 'at'].forEach(function (k) { if (v[k] != null) t[k] = v[k]; });
+    if (v.total != null) t.hours = cents(v.total - taughtSince(t.since));
+    db.tutor.preply = t;
+    S.save();
+    S.refreshPreply([was.cut, was.next]);
+  };
 
   /* ---------- Гроші учня у його валюті ----------
      Сплачене, нараховане й баланс рахуються за одним правилом, тож на
@@ -2489,6 +2638,7 @@
     S.save();
     if (window.RecSync) RecSync.mark('lessons', lessonId);
     S.setLessonPaid(lessonId, paid !== false);
+    S.refreshPreply();                       // година додалась — комісія могла впасти
     return true;
   };
 
@@ -2499,6 +2649,7 @@
     l.status = 'planned';
     S.setLessonPaid(lessonId, false);
     S.save();
+    S.refreshPreply();
     return true;
   };
 

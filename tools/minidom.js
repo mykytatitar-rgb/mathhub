@@ -87,6 +87,7 @@ function make(doc) {
     contains: function (x) { for (; x; x = x.parentNode) if (x === this) return true; return false; },
     addEventListener: function (type, fn) { (this.on[type] = this.on[type] || []).push(fn); },
     removeEventListener: function () {},
+    dispatchEvent: function (ev) { this.fire(ev.type); },
     focus: function () { doc.activeElement = this; this.fire('focusin'); },
     blur: function () { if (doc.activeElement === this) doc.activeElement = doc.body; },
     select: function () { this.selected = true; },

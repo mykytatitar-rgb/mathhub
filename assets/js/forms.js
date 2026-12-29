@@ -38,6 +38,43 @@
      Учень
      ============================================================ */
 
+  /* Ціна у формі учня. Звичайний — ціна за урок, і вона росте з тривалістю,
+     поки її не вписали руками. Preply — ціна на майданчику, а під нею видно,
+     скільки лишиться на руки. */
+  function bindStudentPrice(root, data, isNew) {
+    function field(name) { return root.querySelector('[name="' + name + '"]'); }
+    var byHand = false, was = data.channel === 'preply';
+
+    function paint() {
+      var v = C.readForm(root), on = v.channel === 'preply', note = root.querySelector('[data-gross-note]');
+      root.querySelector('[data-net]').hidden = on;
+      root.querySelector('[data-gross]').hidden = note.hidden = !on;
+      note.textContent = v.gross > 0
+        ? 'На руки ' + U.money(S.priceFor(v), v.currency) + ' за ' + (v.duration || 60) + ' хв · комісія ' + S.preplyCut() + '%'
+        : 'Впишіть ціну, яку учень бачить на Preply, — тут буде, скільки лишиться на руки.';
+    }
+    field('price').addEventListener('input', function () { byHand = true; });
+    field('duration').addEventListener('input', function () {
+      var v = C.readForm(root);
+      if (byHand || v.channel === 'preply' || !(v.duration > 0)) return;
+      field('price').value = S.priceFor({ price: data.price, duration: data.duration || 60, currency: v.currency }, v.duration);
+    });
+    root.addEventListener('input', paint);
+    field('currency').addEventListener('change', paint);
+    paint();
+
+    return {
+      /** Канал змінили: новому учневі Preply — долари, наявному — ціна на Preply за тією, що записана. */
+      channel: function () {
+        var v = C.readForm(root), on = v.channel === 'preply';
+        if (isNew && on !== was) field('currency').value = on ? 'USD' : (data.currency || 'UAH');
+        else if (on && !v.gross && v.price > 0 && v.currency !== 'UAH') field('gross').value = S.guessGross(v.price, v.duration);
+        was = on;
+        paint();
+      }
+    };
+  }
+
   F.student = function (id) {
     var st = id ? S.get('students', id) : null;
     var isNew = !st;
@@ -96,13 +133,15 @@
       C.field('Звідки прийшов учень', '<input type="hidden" name="channel" value="' + U.esc(data.channel || '') + '">' +
         C.channelPick(data.channel || '')) +
       '<div class="field-row field-row--3">' +
-        C.field('Ціна за урок', C.input('price', data.price, C.numAttrs('type="number" min="0" step="any"'))) +
+        '<div data-net>' + C.field('Ціна за урок', C.input('price', data.price, C.numAttrs('type="number" min="0" step="any"'))) + '</div>' +
+        '<div data-gross hidden>' + C.field('Ціна на Preply, 50 хв', C.input('gross', data.gross, C.numAttrs('type="number" min="0" step="any"'))) + '</div>' +
         C.field('Валюта', C.select('currency', data.currency || 'UAH',
           U.CURRENCY_CODES.map(function (c) {
             return { value: c, label: U.symbol(c) + '  ' + c };
           }))) +
-        C.field('Тривалість, хв', C.input('duration', data.duration || 60, 'type="number" min="15" step="15" inputmode="numeric"')) +
+        C.field('Тривалість, хв', C.input('duration', data.duration || 60, 'type="number" min="15" step="5" inputmode="numeric"')) +
       '</div>' +
+      '<div class="price-note" data-gross-note hidden></div>' +
       C.field('Колір картки', '<div class="swatches" id="sw">' + swatches + '</div>') +
       '<div class="field"><label class="field__label">Постійний розклад</label>' +
         // сім полів часу в ряд не влазили в телефон — там вони йдуть у два ряди
@@ -172,6 +211,9 @@
             var v = C.readForm(root);
             if (!v.name) { U.toast('Вкажіть ім\'я учня', 'err'); return false; }
             if (!v.goal) v.goal = 'Без конкретної цілі';
+            // Preply: вписують ціну на майданчику, а ціна уроку — те, що лишається
+            if (v.channel === 'preply' && v.gross > 0) v.price = S.priceFor(v);
+            else v.gross = undefined;
             /* Другий запобіжник: якщо активного кружечка чомусь немає,
                беремо колишній колір, а не падаємо. Одна помилка тут зупиняла
                збереження цілком — не зберігалися ні розклад, ні решта полів. */
@@ -203,34 +245,32 @@
             } else {
               // усе «як було» — до збереження: data і є живий запис учня
               var oldCur = S.curOf(id);
-              var oldPrice = Number(data.price) || 0;
               var newCur = v.currency || oldCur;
-              var newPrice = Number(v.price) || 0;
+              var was = Object.assign({}, data, { currency: oldCur });
+              var ahead = S.plannedToReprice(was);
               /* Валюта — першою: минулим урокам і оплатам, що досі брали
                  валюту з учня, вона вписується явно, стара. Історія не
                  перемічується (див. S.setStudentCurrency). */
               S.setStudentCurrency(id, newCur);
               S.update('students', id, v);
 
-              /* Заплановані наперед уроки створені зі старою ціною й валютою.
-                 Без питання «Проведено й оплачено» ще місяць записувало б
-                 старі гроші, а виправити можна було лише кожен урок окремо. */
-              if (newPrice !== oldPrice || newCur !== oldCur) {
-                var ahead = S.plannedToReprice(id, oldPrice, oldCur);
-                if (ahead.length) {
-                  setTimeout(function () {
-                    C.confirm('Оновити ' + U.pl(ahead.length, 'запланований урок', 'заплановані уроки',
-                        'запланованих уроків') + '?',
-                      'У них лишилась стара вартість — ' + U.money(oldPrice, oldCur) + '. Поставити ' +
-                      U.money(newPrice, newCur) + '? Проведені уроки й оплати не змінюються.',
-                      function () {
-                        ahead.forEach(function (l) {
-                          S.update('lessons', l.id, { price: newPrice, currency: newCur, rate: undefined });
-                        });
-                        refresh();
-                      }, 'Оновити', 'Лишити як є', 'btn--primary');
-                  }, 60);
-                }
+              /* Заплановані наперед уроки створені зі старою ціною, часом і
+                 валютою. Без питання «Проведено й оплачено» ще місяць
+                 записувало б старі гроші, а виправити можна було лише кожен
+                 урок окремо. */
+              var terms = function (st) { return U.money(st.price || 0, S.curOf(id)) + ' за ' + (st.duration || 60) + ' хв'; };
+              var oldTerms = U.money(was.price || 0, oldCur) + ' за ' + (was.duration || 60) + ' хв';
+              if (ahead.length && terms(data) !== oldTerms) {
+                setTimeout(function () {
+                  C.confirm('Оновити ' + U.pl(ahead.length, 'запланований урок', 'заплановані уроки',
+                      'запланованих уроків') + '?',
+                    'У них лишились старі умови — ' + oldTerms + '. Поставити ' + terms(data) +
+                    '? Проведені уроки й оплати не змінюються.',
+                    function () {
+                      S.repriceAhead(ahead, was);
+                      refresh();
+                    }, 'Оновити', 'Лишити як є', 'btn--primary');
+                }, 60);
               }
               if (newSchedule !== oldSchedule) {
                 /* Спершу прибираємо майбутні уроки за старим розкладом, і лише
@@ -257,7 +297,9 @@
           var f = root.querySelector('[name="channel"]');
           f.value = id;
           f.dispatchEvent(new Event('change', { bubbles: true }));    // вікно знає, що є незбережене
+          price.channel();
         });
+        var price = bindStudentPrice(root, data, isNew);
 
         // «+» дня видно, коли всі його поля заповнені
         function paintAdd(day) {
@@ -324,11 +366,11 @@
         }))) +
         C.field('Вартість уроку',
           '<div class="row" style="gap:8px">' +
-          C.input('price', data.price != null ? data.price : (stud ? stud.price : 500),
+          C.input('price', data.price != null ? data.price : S.priceAt(data, data.duration),
             C.numAttrs('type="number" min="0" step="any"') + ' style="flex:1"') +
           '<span class="badge badge--grey" data-cur-tag style="height:42px;padding:0 13px;font-size:13px">' +
-          U.esc(U.symbol(lessonCur) + ' ' + lessonCur) + '</span></div>',
-          'Валюта береться з картки учня') +
+          U.esc(U.symbol(lessonCur) + ' ' + lessonCur) + '</span></div>' +
+          '<div class="price-note" data-price-note></div>') +
       '</div>' +
       // причина — лише для скасованого; йде у «Фінанси → Скасовані уроки»
       '<div data-cancel-reason' + (data.status === 'cancelled' ? '' : ' hidden') + '>' +
@@ -395,7 +437,7 @@
               v.rate = lr > 0 ? lr : undefined;
             }
             if (isNew) { S.add('lessons', v); U.toast('Урок додано', 'ok'); }
-            else { S.update('lessons', id, v); }
+            else { S.editLesson(id, v); }
             refresh();
           } }
       ].filter(Boolean),
@@ -410,17 +452,35 @@
           box.hidden = why.value !== 'other';
           if (!box.hidden) box.querySelector('input').focus();
         });
-        var sel = root.querySelector('[name=studentId]');
+        /* Ціна йде за тривалістю — від того, з чим вікно відкрили, а не від
+           проміжного «6» дорогою до «60». Вписали ціну самі — не чіпаємо. */
+        var sel = root.querySelector('[name="studentId"]');
+        var price = root.querySelector('[name="price"]'), dur = root.querySelector('[name="duration"]');
+        var from = data, byHand = false;
+        function paintNote() {
+          var s = S.get('students', from.studentId) || {}, min = Number(dur.value);
+          root.querySelector('[data-price-note]').textContent =
+            s.channel === 'preply' && s.gross > 0 && Number(price.value) === S.priceFor(s, min)
+              ? U.money(S.grossFor(s, min), s.currency) + ' на Preply мінус ' + S.preplyCut() + '%' : '';
+        }
+        price.addEventListener('input', function () { byHand = true; paintNote(); });
+        dur.addEventListener('input', function () {
+          if (!byHand && Number(dur.value) > 0) price.value = S.priceAt(from, Number(dur.value));
+          paintNote();
+        });
+        paintNote();
         if (!sel) return;
         sel.addEventListener('change', function () {
           var s = S.get('students', sel.value);
           if (!s) return;
           var code = s.currency || 'UAH';
           root.querySelector('[data-cur-tag]').textContent = U.symbol(code) + ' ' + code;
-          root.querySelector('[name=price]').value = s.price;
           // тривалість теж своя в кожного учня
-          var dur = root.querySelector('[name=duration]');
-          if (dur) dur.value = defaultDuration(s.id);
+          from = { studentId: s.id, duration: defaultDuration(s.id) };
+          byHand = false;
+          dur.value = from.duration;
+          price.value = S.priceAt(from, from.duration);
+          paintNote();
         });
       }
     });

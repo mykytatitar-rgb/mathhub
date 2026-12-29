@@ -17,7 +17,7 @@
   var MOST = 1100;                 // але не більша: так завширшки знімки на дошках, і рядки — як від руки
   var LIMIT = 12;                  // стільки знімків бере сервер за раз (latex.ts)
   var SHOT = 1600;                 // найбільший бік знімка для розпізнавача, px
-  var done = {};                   // що вже прочитано: той самий запит удруге нікуди не йде
+  var done = {};                   // прочитане, але ще не покладене: дошку закрили раніше, ніж воно було готове
 
   /* ---------- Ролик ---------- */
 
@@ -301,6 +301,7 @@
         done[key] = r[0];
         var now = V.boardEngine();
         if (!now || V.boardCurrent().id !== board) { U.toast('Аркуш готовий: поверніться на ту дошку й натисніть ще раз — зʼявиться одразу', 'ok'); return; }
+        delete done[key];                                  // натиснуть ще раз — отже, цей не влаштував: читаємо наново
         place(now, sheets, now.slide === slide ? near : null, function () { return now.slide === slide && [now.cam.x, now.cam.y, now.scale].join() === view; });
       });
     }).catch(V.readFailed).then(function () { V.boardBusy(false); });

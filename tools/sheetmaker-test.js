@@ -73,7 +73,7 @@ scenario('Виділив знімки, натиснув «Аркуш» — оф�
   });
 });
 
-scenario('Поки читав, людина поїхала деінде — екран не смикаємо; те саме вдруге — з памʼяті', function () {
+scenario('Поки читав, людина поїхала деінде — екран не смикаємо; те саме вдруге — читаємо наново', function () {
   var d = desk();
   d.pick([pic(0, 0)]);
   d.M.fromSelection();
@@ -84,7 +84,7 @@ scenario('Поки читав, людина поїхала деінде — ек
     d.b.setSelection([d.b.items()[0]]);
     d.M.fromSelection();
     return d.w.wait(1);
-  }).then(function () { same([d.sent.length, d.sheets().length], [1, 4], 'другого запиту немає'); });
+  }).then(function () { same([d.sent.length, d.sheets().length], [2, 4], 'вдруге натискають, коли перший аркуш не влаштував'); });
 });
 
 /* Ctrl+V: text — текст у буфері, files — картинки, at — де стоїть курсор. → чи спинили звичайну вставку */
@@ -280,7 +280,7 @@ scenario('Прочитане перевіряється вдруге, перш �
     d.M.fromSelection();
     return d.w.wait(1);
   }).then(function () {
-    same([d.sent.length, d.drafts.length, d.sheets().length], [1, 1, 2], 'удруге — з памʼяті, без нових запитів');
+    same([d.sent.length, d.drafts.length, d.sheets().length], [2, 2, 2], 'удруге — нове читання й нова перевірка');
     d.checks = new Error('busy');
     d.pick([pic(900, 900, 'інше')]);
     d.b.selection[0].a = [900, 900, 950, 1000];

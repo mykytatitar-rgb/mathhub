@@ -1032,6 +1032,7 @@
       if (r.parts[0] === 'settings') App.go('#/settings' + (arg ? '/' + arg : ''), true);
     },
     'filter-goal': function (arg) { setQuery({ goal: arg }); },
+    'filter-ch': function (arg) { setQuery({ ch: arg }); },
     'filter-topic': function (arg) { setQuery({ topic: arg }); },
     'filter-tag': function (arg) { setQuery({ tag: arg }); },
     'filter-cur': function (arg) { setQuery({ cur: arg }); },

@@ -22,6 +22,51 @@
       (iconName ? icon(iconName, 13) : '') + U.esc(text) + '</span>';
   };
 
+  /* ---------- Канал: звідки прийшов учень (S.CHANNELS) ----------
+     Кнопки в кольорах каналів, вибрана одна; ще дотик — знято. «+ Свій»
+     відкриває поле, і вписаний канал одразу вибрано. */
+  function channelButtons(active) {
+    return S.channels(active).map(function (c) {
+      return '<button type="button" class="chip ch-chip" data-ch="' + U.esc(c.id) + '" aria-pressed="' + (c.id === active) + '" ' +
+        'style="--ch:' + c.color + '">' + U.esc(c.label) + '</button>';
+    }).join('') +
+      '<button type="button" class="chip" data-ch-new>+ Свій</button>' +
+      '<input class="input" data-ch-own hidden placeholder="Напр. Instagram" aria-label="Свій канал">';
+  }
+
+  C.channelPick = function (active) { return '<div class="ch-pick" data-ch-pick>' + channelButtons(active) + '</div>'; };
+
+  /** Слухати всі вибори каналу в root: onPick(id або '', елемент вибору). */
+  C.bindChannelPick = function (root, onPick) {
+    function put(box, id) {
+      box.innerHTML = channelButtons(id);
+      var on = box.querySelector('[aria-pressed="true"]');
+      if (on) on.focus();
+      onPick(id, box);
+    }
+    U.onClick(root, '[data-ch]', function (el) {
+      put(el.closest('[data-ch-pick]'), el.getAttribute('aria-pressed') === 'true' ? '' : el.getAttribute('data-ch'));
+    });
+    U.onClick(root, '[data-ch-new]', function (el) {
+      var own = el.closest('[data-ch-pick]').querySelector('[data-ch-own]');
+      own.hidden = false;
+      own.focus();
+    });
+    root.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.closest('[data-ch-own]')) { e.preventDefault(); e.target.blur(); }
+    });
+    root.addEventListener('change', function (e) {
+      var own = e.target.closest('[data-ch-own]'), id = own && S.addChannel(own.value);
+      if (id) put(own.closest('[data-ch-pick]'), id);
+    });
+  };
+
+  /** Мітка каналу учня; без каналу — нічого. */
+  C.channelTag = function (studentId) {
+    var c = S.channelOf(studentId);
+    return c.id === 'none' ? '' : '<span class="badge ch-tag" style="--ch:' + c.color + '">' + U.esc(c.label) + '</span>';
+  };
+
   C.lessonBadge = function (status) {
     var cfg = S.LESSON_STATUS[status] || S.LESSON_STATUS.planned;
     return C.badge(cfg.label, cfg.badge);

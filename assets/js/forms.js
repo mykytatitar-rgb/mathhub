@@ -93,6 +93,8 @@
           '</datalist>',
           'Можна вписати будь-що своє — напр. «Вступ до Politechnika Wrocławska».') +
       '</div>' +
+      C.field('Звідки прийшов учень', '<input type="hidden" name="channel" value="' + U.esc(data.channel || '') + '">' +
+        C.channelPick(data.channel || '')) +
       '<div class="field-row field-row--3">' +
         C.field('Ціна за урок', C.input('price', data.price, C.numAttrs('type="number" min="0" step="any"'))) +
         C.field('Валюта', C.select('currency', data.currency || 'UAH',
@@ -250,6 +252,11 @@
         U.onClick(root, '.swatch', function (el) {
           U.$$('.swatch', root).forEach(function (x) { x.classList.remove('is-active'); });
           el.classList.add('is-active');
+        });
+        C.bindChannelPick(root, function (id) {
+          var f = root.querySelector('[name="channel"]');
+          f.value = id;
+          f.dispatchEvent(new Event('change', { bubbles: true }));    // вікно знає, що є незбережене
         });
 
         // «+» дня видно, коли всі його поля заповнені

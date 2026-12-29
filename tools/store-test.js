@@ -1252,13 +1252,13 @@ scenario('Скільки приніс кожен канал: оплати, ур�
   les(n, '2020-04-01T16:00'); pay(n, '2020-03-31T16:00', 100);
 
   var r = S.channelReport(new Date(2020, 2, 1), new Date(2020, 2, 31));
-  same(r.map(function (c) { return c.id + ':' + c.uah; }).join(), 'preply:1200,none:100,buki:0', 'від найбільшого доходу; долари — за курсом оплати');
+  same(r.map(function (c) { return c.id + ':' + c.uah; }).join(), 'preply:1200,buki:0,none:100', 'від найбільшого доходу, «не вказано» — останнім; долари — за курсом оплати');
   var p = r[0];
   same([p.label, p.color, p.students.length, p.lessons, p.min, p.earned, p.fresh].join(), 'Preply,#FF7AAC,2,2,150,1000,1',
     'Preply: два учні (один в архіві), 2 уроки, 150 хв, на 1000 ₴, нових — один');
   same(p.students.map(function (x) { return x.id; }).join(), p2.id + ',' + p1.id, 'учні каналу — від найбільшої оплати');
-  same([r[2].students.length, r[2].lessons, r[2].fresh].join(), '1,1,1', 'Букі: учень з уроком, але без оплати — теж видно; без уроків і оплат — ні');
-  same(S.channelReport().map(function (c) { return c.id + ':' + c.lessons + ':' + c.students.length; }).join(), 'preply:3:2,none:1:1,buki:1:1',
+  same([r[1].students.length, r[1].lessons, r[1].fresh].join(), '1,1,1', 'Букі: учень з уроком, але без оплати — теж видно; без уроків і оплат — ні');
+  same(S.channelReport().map(function (c) { return c.id + ':' + c.lessons + ':' + c.students.length; }).join(), 'preply:3:2,buki:1:1,none:1:1',
     'без дат — за весь час');
   same(S.channelReport(new Date(2019, 0, 1), new Date(2019, 0, 31)).length, 0, 'порожній місяць — порожньо');
 });

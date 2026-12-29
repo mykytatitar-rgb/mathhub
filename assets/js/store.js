@@ -1310,11 +1310,11 @@
   /** Канал за назвою: наявний або новий свій. Повертає id. */
   S.addChannel = function (label) { return addOwn('channels', allChannels(), label); };
 
-  /** Канал учня — завжди з назвою й кольором; невідомий чи порожній — «Не вказано». */
-  S.channelOf = function (studentId) {
-    var s = S.get('students', studentId);
-    return allChannels().filter(function (c) { return s && c.id === s.channel; })[0] || NO_CHANNEL;
+  /** Канал за id — завжди з назвою й кольором; невідомий чи порожній — «Не вказано». */
+  S.channel = function (id) {
+    return allChannels().filter(function (c) { return c.id === id; })[0] || NO_CHANNEL;
   };
+  S.channelOf = function (studentId) { return S.channel((S.get('students', studentId) || {}).channel); };
 
   /** Період по учнях: оплати й проведені уроки, у гривнях за курсом дня. */
   S.moneyByStudent = function (from, to) {
@@ -1367,7 +1367,8 @@
       g.min += U.sum(r.lessons, function (l) { return Number(l.duration) || 60; });
       if (first[r.id] >= a && first[r.id] <= b) g.fresh++;
     });
-    return U.sortBy(Object.keys(by).map(function (k) { return by[k]; }), function (g) { return g.uah; }, true);
+    return U.sortBy(Object.keys(by).map(function (k) { return by[k]; }),
+      function (g) { return g.id === 'none' ? -1 : g.uah; }, true);          // «не вказано» — останнім
   };
 
   /** Надходження за період у розрізі валют: {UAH: 12500, USD: 180}. */

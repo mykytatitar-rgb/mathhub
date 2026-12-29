@@ -1,7 +1,7 @@
 /* Аркуш на дошку: знімки, рукопис чи уривок ролика YouTube → оформлене розвʼязання.
 
-   Два входи. Виділене на дошці — кнопка «Аркуш» у панелі виділеного.
-   Посилання на ролик, вставлене Ctrl+V, — віконце, звідки й доки дивитись.
+   Кнопка «Аркуш» угорі — вікно: скріни або посилання на ролик. Швидше: та
+   сама кнопка на панелі виділеного чи посилання, вставлене просто на дошку.
    Далі однаково: розпізнавач (server/src/latex.ts, режим sheet) пише рядки
    аркуша, sheet.js їх малює, аркуші лягають праворуч на вільне місце.
    Кожен — окрема картинка зі змістом (it.tx), тож його правлять, рухають і
@@ -13,7 +13,9 @@
   'use strict';
 
   var U = window.U, C = window.C, V = window.V, M = {};
-  var GAP = 40, WIDE = 0.55;       // відступ між аркушами; ширина аркуша — частка того, що зараз видно
+  var GAP = 40, WIDE = 0.55;       // відступ між аркушами; ширина аркуша — частка того, що зараз видно,
+  var MOST = 1100;                 // але не більша: так завширшки знімки на дошках, і рядки — як від руки
+  var LIMIT = 12;                  // стільки знімків бере сервер за раз (latex.ts)
   var SHOT = 1600;                 // найбільший бік знімка для розпізнавача, px
   var done = {};                   // що вже прочитано: той самий запит удруге нікуди не йде
 
@@ -46,40 +48,138 @@
       .filter(function (p) { return p[0]; }).map(function (p) { return p[0] + ' ' + p[1]; }).join(' ') || 'з початку';
   }
 
-  M.askVideo = function (v) {
-    function field(name, label, value, hint) {
-      return '<label class="field" style="flex:1"><span class="field__label">' + label + '</span>' +
-        '<input class="input" name="' + name + '" value="' + value + '" placeholder="' + hint + '" autocomplete="off"><span class="field__hint" style="color:var(--ink)" data-said="' + name + '"></span></label>';
+  /* ---------- Вікно: скріни або відео ---------- */
+
+  var win = null;                  // відкрите вікно: { add(картинки), link(посилання) }
+
+  function jpeg(canvas) { return canvas.toDataURL('image/jpeg', 0.85).split(',')[1]; }
+
+  /** Файл картинки → JPEG для розпізнавача. */
+  function readFile(file) {
+    return createImageBitmap(file).then(function (img) {
+      var k = Math.min(1, SHOT / Math.max(img.width, img.height)), c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);          // прозоре інакше стане чорним
+      g.imageSmoothingQuality = 'medium';
+      g.drawImage(img, 0, 0, c.width, c.height);
+      return jpeg(c);
+    }).catch(function () { return null; });
+  }
+
+  function timeField(name, label, hint) {
+    return '<label class="field" style="flex:1"><span class="field__label">' + label + '</span>' +
+      '<input class="input" name="' + name + '" placeholder="' + hint + '" autocomplete="off"><span class="field__hint" style="color:var(--ink)" data-said="' + name + '"></span></label>';
+  }
+  function thumb(shot, i) {
+    return '<div class="photo-thumb"><img alt="" src="data:image/jpeg;base64,' + shot + '">' +
+      '<button type="button" class="photo-del" data-del="' + i + '" title="Прибрати">' + icon('x', 13) + '</button></div>';
+  }
+
+  /** Оживити вікно; shots — знімки, змінюються на місці. */
+  function mount(root, shots) {
+    var strip = root.querySelector('[data-strip]'), pics = root.querySelector('[data-pics]'), when = root.querySelector('[data-when]'), link = field('link'), from = field('from');
+    function field(name) { return root.querySelector('[name="' + name + '"]'); }
+    function showShots() {
+      strip.innerHTML = shots.map(thumb).join('') + '<button type="button" class="photo-add sheet-add" data-add>' + icon('image', 18) + '<span>Вибрати скріни або вставити: Ctrl+V</span></button>';
     }
+    function showTime(el) {
+      var t = M.seconds(el.value || (el === from ? '0' : ''));
+      root.querySelector('[data-said="' + el.name + '"]').textContent = t == null ? '' : said(t);
+    }
+    function showLink() {                                  // є ролик — питаємо час, а не скріни
+      var v = M.video(link.value);
+      when.hidden = !v; pics.hidden = !!v;
+      if (v) from.value = M.clock(v.from);
+      showTime(from);
+    }
+    function setLink(text) { link.value = text; showLink(); }
+    function add(files) {
+      var good = files.filter(function (f) { return /^image\//.test(f.type); });
+      if (good.length < files.length) U.toast('Тут потрібні картинки; відео — посиланням на YouTube', 'err');
+      Promise.all(good.map(readFile)).then(function (read) {
+        var got = read.filter(Boolean);
+        if (got.length < read.length) U.toast('Не вдалося прочитати картинку', 'err');
+        if (!got.length) return;
+        shots.push.apply(shots, got);
+        setLink('');
+        showShots();
+      });
+    }
+    strip.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-del]');
+      if (del) { shots.splice(Number(del.dataset.del), 1); showShots(); }
+      else if (e.target.closest('[data-add]')) window.F.pickFiles(add);
+    });
+    link.addEventListener('input', showLink);
+    [from, field('to')].forEach(function (el) { el.addEventListener('input', function () { showTime(el); }); });
+    // файл, кинутий у вікно, браузер інакше відкрив би замість кабінету
+    root.addEventListener('dragover', function (e) { e.preventDefault(); });
+    root.addEventListener('drop', function (e) { e.preventDefault(); add([].slice.call(e.dataTransfer.files)); });
+    showShots();
+    return { add: add, link: setLink };
+  }
+
+  function wrongTime(from, to) { return from == null || to == null || (to && to <= from); }
+
+  /** Що просять оформити: { video } або { images }; чогось бракує — рядок, що саме. */
+  function asked(root, shots) {
+    function value(name) { return root.querySelector('[name="' + name + '"]').value.trim(); }
+    if (!value('link')) return shots.length ? { images: shots.slice() } : 'Додайте скріни або вставте посилання на YouTube';
+    var v = M.video(value('link')), from = M.seconds(value('from') || '0'), to = M.seconds(value('to') || '0');
+    if (!v) return 'Це не посилання на ролик YouTube';
+    if (wrongTime(from, to)) return 'Час — як на YouTube: 2:48:00; «До» — пізніше за «Від»';
+    return { video: { url: v.url, from: from, to: to } };
+  }
+
+  /** Вікно «Аркуш». text — посилання на ролик, якщо вже є. Виділене на дошці — одразу в знімках, і аркуш стане поруч із ним. */
+  M.open = function (text) {
+    var e = V.boardEngine(), own = !!e && M.readable(e.selection), shots = own ? shotsOf(e) : [], near = own ? e.selectionBounds() : null;
+    if (!e) return;
+    if (V.boardBusy()) { U.toast('Попередній аркуш ще оформлюється'); return; }
     C.modal({
-      title: 'Аркуш із відео', sub: 'Перший приклад від цієї хвилини — від умови до відповіді',
-      body: '<div class="row" style="gap:12px;align-items:flex-start">' + field('from', 'Від', M.clock(v.from), '2:48:00') + field('to', 'До', '', 'сам знайде кінець') + '</div>' +
-        '<p class="mt-2">Ролик дивиться Gemini від Google, це 1–3 хвилини. На дошці можна працювати далі.</p>',
+      title: 'Аркуш із розвʼязанням', sub: 'Скріни або відео стануть оформленим розвʼязанням на дошці',
+      body: '<div data-pics style="margin-bottom:18px"><div class="photo-strip sheet-strip" data-strip></div></div>' +
+        '<label class="field"><span class="field__label">Посилання на YouTube</span>' +
+          '<input class="input" name="link" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"></label>' +
+        '<div data-when hidden><div class="row mt-3" style="gap:12px;align-items:flex-start">' + timeField('from', 'Від', '2:48:00') + timeField('to', 'До', 'сам знайде кінець') + '</div></div>' +
+        '<p class="mt-3">Читає Gemini від Google: скріни — до хвилини, відео — 1–3. На дошці можна працювати далі.</p>',
       buttons: [
         { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
-        { label: 'Оформити', kind: 'btn--primary', act: 'save', icon: 'note', onClick: function (root) {
-          var from = M.seconds(root.querySelector('[name="from"]').value || '0'), to = M.seconds(root.querySelector('[name="to"]').value || '0');
-          if (from == null || to == null || (to && to <= from)) { U.toast('Час — як на YouTube: 2:48:00; «До» — пізніше за «Від»', 'err'); return false; }
-          M.make({ video: { url: v.url, from: from, to: to } });
+        { label: 'Оформити', kind: 'btn--primary', act: 'save', icon: 'sheet', onClick: function (root) {
+          var ask = asked(root, shots);
+          if (typeof ask === 'string') { U.toast(ask, 'err'); return false; }
+          return M.make(ask, near) !== false;
         } }
       ],
+      onClose: function () { win = null; },
       onMount: function (root) {
-        function show(el) {
-          var t = M.seconds(el.value || (el.name === 'from' ? '0' : ''));
-          root.querySelector('[data-said="' + el.name + '"]').textContent = t == null ? '' : said(t);
-        }
-        U.$$('input', root).forEach(function (el) { el.addEventListener('input', function () { show(el); }); show(el); });
+        win = mount(root, shots);
+        if (text) win.link(text);
       }
     });
   };
 
+  /**
+   * Ctrl+V, поки вікно відкрите, — у вікно, а не на дошку під ним: картинки — у
+   * знімки, посилання — у поле (коли курсор уже в полі, вставить сам браузер).
+   * → чи вставка наша
+   */
+  M.take = function (e, files, text) {
+    if (!win) return false;
+    var typing = e.target && e.target.matches && e.target.matches('input, textarea');
+    if (files.length) win.add(files);
+    else if (M.video(text) && !typing) win.link(text);
+    else return true;
+    e.preventDefault();
+    return true;
+  };
+
   var offered = null;
-  /** Вставили текст: посилання на ролик → віконце. Те саме посилання вдруге не заважає вставити скопійоване на дошці. */
+  /** Вставили текст на дошку: посилання на ролик → вікно. Те саме посилання вдруге не заважає вставити скопійоване на дошці. */
   M.paste = function (text, hasOwn) {
-    var v = M.video(text);
-    if (!v || (hasOwn && text === offered)) return false;
+    if (!M.video(text) || (hasOwn && text === offered)) return false;
     offered = text;
-    M.askVideo(v);
+    M.open(text);
     return true;
   };
 
@@ -101,13 +201,18 @@
     return rest.length ? out.concat([rest]) : out;
   };
 
+  /** Чи є у виділеному що читати: рукопис або знімок (готовий аркуш, відео й сцена — ні). */
+  M.readable = function (sel) {
+    return sel.some(function (it) { return it.t === 'p' || (it.t === 'i' && it.k && !it.tx && !it.m && !it.sc); });
+  };
+  function shotsOf(e) {
+    var B = window.Board;
+    return M.shots(e.selection, B.itemBounds).map(function (items) { return jpeg(B.renderToCanvas({ items: items }, SHOT)); });
+  }
+
   M.fromSelection = function () {
-    var e = V.boardEngine(), B = window.Board;
-    if (!e || !e.selection.length || V.boardBusy()) return;
-    var images = M.shots(e.selection, B.itemBounds).map(function (items) {
-      return B.renderToCanvas({ items: items }, SHOT).toDataURL('image/jpeg', 0.85).split(',')[1];
-    });
-    return M.make({ images: images }, e.selectionBounds());
+    var e = V.boardEngine();
+    if (e && e.selection.length && !V.boardBusy()) M.make({ images: shotsOf(e) }, e.selectionBounds());
   };
 
   /* ---------- Прочитати, намалювати, покласти ---------- */
@@ -131,7 +236,7 @@
 
   function place(e, sheets, near, still) {
     var boxes = e.items().map(window.Board.itemBounds).filter(Boolean), all = window.Board.unionBounds(e.items());
-    var w = WIDE * e.cssW / e.scale, h = w * sheets[0].meta.h / sheets[0].meta.w;
+    var w = Math.min(MOST, WIDE * e.cssW / e.scale), h = w * sheets[0].meta.h / sheets[0].meta.w;
     var y = near ? near.y1 : e.cam.y + GAP, from = near ? near.x2 + GAP : all ? all.x2 + GAP : e.cam.x + GAP;
     var x = M.free(boxes, from, y, sheets.length * (w + GAP), h);
     e.snapshot();
@@ -154,10 +259,11 @@
   /**
    * ask — { images } або { video }; near — рамка виділеного (аркуші стануть
    * праворуч від неї). Екран до готового аркуша переводимо, лише якщо людина
-   * за цей час нікуди не поїхала.
+   * за цей час нікуди не поїхала. → false, якщо й не починали (причину сказано)
    */
   M.make = function (ask, near) {
-    if (!Cloud.signedIn()) { U.toast('Щоб оформити аркуш, увійдіть у кабінет', 'err'); return Promise.resolve(); }
+    if (!Cloud.signedIn()) { U.toast('Щоб оформити аркуш, увійдіть у кабінет', 'err'); return false; }
+    if (ask.images && ask.images.length > LIMIT) { U.toast('За раз — не більше ' + LIMIT + ' скрінів', 'err'); return false; }
     var e = V.boardEngine(), board = V.boardCurrent().id, view = [e.cam.x, e.cam.y, e.scale].join(), slide = e.slide, key = JSON.stringify(ask);
     V.boardBusy(true);
     U.toast(ask.video ? 'Дивлюся ролик, 1–3 хвилини' : 'Оформлюю, до хвилини');
@@ -175,5 +281,6 @@
   };
 
   V.boardActions['board-sheet'] = function () { M.fromSelection(); };
+  V.boardActions['board-sheet-open'] = function () { M.open(); };
   window.SheetMaker = M;
 })();

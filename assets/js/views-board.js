@@ -246,6 +246,8 @@
           '<button class="btn btn--ghost btn--sm" data-act="board-tg" ' +
             'title="Завдання, переслані в Telegram, — рівною сіткою на дошку">' + icon('send', 15) +
             'Telegram<span data-tg-count></span></button>' +
+          '<button class="btn btn--ghost btn--sm" data-act="board-sheet-open" ' +
+            'title="Скріни або відео — красиво оформленим розвʼязанням на дошку">' + icon('sheet', 15) + 'Аркуш</button>' +
           '<button class="btn btn--ghost btn--sm" data-act="board-visualize" ' +
             'title="Візуалізувати задачу: Claude будує 3D-модель, графік чи анімацію">' +
             '<b style="font-size:12px;letter-spacing:-.3px">3D</b>Візуалізувати</button>' +
@@ -966,20 +968,19 @@
 
     cur.pasteHandler = function (e) {
       if (!cur) return;
-      if (e.target && e.target.matches && e.target.matches('input, textarea')) return;
-      var items = e.clipboardData && e.clipboardData.items;
-      if (items) {
-        // у буфері може бути кілька картинок — беремо всі
-        var pasted = [];
-        for (var i = 0; i < items.length; i++) {
-          if (items[i].type && items[i].type.indexOf('image/') === 0) {
-            var f = items[i].getAsFile();
-            if (f) pasted.push(f);
-          }
+      var items = (e.clipboardData && e.clipboardData.items) || [], text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      // у буфері може бути кілька картинок — беремо всі
+      var pasted = [];
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.indexOf('image/') === 0) {
+          var f = items[i].getAsFile();
+          if (f) pasted.push(f);
         }
-        if (pasted.length) { e.preventDefault(); pastePictures(pasted); return; }
       }
-      if (SheetMaker.paste(e.clipboardData && e.clipboardData.getData('text/plain'), cur.engine.hasClipboard())) { e.preventDefault(); return; }
+      if (SheetMaker.take(e, pasted, text)) return;         // відкрите вікно «Аркуш» — вставка туди
+      if (e.target && e.target.matches && e.target.matches('input, textarea')) return;
+      if (pasted.length) { e.preventDefault(); pastePictures(pasted); return; }
+      if (SheetMaker.paste(text, cur.engine.hasClipboard())) { e.preventDefault(); return; }
       // картинки в буфері немає — вставляємо скопійовані об'єкти дошки
       if (cur.engine.hasClipboard()) {
         e.preventDefault();
@@ -3446,7 +3447,7 @@
     var out = [
       [ready, readerButton('board-calligraphy', 'Каліграфія — переписати розбірливо й охайно',
         '<b style="font-family:\'Segoe Print\',\'Segoe Script\',cursive;font-size:13px;font-weight:600">Аа</b>', ' sel-bar__btn--tex')],
-      [(ink || photo) && !typesetBusy, readerButton('board-sheet', 'Аркуш — красиво оформити розвʼязання з виділеного', icon('note', 16))],
+      [SheetMaker.readable(sel) && !typesetBusy, readerButton('board-sheet', 'Аркуш — красиво оформити розвʼязання з виділеного', icon('sheet', 16) + 'Аркуш', ' sel-bar__btn--word')],
       [ink, readerButton('board-typeset', 'Друкований вигляд — слайд LaTeX Beamer', '<b>T<sub>E</sub>X</b>', ' sel-bar__btn--tex')],
       [ready, readerButton('board-ink-graph', 'Графік за написаною формулою', icon('graph', 16))],
       [photo, readerButton('board-ink-graph', 'Графік за умовою з картинки', icon('graph', 16))],
@@ -6068,6 +6069,7 @@
       sheetRow('board-bg', 'grid', 'Фон слайда') +
       sheetRow('board-measures', 'checklist', 'Розміри сторін і кутів') +
       sheetRow('board-save-view', 'target', 'Запамʼятати цей вигляд слайда') +
+      sheetRow('board-sheet-open', 'sheet', 'Аркуш: розвʼязання зі скрінів чи відео') +
       sheetRow('board-visualize', 'target', 'Візуалізувати (3D)') +
       sheetRow('board-png', 'download', 'Слайд картинкою') +
       sheetRow('board-history', 'refresh', 'Попередні версії') +

@@ -73,7 +73,7 @@ function canvas() {
   c.parentNode = part();
   c.getContext = function () { return ctx; };
   c.setPointerCapture = c.releasePointerCapture = function () {};
-  c.toDataURL = function () { return 'data:,'; };
+  c.toDataURL = function () { return 'data:image/jpeg;base64,AA'; };
   return c;
 }
 
@@ -258,7 +258,11 @@ function world() {
         text: function (sel) { return root.querySelector(sel).textContent.replace(/\u00a0/g, ' '); },
         shows: function (sel) { var e = root.querySelector(sel); return !!e && !e.hidden; },
         press: function (sel) { minidom.click(root.querySelector(sel)); },
-        save: function () { return o.buttons.filter(function (b) { return b.act === 'save'; })[0].onClick(root); }
+        save: function () {                 // як у справжньому вікні: пустила — закрилось
+          var said = o.buttons.filter(function (b) { return b.act === 'save'; })[0].onClick(root);
+          if (said !== false && o.onClose) o.onClose();
+          return said;
+        }
       };
     };
   };

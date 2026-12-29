@@ -3,7 +3,7 @@
    Запуск:  node tools/sheetmaker-test.js
 
    Справжні кабінет, дошка й sheetmaker.js (cabinet.js). Підставні: розпізнавач, набір формул
-   (Beamer, Sheet) і сховище картинок — «аркушем» тут є кожна частина відповіді між «|». */
+   (Beamer, Sheet), читання файлів і сховище картинок — «аркушем» тут є кожна частина відповіді між «|». */
 
 'use strict';
 var cab = require('./cabinet'), D = require('./minidom');
@@ -82,16 +82,109 @@ scenario('Поки читав, людина поїхала деінде — ек
   }).then(function () { same([d.sent.length, d.sheets().length], [1, 4], 'другого запиту немає'); });
 });
 
-scenario('Ролик: вставив посилання — віконце, звідки й доки', function () {
-  var d = desk(), w = d.w;
-  function paste(text) {
-    var stopped = 0;
-    w.pastes.slice().forEach(function (fn) { fn({ clipboardData: { items: [], getData: function () { return text; } }, preventDefault: function () { stopped++; } }); });
-    return stopped;
-  }
-  same([paste('просто текст'), w.shown.length], [0, 0], 'звичайний текст дошка не чіпає');
-  same([paste(LINK), w.shown.length, w.shown[0].title], [1, 1, 'Аркуш із відео'], 'посилання — питає');
-  var f = w.form();
+/* Ctrl+V: text — текст у буфері, files — картинки, at — де стоїть курсор. → чи спинили звичайну вставку */
+function paste(w, text, files, at) {
+  var stopped = 0, items = (files || []).map(function (f) { return { type: f.type, getAsFile: function () { return f; } }; });
+  w.pastes.slice().forEach(function (fn) { fn({ target: at, clipboardData: { items: items, getData: function () { return text || ''; } }, preventDefault: function () { stopped++; } }); });
+  return stopped;
+}
+function shot(name) { return { name: name, type: 'image/png' }; }
+/* Картинка з буфера чи файлу: якою її прочитали — видно з розмірів полотна. */
+function readable(d, size) {
+  d.w.screen.createImageBitmap = function (f) { return f.bad ? Promise.reject(new Error('bad')) : Promise.resolve({ width: size[0], height: size[1], name: f.name }); };
+}
+function thumbs(f) { return f.root.querySelectorAll('.photo-thumb').length; }
+
+scenario('Кнопка «Аркуш» угорі: вікно, куди вставляють скріни', function () {
+  var d = desk(), w = d.w, f;
+  readable(d, [3200, 1000]);
+  w.V.boardActions['board-sheet-open']();
+  same([w.shown.length, w.shown[0].title], [1, 'Аркуш із розвʼязанням'], 'відкрилось вікно');
+  f = w.form();
+  same([thumbs(f), f.shows('[data-when]')], [0, false], 'порожнє; час питає лише для відео');
+  same([f.save(), d.sent.length], [false, 0], 'нічого не дали — не пускає');
+  ok(/скріни або/.test(w.toasts[w.toasts.length - 1]), 'і каже, що дати');
+  same(paste(w, '', [shot('a'), shot('b')]), 1, 'Ctrl+V — перехопило вікно');
+  return w.wait(1).then(function () {
+    same([thumbs(f), d.b.items().length], [2, 0], 'скріни у вікні, а не на дошці під ним');
+    f.press('[data-del="0"]');
+    same(thumbs(f), 1, 'зайвий прибрано');
+    f.save();
+    return w.wait(1);
+  }).then(function () {
+    same([d.sent.length, d.sent[0].mode, d.sent[0].images.length, d.sheets().length], [1, 'sheet', 1, 2], 'пішов той, що лишився; аркуші на дошці');
+    same(paste(w, '', [shot('c')]), 1, 'вікно закрите —');
+    return w.wait(1);
+  }).then(function () { same(d.sent.length, 1, 'далі Ctrl+V знову кладе на дошку'); });
+});
+
+scenario('Скріни: великі зменшуються, не картинка — пояснено, биту не губимо мовчки', function () {
+  var d = desk(), w = d.w, made = [], real = w.screen.document.createElement, f;
+  w.screen.document.createElement = function (n) { var c = real.call(this, n); if (n === 'canvas') made.push(c); return c; };
+  readable(d, [3200, 1000]);
+  w.V.boardActions['board-sheet-open']();
+  f = w.form();
+  made.length = 0;
+  w.screen.F.pickFiles = function (done) { done([shot('a'), { name: 'v.mp4', type: 'video/mp4' }]); };
+  f.press('[data-add]');
+  return w.wait(1).then(function () {
+    same([thumbs(f), made.map(function (c) { return [c.width, c.height]; })], [1, [[1600, 500]]], 'картинку взято, найбільший бік — 1600');
+    ok(/посилання/.test(w.toasts[w.toasts.length - 1]), 'про відео сказано: ' + w.toasts[w.toasts.length - 1]);
+    readable(d, [300, 200]);
+    made.length = 0;
+    w.screen.F.pickFiles = function (done) { done([shot('s'), Object.assign(shot('x'), { bad: true })]); };
+    f.press('[data-add]');
+    return w.wait(1);
+  }).then(function () {
+    same([thumbs(f), made.map(function (c) { return c.width; })], [2, [300]], 'малу не розтягуємо, ціла з пари лишилась');
+    ok(/не вдалося/i.test(w.toasts[w.toasts.length - 1]), 'про биту сказано');
+  });
+});
+
+scenario('Виділене на дошці — уже у вікні; готовий аркуш удруге не читаємо', function () {
+  var d = desk(), w = d.w, f;
+  d.b.items().push(ink(9000, 0));                          // далі на дошці є ще щось
+  d.pick([pic(0, 0), pic(120, 0)]);
+  w.V.boardActions['board-sheet-open']();
+  f = w.form();
+  same(thumbs(f), 2, 'обидва виділені знімки');
+  f.save();
+  return w.wait(1).then(function () {
+    same([d.sent[0].images.length, d.sheets()[0].a[0]], [2, 260], 'аркуші — праворуч від виділеного');
+    w.V.boardActions['board-sheet-open']();                  // виділені щойно покладені аркуші
+    same(thumbs(w.form()), 0, 'аркуші самі себе не переписують');
+    w.V.boardBusy(true);
+    w.V.boardActions['board-sheet-open']();
+    ok(w.shown.length === 2 && /ще/.test(w.toasts[w.toasts.length - 1]), 'поки читає — друге вікно не відкриваємо й кажемо чому');
+  });
+});
+
+scenario('Забагато скрінів чи без входу — вікно лишається, нічого не пропадає', function () {
+  var d = desk(), w = d.w, f, many = [];
+  readable(d, [10, 10]);
+  for (var i = 0; i < 13; i++) many.push(shot('s' + i));
+  w.V.boardActions['board-sheet-open']();
+  f = w.form();
+  paste(w, '', many);
+  return w.wait(1).then(function () {
+    same([f.save(), d.sent.length, thumbs(f)], [false, 0, 13], '13 — не пускає');
+    ok(/12/.test(w.toasts[w.toasts.length - 1]), 'і каже, скільки можна');
+    f.press('[data-del="0"]');
+    var was = w.screen.Cloud.signedIn;
+    w.screen.Cloud.signedIn = function () { return false; };
+    same(f.save(), false, 'без входу — теж');
+    w.screen.Cloud.signedIn = was;
+    f.save();
+    return w.wait(1);
+  }).then(function () { same(d.sent[0].images.length, 12, '12 — пішли'); });
+});
+
+scenario('Відео: посилання в те саме вікно або просто на дошку', function () {
+  var d = desk(), w = d.w, f;
+  same([paste(w, 'просто текст'), w.shown.length], [0, 0], 'звичайний текст дошка не чіпає');
+  same([paste(w, LINK), w.shown.length], [1, 1], 'посилання на дошку — те саме вікно');
+  f = w.form();
+  same([f.get('link'), f.shows('[data-when]'), f.shows('[data-pics]')], [LINK, true, false], 'посилання вже вписане; питає час, а не скріни');
   same([f.get('from'), f.text('[data-said="from"]'), f.text('[data-said="to"]')], ['2:48:00', '2 год 48 хв', ''], 'час узято з посилання і сказано словами');
   f.type('to', '2:48');
   same(f.text('[data-said="to"]'), '2 хв 48 с', '«2:48» — це хвилини, і це видно');
@@ -103,16 +196,51 @@ scenario('Ролик: вставив посилання — віконце, зв
     same(d.sheets().length, 2, 'аркуші на дошці');
     d.b.setSelection([d.sheets()[0]]);
     d.b.copySelection();
-    paste(LINK);
+    paste(w, LINK);
     same([w.shown.length, d.sheets().length], [1, 3], 'скопіював на дошці — вставляється воно, а не старе посилання');
     d.B.clipboard = null;
-    paste(LINK);
+    paste(w, LINK);
     same(w.shown.length, 2, 'нічого не копіював — знову питає');
     f = w.form();
     f.type('from', '');
     f.save();
     return w.wait(1);
   }).then(function () { same(d.sent[1].video, { url: 'https://www.youtube.com/watch?v=-a-9CF4IFUk', from: 0, to: 0 }, 'порожньо — з початку, кінець знайде сам'); });
+});
+
+scenario('У вікні: посилання й скріни не змішуються — діє дане останнім', function () {
+  var d = desk(), w = d.w, f;
+  readable(d, [10, 10]);
+  w.V.boardActions['board-sheet-open']();
+  f = w.form();
+  paste(w, '', [shot('a')]);
+  return w.wait(1).then(function () {
+    same([paste(w, LINK), f.get('link'), f.shows('[data-pics]')], [1, LINK, false], 'вставив посилання будь-де у вікні — воно в полі, скріни сховано');
+    paste(w, '', [shot('b')]);
+    return w.wait(1);
+  }).then(function () {
+    same([f.get('link'), f.shows('[data-pics]'), thumbs(f), f.shows('[data-when]')], ['', true, 2, false], 'вставив скрін — знову скріни');
+    var at = f.root.querySelector('[name="link"]');
+    at.matches = function () { return true; };
+    same([paste(w, LINK, [], at), f.get('link')], [0, ''], 'курсор у полі — вставляє сам браузер, двічі не впишеться');
+    f.type('link', 'youtube приклад');
+    same([f.save(), d.sent.length], [false, 0], 'не посилання — не пускає');
+    ok(/YouTube/.test(w.toasts[w.toasts.length - 1]), 'і каже чому');
+    f.type('link', 'https://youtu.be/-a-9CF4IFUk?t=60');
+    same(f.get('from'), '1:00', 'вписав руками — час теж із посилання');
+    paste(w, '', [Object.assign(shot('x'), { bad: true })]);
+    return w.wait(1);
+  }).then(function () {
+    same(f.get('link'), 'https://youtu.be/-a-9CF4IFUk?t=60', 'бита картинка посилання не стирає');
+  });
+});
+
+scenario('Здалеку аркуш не стає велетенським', function () {
+  var d = desk();
+  d.b.scale = 0.08;                                         // уся дошка на екрані, як 29.12
+  d.pick([pic(0, 0)]);
+  d.M.fromSelection();
+  return d.w.wait(1).then(function () { var a = d.sheets()[0].a; same(a[2] - a[0], 1100, 'завширшки як звичайний знімок на дошці'); });
 });
 
 scenario('Не вийшло: сказано чому, дошка ціла', function () {
@@ -178,6 +306,8 @@ scenario('Кнопка є там, де є що оформлювати', function
   var d = desk(), bar = d.w.live('[data-sel-bar]');
   function has(items) { d.b.items().length = 0; d.pick(items); d.w.V.boardBusy(false); return bar.innerHTML.indexOf('board-sheet') >= 0; }
   same([has([ink(0, 0)]), has([pic(0, 0)]), has([{ id: 'r', t: 'r', c: '#000', w: 2, a: [0, 0, 9, 9] }])], [true, true, false], 'рукопис, знімок — так; прямокутник — ні');
+  has([pic(0, 0)]);
+  ok(/data-act="board-sheet"[^>]*>.*?Аркуш/.test(bar.innerHTML), 'і підписана словом, а не самим значком');
 });
 
 cab.run();

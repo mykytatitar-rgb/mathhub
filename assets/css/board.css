@@ -688,6 +688,8 @@
 .sel-bar__btn--tex sub { font-size: 14px; vertical-align: -3px; margin: 0 -1px; }
 @media (hover: hover) { .sel-bar__btn--tex:hover { background: #ECECFA; } }
 .sel-bar__btn.is-busy { cursor: progress; }
+/* кнопка зі словом: сам значок нічого не каже */
+.sel-bar__btn--word { width: auto; padding: 0 9px 0 7px; display: flex; align-items: center; gap: 5px; font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); }
 .sel-bar__spin {
   width: 15px; height: 15px; border-radius: 50%;
   border: 2px solid #C9C9EE; border-top-color: #3333B3;
@@ -1242,6 +1244,9 @@
   font-size: 10px; font-weight: 650;
   transition: all .14s;
 }
+/* «Аркуш»: місце для скрінів — на всю ширину вікна й зі словами */
+.sheet-add { flex: 1 1 220px; width: auto; min-height: 74px; font-size: 15px; color: var(--ink); border-color: var(--blue-300); }
+.sheet-strip img { object-fit: contain; }                /* видно весь скрін, а не його середину */
 @media (hover: hover) { .photo-add:hover { border-color: var(--blue-300); color: var(--blue-600); background: var(--blue-50); } }
 
 .photo-strip--view .photo-thumb { width: 62px; height: 62px; cursor: zoom-in; }

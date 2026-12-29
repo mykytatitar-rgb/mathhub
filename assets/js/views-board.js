@@ -4426,10 +4426,11 @@
     var e = cur.engine, slideRef = e.slide;
     Promise.all([App.need('beamer').then(function () { return window.Beamer.ready(); }), inkOf(item)])
       .then(function (r) {
-        var color = r[1], B = window.Beamer, timer = 0;
+        var color = r[1], B = window.Beamer, timer = 0, sheet = item.tx.look === 'sheet';
         C.modal({
-          title: color ? 'Поправити напис' : 'Поправити слайд',
-          sub: 'Рядок — блок: $$ формула $$, - пункт, # заголовок, решта — текст із $…$',
+          title: color ? 'Поправити напис' : sheet ? 'Поправити аркуш' : 'Поправити слайд',
+          sub: 'Рядок — блок: $$ формула $$, - пункт, # заголовок, решта — текст із $…$' +
+            (sheet ? '. На аркуші ще: [випадок] формула, ! головне в рамці, (гілки: … || …), (вісь x: 1; 2 | - + -)' : ''),
           wide: true,
           body: '<textarea class="input" data-tx-src rows="7" spellcheck="false" ' +
               'style="width:100%;font:13px/1.5 ui-monospace,Consolas,monospace">' +

@@ -3510,6 +3510,7 @@
       w = Math.abs(it.a[2] - it.a[0]); h = Math.abs(it.a[3] - it.a[1]);
       var e = imgCache[it.k];
       if (e && e.state === 'ok') {
+        ctx.imageSmoothingQuality = 'medium';            // типове «low» зменшує через піксель: зникають мінуси й риски дробів
         if (!it.q) { ctx.drawImage(e.img, x, y, w, h); if (it.m || it.sc) drawPlayBadge(ctx, x, y, w, h, it.sc ? 'scene' : it.mt); return; }
         /* Повернута на q чвертей: рамка вже рівна й помінялась сторонами,
            тож малюємо навколо її центра з розмірами «до повороту». */

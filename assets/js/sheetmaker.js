@@ -143,8 +143,11 @@
     e.setTool('select');
     e.setSelection(items);
     e.changed();
-    if (still()) e.showBounds(window.Board.unionBounds(items));
-    else U.toast('Аркуш готовий — праворуч від написаного', 'ok');
+    if (still()) {
+      var b = window.Board.unionBounds(items);
+      b.x1 -= (b.x2 - b.x1) * 0.1;                       // ліворуч лежить панель інструментів
+      e.showBounds(b);
+    } else U.toast('Аркуш готовий — праворуч від написаного', 'ok');
     e.render();
   }
 

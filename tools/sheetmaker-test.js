@@ -61,7 +61,8 @@ scenario('Виділив знімки, натиснув «Аркуш» — оф�
     same(s.map(function (it) { return it.a[0]; }), [760, 760 + 550 + 40], 'на вільному місці, один за одним');
     same([s[0].a[1], s[0].a[2] - s[0].a[0]], [0, 550], 'угорі — врівень із виділеним; ширина — трохи більша за пів екрана');
     same([d.w.V.boardBusy(), d.b.selection.length], [false, 2], 'готово, аркуші виділені');
-    ok(d.b.cam.x + d.b.cssW / 2 / d.b.scale > 760, 'і видно їх, а не те місце, де стояли');
+    var left = (760 - d.b.cam.x) * d.b.scale;
+    ok(left > 110 && left < 300, 'видно їх, і перший не під панеллю інструментів: ' + Math.round(left));
     d.b.undo();
     same(d.sheets().length, 0, 'один крок назад прибирає все');
   });
@@ -161,6 +162,16 @@ scenario('Дошку закрили чи перегорнули слайд', fun
     d.b = d.w.V.boardEngine();
     return d.w.wait(1);
   }).then(function () { same(d.sheets().length, 0, 'на дошку іншого учня чужий аркуш не лягає'); });
+});
+
+scenario('Зменшена картинка: тонкі мінуси й риски дробів не зникають', function () {
+  var d = desk(), x = d.w.screen, cv;
+  x.Image = function () { var me = this; me.naturalWidth = me.naturalHeight = 100; setTimeout(function () { me.onload(); }, 0); };
+  d.B.imageSource = function () { return Promise.resolve('https://example.test/a.png'); };
+  return d.B.preloadImages([{ items: [pic(0, 0)] }]).then(function () {
+    cv = d.B.renderToCanvas({ items: [pic(0, 0)] }, 50);
+    same(cv.getContext('2d').imageSmoothingQuality, 'medium', 'полотно зменшує згладжуючи, а не через піксель');
+  });
 });
 
 scenario('Кнопка є там, де є що оформлювати', function () {

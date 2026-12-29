@@ -67,18 +67,12 @@ scenario('Форма учня зберігає канал', function () {
   ok(/data-ch="buki"[^>]*aria-pressed="true"/.test(body), 'і показує його вибраним');
 });
 
-scenario('Сторінка «Учні»: мітка на картці й відбір за каналом', function () {
+scenario('Сторінка «Учні»: канал — лише міткою на картці', function () {
   var w = world([['Аня', 'preply'], ['Боря', 'buki'], ['Віра', ''], ['Гліб', 'preply', 0, true]]);
   var all = w.V.students({});
-  ok(/data-act="filter-ch" data-arg="preply"[^>]*>Preply <[^>]*>1</.test(all), 'кнопка «Preply 1» — без архівних');
-  ok(!/data-act="filter-ch" data-arg="word"/.test(all), 'каналу, з якого нікого, немає');
   ok(/ch-tag[^>]*#FF7AAC[^>]*>Preply</.test(all), 'на картці — мітка в кольорі каналу');
   same(all.split('ch-tag').length - 1, 2, 'без каналу — без мітки');
-  var one = w.V.students({ ch: 'buki' });
-  ok(/Боря/.test(one) && !/Аня|Віра/.test(one.split('В архіві')[0]), 'відбір лишає тих, хто з Букі');
-  ok(/data-act="filter-ch" data-arg=""[^>]*>Букі/.test(one), 'ще раз на вибраний — знову всі');
-  ok(/data-act="ch-set"[^>]*>[^<]*Без каналу <[^>]*>1</.test(all), 'кого без каналу — видно числом');
-  ok(!/data-act="ch-set"/.test(world([['Аня', 'preply']]).V.students({})), 'усі вказані — і кнопки немає');
+  same(all.slice(0, all.indexOf('stu-card')).match(/data-act="(ch-set|filter-ch)"|ch-chip/g), null, 'серед цілей каналів немає: вони у «Фінансах»');
 });
 
 scenario('Вікно «Звідки прийшли»: усі без каналу, відповідь одним дотиком', function () {

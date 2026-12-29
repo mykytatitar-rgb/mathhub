@@ -340,29 +340,13 @@
      Учні
      ============================================================ */
 
-  /* Відбір за каналом: лише ті канали, з яких хтось є. Кого без каналу —
-     числом: кнопка відкриває вікно, де його вказують одним дотиком. */
-  function channelChips(all, ch) {
-    var n = {};
-    all.forEach(function (s) { var id = S.channelOf(s.id).id; n[id] = (n[id] || 0) + 1; });
-    var chips = S.channels().filter(function (c) { return n[c.id]; }).map(function (c) {
-      return '<button class="chip ch-chip" data-act="filter-ch" data-arg="' + (c.id === ch ? '' : U.esc(c.id)) + '" ' +
-        'aria-pressed="' + (c.id === ch) + '" style="--ch:' + c.color + '">' + U.esc(c.label) +
-        ' <span>' + n[c.id] + '</span></button>';
-    });
-    if (n.none) chips.push('<button class="chip" data-act="ch-set">Без каналу <span>' + n.none + '</span></button>');
-    return chips.length ? '<div class="row row--wrap chip-row ch-filters" style="gap:10px">' + chips.join('') + '</div>' : '';
-  }
-
   V.students = function (query) {
     var q = (query.q || '').toLowerCase();
     var goal = query.goal || '';
-    var ch = query.ch || '';
 
     var all = S.students();
     var list = all.filter(function (s) {
       if (goal && s.goal !== goal) return false;
-      if (ch && s.channel !== ch) return false;
       if (q && (s.name + ' ' + s.grade + ' ' + s.goal).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
@@ -409,8 +393,8 @@
         '</div>' +
         '</button>';
     }).join('') : C.empty('users',
-        q || goal || ch ? 'Нікого не знайдено' : 'Ще немає учнів',
-        q || goal || ch ? 'Спробуйте змінити пошук або фільтр.' : 'Додайте першого учня — і вся статистика почне збиратись автоматично.',
+        q || goal ? 'Нікого не знайдено' : 'Ще немає учнів',
+        q || goal ? 'Спробуйте змінити пошук або фільтр.' : 'Додайте першого учня — і вся статистика почне збиратись автоматично.',
         '<button class="btn btn--primary" data-act="student-add">' + icon('plus', 16) + 'Додати учня</button>');
 
     var archived = S.archivedStudents();
@@ -436,7 +420,6 @@
           ' style="padding-left:40px;border-radius:999px;background:#fff">' +
         '</div>' +
         '<div class="row row--wrap chip-row" style="gap:10px">' + chips + '</div>' +
-        channelChips(all, ch) +
       '</div>' +
       '<div class="grid grid--auto">' + cards + '</div>' +
 

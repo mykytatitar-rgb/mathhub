@@ -196,26 +196,6 @@
         }).join('')
       : C.empty('calendar', 'Сьогодні уроків немає', 'Гарний день, щоб підготувати матеріали або підбити фінанси.');
 
-    /* --- Найближчі уроки --- */
-    // спершу відкинути сьогоднішні, потім обрізати: інакше при п'яти уроках сьогодні список порожній
-    var upcoming = S.upcoming().filter(function (l) { return !U.isSameDay(l.date, today); }).slice(0, 5);
-    var upHtml = upcoming.length
-      ? upcoming.map(function (l) {
-          var st = S.get('students', l.studentId);
-          return '<button class="list__item list__item--btn" data-act="lesson-open" data-arg="' + l.id + '">' +
-            '<div style="width:46px;text-align:center;flex:0 0 auto">' +
-            '<div style="font-size:17px;font-weight:800;line-height:1">' + U.toDate(l.date).getDate() + '</div>' +
-            '<div class="small muted" style="font-size:10.5px;text-transform:uppercase;font-weight:700">' +
-            U.MONTHS_GEN[U.toDate(l.date).getMonth()].slice(0, 3) + '</div></div>' +
-            C.avatar(st, 32) +
-            '<div style="flex:1;min-width:0">' +
-            '<div style="font-weight:650;font-size:14px">' + U.esc(st ? st.name : '—') + '</div>' +
-            '<div class="small muted">' + U.DAYS_FULL[U.toDate(l.date).getDay()] + ', ' + U.fmtTime(l.date) + '</div>' +
-            '</div>' + icon('chevronR', 16, 'style="color:var(--muted-2)"') + '</button>';
-        }).join('')
-      : C.empty('calendar', 'Далі порожньо', 'Створіть уроки на наступний тиждень одним натисканням.',
-          '<button class="btn btn--soft" data-act="gen-week">' + icon('sparkles', 16) + 'Створити за розкладом</button>');
-
     return C.hero({
       title: greet + ', ' + (db.tutor.name ? U.vocative(db.tutor.name) : 'колего'),
       sub: U.DAYS_FULL[today.getDay()] + ', ' + U.fmtDateLong(today),
@@ -293,15 +273,7 @@
             '<div class="list">' + todayHtml + '</div>' +
           '</div>' +
           LessonTopics.card() +
-
-          '<div class="card card--pad0">' +
-            '<div class="card-head" style="padding:22px 24px 14px;margin:0">' +
-              '<div><h2 class="card-title">Найближчі уроки</h2>' +
-              '<div class="card-sub">що заплановано далі</div></div>' +
-              '<button class="btn btn--ghost btn--sm spacer" data-act="nav" data-arg="#/schedule">Весь розклад</button>' +
-            '</div>' +
-            '<div class="list">' + upHtml + '</div>' +
-          '</div>' +
+          // «Найближчі уроки» прибрано на прохання власника: те саме — у «Розкладі»
         '</div>' +
 
         '<div class="stack">' +

@@ -597,10 +597,9 @@
      Звільнені місця постійного розкладу
      ============================================================
 
-     Постійний розклад іде в календар однією повторюваною подією: «щопонеділка
-     о 17:30». Коли урок із цього слота перетягують на інший день або
-     видаляють, повторення про це не знає — і в Google урок стояв далі на
-     старому місці, поруч із новим. Не до наступного оновлення, а назавжди.
+     Постійний розклад ставить уроки сам: «щопонеділка о 17:30». Коли урок із
+     цього слота перетягують на інший день або видаляють, розклад про це не
+     знає — і наступне заповнення поставило б його знову на старе місце.
 
      Вгадати звільнене місце з порожнечі в розкладі не можна: порожньо буває
      і там, звідки урок забрали, і там, куди застосунок уроки ще не створив.
@@ -2527,51 +2526,6 @@
       weekStart = U.addDays(weekStart, 7);
     }
     return made;
-  };
-
-  /**
-   * Уроки постійного розкладу між from і to, яких ще не створено (далі за
-   * межу заповнення), — з тими самими номерами, які вони отримають, коли
-   * їх створять (templateId). Для календаря: розклад триває й далі, ніж
-   * заповнено, а коли урок справді створиться, це буде та сама подія, а не
-   * друга. Звільнені місця, вихідні й зайняті вже уроком — пропускаються.
-   */
-  S.slotOccurrences = function (from, to) {
-    var out = [];
-    var now = new Date();
-    /* Лише за межею заповнення. До неї розклад уже заповнено уроками, і
-       кабінет — єдина правда: урок, створений руками на час слота, могли
-       перенести чи видалити, а позначки «місце звільнено» в нього немає
-       (вона лише для уроків шаблону). Без цієї межі на старому місці в
-       Google лишався фантом. */
-    var mark = db.fillUntil || (db.tutor && db.tutor.filledUntil);
-    if (mark) {
-      var after = U.addDays(U.toDate(mark), 1);
-      if (!isNaN(after.getTime()) && after > from) from = after;
-    }
-    S.students().forEach(function (st) {
-      if (!st.schedule || !st.schedule.length) return;
-      var gone = {};
-      S.freedSlots(st).forEach(function (x) { gone[x] = 1; });
-      var weekStart = U.startOfWeek(from);
-      while (weekStart <= to) {
-        /* eslint-disable no-loop-func */
-        st.schedule.forEach(function (slot) {
-          var iso = slotIso(0, slot, weekStart);
-          var d = U.toDate(iso);
-          if (isNaN(d.getTime()) || d < from || d > to || d < now) return;
-          if (gone[iso] || hasLessonAt(st.id, iso)) return;
-          var id = templateId(st.id, iso);
-          if (S.get('lessons', id)) return;               // урок цього слота є, лише перенесений
-          out.push({
-            id: id, studentId: st.id, date: iso, duration: st.duration || 60,
-            price: st.price, currency: st.currency || 'UAH', topic: '', status: 'planned', fromTemplate: 1
-          });
-        });
-        weekStart = U.addDays(weekStart, 7);
-      }
-    });
-    return out;
   };
 
   /**

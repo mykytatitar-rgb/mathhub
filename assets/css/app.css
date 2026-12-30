@@ -2359,11 +2359,10 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .mat-pick__r.is-empty span { color: var(--muted); }
 .mat-pick__empty { color: var(--amber-ink); font-weight: 650; }
 
-/* Google Календар — кроки підключення */
-.gcal-steps { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
-.gcal-steps li, .gcal-note { font-size: 15px; line-height: 1.55; }
-.gcal-note { margin: 10px 0; }
-.gcal-steps a { text-decoration: underline; }
+/* Кроки підключення */
+.setup-steps { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.setup-steps li { font-size: 15px; line-height: 1.55; }
+.setup-steps a { text-decoration: underline; }
 
 /* Завдання з Telegram — вибір для дошки */
 .tg-list { display: flex; flex-direction: column; gap: 8px; max-height: min(60vh, 560px); overflow-y: auto; }

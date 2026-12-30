@@ -116,7 +116,7 @@
   function setupHtml() {
     var bot = TgInbox.bot();
     return '<div class="tg-empty">Поки нічого. Щоб бачити, що учні надсилають вам у Telegram:</div>' +
-      '<ol class="gcal-steps">' +
+      '<ol class="setup-steps">' +
         '<li>У <b>@BotFather</b>: /mybots → @' + U.esc(bot) + ' → Bot Settings → <b>Business Mode</b> → увімкнути.</li>' +
         '<li>У Telegram (потрібен Premium): Налаштування → <b>Telegram Business</b> → <b>Чат-боти</b> → вписати @' +
           U.esc(bot) + '.</li>' +

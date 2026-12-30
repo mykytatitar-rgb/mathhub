@@ -50,8 +50,6 @@ var CODE = {
   './assets/js/components.js': 'e44668e347d02dbf',
   './assets/js/forms.js': '9e0c31b10fe253b3',
   './assets/js/rates.js': 'ff30141b207ae297',
-  './assets/js/ics.js': 'c575b2ef635e6b67',
-  './assets/js/gcal.js': '270f87db50a12948',
   './assets/js/tginbox.js': '6264272d5fe4fd8e',
   './share/engine/frac.js': 'ff79c69680d7afbc',
   './assets/js/mathfmt.js': '3b68a7b54fda5299',

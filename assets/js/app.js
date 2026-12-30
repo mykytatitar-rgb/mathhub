@@ -1077,8 +1077,7 @@
       var root = document.getElementById('tutor-form');
       var v = C.readForm(root);
       /* Поля — на місці, а не новий обʼєкт. У tutor живе й службове:
-         код календаря (без нього підписаний Google Календар мовчки
-         застигав), порядок розділів, межа заповненого розкладу. Заміна
+         порядок розділів, канали учнів, межа заповненого розкладу. Заміна
          цілим обʼєктом стирала їх — і стирання їхало на всі пристрої. */
       var t = S.db().tutor || (S.db().tutor = {});
       Object.assign(t, {
@@ -1425,82 +1424,6 @@
 
     /* Видалення теми питає підтвердження й називає її поіменно: у довіднику
        теми схожі, і «ви впевнені?» без назви тут нічого не означає. */
-    /* Календар. Вмикання створює код підписки й одразу викладає файл;
-       вимикання видаляє його зі сховища — посилання перестає працювати. */
-    'cal-on': function (_a, el) {
-      if (el) { el.disabled = true; el.textContent = 'Вмикаю…'; }
-      ICS.enable().then(function () {
-        U.toast('Календар готовий — скопіюйте посилання', 'ok');
-        App.render();
-      }).catch(function (e) {
-        if (el) { el.disabled = false; el.textContent = 'Увімкнути'; }
-        U.toast('Не вийшло: ' + (e && e.message ? e.message : e), 'err');
-      });
-    },
-
-    'cal-off': function () {
-      C.confirm('Вимкнути календар?',
-        'Посилання перестане працювати, і підписані календарі більше нічого ' +
-        'не побачать. Уроки в самій програмі лишаться недоторканими.',
-        function () {
-          ICS.disable().then(function () { U.toast('Вимкнено'); App.render(); });
-        },
-        'Вимкнути');
-    },
-
-    'cal-copy': function () {
-      var url = ICS.url();
-      if (!url) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url)
-          .then(function () { U.toast('Посилання скопійовано', 'ok'); })
-          .catch(function () { U.toast('Скопіюйте вручну з поля', 'err'); });
-      }
-    },
-
-    /* Google Календар напряму (gcal.js). Код скрипта — уже з секретом; розклад тим часом лягає на сервер. */
-    'gcal-code': function () {
-      if (!window.GCal) return;
-      if (!navigator.clipboard) { U.toast('Браузер не вміє копіювати — оновіть його', 'err'); return; }
-      navigator.clipboard.writeText(GCal.scriptCode())
-        .then(function () { U.toast('Код скопійовано — вставте його в script.google.com', 'ok'); })
-        .catch(function () { U.toast('Не вдалося скопіювати — браузер не дозволив', 'err'); });
-      GCal.enable().then(V.fillGcalAsync);
-    },
-
-    'gcal-now': function (_a, el) {
-      if (!window.GCal) return;
-      if (el) el.disabled = true;
-      GCal.push(true).then(function (done) {
-        if (done) U.toast('Google забере розклад за хвилину', 'ok');
-        else U.toast('Не вийшло: ' + (GCal.status().note || 'спершу увійдіть'), 'err');
-        App.render();
-      });
-    },
-
-    'gcal-off': function () {
-      C.confirm('Вимкнути запис у Google?',
-        'Кабінет перестане оновлювати календар «Уроки · Вектор». Події, що вже там, лишаться — ' +
-        'календар можна прибрати в самому Google.',
-        function () { GCal.disconnect().then(function () { U.toast('Вимкнено'); App.render(); }); },
-        'Вимкнути');
-    },
-
-    'cal-now': function () {
-      ICS.publish(true).then(function () { U.toast('Календар оновлено', 'ok'); App.render(); })
-        .catch(function (e) { U.toast('Не вийшло: ' + (e && e.message ? e.message : e), 'err'); });
-    },
-
-    /* Разова дія: відкрити Google з уже заповненою подією. Потрібна тоді,
-       коли урок має бути в календарі зараз, а не коли Google перечитає
-       підписку. */
-    'cal-add-one': function (lessonId) {
-      var l = S.get('lessons', lessonId);
-      var url = window.ICS ? ICS.googleUrl(l) : '';
-      if (!url) { U.toast('Не вдалося зібрати подію', 'err'); return; }
-      window.open(url, '_blank', 'noopener');
-    },
-
     'sheet-refresh': function (id) { F.refreshSheet(id); },
     'sheets-refresh-all': function () { F.refreshAllSheets(); },
 
@@ -1852,6 +1775,7 @@
      заповнював би ті самі дні вдруге. Без обміну чекати нема на що. */
   if (window.Cloud && Cloud.available() && Cloud.signedIn() && window.RecSync && RecSync.afterFirstPull) {
     RecSync.afterFirstPull(function () {
+      Cloud.dropCalendar();
       var go = function () {
         if (fillAhead() && !(window.V && V.boardMountedFor && V.boardMountedFor())) App.render();
       };
@@ -1878,9 +1802,6 @@
      трапляються не в момент синхронізації, а тихо, і виявляються за кілька
      днів — коли трьох копій «перед синхронізацією» вже давно немає. */
   try {
-    if (window.ICS && ICS.watch) ICS.watch();
-    // Google Календар напряму: перенесений урок — у календарі за кілька секунд
-    if (window.GCal && GCal.start) GCal.start();
     // завдання, переслані в Telegram, — у скриньку (кнопка «Telegram» на дошці)
     if (window.TgInbox) TgInbox.start();
     // питання, які учні лишили на дошках

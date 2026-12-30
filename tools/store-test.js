@@ -133,12 +133,12 @@ function lessonsAt(S, studentId, iso) {
 scenario('Заповнення розкладу пишеться в окреме поле й не чіпає профіль', function () {
   var t = freshStore();
   var S = t.S;
-  S.db().tutor.calToken = 'cal-123';
+  S.db().tutor.meetUrl = 'https://meet.example/1';
   S.db().tutor.nav = ['schedule', 'students'];
   var before = JSON.stringify(S.db().tutor);
   S.db().fillUntil = undefined;
   S.autoFillTemplates();
-  same(JSON.stringify(S.db().tutor), before, 'профіль (з calToken і nav) лишився як був');
+  same(JSON.stringify(S.db().tutor), before, 'профіль лишився як був');
   ok(!!S.db().fillUntil, 'межа заповнення — у db.fillUntil');
 });
 
@@ -206,37 +206,6 @@ scenario('Вихідний не чіпає уроків, що вже стоят�
   same(lessonsAt(S, y.st.id, y.iso).length, 0, 'і видалений не повернувся');
   same(S.db().lessons.length, n - 1, 'в інші дні — теж нічого нового');
   same(S.get('students', y.st.id).slotGone.join(), y.iso, 'і в записі учня вихідний нічого не дописав');
-});
-
-scenario('Вихідний далеко наперед, де розклад ще не заповнено', function () {
-  var S = freshStore().S;
-  var x = studentWithSlot(S, 45, '10:19'), day = x.iso.slice(0, 10), week = isoIn(52, '10:19');
-  S.autoFillTemplates();
-  S.toggleDayOff(day);
-  function promised() {
-    return S.slotOccurrences(new Date(isoIn(40, '00:00')), new Date(isoIn(58, '00:00')))
-      .filter(function (l) { return l.studentId === x.st.id; }).map(function (l) { return l.date; }).join();
-  }
-  same(promised(), week, 'календарю Google того дня уроку теж не обіцяємо');
-  S.toggleDayOff(day);
-  same(promised(), [x.iso, week].join(), 'зняли — обіцяємо');
-  same(lessonsAt(S, x.st.id, x.iso).length, 0, 'а самого уроку ще немає — як і в сусідні тижні');
-});
-
-scenario('Вихідний у стрічці календаря: щотижневе повторення того дня пропускає', function () {
-  var t = freshStore(), S = t.S;
-  t.ctx.Intl = { DateTimeFormat: function () { return { resolvedOptions: function () { return { timeZone: 'Europe/Kyiv' }; } }; } };
-  vm.runInContext(src('assets/js/ics.js'), t.ctx, { filename: 'ics.js' });
-  var x = studentWithSlot(S, 3, '10:19');
-  function skipped() {
-    var ev = t.ctx.ICS.build().replace(/\r\n /g, '').split('BEGIN:VEVENT').filter(function (e) { return e.indexOf('slot-' + x.st.id) > 0; })[0];
-    return (/^EXDATE.*$/m.exec(ev) || [''])[0].indexOf(x.iso.replace(/[-:]/g, '')) > 0;
-  }
-  ok(!skipped(), 'звичайний день — у повторенні');
-  S.toggleDayOff(x.iso.slice(0, 10));
-  ok(skipped(), 'вихідний — виняток');
-  S.toggleDayOff(x.iso.slice(0, 10));
-  ok(!skipped(), 'знову робочий — знову в повторенні');
 });
 
 scenario('Вихідні між датами — за порядком і з обома краями', function () {

@@ -2015,142 +2015,6 @@
      взагалі: токен дає повний доступ до бота, і йому не місце ні в коді,
      ні в браузері. Тут лише видно, чи все живе, і є чим це перевірити. */
 
-  /* ============================================================
-     Календар
-     ============================================================
-
-     Два різні способи, і плутати їх не можна.
-
-     Підписка — це весь розклад одним посиланням: Google перечитує його сам
-     і тримає календар у відповідності. Але перечитує за власним розкладом,
-     зазвичай раз на кілька годин, тож щойно створений урок там зʼявиться
-     не миттєво.
-
-     Кнопка на уроці — навпаки: відкриває Google із заповненою подією, і
-     урок опиняється в календарі за пару секунд, але руками й по одному.
-
-     Тому в картці сказано і про те, і про те: інакше людина чекала б від
-     підписки миттєвості, якої там немає. */
-
-  V.calendarCard = function () {
-    var on = window.ICS && ICS.enabled && ICS.enabled();
-    var url = on ? ICS.url() : '';
-    var n = window.ICS ? ICS.count() : 0;
-    var slots = (window.ICS && ICS.slotCount) ? ICS.slotCount() : 0;
-
-    var body;
-    if (!window.Cloud || !Cloud.available() || !Cloud.signedIn()) {
-      body = '<div class="field__hint">Спершу потрібна синхронізація: файл календаря ' +
-             'лежить на сервері, звідки його читає Google.</div>';
-    } else if (!on) {
-      body =
-        '<div class="field__hint">Один раз додаєте посилання в Google Календар — і ваші ' +
-        'уроки зʼявляються там самі. Пізніше його можна відкликати одним натисканням.</div>' +
-        '<div class="mt-2"><button class="btn btn--primary btn--sm" data-act="cal-on">' +
-        icon('calendar', 15) + 'Увімкнути</button></div>';
-    } else {
-      body =
-        '<div class="guard guard--on"><span class="guard__dot"></span>' +
-        '<span>Працює. У файлі ' + U.pl(n, 'окремий урок', 'окремі уроки', 'окремих уроків') +
-        ' — від пів року тому до року вперед' +
-        (slots
-          ? ', і ще ' + U.pl(slots, 'постійний слот', 'постійні слоти', 'постійних слотів') +
-            ', які повторюються щотижня без кінця'
-          : '') + '.</span></div>' +
-
-        '<input class="input mt-2" readonly value="' + U.esc(url) + '" ' +
-        'data-selectall style="font-size:12px">' +
-
-        '<div class="row row--wrap mt-2" style="gap:8px">' +
-          '<button class="btn btn--primary btn--sm" data-act="cal-copy">' +
-            icon('link', 15) + 'Скопіювати посилання</button>' +
-          '<button class="btn btn--ghost btn--sm" data-act="cal-now">' +
-            icon('refresh', 15) + 'Оновити зараз</button>' +
-          '<button class="btn btn--ghost btn--sm" data-act="cal-off">Вимкнути</button>' +
-        '</div>' +
-
-        '<div class="field__hint mt-2">' +
-        '<b>Куди вставити:</b> календар Google → ліворуч «Інші календарі» → «+» → ' +
-        '«Підписатися за URL‑адресою» → вставити посилання.<br>' +
-        'Google перечитує підписки сам, але за власним розкладом — зазвичай раз на ' +
-        'кілька годин. Якщо урок має бути в календарі просто зараз, натисніть ' +
-        '«У Google Календар» на самому уроці.</div>';
-    }
-
-    return '<div class="card mt-3">' +
-      '<div class="card-head"><div><h2 class="card-title">Google Календар</h2>' +
-      '<div class="card-sub">розклад уроків одним посиланням</div></div></div>' +
-      body +
-      '</div>';
-  };
-
-  /* Google Календар напряму (gcal.js). Підписка вище оновлюється, коли
-     захоче Google; тут — за хвилину після зміни: скрипт у власному акаунті
-     Google сам забирає розклад із сервера. */
-  function gcalSteps() {
-    return '<ol class="gcal-steps">' +
-        '<li><button class="btn btn--primary btn--sm" data-act="gcal-code">' + icon('link', 15) + 'Скопіювати код</button></li>' +
-        '<li>Відкрийте <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> ' +
-          'акаунтом, де ваш календар, і проєкт із кодом Вектора (немає — <b>New project</b>). Клацніть у код і натисніть ' +
-          '<b>Ctrl+A</b>, <b>Ctrl+V</b>, <b>Ctrl+S</b>.</li>' +
-        '<li>Угорі, поруч із <b>Run</b>, має стояти <b>start</b>. Натисніть <b>Run</b>.</li>' +
-        '<li>Google попросить дозволу: <b>Review permissions</b> → ваш акаунт → <b>Continue</b> або <b>Allow</b>; будуть галочки — позначте всі. Це ваш власний скрипт.</li>' +
-      '</ol>' +
-      '<p class="gcal-note">Deploy не потрібен. За хвилину тут буде «Працює».</p>';
-  }
-  function gcalSince(at) { return (U.daysBetween(new Date(), at) ? U.fmtDateLong(at) + ', ' : '') + U.fmtTime(at); }
-
-  /* Стан GCal.status() → [колір, що сказати, чи потрібні кроки в Google]. */
-  var GCAL_SAYS = {
-    off: function () { return [null, 'Уроки самі зʼявлятимуться в окремому календарі «Уроки · Вектор». Підключити — раз, хвилини дві:', true]; },
-    login: function () { return ['warn', 'Спершу увійдіть: розклад Google забирає з сервера Вектора.']; },
-    ask: function () { return [null, 'Перевіряю…']; },
-    err: function (st) { return ['off', 'Розклад не дійшов до сервера: ' + st.note + '. Спробую ще раз за хвилину.']; },
-    never: function () { return ['warn', 'Розклад готовий, лишилося вставити код у Google — раз, хвилини дві:', true]; },
-    lost: function (st) { return ['off', 'Google не забирає розклад від ' + gcalSince(st.at) + '. Вставте код ще раз:', true]; },
-    stale: function () { return ['warn', 'У Google працює старий код скрипта — замініть його:', true]; },
-    wait: function (st) { return ['warn', 'Google просить почекати, далі допише сам (' + st.note + ').']; },
-    soon: function () { return ['on', 'Працює. Остання зміна буде в Google за хвилину.']; },
-    ok: function (st) { return ['on', 'Працює. У календарі ' + U.pl(st.n, 'урок', 'уроки', 'уроків') + ', Google заходив о ' + U.fmtTime(st.at) + '.']; }
-  };
-
-  V.gcalBody = function (st) {
-    var say = GCAL_SAYS[st.kind](st), text = U.esc(say[1]);
-    return (say[0] ? '<div class="guard guard--' + say[0] + '"><span class="guard__dot"></span><span>' + text + '</span></div>'
-                   : '<p class="gcal-note">' + text + '</p>') +
-      (say[2] ? gcalSteps() : '') +
-      (st.kind === 'off' ? '' :
-        '<div class="row row--wrap mt-2" style="gap:8px">' +
-          '<button class="btn btn--ghost btn--sm" data-act="gcal-now">' + icon('refresh', 15) + 'Оновити зараз</button>' +
-          (say[2] ? '' : '<button class="btn btn--ghost btn--sm" data-act="gcal-code">' + icon('link', 15) + 'Скопіювати код ще раз</button>') +
-          '<button class="btn btn--ghost btn--sm" data-act="gcal-off">Вимкнути</button>' +
-        '</div>' +
-        '<p class="gcal-note">Змінене руками в Google кабінет повертає до свого — уроки переносьте тут.</p>');
-  };
-
-  V.gcalCard = function () {
-    if (!window.GCal) return '';
-    return '<div class="card mt-3">' +
-      '<div class="card-head"><div><h2 class="card-title">Google Календар</h2>' +
-      '<div class="card-sub">уроки в календарі «Уроки · Вектор» — за хвилину після зміни</div></div></div>' +
-      '<div data-gcal>' + V.gcalBody(GCal.status()) + '</div></div>';
-  };
-
-  /* Поки картка на екрані — питаємо сервер, чи Google уже заходив: у Google
-     натиснули Run, повернулись сюди, а тут уже «Працює». */
-  var gcalTimer = null;
-  V.fillGcalAsync = function () {
-    clearTimeout(gcalTimer);
-    if (!window.GCal || !GCal.enabled() || !document.querySelector('[data-gcal]')) return;
-    GCal.look().catch(function () { return GCal.status(); }).then(function (st) {
-      var box = document.querySelector('[data-gcal]');
-      if (!box) return;
-      var html = V.gcalBody(st);
-      if (box.said !== html) { box.said = html; box.innerHTML = html; }          // те саме — кнопку під мишею не міняємо
-      gcalTimer = setTimeout(V.fillGcalAsync, 10000);
-    });
-  };
-
   V.telegramCard = function () {
     return '<div class="card mt-3">' +
       '<div class="card-head"><div><h2 class="card-title">Нагадування в Telegram</h2>' +
@@ -2937,14 +2801,6 @@
           })() +
           V.accountCard() +
           V.telegramCard() +
-          /* Одна картка Google Календаря, а не дві поруч. Підключено напряму —
-             підписка посиланням (повільна, Google перечитує її раз на кілька
-             годин) лише згорнутим запасним способом. */
-          (window.GCal && GCal.enabled()
-            ? V.gcalCard() +
-              '<details class="tech-zone mt-2"><summary>Запасний спосіб — підписка посиланням (оновлюється повільно)</summary>' +
-                V.calendarCard() + '</details>'
-            : V.gcalCard() + V.calendarCard()) +
         '</div>' +
       '</div>');
   };
@@ -3108,7 +2964,6 @@
       V.fillVaultAsync();
       V.fillHealthAsync();
       V.fillTelegramAsync();
-      V.fillGcalAsync();
     }
     bindRefSearch();
     centerRefNav();

@@ -1,25 +1,27 @@
-/* Google Календар — одразу, а не «колись».
+/* Google Календар — за хвилину, а не «колись».
 
    Підписка на файл .ics (ics.js) лишається, але Google перечитує її за
-   власним розкладом — раз на кілька годин, а то й рідше. Перетягнутий у
-   розкладі урок у Google лишався на старому місці до вечора. Підштовхнути
-   це ззовні неможливо.
+   власним розкладом — раз на кілька годин, а то й рідше.
 
    Тому тут — запис у календар напряму. Не через Google Cloud (проєкт,
    екран згоди, ключі OAuth, токени, що спливають), а через маленький
    скрипт Google Apps Script у власному акаунті репетитора: він працює від
-   його імені й сам має доступ до його календаря. Кабінет надсилає скрипту
-   розклад, скрипт приводить до нього окремий календар «Уроки · Вектор»:
-   створює, переносить і прибирає події.
+   його імені й сам має доступ до його календаря.
 
-   Скрипт пускає лише того, хто знає секрет: випадковий код, який кабінет
-   вписує в текст скрипта, коли репетитор його копіює. Код і адреса скрипта
-   лежать у налаштуваннях репетитора — на всіх його пристроях.
+   Хто кого кличе. Кабінет кладе розклад на сервер Вектора (calendar_put),
+   а скрипт щохвилини забирає його сам (calendar_pull) і приводить до нього
+   окремий календар «Уроки · Вектор». До 30.12.2026 було навпаки: кабінет
+   стукав у скрипт за адресою, відкритою для всіх, — і тричі (22.10, 12.12,
+   29.12) Google цю адресу закривав, а календар мовчки ставав. Скрипт, який
+   ходить сам, нікому нічого не відкриває, тож і закривати нічого.
 
-   Відправляється завжди весь розклад у вікні (тиждень тому — 12 тижнів
-   уперед), а не окремі зміни: так однаково з будь-якого пристрою, і
-   пропущена зміна не губиться — наступна відправка її виправить. Скрипт
-   сам знає, що вже стоїть у календарі, і чіпає лише змінене. */
+   Розклад віддається лише тому, хто знає секрет: випадковий код, який
+   кабінет вписує в текст скрипта, коли репетитор його копіює.
+
+   Кладеться завжди весь розклад у вікні (тиждень тому — 12 тижнів
+   уперед), а не окремі зміни: пропущена зміна не губиться — наступна
+   її виправить. Скрипт сам знає, що вже стоїть у календарі, і чіпає лише
+   змінене. */
 
 (function () {
   'use strict';
@@ -30,18 +32,20 @@
   var PAST_DAYS = 7;
   var AHEAD_DAYS = 84;
   var DELAY = 2000;          // зміни йдуть пачкою (перетягування — кілька збережень)
-  var SIG = 'mathhub.gcal.sig';
-  /* Версія коду скрипта, який видає кабінет. Скрипт у Google називає свою в
-     кожній відповіді: старіша чи жодної — новий код не вставили або не
-     розгорнули новою версією, і картка каже, як його замінити. */
-  var SCRIPT_V = 3;
+  var SIG = 'mathhub.gcal.put';           // відбиток розкладу, який уже на сервері
+  var LOST = 15 * 60000;                  // скрипт ходить щохвилини; мовчить стільки — щось сталося
+  /* Версія коду скрипта, який видає кабінет. Скрипт у Google називає свою
+     щоразу, як приходить по розклад: старіша — новий код не вставили, і
+     картка каже, як його замінити. */
+  var SCRIPT_V = 4;
 
   function conf() {
     var t = (S.db() && S.db().tutor) || {};
     return t.gcal || null;
   }
 
-  G.enabled = function () { var c = conf(); return !!(c && c.url && c.secret); };
+  /* url — слід старого підключення: увімкнено було, тож розклад кладемо й далі */
+  G.enabled = function () { var c = conf(); return !!(c && c.secret && (c.on || c.url)); };
 
   function newSecret() {
     var bytes = new Uint8Array(18);
@@ -116,128 +120,98 @@
     return (h >>> 0).toString(36) + ':' + str.length;
   }
 
-  var state = { at: 0, ok: null, err: '', n: 0 };
-  G.state = function () { return state; };
+  function ready() { return !!(window.Cloud && Cloud.available() && Cloud.signedIn()); }
 
-  function call(url, body) {
-    /* text/plain — «простий» запит без попередньої перевірки CORS: Apps
-       Script на неї не відповідає. Відповідь приходить після переадресації
-       на script.googleusercontent.com, і її читати можна. */
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(body),
-      redirect: 'follow'
-    }).catch(function () {
-      /* Запит не дійшов зовсім («Failed to fetch»). Інтернет є — значить,
-         Google не пускає до скрипта без входу: у розгортанні вже не «Хто
-         має доступ: усі». Так стається, коли акаунт перейшов у Google
-         Workspace — там доступ за замовчуванням лише всередині домену. */
-      var offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-      var e = new Error(offline ? 'немає інтернету'
-        : 'Google не пускає кабінет до скрипта — у розгортанні вже не «Хто має доступ: усі»');
-      e.access = !offline;
-      throw e;
-    }).then(function (res) {
-      if (!res.ok) throw new Error('Google відповів ' + res.status);
-      return res.text();
-    }).then(function (t) {
-      var j;
-      /* Не JSON — це сторінка Google, а не наш скрипт: адреса не та, або
-         розгорнуто без доступу «усі», або доступ до календаря не дозволено. */
-      try { j = JSON.parse(t); } catch (e) { throw new Error('Скрипт відповів не тим — перевірте адресу (/exec) і що доступ розгортання — «усі»'); }
-      if (!j || !j.ok) {
-        throw new Error(j && j.error === 'secret'
-          ? 'Скрипт не впізнав секрет — скопіюйте код ще раз і перерозгорніть'
-          : 'Google: ' + ((j && j.error) || 'невідома помилка'));
-      }
-      return j;
-    });
+  function rpc(fn, body) {
+    return Cloud.request('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body || {}) })
+      .then(function (res) {
+        if (!res.ok) throw new Error('сервер відповів ' + res.status);
+        return res.status === 204 ? null : res.json();
+      });
   }
 
-  /** Перевірити адресу скрипта (кнопка «Підключити»). */
-  G.ping = function (url) {
-    return call(url, { secret: G.secret(), action: 'ping' });
-  };
+  function forget() { try { localStorage.removeItem(SIG); } catch (e) {} }
 
+  var err = '';                 // чому розклад не ліг на сервер
+  var feed;                     // що сервер знає про скрипт (calendar_state); ще не питали — undefined
   var sending = null, again = false, retry = null;
-  var backoff = 30000;          // Google просить почекати — чекаємо щоразу вдвічі довше, до 10 хв
 
-  /** Привести календар у Google до розкладу. force — навіть якщо нічого не змінилось;
-      check — для скриптів до v3: ще й перевірити, що незмінені події справді є.
-      З v3 скрипт звіряє наявність, час і назву подій за кожної відправки. */
-  G.push = function (force, check) {
-    var c = conf();
-    if (!c || !c.url || !c.secret) return Promise.resolve(null);
+  /** Покласти розклад на сервер. force — навіть якщо нічого не змінилось. true — на сервері саме він. */
+  G.push = function (force) {
+    if (!G.enabled() || !ready()) return Promise.resolve(false);
     if (sending) { again = true; return sending; }
-    var b = G.build();
-    var sig = fp(JSON.stringify(b));
-    var last = '';
+    var secret = conf().secret, plan = G.build(), sig = fp(secret + JSON.stringify(plan)), last = '';
     try { last = localStorage.getItem(SIG) || ''; } catch (e) {}
-    if (!force && sig === last) return Promise.resolve({ ok: true, same: true });
+    if (!force && sig === last) return Promise.resolve(true);
 
     if (retry) { clearTimeout(retry); retry = null; }
-    sending = call(c.url, { secret: c.secret, action: 'sync', from: b.from, to: b.to, events: b.events, check: !!check })
-      .then(function (j) {
-        // зроблено частину, бо Google попросив почекати, — це не «працює», а «чекаю»
-        var stale = !(j.v >= SCRIPT_V);
-        state = { at: Date.now(), ok: !j.note, stale: stale,
-                  err: !j.note ? '' : stale ? 'у Google працює старий код скрипта' : 'Google просить почекати (' + j.note + ')',
-                  n: b.events.length, created: j.created || 0, updated: j.updated || 0, deleted: j.deleted || 0 };
-        if (j.more) {
-          /* Скрипт зробив частину (Google обмежує, скільки подій можна
-             створити поспіль) — наступну порцію шлемо одразу, а якщо Google
-             попросив почекати, то за пів хвилини. Відбиток «уже надіслано»
-             не ставимо, поки все не ляже. */
-          var wait = j.note ? backoff : 1500;
-          if (j.note) backoff = Math.min(backoff * 2, 600000);
-          retry = setTimeout(function () { retry = null; G.push(true, check); }, wait);
-        } else {
-          backoff = 30000;
-          try { localStorage.setItem(SIG, sig); } catch (e) {}
-        }
-        return j;
-      }, function (e) {
-        state = { at: Date.now(), ok: false, err: (e && e.message) || 'немає звʼязку', n: b.events.length,
-                  access: !!(e && e.access) };
-        console.warn('Google Календар не оновився:', state.err);
-        retry = setTimeout(function () { retry = null; G.push(); }, 60000);
-        return null;
-      })
-      .then(function (r) {
-        sending = null;
-        if (again) { again = false; G.push(); }
-        return r;
-      });
+    sending = rpc('calendar_put', { p_token: secret, p_sig: sig, p_data: plan }).then(function () {
+      err = '';
+      if (feed) feed.sig = sig;
+      try { localStorage.setItem(SIG, sig); } catch (e) {}
+      return true;
+    }, function (e) {
+      err = (e && e.message) || 'немає звʼязку';
+      console.warn('Розклад для Google Календаря не ліг на сервер:', err);
+      retry = setTimeout(function () { retry = null; G.push(); }, 60000);
+      return false;
+    }).then(function (done) {
+      sending = null;
+      if (again) { again = false; return G.push(); }
+      return done;
+    });
     return sending;
   };
 
-  /* Адреса вебзастосунку. В акаунті Google Workspace вона з доменом:
-     …/a/macros/<домен>/s/…/exec — досі таку кабінет не приймав. */
-  G.validUrl = function (url) {
-    return /^https:\/\/script\.google\.com\/(a\/macros\/[^/\s]+\/|macros\/)s\/[^/\s]+\/exec$/.test(String(url || '').trim());
+  /** Спитати сервер, коли скрипт заходив і що зробив. Розкладу там немає — покласти. */
+  G.look = function () {
+    if (!G.enabled() || !ready()) return Promise.resolve(G.status());
+    return rpc('calendar_state').then(function (f) {
+      feed = f;
+      return f ? null : G.push(true);
+    }).then(G.status);
   };
 
-  G.connect = function (url) {
-    url = String(url || '').trim();
-    if (!G.validUrl(url)) {
-      return Promise.reject(new Error('Потрібна адреса вебзастосунку: https://script.google.com/…/s/…/exec'));
-    }
-    return G.ping(url).then(function () {
-      var t = S.db().tutor;
-      t.gcal = { secret: G.secret(), url: url };
+  /**
+   * Стан для картки: { kind, at — коли скрипт заходив, n — уроків у календарі, note }.
+   * off — вимкнено; login — немає входу; err — розклад не ліг на сервер; ask — ще не питали;
+   * never — скрипт ще не приходив; lost — давно не приходив; stale — старий код;
+   * wait — Google просить почекати; soon — зміна в дорозі; ok.
+   */
+  G.status = function () {
+    var kind = kindNow(), seen = (feed && feed.seen) || {};
+    return { kind: kind, at: feed && feed.seen_at ? new Date(feed.seen_at) : null, n: seen.n, note: kind === 'err' ? err : seen.note || '' };
+  };
+  function kindNow() {
+    if (!G.enabled()) return 'off';
+    if (!ready()) return 'login';
+    if (err) return 'err';
+    return feed === undefined ? 'ask' : visitKind(feed);
+  }
+  function visitKind(f) {
+    if (!f || !f.seen_at) return 'never';
+    if (new Date(f.now) - new Date(f.seen_at) > LOST) return 'lost';
+    if (!(f.seen.v >= SCRIPT_V)) return 'stale';
+    return f.seen.note ? 'wait' : f.seen.sig === f.sig ? 'ok' : 'soon';
+  }
+
+  /** Увімкнути: розклад лягає на сервер і чекає на скрипт. */
+  G.enable = function () {
+    var secret = G.secret(), t = S.db().tutor;
+    if (!t.gcal.on) {
+      t.gcal = { secret: secret, on: 1 };
       t.updatedAt = new Date().toISOString();
       S.save();
-      try { localStorage.removeItem(SIG); } catch (e) {}
-      return G.push(true, true);
-    });
+    }
+    return G.push();
   };
 
   G.disconnect = function () {
-    var t = S.db().tutor || {};
-    if (t.gcal) { delete t.gcal.url; t.updatedAt = new Date().toISOString(); S.save(); }
-    try { localStorage.removeItem(SIG); } catch (e) {}
-    state = { at: 0, ok: null, err: '', n: 0 };
+    var c = conf();
+    if (c) { delete c.on; delete c.url; S.db().tutor.updatedAt = new Date().toISOString(); S.save(); }
+    forget();
+    feed = undefined; err = '';
+    return ready() ? rpc('calendar_put', { p_data: null }).catch(function () {}) : Promise.resolve();
   };
 
   /* ---------- Стежити за розкладом ---------- */
@@ -252,10 +226,10 @@
       if (timer) clearTimeout(timer);
       timer = setTimeout(function () { timer = null; G.push(); }, DELAY);
     });
-    window.addEventListener('online', function () { if (G.enabled() && state.ok === false) G.push(); });
+    window.addEventListener('online', function () { if (err) G.push(); });
     /* Перша відправка — коли записи вже звірені з сервером: пристрій із
        давніми даними інакше повернув би в Google вчорашній розклад. */
-    function first() { if (G.enabled()) G.push(); }
+    function first() { G.push(); }
     if (window.RecSync && RecSync.afterFirstPull && window.Cloud && Cloud.available() && Cloud.signedIn()) {
       RecSync.afterFirstPull(first);
     } else {
@@ -269,33 +243,56 @@
     /* Текст скрипта для script.google.com. Секрет вписується тут. */
     return [
       "/* Вектор → Google Календар.",
-      "   Вставте цей код у новий проєкт на script.google.com повністю,",
-      "   нічого не змінюючи, і розгорніть як вебзастосунок",
-      "   (виконувати від імені: я; доступ: усі). Секрет нижче знає лише ваш кабінет. */",
+      "   1. Вставте цей код у проєкт на script.google.com замість усього, що там є, і збережіть (Ctrl+S).",
+      "   2. Угорі, поруч із «Run» («Виконати»), має стояти start. Натисніть «Run» і дайте дозвіл.",
+      "   Розгортати нічого не треба: далі скрипт сам щохвилини забирає розклад.",
+      "   Секрет нижче знає лише ваш кабінет. */",
       "",
       "var SECRET = '@@SECRET@@';",
+      "var HOME = '@@HOME@@/rest/v1/rpc/calendar_pull';",
       "var CAL_NAME = 'Уроки · Вектор';",
-      "var LIMIT = 60;            // змін за один запит: сотні подій поспіль Google не любить",
+      "var LIMIT = 60;            // змін за один захід: сотні подій поспіль Google не любить",
       "var KEEP_DAYS = 60;        // записи про давні уроки (до вікна) — забуваємо, події лишаються",
+      "var WHOLE_MS = 3600000;    // раз на годину звіряємо й незмінене: подію могли пересунути руками",
       "var VERSION = " + SCRIPT_V + ";           // кабінет звіряє: старіший код тут — підкаже замінити",
       "",
-      "function doGet() {",
-      "  return out({ ok: true, hint: 'Вектор: звʼязок із календарем працює' });",
+      "/* Натиснути один раз. Повторно — теж можна: будильник однаково лишиться один. */",
+      "function start() {",
+      "  ScriptApp.getProjectTriggers().forEach(function (t) {",
+      "    if (t.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(t);",
+      "  });",
+      "  ScriptApp.newTrigger('tick').timeBased().everyMinutes(1).create();",
+      "  cal();",
+      "  if (!tick()) throw new Error('Вектор не віддав розклад. Скопіюйте код у кабінеті ще раз і вставте сюди.');",
+      "  console.log('Готово: розклад сам зʼявлятиметься в календарі «' + CAL_NAME + '».');",
       "}",
       "",
-      "/* Будь-яка помилка — відповіддю, а не сторінкою помилки: інакше кабінет",
-      "   не відрізнив би «Google просить почекати» від неправильної адреси. */",
-      "function doPost(e) {",
+      "/* Захід: спитати, чи розклад змінився, привести до нього календар і сказати про це кабінету.",
+      "   true — сервер відповів (або попередній захід ще працює). */",
+      "function tick() {",
+      "  var lock = LockService.getScriptLock();",
+      "  if (!lock.tryLock(1000)) return true;",
       "  try {",
-      "    var req = JSON.parse(e.postData.contents);",
-      "    if (!req || req.secret !== SECRET) return out({ ok: false, error: 'secret' });",
-      "    if (req.action === 'ping') return out({ ok: true, calendar: cal().getName() });",
-      "    var lock = LockService.getScriptLock();",
-      "    lock.waitLock(60000);",
-      "    try { return out(sync(req)); } finally { lock.releaseLock(); }",
-      "  } catch (x) {",
-      "    return out({ ok: false, error: String((x && x.message) || x) });",
-      "  }",
+      "    var props = PropertiesService.getScriptProperties();",
+      "    var seen = JSON.parse(props.getProperty('seen') || '{}');",
+      "    seen.v = VERSION;",
+      "    var got = ask(seen, Date.now() - seen.at < WHOLE_MS ? seen.sig : '');",
+      "    if (!got || !got.data) return !!got;",
+      "    var r = sync(got.data);",
+      "    seen = { v: VERSION, at: Date.now(), n: got.data.events.length, sig: r.more ? '' : got.sig, note: r.note };",
+      "    props.setProperty('seen', JSON.stringify(seen));",
+      "    ask(seen, got.sig);",
+      "    return true;",
+      "  } finally { lock.releaseLock(); }",
+      "}",
+      "",
+      "/* Сервер не відповів — не біда: за хвилину спитаємо знову. */",
+      "function ask(seen, have) {",
+      "  try {",
+      "    var r = UrlFetchApp.fetch(HOME, { method: 'post', contentType: 'application/json', muteHttpExceptions: true,",
+      "      payload: JSON.stringify({ p_token: SECRET, p_have: have || '', p_seen: seen }) });",
+      "    return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : null;",
+      "  } catch (x) { return null; }",
       "}",
       "",
       "/* Окремий календар, щоб нічого свого в основному не чіпати. Якщо його",
@@ -321,9 +318,7 @@
       "   ніколи) у календарі не лишаємо. Незмінене й на місці — не чіпаємо.",
       "   Прибираємо лише те, що в межах надісланого вікна: давніша історія лишається. */",
       "function sync(req) {",
-      "  var c = cal();",
       "  var props = PropertiesService.getScriptProperties();",
-      "  var all = props.getProperties();",
       "  var from = new Date(req.from).getTime(), to = new Date(req.to).getTime();",
       "  var forget = from - KEEP_DAYS * 86400000;",
       "  var want = {};",
@@ -332,6 +327,7 @@
       "  function busy() { return created + updated + deleted >= LIMIT; }",
       "",
       "  try {",
+      "    var c = cal(), all = props.getProperties();",
       "    var live = liveEvents(c, all, from, to);",
       "    var repeats = Object.keys(live.repeats);",
       "    for (var q = 0; q < repeats.length; q++) {",
@@ -391,7 +387,7 @@
       "    note = String((x && x.message) || x);",
       "  }",
       "",
-      "  return { ok: true, created: created, updated: updated, deleted: deleted, more: more, note: note };",
+      "  return { created: created, updated: updated, deleted: deleted, more: more, note: note };",
       "}",
       "",
       "/* Події, що справді є в календарі, — одним запитом на всю відправку.",
@@ -429,13 +425,8 @@
       "function digest(w) {",
       "  var s = JSON.stringify([w.start, w.end, w.title, w.desc || '', w.location || '']);",
       "  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8));",
-      "}",
-      "",
-      "function out(o) {",
-      "  o.v = VERSION;",
-      "  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);",
       "}"
-    ].join('\n').replace('@@SECRET@@', G.secret()) + '\n';
+    ].join('\n').replace('@@SECRET@@', G.secret()).replace('@@HOME@@', Cloud.base()) + '\n';
   };
 
   window.GCal = G;

@@ -2,12 +2,11 @@
 
      node tools/gcal-test.js
 
-   Справжні utils.js, store.js і gcal.js — у vm на демо-даних. Скрипт для
-   Google, який кабінет видає репетиторові (GCal.scriptCode), виконується
-   тут же проти імітації Apps Script (CalendarApp, PropertiesService…),
-   а fetch кабінету веде просто в його doPost. Так перевіряється весь шлях:
-   підключення, перший запис, перенесення картки, скасування, повтор без
-   змін, чужий секрет. */
+   Справжні utils.js, store.js і gcal.js — у vm на демо-даних; сервер — справжні
+   функції calendar_* з server/src/rpc.js над базою в памʼяті. Скрипт для Google,
+   який кабінет видає репетиторові (GCal.scriptCode), виконується тут же проти
+   імітації Apps Script (CalendarApp, UrlFetchApp, ScriptApp…). Так перевіряється
+   весь шлях: увімкнули, вставили код, натиснули Run — і далі щохвилини. */
 
 'use strict';
 
@@ -16,12 +15,13 @@ var path = require('path');
 var vm = require('vm');
 var crypto = require('crypto');
 
+var HOME = 'https://server.test';
 var ROOT = path.join(__dirname, '..');
 function src(p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); }
 
 /* ---------- Імітація Apps Script ---------- */
 
-function appsScript() {
+function appsScript(server) {
   var cals = {}, seq = 0, props = {};
   function Cal(name) {
     var id = 'cal' + (++seq) + '@group.calendar.google.com';
@@ -102,26 +102,41 @@ function appsScript() {
         };
       }
     },
-    LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } },
-    ContentService: {
-      MimeType: { JSON: 'json' },
-      createTextOutput: function (s) { return { content: s, setMimeType: function () { return this; } }; }
+    LockService: { getScriptLock: function () { return { tryLock: function () { return !g.busy; }, releaseLock: function () {} }; } },
+    ScriptApp: {
+      getProjectTriggers: function () { return g.alarms.slice(); },
+      deleteTrigger: function (t) { g.alarms.splice(g.alarms.indexOf(t), 1); },
+      newTrigger: function (fn) {
+        return { timeBased: function () { return { everyMinutes: function (n) { return { create: function () {
+          g.alarms.push({ every: n, getHandlerFunction: function () { return fn; } });
+        } }; } }; } };
+      }
     },
+    /* Справжні функції сервера (server/src/rpc.js) — без входу, як і прийде Google. */
+    UrlFetchApp: { fetch: function (url, o) {
+      g.trips++;
+      if (g.offline) throw new Error('Address unavailable');
+      if (url !== HOME + '/rest/v1/rpc/calendar_pull' || !o.muteHttpExceptions || o.contentType !== 'application/json') throw new Error('не та адреса: ' + url);
+      var r = server.ask('calendar_pull', JSON.parse(o.payload), null);
+      return { getResponseCode: function () { return r.status; }, getContentText: function () { return r.text; } };
+    } },
     Utilities: {
       DigestAlgorithm: { MD5: 'md5' }, Charset: { UTF_8: 'utf8' },
       computeDigest: function (alg, s) { return Array.from(crypto.createHash('md5').update(s, 'utf8').digest()); },
       base64Encode: function (bytes) { return Buffer.from(bytes.map(function (b) { return b & 255; })).toString('base64'); }
     },
-    JSON: JSON, Date: Date, Object: Object, Number: Number, String: String
+    console: { log: function () {} },
+    JSON: JSON, Date: Clock, Object: Object, Number: Number, String: String
   };
-  g.cals = cals;
-  g.props = props;
+  function Clock(a) { return arguments.length ? new Date(a) : new Date(Clock.now()); }
+  Clock.now = function () { return Date.now() + g.later; };
+  g.cals = cals; g.props = props; g.alarms = []; g.trips = 0; g.later = 0;
   return g;
 }
 
 /* ---------- Кабінет ---------- */
 
-function cabinet() {
+function cabinet(server) {
   var ls = {};
   var el = function () { return { appendChild: function () {}, remove: function () {}, style: {}, setAttribute: function () {} }; };
   var ctx = {
@@ -148,6 +163,15 @@ function cabinet() {
   ctx.RecSync = { KINDS: ['students', 'lessons', 'payments', 'homeworks', 'progress', 'roadmap', 'desk', 'materials', 'notes', 'mathmap', 'stumap', 'meta'],
                   mark: function () {}, markDeleted: function () {} };
   ctx.Rates = { get: function () { return 40; }, forDate: function () { return 40; }, isHistoric: function () { return true; }, isFresh: function () { return true; } };
+  ctx.online = true; ctx.logged = true;
+  ctx.Cloud = {
+    available: function () { return true; }, signedIn: function () { return ctx.logged; }, base: function () { return HOME; },
+    request: function (at, o) {
+      if (!ctx.online) return Promise.reject(new TypeError('Failed to fetch'));
+      var r = server.ask(at.replace('/rest/v1/rpc/', ''), JSON.parse(o.body), 'me');
+      return Promise.resolve({ ok: r.status < 300, status: r.status, json: function () { return Promise.resolve(JSON.parse(r.text)); } });
+    }
+  };
   vm.createContext(ctx);
   vm.runInContext(src('assets/js/utils.js'), ctx, { filename: 'utils.js' });
   vm.runInContext(src('assets/js/store.js'), ctx, { filename: 'store.js' });
@@ -164,15 +188,41 @@ function deploy(code, g) {
   return sb;
 }
 
-function wire(ctx, script) {
-  var calls = 0;
-  ctx.fetch = function (url, opts) {
-    calls++;
-    var out = script.doPost({ postData: { contents: opts.body } });
-    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(out.content); } });
-  };
-  return function () { return calls; };
+/* ---------- Сервер ---------- */
+
+var parts;                                 // модулі сервера: завантажуються раз, перед сценаріями
+function loadServer() {
+  var at = function (f) { return import(require('url').pathToFileURL(path.join(ROOT, 'server', f)).href); };
+  return Promise.all([at('src/rpc.js'), at('src/db.js'), at('test/nodesql.js')]).then(function (m) { parts = m; });
 }
+function fresh() {
+  var q = parts[2].nodeSql(), db = new parts[1].Db(q.sql, q.tx);
+  return { db: db, puts: 0, ask: function (fn, args, who) {
+    if (fn === 'calendar_put') this.puts++;
+    try { return parts[0].rpc(db, fn, args, { caller: who, ownerId: 'me' }); }
+    catch (e) { return { status: e.status || 500, text: JSON.stringify({ message: e.message }) }; }
+  } };
+}
+
+/* Репетитор: кабінет, його Google і сервер між ними. */
+function tutor() {
+  var server = fresh(), c = cabinet(server), g = appsScript(server), t = { server: server, c: c, S: c.S, G: c.GCal, g: g };
+  t.paste = function () { t.script = deploy(c.GCal.scriptCode(), g); };          // вставив код і зберіг
+  t.minute = function (n) { for (var i = 0; i < (n || 1); i++) g.alarms.forEach(function (a) { t.script[a.getHandlerFunction()](); }); };
+  t.lesson = function (name, days, hhmm) {
+    var st = t.S.add('students', { name: name, grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+    return t.S.add('lessons', { studentId: st.id, date: isoIn(days, hhmm), status: 'planned', duration: 60 });
+  };
+  t.named = function (name) { return events(g).filter(function (e) { return e.title === name; }); };
+  t.kind = function () { return c.GCal.look().then(function (s) { return s.kind; }); };
+  /** Увімкнув, вставив код, натиснув Run — і минуло стільки хвилин, щоб ліг увесь розклад. */
+  t.connect = function () { return c.GCal.enable().then(function () { t.paste(); t.script.start(); t.minute(10); }); };
+  /** Кабінет поклав зміни, минула хвилина. */
+  t.sync = function () { return c.GCal.push().then(function () { t.minute(); }); };
+  return t;
+}
+function at(e) { return e && e.start.getTime(); }
+function ms(days, hhmm) { return new Date(isoIn(days, hhmm)).getTime(); }
 
 var fails = 0, passes = 0;
 function ok(cond, msg) { if (cond) { passes++; console.log('  ✓ ' + msg); } else { fails++; console.log('  ✗ ' + msg); } }
@@ -194,319 +244,6 @@ function events(g) {
   });
   return all;
 }
-var URL = 'https://script.google.com/macros/s/TEST123/exec';
-
-/* ============================================================ */
-
-scenario('Що їде в календар: уроки у вікні, постійний розклад далі за заповнене, без скасованих', function () {
-  var c = cabinet(), S = c.S;
-  var iso = isoIn(50, '16:20');                        // далі за межу заповнення (28 днів)
-  var st = S.add('students', { name: 'Слот', grade: '9 клас', price: 500, currency: 'UAH',
-    schedule: [{ day: weekday(iso), time: '16:20' }] });
-  var cancelled = S.add('lessons', { studentId: st.id, date: isoIn(3, '12:00'), status: 'cancelled' });
-  var b = c.GCal.build();
-  var ids = b.events.map(function (e) { return e.id; });
-  ok(ids.indexOf(cancelled.id) < 0, 'скасованого немає');
-  var tpl = b.events.filter(function (e) { return e.id.indexOf('tpl_' + st.id + '_') === 0; });
-  ok(tpl.length >= 10, 'постійний розклад — на 12 тижнів уперед (' + tpl.length + ')');
-  ok(tpl.every(function (e) { return e.title === 'Слот'; }), 'назва — імʼя учня');
-  // коли урок слота справді створиться — номер той самий: у календарі не задвоїться
-  S.fillStudentTemplate(st.id, 60);
-  var made = S.db().lessons.filter(function (l) { return l.studentId === st.id && l.fromTemplate; })
-    .map(function (l) { return l.id; });
-  ok(made.length > 0 && made.every(function (id) { return ids.indexOf(id) >= 0; }), 'створені уроки — ті самі події');
-  same(c.GCal.build().events.length, b.events.length, 'після заповнення подій стільки ж');
-});
-
-scenario('Скрипт для Google: чужий секрет не пускає, свій — створює календар', function () {
-  var c = cabinet();
-  var g = appsScript();
-  var script = deploy(c.GCal.scriptCode(), g);
-  var bad = JSON.parse(script.doPost({ postData: { contents: JSON.stringify({ secret: 'nope', action: 'ping' }) } }).content);
-  same(bad.ok, false, 'чужий секрет — відмова');
-  same(bad.error, 'secret', 'з поясненням');
-  var good = JSON.parse(script.doPost({ postData: { contents: JSON.stringify({ secret: c.GCal.secret(), action: 'ping' }) } }).content);
-  same(good.ok, true, 'свій секрет — ок');
-  same(good.calendar, 'Уроки · Вектор', 'окремий календар «Уроки · Вектор»');
-  var get = JSON.parse(script.doGet().content);
-  same(get.ok, true, 'відкриття адреси в браузері — відповідь, а не помилка');
-  ok(get.v >= 2, 'і називає версію коду — звірити, що розгорнуто, можна без жодного запису (' + get.v + ')');
-});
-
-scenario('Підключення, перший запис, перенесення картки, скасування, повтор без змін', function () {
-  var c = cabinet(), S = c.S;
-  var g = appsScript();
-  var script = deploy(c.GCal.scriptCode(), g);
-  var calls = wire(c, script);
-  var st = S.add('students', { name: 'Роман', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
-  var l = S.add('lessons', { studentId: st.id, date: isoIn(2, '18:00'), status: 'planned', duration: 60 });
-  var rounds = 0;
-  // за раз скрипт робить не більше 60 змін — решту кабінет дошле наступними запитами
-  function drain(r) {
-    if (r && r.more && rounds++ < 10) return c.GCal.push(true).then(drain);
-    return r;
-  }
-  return c.GCal.connect(URL).then(drain).then(function () {
-    ok(rounds >= 2, 'перший запис — кількома порціями (' + (rounds + 1) + ')');
-    var n = c.GCal.build().events.length;
-    same(events(g).length, n, 'усі уроки вікна — у календарі (' + n + ')');
-    ok(c.GCal.enabled(), 'увімкнено');
-    var ev = events(g).filter(function (e) { return e.title === 'Роман'; })[0];
-    ok(ev && ev.start.getTime() === new Date(isoIn(2, '18:00')).getTime(), 'урок Романа на своєму місці');
-
-    // перетягнули картку на інший день і час
-    S.update('lessons', l.id, { date: isoIn(3, '19:00') });
-    return c.GCal.push();
-  }).then(function () {
-    var ev = events(g).filter(function (e) { return e.title === 'Роман'; });
-    same(ev.length, 1, 'перенесений урок — одна подія, а не дві');
-    ok(ev[0] && ev[0].start.getTime() === new Date(isoIn(3, '19:00')).getTime(), 'і вже на новому місці');
-    var before = calls();
-    return c.GCal.push().then(function () {
-      same(calls(), before, 'нічого не змінилось — у Google нічого не шлемо');
-    });
-  }).then(function () {
-    S.update('lessons', l.id, { status: 'cancelled' });
-    return c.GCal.push();
-  }).then(function () {
-    same(events(g).filter(function (e) { return e.title === 'Роман'; }).length, 0, 'скасований урок зник із календаря');
-  });
-});
-
-scenario('Скрипт не чіпає незмінене й не прибирає історію поза вікном', function () {
-  var c = cabinet();
-  var g = appsScript();
-  var script = deploy(c.GCal.scriptCode(), g);
-  var secret = c.GCal.secret();
-  function post(body) { return JSON.parse(script.doPost({ postData: { contents: JSON.stringify(body) } }).content); }
-  var now = Date.now(), day = 86400000;
-  var from = new Date(now - 7 * day).toISOString(), to = new Date(now + 84 * day).toISOString();
-  function evAt(id, offsetDays, title) {
-    var s = new Date(now + offsetDays * day);
-    return { id: id, start: s.toISOString(), end: new Date(s.getTime() + 3600000).toISOString(), title: title, desc: '', location: '' };
-  }
-  var r1 = post({ secret: secret, action: 'sync', from: from, to: to, events: [evAt('a', 1, 'A'), evAt('b', 2, 'B')] });
-  same(r1.created, 2, 'створено дві');
-  var r2 = post({ secret: secret, action: 'sync', from: from, to: to, events: [evAt('a', 1, 'A'), evAt('b', 2, 'B')] });
-  same(r2.created + r2.updated + r2.deleted, 0, 'повтор — жодної зміни');
-  var r3 = post({ secret: secret, action: 'sync', from: from, to: to, events: [evAt('a', 1, 'A2'), evAt('b', 2, 'B')] });
-  same(r3.updated, 1, 'змінена назва — одна правка');
-  // тиждень минув: «a» тепер поза вікном (історія) — лишається
-  var later = now + 20 * day;
-  var r4 = post({ secret: secret, action: 'sync', from: new Date(later - 7 * day).toISOString(),
-                  to: new Date(later + 84 * day).toISOString(), events: [] });
-  same(r4.deleted, 0, 'давні уроки поза вікном не прибираються');
-  same(events(g).length, 2, 'обидві події на місці');
-  // давній урок (подія вже поза вікном) перенесли у вікно — та сама подія, без двійника
-  var r5 = post({ secret: secret, action: 'sync', from: new Date(later - 7 * day).toISOString(),
-                  to: new Date(later + 84 * day).toISOString(), events: [evAt('a', 25, 'A3')] });
-  same(r5.updated + '/' + r5.created, '1/0', 'давню подію пересунуто, нової не створено');
-  same(events(g).length, 2, 'подій так само дві');
-});
-
-function drainAll(c, first) {
-  var n = 0;
-  function step(r) { return (r && r.more && n++ < 15) ? c.GCal.push(true).then(step) : r; }
-  return Promise.resolve(first).then(step);
-}
-
-scenario('Календар видалили в Google — після «Оновити зараз» усе на місці знову', function () {
-  var c = cabinet();
-  var g = appsScript();
-  wire(c, deploy(c.GCal.scriptCode(), g));
-  var total = 0;
-  return drainAll(c, c.GCal.connect(URL)).then(function () {
-    total = events(g).length;
-    ok(total > 0, 'спершу події є (' + total + ')');
-    Object.keys(g.cals).forEach(function (id) { delete g.cals[id]; });     // календар прибрали в Google
-    return drainAll(c, c.GCal.push(true, true));
-  }).then(function () {
-    same(events(g).length, total, 'новий календар — з усіма подіями');
-    // одну подію видалили руками
-    var cal0 = g.cals[Object.keys(g.cals)[0]];
-    cal0.events[Object.keys(cal0.events)[0]].deleteEvent();
-    // наявність подій скрипт бере одним запитом на всю відправку — тож звіряє щоразу
-    return drainAll(c, c.GCal.push(true));
-  }).then(function () {
-    same(events(g).length, total, 'і звичайна відправка повертає видалену руками');
-  });
-});
-
-scenario('Збій запису про подію не плодить копій', function () {
-  var c = cabinet(), S = c.S;
-  var g = appsScript();
-  var script = deploy(c.GCal.scriptCode(), g);
-  wire(c, script);
-  var props = g.PropertiesService.getScriptProperties();
-  var real = g.PropertiesService.getScriptProperties;
-  var failOnce = true;
-  g.PropertiesService.getScriptProperties = function () {
-    var p = real();
-    var set = p.setProperty;
-    p.setProperty = function (k, v) {
-      if (failOnce && k.indexOf('e:') === 0) { failOnce = false; throw new Error('Service invoked too many times'); }
-      return set(k, v);
-    };
-    return p;
-  };
-  return drainAll(c, c.GCal.connect(URL)).then(function () {
-    var titles = events(g).map(function (e) { return e.title + '@' + e.start.getTime(); });
-    var dup = titles.filter(function (t, i) { return titles.indexOf(t) !== i; });
-    same(dup.length, 0, 'жодної події двічі');
-    same(events(g).length, c.GCal.build().events.length, 'і всі на місці');
-    void props;
-  });
-});
-
-scenario('Урок, створений руками на час слота й перенесений, не лишає фантома на старому місці', function () {
-  var c = cabinet(), S = c.S;
-  var iso = isoIn(3, '16:40');
-  var st = S.add('students', { name: 'Ручний', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
-  var l = S.add('lessons', { studentId: st.id, date: iso, status: 'planned' });     // без fromTemplate
-  S.update('students', st.id, { schedule: [{ day: weekday(iso), time: '16:40' }] });
-  S.db().fillUntil = undefined;
-  S.autoFillTemplates();                                                            // межа заповнення
-  S.update('lessons', l.id, { date: isoIn(4, '17:00') });                           // перетягнули
-  var at = c.GCal.build().events.filter(function (e) { return e.start === new Date(iso).toISOString(); });
-  same(at.length, 0, 'на старому місці в календарі нічого');
-});
-
-scenario('Заплановане архівного учня в календар не йде', function () {
-  var c = cabinet(), S = c.S;
-  var st = S.add('students', { name: 'Архівний', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
-  var l = S.add('lessons', { studentId: st.id, date: isoIn(5, '10:00'), status: 'planned', topic: 'Тема' });
-  S.update('students', st.id, { archived: true });
-  ok(c.GCal.build().events.every(function (e) { return e.id !== l.id; }), 'урок архівного — не в календарі');
-});
-
-scenario('Помилка Google — зрозумілим текстом, а не «перевірте адресу»', function () {
-  var c = cabinet();
-  var g = appsScript();
-  g.LockService = { getScriptLock: function () { return { waitLock: function () { throw new Error('Lock timeout'); }, releaseLock: function () {} }; } };
-  wire(c, deploy(c.GCal.scriptCode(), g));
-  return c.GCal.ping(URL).then(function () {
-    var t = c.S.db().tutor; t.gcal = { secret: c.GCal.secret(), url: URL };
-    return c.GCal.push(true);
-  }).then(function (r) {
-    same(r, null, 'відправка не вдалась');
-    ok(/Google: .*Lock timeout/.test(c.GCal.state().err), 'причина — як є: ' + c.GCal.state().err);
-  });
-});
-
-scenario('Адреса скрипта з Google Workspace (…/a/macros/<домен>/…) — приймається', function () {
-  var c = cabinet();
-  ok(c.GCal.validUrl('https://script.google.com/macros/s/AKfy123/exec'), 'звичайна адреса');
-  ok(c.GCal.validUrl('https://script.google.com/a/macros/tituha.com/s/AKfy123/exec'), 'адреса Workspace з доменом');
-  ok(!c.GCal.validUrl('https://script.google.com/macros/s/AKfy123/dev'), '/dev — ні (лише розгорнута /exec)');
-  ok(!c.GCal.validUrl('https://evil.example/macros/s/AKfy123/exec'), 'чужий сайт — ні');
-});
-
-scenario('Запит не дійшов («Failed to fetch») — пояснення й кроки, а не загадка', function () {
-  var c = cabinet();
-  c.fetch = function () { return Promise.reject(new TypeError('Failed to fetch')); };
-  var t = c.S.db().tutor; t.gcal = { secret: c.GCal.secret(), url: URL };
-  return c.GCal.push(true).then(function (r) {
-    same(r, null, 'відправка не вдалась');
-    ok(/не пускає кабінет до скрипта/.test(c.GCal.state().err), 'причина зрозуміла: ' + c.GCal.state().err);
-    same(c.GCal.state().access, true, 'картка покаже кроки виправлення доступу');
-  });
-});
-
-/* 16.12.2026, щойно Google знову пустив кабінет до скрипта: «Google просить
-   почекати (The calendar event does not exist or it has already been
-   deleted.)» — і так щоразу. Події прибрали руками в Google, а скрипт за
-   старим записом брався їх правити, падав на першій же й не доходив до решти. */
-scenario('Подію видалили руками в Google — скасування й перенесення уроку не застрягають', function () {
-  var c = cabinet(), S = c.S;
-  var g = appsScript();
-  wire(c, deploy(c.GCal.scriptCode(), g));
-  var st = S.add('students', { name: 'Зник', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
-  var a = S.add('lessons', { studentId: st.id, date: isoIn(2, '18:00'), status: 'planned', duration: 60 });
-  var b = S.add('lessons', { studentId: st.id, date: isoIn(4, '18:00'), status: 'planned', duration: 60 });
-  function mine() { return events(g).filter(function (e) { return e.title === 'Зник'; }); }
-  return drainAll(c, c.GCal.connect(URL)).then(function () {
-    same(mine().length, 2, 'спершу обидва уроки в календарі');
-    mine().forEach(function (e) { e.deleteEvent(); });           // прибрали руками в Google
-    S.update('lessons', a.id, { status: 'cancelled' });          // один скасували
-    S.update('lessons', b.id, { date: isoIn(5, '19:00') });      // другий перенесли
-    return drainAll(c, c.GCal.push());
-  }).then(function (r) {
-    same(r && r.note, '', 'Google нічого не «просить почекати»');
-    var left = mine();
-    same(left.length, 1, 'у календарі — лише перенесений');
-    ok(!!left[0] && left[0].start.getTime() === new Date(isoIn(5, '19:00')).getTime(), 'і він на новому місці');
-    return c.GCal.push();
-  }).then(function (r) {
-    same(r && r.same, true, 'відправка дійшла до кінця — слати більше нічого');
-  });
-});
-
-/* 17.12.2026: «Вікрама» 2 січня в Google пересунули руками на 20:00, а в
-   кабінеті урок стояв о 12:00. Скрипт звіряв лише, чи подія є, — і
-   розбіжність жила непомітно. Кабінет — правда: Google його лише дзеркалить. */
-scenario('Подію пересунули й перейменували руками в Google — наступна ж відправка повертає як у кабінеті', function () {
-  var c = cabinet(), S = c.S;
-  var g = appsScript();
-  wire(c, deploy(c.GCal.scriptCode(), g));
-  var st = S.add('students', { name: 'Рух', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
-  S.add('lessons', { studentId: st.id, date: isoIn(3, '20:00'), status: 'planned', duration: 60 });
-  var other = S.add('lessons', { studentId: st.id, date: isoIn(5, '18:00'), status: 'planned', duration: 60 });
-  function at(hhmm) {
-    return events(g).filter(function (e) { return e.start.getTime() === new Date(isoIn(3, hhmm)).getTime(); });
-  }
-  return drainAll(c, c.GCal.connect(URL)).then(function () {
-    var ev = at('20:00')[0];
-    ok(!!ev, 'спершу урок у календарі о 20:00');
-    var s = new Date(isoIn(3, '12:00'));
-    ev.setTime(s, new Date(s.getTime() + 3600000));       // у Google перетягнули на 12:00
-    ev.setTitle('Рух (перенесено)');                      // і перейменували
-    S.update('lessons', other.id, { date: isoIn(6, '18:00') });   // у кабінеті змінили інший урок
-    return drainAll(c, c.GCal.push());
-  }).then(function () {
-    var back = at('20:00');
-    same(back.length, 1, 'урок знову о 20:00, як у кабінеті');
-    same(back[0] && back[0].title, 'Рух', 'і з назвою з кабінету');
-    same(at('12:00').length, 0, 'на 12:00 нічого не лишилось');
-    back[0].setTitle('Рух — інше');                      // лише назву
-    return drainAll(c, c.GCal.push(true));
-  }).then(function () {
-    var ev = at('20:00')[0];
-    same(ev.title, 'Рух', 'перейменоване руками — назва знову з кабінету');
-    ev.setTime(ev.start, new Date(ev.end.getTime() + 30 * 60000));   // лише подовжили
-    return drainAll(c, c.GCal.push(true));
-  }).then(function () {
-    var ev = at('20:00')[0];
-    same(ev.end.getTime() - ev.start.getTime(), 3600000, 'подовжене руками — знову година, як у кабінеті');
-  });
-});
-
-/* 17.12.2026: дві «Софії» щочетверга — події в «Уроки · Вектор», зроблені
-   в Google щотижневими. Запис скрипта вказував на такий повтор, і скрипт
-   вважав урок поставленим, а повтор множив його на всі тижні. */
-scenario('Урок у Google зробили щотижневим — повтор зникає, уроки стоять окремими подіями', function () {
-  var c = cabinet(), S = c.S;
-  var g = appsScript();
-  wire(c, deploy(c.GCal.scriptCode(), g));
-  var st = S.add('students', { name: 'Повтор', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
-  S.add('lessons', { studentId: st.id, date: isoIn(2, '16:00'), status: 'planned', duration: 60 });
-  S.add('lessons', { studentId: st.id, date: isoIn(9, '16:00'), status: 'planned', duration: 60 });
-  function mine() { return events(g).filter(function (e) { return e.title === 'Повтор'; }); }
-  function on(days) {
-    return mine().filter(function (e) { return e.start.getTime() === new Date(isoIn(days, '16:00')).getTime(); }).length;
-  }
-  return drainAll(c, c.GCal.connect(URL)).then(function () {
-    same(mine().length, 2, 'спершу два уроки');
-    var cal0 = g.cals[Object.keys(g.cals)[0]];
-    cal0.makeWeekly(mine()[0], 4);                       // «Repeat weekly» руками в Google
-    ok(mine().length > 2, 'у Google тепер повтор поверх уроків (' + mine().length + ' подій)');
-    return drainAll(c, c.GCal.push(true, true));
-  }).then(function () {
-    same(mine().filter(function (e) { return e.recurring; }).length, 0, 'повтору більше немає');
-    same(mine().length, 2, 'лишились два уроки');
-    same(on(2) + '/' + on(9), '1/1', 'кожен — однією подією на своєму місці');
-  });
-});
-
 /* Годинник під контролем тесту: «хвилина» кабінету минає миттєво. */
 function fakeClock(ctx) {
   var now = 0, seq = 0, timers = [];
@@ -530,71 +267,299 @@ function fakeClock(ctx) {
   };
 }
 
-/* 16.12.2026 у Chrome репетитора відбитка «надіслано» не було, а сам скрипт
-   відповідав 403 «Потрібен доступ»: розгортання вже не «усі» (акаунт у
-   Google Workspace). У браузері 403 без CORS — це «Failed to fetch». */
-scenario('Google не пускає до скрипта — відбитка немає; доступ повернули — кабінет сам дописує все', function () {
-  var c = cabinet();
-  var g = appsScript();
-  wire(c, deploy(c.GCal.scriptCode(), g));
-  var t = c.S.db().tutor; t.gcal = { secret: c.GCal.secret(), url: URL };
-  var clock = fakeClock(c);
-  var denied = true, tries = 0, open = c.fetch;
-  c.fetch = function (url, opts) {
-    tries++;
-    return denied ? Promise.reject(new TypeError('Failed to fetch')) : open(url, opts);
-  };
-  c.GCal.start();
-  return clock.run(3000).then(function () {
-    same(tries, 1, 'перша спроба — одразу після старту');
-    same(c.localStorage.getItem('mathhub.gcal.sig'), null, 'відбитка «надіслано» немає');
-    same(c.GCal.state().access, true, 'картка показує кроки виправлення доступу');
-    same(events(g).length, 0, 'у календар нічого не дійшло');
-    return clock.run(60000);
+scenario('Що їде в календар: уроки у вікні, постійний розклад далі за заповнене, без скасованих', function () {
+  var c = cabinet(fresh()), S = c.S;
+  var iso = isoIn(50, '16:20');                        // далі за межу заповнення (28 днів)
+  var st = S.add('students', { name: 'Слот', grade: '9 клас', price: 500, currency: 'UAH',
+    schedule: [{ day: weekday(iso), time: '16:20' }] });
+  var cancelled = S.add('lessons', { studentId: st.id, date: isoIn(3, '12:00'), status: 'cancelled' });
+  var b = c.GCal.build();
+  var ids = b.events.map(function (e) { return e.id; });
+  ok(ids.indexOf(cancelled.id) < 0, 'скасованого немає');
+  var tpl = b.events.filter(function (e) { return e.id.indexOf('tpl_' + st.id + '_') === 0; });
+  ok(tpl.length >= 10, 'постійний розклад — на 12 тижнів уперед (' + tpl.length + ')');
+  ok(tpl.every(function (e) { return e.title === 'Слот'; }), 'назва — імʼя учня');
+  // коли урок слота справді створиться — номер той самий: у календарі не задвоїться
+  S.fillStudentTemplate(st.id, 60);
+  var made = S.db().lessons.filter(function (l) { return l.studentId === st.id && l.fromTemplate; })
+    .map(function (l) { return l.id; });
+  ok(made.length > 0 && made.every(function (id) { return ids.indexOf(id) >= 0; }), 'створені уроки — ті самі події');
+  same(c.GCal.build().events.length, b.events.length, 'після заповнення подій стільки ж');
+});
+
+scenario('Урок, створений руками на час слота й перенесений, не лишає фантома на старому місці', function () {
+  var c = cabinet(fresh()), S = c.S;
+  var iso = isoIn(3, '16:40');
+  var st = S.add('students', { name: 'Ручний', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  var l = S.add('lessons', { studentId: st.id, date: iso, status: 'planned' });     // без fromTemplate
+  S.update('students', st.id, { schedule: [{ day: weekday(iso), time: '16:40' }] });
+  S.db().fillUntil = undefined;
+  S.autoFillTemplates();                                                            // межа заповнення
+  S.update('lessons', l.id, { date: isoIn(4, '17:00') });                           // перетягнули
+  var at = c.GCal.build().events.filter(function (e) { return e.start === new Date(iso).toISOString(); });
+  same(at.length, 0, 'на старому місці в календарі нічого');
+});
+
+scenario('Заплановане архівного учня в календар не йде', function () {
+  var c = cabinet(fresh()), S = c.S;
+  var st = S.add('students', { name: 'Архівний', grade: '9 клас', price: 500, currency: 'UAH', schedule: [] });
+  var l = S.add('lessons', { studentId: st.id, date: isoIn(5, '10:00'), status: 'planned', topic: 'Тема' });
+  S.update('students', st.id, { archived: true });
+  ok(c.GCal.build().events.every(function (e) { return e.id !== l.id; }), 'урок архівного — не в календарі');
+});
+
+/* 30.12.2026: «знову не працює гугл календар, лагодь». Утретє Google закрив адресу скрипта
+   («Хто має доступ: усі» злітає), а кабінет стукав саме туди. Тепер скрипт приходить сам. */
+scenario('Увімкнув, вставив код, натиснув Run — уроки в календарі; розгортати нічого не треба', function () {
+  var t = tutor(), l = t.lesson('Роман', 2, '18:00');
+  same(t.G.status().kind, 'off', 'спершу вимкнено');
+  return t.G.enable().then(t.kind).then(function (k) {
+    same(k, 'never', 'увімкнули — чекаємо на скрипт');
+    t.paste(); ok(!t.script.doPost && !t.script.doGet, 'адреси для сторонніх у скрипта немає');
+    same(/^function (\w+)/m.exec(t.G.scriptCode())[1], 'start', 'у списку функцій Google перша — start');
+    t.script.start();
+    same(t.g.alarms.map(function (a) { return a.getHandlerFunction() + a.every; }).join(), 'tick1', 'далі — сам, щохвилини');
+    same(events(t.g).length, 60, 'перший захід — порція: сотні подій поспіль Google не любить');
+    return t.kind();
+  }).then(function (k) {
+    same(k, 'soon', 'картка: решта в дорозі');
+    t.minute(10);
+    var n = t.G.build().events.length;
+    same(events(t.g).length, n, 'усі уроки вікна — у календарі (' + n + ')');
+    same(at(t.named('Роман')[0]), ms(2, '18:00'), 'урок Романа на своєму місці');
+    same(Object.keys(t.g.cals).map(function (id) { return t.g.cals[id].getName(); }).join(), 'Уроки · Вектор', 'окремий календар');
+    return t.kind();
+  }).then(function (k) {
+    same([k, t.G.status().n].join(), 'ok,' + t.G.build().events.length, 'картка: працює, стільки ж уроків');
+    t.script.start(); same(t.g.alarms.length, 1, 'Run удруге — будильник однаково один');
+    t.S.update('lessons', l.id, { date: isoIn(3, '19:00') });        // перетягнули картку
+    return t.G.push();
   }).then(function () {
-    same(tries, 2, 'далі — спроба щохвилини');
-    denied = false;                                   // у Google повернули доступ «усі»
-    return clock.run(60000 + 10 * 1500);
-  }).then(function () {
-    ok(!!c.localStorage.getItem('mathhub.gcal.sig'), 'відбиток зʼявився — розклад ліг повністю');
-    same(c.GCal.state().ok, true, 'картка: працює');
-    same(events(g).length, c.GCal.build().events.length, 'усі уроки вікна — у календарі');
+    same(t.G.status().kind, 'soon', 'перенесли — зміна в дорозі, картка знає це й без запиту');
+    t.minute();
+    same(t.named('Роман').map(at).join(), String(ms(3, '19:00')), 'за хвилину — одна подія на новому місці');
+    t.S.update('lessons', l.id, { status: 'cancelled' });
+    return t.sync().then(t.kind);
+  }).then(function (k) {
+    same([k, t.named('Роман').length].join(), 'ok,0', 'скасований зник');
   });
 });
 
-/* 16.12.2026, 20:27: виправлений код дали, а кабінет і далі показував
-   «Google просить почекати (The calendar event does not exist…)». Чи новий
-   код справді вставили й розгорнули новою версією, звідси видно не було. */
-scenario('У Google — старий код скрипта: кабінет так і каже; замінили — усе лягає', function () {
-  var c = cabinet();
-  var g = appsScript();
-  var t = c.S.db().tutor; t.gcal = { secret: c.GCal.secret(), url: URL };
-  fakeClock(c);
-  // дослівно відповідь старого скрипта: без версії, і щоразу та сама відмова
-  c.fetch = function () {
-    return Promise.resolve({ ok: true, status: 200, text: function () {
-      return Promise.resolve(JSON.stringify({ ok: true, created: 0, updated: 0, deleted: 0, more: true,
-        note: 'The calendar event does not exist or it has already been deleted.' }));
-    } });
-  };
-  return c.GCal.push(true, true).then(function () {
-    var st = c.GCal.state();
-    same(st.ok, false, 'не оновився');
-    ok(/старий код скрипта/.test(st.err), 'причина — старий код у Google, а не «почекати»: ' + st.err);
-    same(st.stale, true, 'картка покаже кроки заміни коду');
-    vm.runInContext(src('assets/js/views-main.js'), c, { filename: 'views-main.js' });
-    var card = c.V.gcalCard();
-    ok(/старий код скрипта — замініть/.test(card) && /New version/.test(card), 'картка в налаштуваннях: що сталось і кроки заміни');
-    wire(c, deploy(c.GCal.scriptCode(), g));          // вставили код із кабінету, розгорнули нову версію
-    return drainAll(c, c.GCal.push(true, true));
+scenario('Змінили, поки попередній розклад ще їхав, — на сервер ліг останній', function () {
+  var t = tutor(), l = t.lesson('Швидкий', 2, '18:00');
+  return t.connect().then(function () {
+    t.S.update('lessons', l.id, { date: isoIn(3, '10:00') }); t.G.push();
+    t.S.update('lessons', l.id, { date: isoIn(4, '11:00') });
+    return t.sync();
+  }).then(function () { same(t.named('Швидкий').map(at).join(), String(ms(4, '11:00')), 'у Google — остання зміна'); });
+});
+
+scenario('Нічого не змінилось — розклад двічі не возимо', function () {
+  var t = tutor();
+  return t.connect().then(function () {
+    var puts = t.server.puts;
+    return t.G.push().then(function (r) {
+      same([r, t.server.puts - puts].join(), 'true,0', 'кабінет не кладе те саме');
+      var trips = t.g.trips, listed = 0, cal0 = t.g.cals[Object.keys(t.g.cals)[0]], real = cal0.getEvents;
+      cal0.getEvents = function (a, b) { listed++; return real(a, b); };
+      t.minute(5); same([t.g.trips - trips, listed].join(), '5,0', 'скрипт лише питає, календаря не чіпає');
+      return t.G.push(true).then(function () { same(t.server.puts - puts, 1, '«Оновити зараз» — кладе'); });
+    });
+  });
+});
+
+scenario('Старе підключення (з адресою скрипта): розклад уже чекає на сервері, лишилось замінити код', function () {
+  var t = tutor(), secret = t.G.secret();
+  t.S.db().tutor.gcal = { secret: secret, url: 'https://script.google.com/macros/s/OLD/exec' };
+  t.c.fetch = function () { throw new Error('за старою адресою більше не ходимо'); };
+  same(t.G.enabled(), true, 'лишається ввімкненим');
+  return t.G.push().then(t.kind).then(function (k) {
+    same(k, 'never', 'картка просить вставити код');
+    return t.connect();
+  }).then(t.kind).then(function (k) {
+    same(k, 'ok', 'працює');
+    same(JSON.stringify(t.S.db().tutor.gcal), JSON.stringify({ secret: secret, on: 1 }), 'секрет той самий, стара адреса зникла');
+  });
+});
+
+scenario('Події, що вже стояли від старого скрипта, не двояться', function () {
+  var t = tutor();
+  return t.connect().then(function () {
+    var n = events(t.g).length;
+    delete t.g.props.seen;                                    // той самий проєкт у Google, новий код: записи про події є, а «seen» ще ні
+    t.paste(); t.script.start(); t.minute(5);
+    same(events(t.g).length, n, 'стільки ж подій');
+  });
+});
+
+scenario('Скрипт зник, мовчить чи старий — картка каже, що саме', function () {
+  var t = tutor();
+  function aged(min) { t.server.db.run('update calendar_feed set seen_at = ?', new Date(Date.now() - min * 60000).toISOString()); }
+  return t.connect().then(function () { aged(10); return t.kind(); }).then(function (k) {
+    same(k, 'ok', 'десять хвилин тиші — ще не біда');
+    aged(16); return t.kind();
+  }).then(function (k) {
+    same(k, 'lost', 'шістнадцять — уже так');
+    ok(t.G.status().at instanceof t.c.Date, 'і видно, відколи');
+    t.minute(); return t.kind();
+  }).then(function (k) {
+    same(k, 'ok', 'прийшов — знову працює');
+    var seen = JSON.parse(t.g.props.seen); seen.v = 3; t.server.ask('calendar_pull', { p_token: t.G.secret(), p_have: seen.sig, p_seen: seen }, null);
+    return t.kind();
+  }).then(function (k) { same(k, 'stale', 'старий код'); });
+});
+
+scenario('Сервера немає — кабінет спробує ще, скрипт спитає за хвилину', function () {
+  var t = tutor(), clock = fakeClock(t.c);
+  return t.connect().then(function () {
+    t.lesson('Вітер', 2, '18:00');
+    t.c.online = false; t.g.offline = true;
+    return t.G.push().then(function (r) {
+      same([r, t.G.status().kind].join(), 'false,err', 'кабінет каже, що не дійшло: ' + t.G.status().note);
+      t.minute(2); same(t.named('Вітер').length, 0, 'скрипт не падає');
+      t.c.online = true; t.g.offline = false;
+      return clock.run(60000);
+    }).then(function () {
+      t.minute(); same(t.named('Вітер').length, 1, 'звʼязок повернувся — урок у календарі сам');
+      return t.kind();
+    }).then(function (k) {
+      same(k, 'ok', 'і картка знову спокійна');
+    });
+  });
+});
+
+scenario('Старт кабінету й кожне збереження — розклад їде сам; без входу — нікуди', function () {
+  var t = tutor(), clock = fakeClock(t.c);
+  t.c.logged = false; t.G.secret(); t.S.db().tutor.gcal.on = 1;
+  t.G.start();
+  return clock.run(5000).then(function () {
+    same([t.server.puts, t.G.status().kind].join(), '0,login', 'незалогінена копія кабінету чужого календаря не чіпає');
+    t.c.logged = true; t.lesson('Збережений', 3, '12:00');
+    return clock.run(1000);
   }).then(function () {
-    var st = c.GCal.state();
-    same(st.ok, true, 'працює');
-    same(st.stale, false, 'кроків заміни коду більше немає');
-    var card = c.V.gcalCard();
-    ok(/Працює/.test(card) && !/старий код/.test(card), 'картка: «Працює», без кроків заміни');
-    ok(!!c.localStorage.getItem('mathhub.gcal.sig'), 'відбиток зʼявився — розклад ліг повністю');
-    same(events(g).length, c.GCal.build().events.length, 'усі уроки вікна — у календарі');
+    same(t.server.puts, 0, 'зміни йдуть пачкою');
+    return clock.run(2000);
+  }).then(function () { same(t.server.puts, 1, 'дві секунди тиші — розклад на сервері'); });
+});
+
+scenario('На сервері розкладу немає (базу відновили) — картка кладе його знову', function () {
+  var t = tutor();
+  return t.connect().then(function () {
+    t.server.db.run('delete from calendar_feed');
+    return t.kind();
+  }).then(function () { t.minute(); return t.kind(); }).then(function (k) { same(k, 'ok', 'і скрипт знову забирає'); });
+});
+
+scenario('Вимкнули — код більше нічого не дістане, а Run каже, що робити', function () {
+  var t = tutor();
+  return t.connect().then(function () { return t.G.disconnect(); }).then(function () {
+    same([t.G.enabled(), t.G.status().kind].join(), 'false,off', 'вимкнено');
+    var n = events(t.g).length; t.minute(); same(events(t.g).length, n, 'події лишились');
+    var said = ''; try { t.script.start(); } catch (e) { said = e.message; }
+    ok(/Скопіюйте код у кабінеті ще раз/.test(said), 'Run: ' + said);
+    return t.connect();
+  }).then(t.kind).then(function (k) { same(k, 'ok', 'увімкнули знову'); });
+});
+
+scenario('Історія поза вікном лишається, а давній урок, перенесений у вікно, — та сама подія', function () {
+  var t = tutor(), day = 86400000, now = Date.now();
+  t.paste();
+  function plan(shift, list) {
+    var from = now + (shift - 7) * day;
+    return t.script.sync({ from: new Date(from).toISOString(), to: new Date(from + 91 * day).toISOString(), events: list.map(function (x) {
+      var s = now + x[1] * day; return { id: x[0], start: new Date(s).toISOString(), end: new Date(s + 3600000).toISOString(), title: x[2], desc: '', location: '' };
+    }) });
+  }
+  function did(r) { return [r.created, r.updated, r.deleted].join('/'); }
+  same(did(plan(0, [['a', 1, 'A'], ['b', 2, 'B']])), '2/0/0', 'дві нові');
+  same(did(plan(0, [['a', 1, 'A'], ['b', 2, 'B']])), '0/0/0', 'повтор — жодної зміни');
+  same(did(plan(0, [['a', 1, 'A2'], ['b', 2, 'B']])), '0/1/0', 'назва — одна правка');
+  same(did(plan(20, [])), '0/0/0', 'за двадцять днів обидві — вже історія, не прибираємо');
+  same(did(plan(20, [['a', 25, 'A3']])) + ' ' + events(t.g).length, '0/1/0 2', 'давню подію пересунуто, нової не створено');
+});
+
+scenario('Календар чи подію прибрали руками в Google — за годину все на місці знову', function () {
+  var t = tutor(), total;
+  return t.connect().then(function () {
+    total = events(t.g).length;
+    Object.keys(t.g.cals).forEach(function (id) { delete t.g.cals[id]; });
+    t.minute(); same(events(t.g).length, 0, 'щохвилини календаря не перечитуємо');
+    t.g.later = 3700000; t.minute(10); same(events(t.g).length, total, 'за годину — новий календар з усіма');
+    events(t.g)[0].deleteEvent(); t.g.later *= 2; t.minute(); same(events(t.g).length, total, 'і одну видалену — теж');
+  });
+});
+
+scenario('Збій запису про подію не плодить копій, а картка каже, що завадило', function () {
+  var t = tutor(), real = t.g.PropertiesService.getScriptProperties, broken = true;
+  t.g.PropertiesService.getScriptProperties = function () {
+    var p = real(), set = p.setProperty;
+    p.setProperty = function (k, v) { if (broken && k.indexOf('e:') === 0) throw new Error('Service invoked too many times'); return set(k, v); };
+    return p;
+  };
+  return t.G.enable().then(function () { t.paste(); t.script.start(); return t.kind(); }).then(function (k) {
+    same([k, t.G.status().note, events(t.g).length].join(), 'wait,Service invoked too many times,0', 'Google просить почекати');
+    broken = false; t.minute(10);
+    same(events(t.g).length, t.G.build().events.length, 'дописав сам, без двійників');
+    return t.kind();
+  }).then(function (k) { same(k, 'ok', 'і картка: працює'); });
+});
+
+/* 16.12.2026: подію прибрали руками в Google, а скрипт за старим записом брався її правити й падав на ній щоразу. */
+scenario('Подію видалили руками в Google — скасування й перенесення не застрягають', function () {
+  var t = tutor(), a = t.lesson('Зник', 2, '18:00'), b = t.S.add('lessons', { studentId: a.studentId, date: isoIn(4, '18:00'), status: 'planned', duration: 60 });
+  return t.connect().then(function () {
+    same(t.named('Зник').length, 2, 'спершу обидва');
+    t.named('Зник').forEach(function (e) { e.deleteEvent(); });
+    t.S.update('lessons', a.id, { status: 'cancelled' }); t.S.update('lessons', b.id, { date: isoIn(5, '19:00') });
+    return t.sync().then(t.kind);
+  }).then(function (k) { same([k, t.named('Зник').map(at)].join(), 'ok,' + ms(5, '19:00'), 'лише перенесений, на новому місці'); });
+});
+
+/* 17.12.2026: «Вікрама» в Google пересунули руками на 20:00, а в кабінеті він стояв о 12:00. Кабінет — правда. */
+scenario('Подію пересунули, перейменували чи подовжили руками в Google — повертаємо як у кабінеті', function () {
+  var t = tutor(); t.lesson('Рух', 3, '20:00'); var other = t.lesson('Інший', 5, '18:00');
+  return t.connect().then(function () {
+    var e = t.named('Рух')[0], noon = new Date(isoIn(3, '12:00'));
+    e.setTime(noon, new Date(noon.getTime() + 3600000)); e.setTitle('Рух (перенесено)');
+    t.S.update('lessons', other.id, { date: isoIn(6, '18:00') });
+    return t.sync();
+  }).then(function () {
+    same(t.named('Рух').map(at).join(), String(ms(3, '20:00')), 'час і назва — з кабінету');
+    var e = t.named('Рух')[0]; e.setTime(e.start, new Date(e.end.getTime() + 1800000));
+    t.g.later = 3700000; t.minute(); same(e.end - e.start, 3600000, 'подовжене — знову година');
+  });
+});
+
+/* 17.12.2026: дві «Софії» щочетверга — події, зроблені в Google щотижневими. */
+scenario('Урок у Google зробили щотижневим — повтор зникає, уроки стоять окремо', function () {
+  var t = tutor(), l = t.lesson('Повтор', 2, '16:00');
+  t.S.add('lessons', { studentId: l.studentId, date: isoIn(9, '16:00'), status: 'planned', duration: 60 });
+  return t.connect().then(function () {
+    t.g.cals[Object.keys(t.g.cals)[0]].makeWeekly(t.named('Повтор')[0], 4);
+    ok(t.named('Повтор').length > 2, 'повтор поверх уроків');
+    t.g.later = 3700000; t.minute(3);
+    same(t.named('Повтор').map(at).sort().join(), [ms(2, '16:00'), ms(9, '16:00')].sort().join(), 'кожен — однією подією');
+  });
+});
+
+scenario('Попередній захід ще працює — другий не заважає', function () {
+  var t = tutor();
+  return t.connect().then(function () { t.g.busy = true; var n = t.g.trips; t.minute(2); same(t.g.trips - n, 0, 'не питає й не падає'); });
+});
+
+scenario('Картка в налаштуваннях: стан словами й кроки, коли від людини щось треба', function () {
+  var t = tutor();
+  vm.runInContext(src('assets/js/views-main.js'), t.c, { filename: 'views-main.js' });
+  function card() { return t.c.V.gcalBody(t.G.status()); }
+  ok(/data-act="gcal-code"/.test(card()) && /start/.test(card()) && !/озгорн/.test(card()), 'вимкнено: кроки без розгортання');
+  return t.G.enable().then(t.kind).then(function () {
+    ok(/guard--warn/.test(card()) && /script\.google\.com/.test(card()), 'чекаємо на скрипт: ті самі кроки');
+    return t.connect();
+  }).then(t.kind).then(function () {
+    ok(/Працює/.test(card()) && card().indexOf(t.G.build().events.length + ' ') > 0 && !/<ol/.test(card()), 'працює: скільки уроків, без кроків');
+    t.server.db.run('update calendar_feed set seen_at = ?', '2026-01-02T10:00:00.000Z'); return t.kind();
+  }).then(function () {
+    ok(/guard--off/.test(card()) && /<ol/.test(card()) && /2 січня/.test(card()), 'зник: відколи й кроки');
   });
 });
 
@@ -605,7 +570,7 @@ queue.reduce(function (chain, s) {
     console.log('\n• ' + s.name);
     return Promise.resolve().then(s.fn).catch(function (e) { fails++; console.log('  ✗ впало: ' + (e && e.stack || e)); });
   });
-}, Promise.resolve()).then(function () {
+}, loadServer()).then(function () {
   console.log('\n' + passes + ' пройдено, ' + fails + ' не пройдено');
   process.exit(fails ? 1 : 0);
 });

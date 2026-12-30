@@ -2361,7 +2361,9 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 
 /* Google Календар — кроки підключення */
 .gcal-steps { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
-.gcal-steps li { font-size: 13.5px; line-height: 1.55; }
+.gcal-steps li, .gcal-note { font-size: 15px; line-height: 1.55; }
+.gcal-note { margin: 10px 0; }
+.gcal-steps a { text-decoration: underline; }
 
 /* Завдання з Telegram — вибір для дошки */
 .tg-list { display: flex; flex-direction: column; gap: 8px; max-height: min(60vh, 560px); overflow-y: auto; }

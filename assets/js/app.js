@@ -1458,39 +1458,22 @@
       }
     },
 
-    /* Google Календар напряму (gcal.js). Код скрипта — уже з секретом. */
+    /* Google Календар напряму (gcal.js). Код скрипта — уже з секретом; розклад тим часом лягає на сервер. */
     'gcal-code': function () {
       if (!window.GCal) return;
-      var code = GCal.scriptCode();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code)
-          .then(function () { U.toast('Код скопійовано — вставте його в новий проєкт Apps Script', 'ok'); })
-          .catch(function () { U.toast('Не вдалося скопіювати — браузер не дозволив', 'err'); });
-      } else {
-        U.toast('Браузер не вміє копіювати — оновіть його', 'err');
-      }
-    },
-
-    'gcal-connect': function (_a, el) {
-      var inp = document.querySelector('[data-gcal-url]');
-      if (!inp || !window.GCal) return;
-      if (el) { el.disabled = true; el.textContent = 'Перевіряю…'; }
-      GCal.connect(inp.value).then(function () {
-        U.toast('Підключено — розклад іде в Google', 'ok');
-        App.render();
-      }).catch(function (e) {
-        if (el) { el.disabled = false; el.textContent = 'Підключити'; }
-        U.toast((e && e.message) || 'Не вдалося підключити', 'err');
-      });
+      if (!navigator.clipboard) { U.toast('Браузер не вміє копіювати — оновіть його', 'err'); return; }
+      navigator.clipboard.writeText(GCal.scriptCode())
+        .then(function () { U.toast('Код скопійовано — вставте його в script.google.com', 'ok'); })
+        .catch(function () { U.toast('Не вдалося скопіювати — браузер не дозволив', 'err'); });
+      GCal.enable().then(V.fillGcalAsync);
     },
 
     'gcal-now': function (_a, el) {
       if (!window.GCal) return;
       if (el) el.disabled = true;
-      // і перевірити, чи події справді на місці: їх могли видалити в самому Google
-      GCal.push(true, true).then(function (r) {
-        if (r && GCal.state().ok) U.toast('Google Календар оновлено', 'ok');
-        else U.toast('Не вийшло: ' + (GCal.state().err || 'немає звʼязку'), 'err');
+      GCal.push(true).then(function (done) {
+        if (done) U.toast('Google забере розклад за хвилину', 'ok');
+        else U.toast('Не вийшло: ' + (GCal.status().note || 'спершу увійдіть'), 'err');
         App.render();
       });
     },
@@ -1499,7 +1482,7 @@
       C.confirm('Вимкнути запис у Google?',
         'Кабінет перестане оновлювати календар «Уроки · Вектор». Події, що вже там, лишаться — ' +
         'календар можна прибрати в самому Google.',
-        function () { GCal.disconnect(); U.toast('Вимкнено'); App.render(); },
+        function () { GCal.disconnect().then(function () { U.toast('Вимкнено'); App.render(); }); },
         'Вимкнути');
     },
 

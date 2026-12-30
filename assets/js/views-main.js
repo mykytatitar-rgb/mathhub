@@ -2085,85 +2085,70 @@
   };
 
   /* Google Календар напряму (gcal.js). Підписка вище оновлюється, коли
-     захоче Google; тут — за кілька секунд після зміни. Підключення — один
-     раз: скрипт у власному акаунті Google, без ключів і проєктів. */
-  V.gcalCard = function () {
-    if (!window.GCal) return '';
-    var on = GCal.enabled();
-    var st = GCal.state();
-    var body;
-    if (!on) {
-      body =
-        '<ol class="gcal-steps">' +
-          '<li><button class="btn btn--primary btn--sm" data-act="gcal-code">' + icon('link', 15) +
-            'Скопіювати код</button></li>' +
-          '<li>Відкрийте <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">' +
-            'новий проєкт Apps Script</a> (тим акаунтом Google, де ваш календар), зітріть усе в редакторі ' +
-            'й вставте код.</li>' +
-          '<li>Угорі <b>«Розгорнути» → «Нове розгортання»</b>, тип — <b>«Вебзастосунок»</b>. ' +
-            '«Виконувати як» — <b>я</b>, «Хто має доступ» — <b>усі</b> → «Розгорнути». Google попросить ' +
-            'дозволу на календар; якщо напише, що застосунок не перевірено, — «Додатково» → ' +
-            '«Перейти до проєкту»: це ваш власний скрипт.</li>' +
-          '<li>Скопіюйте <b>URL вебзастосунку</b> сюди:' +
-            '<div class="row mt-1" style="gap:8px">' +
-            '<input class="input" data-gcal-url placeholder="https://script.google.com/macros/s/…/exec" ' +
-            'style="flex:1;font-size:12.5px">' +
-            '<button class="btn btn--primary btn--sm" data-act="gcal-connect">Підключити</button></div></li>' +
-        '</ol>' +
-        '<div class="field__hint mt-2">У Google зʼявиться окремий календар «Уроки · Вектор». ' +
-        'Підписку посиланням (картка вище) після цього в Google приберіть — інакше уроки двоїтимуться.</div>';
-    } else {
-      var line = st.ok === false
-        ? '<div class="guard guard--off"><span class="guard__dot"></span><span>Не оновився: ' + U.esc(st.err) +
-          '. Спробую ще раз за хвилину.</span></div>' +
-          /* Найчастіше — після переходу акаунта в Google Workspace: доступ до
-             вебзастосунку стає «лише в домені», і кабінет без входу не пускає. */
-          (st.access
-            ? '<ol class="gcal-steps mt-2">' +
-                '<li>Відкрийте <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> ' +
-                  'тим акаунтом, де календар «Уроки · Вектор», і проєкт із кодом Вектора.</li>' +
-                '<li>Угорі <b>«Розгорнути» → «Керувати розгортаннями»</b> → олівець. «Версія» — <b>«Нова версія»</b>, ' +
-                  '«Хто має доступ» — <b>«Усі»</b> → «Розгорнути». Адреса лишається та сама ' +
-                  '(якщо ж створили нове розгортання з новою адресою — «Вимкнути» нижче й підключіть нову).</li>' +
-                '<li>Якщо «Усі» в списку немає (лише люди вашого домену) — у ' +
-                  '<a href="https://admin.google.com" target="_blank" rel="noopener">admin.google.com</a> → ' +
-                  'Програми → Google Workspace → Диск і Документи → Налаштування спільного доступу ' +
-                  'дозвольте доступ за межами домену й повторіть крок 2.</li>' +
-                '<li>Тут натисніть «Оновити зараз».</li>' +
-              '</ol>'
-            : '')
-        : '<div class="guard guard--on"><span class="guard__dot"></span><span>Працює. ' +
-          (st.at ? 'Востаннє оновлено о ' + U.fmtTime(new Date(st.at)) + ' · ' +
-            U.pl(st.n, 'урок', 'уроки', 'уроків') + ' у календарі'
-                 : 'Зміни розкладу потрапляють у Google за кілька секунд') + '.</span></div>';
-      /* Код у Google старіший за той, що видає кабінет: новий не вставили
-         або розгорнули без «нової версії». 16.12.2026 через це запис
-         стояв, а картка казала лише «Google просить почекати». */
-      var stale = st.stale
-        ? '<div class="field__hint mt-2">У Google працює старий код скрипта — замініть його:</div>' +
-          '<ol class="gcal-steps mt-1">' +
-            '<li>Натисніть «Скопіювати код ще раз» нижче.</li>' +
-            '<li>На <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> ' +
-              'відкрийте проєкт із кодом Вектора, клацніть у код і натисніть <b>Ctrl+A</b>, <b>Ctrl+V</b>, <b>Ctrl+S</b>.</li>' +
-            '<li>Угорі <b>Deploy → Manage deployments</b> («Розгорнути» → «Керувати розгортаннями») → олівець. ' +
-              '«Version» — <b>New version</b> («Нова версія») → <b>Deploy</b>. Адреса лишається та сама.</li>' +
-            '<li>Тут натисніть «Оновити зараз».</li>' +
-          '</ol>'
-        : '';
-      body = line + stale +
+     захоче Google; тут — за хвилину після зміни: скрипт у власному акаунті
+     Google сам забирає розклад із сервера. */
+  function gcalSteps() {
+    return '<ol class="gcal-steps">' +
+        '<li><button class="btn btn--primary btn--sm" data-act="gcal-code">' + icon('link', 15) + 'Скопіювати код</button></li>' +
+        '<li>Відкрийте <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a> ' +
+          'акаунтом, де ваш календар, і проєкт із кодом Вектора (немає — <b>New project</b>). Клацніть у код і натисніть ' +
+          '<b>Ctrl+A</b>, <b>Ctrl+V</b>, <b>Ctrl+S</b>.</li>' +
+        '<li>Угорі, поруч із <b>Run</b>, має стояти <b>start</b>. Натисніть <b>Run</b>.</li>' +
+        '<li>Google попросить дозволу: <b>Review permissions</b> → ваш акаунт → <b>Continue</b> або <b>Allow</b>; будуть галочки — позначте всі. Це ваш власний скрипт.</li>' +
+      '</ol>' +
+      '<p class="gcal-note">Deploy не потрібен. За хвилину тут буде «Працює».</p>';
+  }
+  function gcalSince(at) { return (U.daysBetween(new Date(), at) ? U.fmtDateLong(at) + ', ' : '') + U.fmtTime(at); }
+
+  /* Стан GCal.status() → [колір, що сказати, чи потрібні кроки в Google]. */
+  var GCAL_SAYS = {
+    off: function () { return [null, 'Уроки самі зʼявлятимуться в окремому календарі «Уроки · Вектор». Підключити — раз, хвилини дві:', true]; },
+    login: function () { return ['warn', 'Спершу увійдіть: розклад Google забирає з сервера Вектора.']; },
+    ask: function () { return [null, 'Перевіряю…']; },
+    err: function (st) { return ['off', 'Розклад не дійшов до сервера: ' + st.note + '. Спробую ще раз за хвилину.']; },
+    never: function () { return ['warn', 'Розклад готовий, лишилося вставити код у Google — раз, хвилини дві:', true]; },
+    lost: function (st) { return ['off', 'Google не забирає розклад від ' + gcalSince(st.at) + '. Вставте код ще раз:', true]; },
+    stale: function () { return ['warn', 'У Google працює старий код скрипта — замініть його:', true]; },
+    wait: function (st) { return ['warn', 'Google просить почекати, далі допише сам (' + st.note + ').']; },
+    soon: function () { return ['on', 'Працює. Остання зміна буде в Google за хвилину.']; },
+    ok: function (st) { return ['on', 'Працює. У календарі ' + U.pl(st.n, 'урок', 'уроки', 'уроків') + ', Google заходив о ' + U.fmtTime(st.at) + '.']; }
+  };
+
+  V.gcalBody = function (st) {
+    var say = GCAL_SAYS[st.kind](st), text = U.esc(say[1]);
+    return (say[0] ? '<div class="guard guard--' + say[0] + '"><span class="guard__dot"></span><span>' + text + '</span></div>'
+                   : '<p class="gcal-note">' + text + '</p>') +
+      (say[2] ? gcalSteps() : '') +
+      (st.kind === 'off' ? '' :
         '<div class="row row--wrap mt-2" style="gap:8px">' +
           '<button class="btn btn--ghost btn--sm" data-act="gcal-now">' + icon('refresh', 15) + 'Оновити зараз</button>' +
-          '<button class="btn btn--ghost btn--sm" data-act="gcal-code">' + icon('link', 15) + 'Скопіювати код ще раз</button>' +
+          (say[2] ? '' : '<button class="btn btn--ghost btn--sm" data-act="gcal-code">' + icon('link', 15) + 'Скопіювати код ще раз</button>') +
           '<button class="btn btn--ghost btn--sm" data-act="gcal-off">Вимкнути</button>' +
         '</div>' +
-        '<div class="field__hint mt-2">Календар «Уроки · Вектор» — від тижня тому на 12 тижнів уперед, ' +
-        'разом із постійним розкладом. Скасоване й перенесене з нього зникає, а змінене руками ' +
-        'в Google кабінет повертає до свого — уроки переносьте тут.</div>';
-    }
+        '<p class="gcal-note">Змінене руками в Google кабінет повертає до свого — уроки переносьте тут.</p>');
+  };
+
+  V.gcalCard = function () {
+    if (!window.GCal) return '';
     return '<div class="card mt-3">' +
       '<div class="card-head"><div><h2 class="card-title">Google Календар</h2>' +
-      '<div class="card-sub">уроки в календарі «Уроки · Вектор» — за кілька секунд після зміни</div></div></div>' +
-      body + '</div>';
+      '<div class="card-sub">уроки в календарі «Уроки · Вектор» — за хвилину після зміни</div></div></div>' +
+      '<div data-gcal>' + V.gcalBody(GCal.status()) + '</div></div>';
+  };
+
+  /* Поки картка на екрані — питаємо сервер, чи Google уже заходив: у Google
+     натиснули Run, повернулись сюди, а тут уже «Працює». */
+  var gcalTimer = null;
+  V.fillGcalAsync = function () {
+    clearTimeout(gcalTimer);
+    if (!window.GCal || !GCal.enabled() || !document.querySelector('[data-gcal]')) return;
+    GCal.look().catch(function () { return GCal.status(); }).then(function (st) {
+      var box = document.querySelector('[data-gcal]');
+      if (!box) return;
+      var html = V.gcalBody(st);
+      if (box.said !== html) { box.said = html; box.innerHTML = html; }          // те саме — кнопку під мишею не міняємо
+      gcalTimer = setTimeout(V.fillGcalAsync, 10000);
+    });
   };
 
   V.telegramCard = function () {
@@ -3123,6 +3108,7 @@
       V.fillVaultAsync();
       V.fillHealthAsync();
       V.fillTelegramAsync();
+      V.fillGcalAsync();
     }
     bindRefSearch();
     centerRefNav();

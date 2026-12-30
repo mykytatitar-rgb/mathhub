@@ -317,6 +317,48 @@ F.visit_beat = { void: true, run(db, a, ctx) {
   return null;
 } };
 
+/* ---------- розклад для Google Календаря ----------
+   Кабінет кладе розклад сюди, а скрипт репетитора в Google щохвилини забирає
+   його сам (gcal.js). Раніше кабінет стукав у скрипт — і тричі за три місяці
+   Google закривав цю адресу для всіх, хто не ввійшов. Розклад один (рядок 1);
+   код p_token знають лише кабінет і скрипт. */
+
+const FEED_MAX = 600000;                // знаків: межа рядка SQLite — 2 МБ, а справжній розклад — десь 60 КБ
+
+F.calendar_put = { tutor: true, void: true, run(db, a) {
+  if (a.p_data == null) { db.run('delete from calendar_feed'); return; }
+  const data = JSON.stringify(a.p_data);
+  if (!/^[0-9a-f]{32,64}$/.test(String(a.p_token || ''))) throw oops('Код — від 32 до 64 знаків 0–9, a–f');
+  if (data.length > FEED_MAX) throw oops('Завеликий розклад');
+  db.run('insert into calendar_feed (id, token, sig, data, put_at) values (1, ?, ?, ?, ?) on conflict (id) do update set ' +
+    'seen_at = case when token = excluded.token then seen_at end, ' +
+    "seen = case when token = excluded.token then seen else '{}' end, " +
+    'token = excluded.token, sig = excluded.sig, data = excluded.data, put_at = excluded.put_at',
+    a.p_token, String(a.p_sig || '').slice(0, 40), data, now());
+} };
+
+/** Що скрипт каже про себе: v — версія, sig — розклад, який ліг у Google повністю, n — уроків, at — коли, note — що завадило. */
+function seenOf(x) {
+  const o = x && typeof x === 'object' ? x : {}, out = {};
+  ['v', 'n', 'at'].forEach((k) => { if (Number.isFinite(o[k])) out[k] = o[k]; });
+  ['sig', 'note'].forEach((k) => { if (typeof o[k] === 'string') out[k] = o[k].slice(0, 300); });
+  return out;
+}
+
+/** Скрипт у Google: p_have — який розклад уже має; той самий удруге не веземо. */
+F.calendar_pull = { table: true, run(db, a) {
+  const f = db.one('select sig, data from calendar_feed where token = ?', String(a.p_token || ''));
+  if (!f) throw oops('Код недійсний');
+  db.run('update calendar_feed set seen_at = ?, seen = ?', now(), JSON.stringify(seenOf(a.p_seen)));
+  return '{"sig":' + JSON.stringify(f.sig) + ',"data":' + (a.p_have === f.sig ? 'null' : f.data) + '}';
+} };
+
+/** Для картки в налаштуваннях: що покладено й коли Google заходив. */
+F.calendar_state = { tutor: true, run(db) {
+  const f = db.one('select sig, put_at, seen_at, seen from calendar_feed');
+  return f ? { sig: f.sig, put_at: f.put_at, seen_at: f.seen_at, seen: JSON.parse(f.seen), now: now() } : null;
+} };
+
 /** Виконати функцію. Повертає { status, text }. */
 export function rpc(db, name, args, ctx) {
   const f = F[name];

@@ -170,6 +170,16 @@ create table if not exists board_visits (
 );
 create index if not exists board_visits_time on board_visits (started_at);
 
+create table if not exists calendar_feed (
+  id      integer primary key,
+  token   text not null,
+  sig     text not null,
+  data    text not null,
+  put_at  text not null,
+  seen_at text,
+  seen    text not null default '{}'
+);
+
 create table if not exists kv (
   k text primary key,
   v text not null

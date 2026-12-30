@@ -440,3 +440,16 @@ test('журнал дошки: «що нового» йде за індексо�
   assert.match(plan, /SEARCH .*\(board=\? AND id>\?\)/, plan);
   assert.doesNotMatch(plan, /TEMP B-TREE/, plan);
 });
+
+test('Google Календар прибрано: розклад, що лежав для нього, зник, а забрати чи покласти його нічим', async () => {
+  const old = nodeSql();
+  old.sql.exec('create table calendar_feed (id integer primary key, data text)');
+  old.sql.exec("insert into calendar_feed values (1, '{}')");
+  new Db(old.sql, old.tx);
+  new Db(old.sql, old.tx);                   // сервер прокидається не раз
+  assert.throws(() => old.sql.exec('select * from calendar_feed'), /no such table/);
+  const s = await tutor();
+  for (const f of ['calendar_put', 'calendar_pull', 'calendar_state']) {
+    assert.equal((await s.call('POST', '/rest/v1/rpc/' + f, {}, { token: s.token })).status, 404, f);
+  }
+});

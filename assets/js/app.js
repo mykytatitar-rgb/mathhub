@@ -1932,26 +1932,48 @@
      відправляється. */
   var reloadWanted = false;
   var reloadHard = false;
-  var lastInput = Date.now();
+  var AWAY = 10 * 60000, LULL = 60000;
+  var lastInput = Date.now(), cameAt = lastInput;      // cameAt — коли людина прийшла; 0 — уже щось натиснула
 
+  /* Повернулись після перерви (ноутбук спав, вкладка чекала) — одразу питаємо, чи не вийшла нова версія. */
+  function seen(e) {
+    var now = Date.now(), back = now - lastInput > AWAY;
+    lastInput = now;
+    if (back) cameAt = now;
+    if (!/move|change/.test(e.type)) cameAt = 0;
+    if (back && window.Cloud) Cloud.checkVersion();
+  }
   ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
-    document.addEventListener(ev, function () { lastInput = Date.now(); }, { passive: true, capture: true });
+    document.addEventListener(ev, seen, { passive: true, capture: true });
   });
 
-  /* Відкрита шторка, поле з текстом, дошка — не тиха мить, навіть коли
+  /** Зараз урок (чи от-от, чи щойно скінчився): дошку може бачити учень. */
+  function lessonOn() {
+    var now = Date.now(), edge = 15 * 60000;
+    return S.lessonsOnDay(new Date()).some(function (l) {
+      var at = U.toDate(l.date).getTime();
+      return l.status !== 'cancelled' && l.status !== 'moved' && now > at - edge && now < at + (l.duration || 60) * 60000 + edge;
+    });
+  }
+
+  /* Відкрита шторка, поле з текстом, дошка на уроці — не тиха мить, навіть коли
      застосунок у фоні. На телефоні «у фоні» — це щохвилини: перемкнулись у
      Telegram чи на зустріч, і досі напівзаповнену шторку перезавантаження
-     стирало. Тепер — лише коли нічого не почато. */
+     стирало. Тепер — лише коли нічого не почато.
+
+     Дошка поза уроком чекає паузи, як усе інше: вона зберігається сама й
+     відкриється та сама. До 30.12.2026 вона не оновлювалась ніколи, і
+     вкладка з учорашньою дошкою не знала того, що вийшло звечора. */
   function quietMoment() {
     if (document.querySelector('.modal-backdrop, .modal')) return false;
     var ae = document.activeElement;
     if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return false;
-    if (window.V && V.boardMountedFor && V.boardMountedFor()) return false;
-    if (document.hidden) return true;
-    return Date.now() - lastInput > 60000;
+    if (cameAt && Date.now() - cameAt < LULL / 2) return true;         // прийшли й ще нічого не почали
+    if (V.boardMountedFor() && lessonOn()) return false;
+    return document.hidden || Date.now() - lastInput > LULL;
   }
   // повернулись у застосунок — це теж дія: не перезавантажувати під пальцем
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) lastInput = Date.now(); });
+  document.addEventListener('visibilitychange', function (e) { if (!document.hidden) seen(e); });
 
   function reloadNow() {
     var jobs = [];
@@ -2001,7 +2023,6 @@
   /** Перейшли на іншу сторінку, а нова версія чекає — перезавантажитись туди ж. */
   function reloadOnRoute() {
     if (!reloadWanted || !seamMoment()) return false;
-    if (window.V && V.boardMountedFor && V.boardMountedFor()) V.unmountBoard();   // спершу зберегти дошку
     return maybeReload(true);
   }
 
@@ -2016,6 +2037,7 @@
       return false;
     }
     if (window.BootGuard) BootGuard.noteAutoReload();
+    V.unmountBoard();                       // спершу зберегти відкриту дошку
     reloadNow();
     return true;
   }

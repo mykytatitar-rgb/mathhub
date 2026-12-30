@@ -51,6 +51,7 @@ function make(doc) {
     get disabled() { return 'disabled' in this.attrs; },
     set disabled(v) { if (v) this.attrs.disabled = ''; else delete this.attrs.disabled; },
     get name() { return this.attrs.name; },
+    get tagName() { return this.tag.toUpperCase(); },
     get type() { return this.attrs.type || (this.tag === 'input' ? 'text' : undefined); },
     get dataset() {
       var out = {};

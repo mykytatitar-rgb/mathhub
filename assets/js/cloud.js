@@ -233,6 +233,7 @@
       })
       .catch(function () { /* не дізналися — працюємо як завжди */ });
   }
+  Cloud.checkVersion = checkVersion;
 
   Cloud.status = function () {
     /* Стан виводимо, а не читаємо зі змінної: вона могла лишитися 'off' від

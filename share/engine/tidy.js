@@ -324,11 +324,13 @@
     if (!P.length) return { p: p, guides: [] };
     if (P.length > 2 && dist(p, P[0]) < tol * 1.6) return { p: P[0], close: true, guides: [] };
     var near = tracks(P).filter(function (t) { return dist(p, onto(p, t)) < tol; }).sort(function (a, b) { return dist(p, onto(p, a)) - dist(p, onto(p, b)); });
-    var best = null;
+    var best = null, off = Infinity;
     near.forEach(function (a, i) {
       near.slice(i + 1).forEach(function (b) {
         var q = both(p, a, b);
-        if (q && dist(p, q) < tol * 1.3 && !P.some(function (v) { return dist(v, q) < tol; }) && (!best || dist(p, q) < dist(p, best) - 0.01)) best = q;
+        if (!q || dist(p, q) >= tol * 1.3 || P.some(function (v) { return dist(v, q) < tol; })) return;
+        var far = dist(p, q) + (a.d && b.d ? 0 : tol);                     // дві прямі — точніше: коло може лише дотикатися
+        if (far < off - 0.01) { best = q; off = far; }
       });
     });
     best = best || (near.length ? onto(p, near[0]) : p);

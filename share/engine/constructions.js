@@ -220,10 +220,10 @@
     return span;
   }
 
-  /** Де підписати кут: v — вершина, r — радіус дужки, deg — куди дивиться бісектриса. d — напрям від вершини. */
-  function angleTag(v, r, deg) {
-    var at = onEllipse(v[0], v[1], r, r, deg);
-    return { at: at, d: norm(sub(at, v)) };
+  /** Де підписати кут із вершиною v і дужкою радіуса r від a1 до a2, °: d — напрям від вершини, half — половина кута, рад. */
+  function angleTag(v, r, a1, a2) {
+    var at = onEllipse(v[0], v[1], r, r, (a1 + a2) / 2);
+    return { at: at, d: norm(sub(at, v)), r: r, half: Math.abs(a2 - a1) * Math.PI / 360 };
   }
 
   function ellipseTangentDir(rx, ry, deg) {
@@ -396,7 +396,7 @@
         out.segs.push([cx, cy, Rc[0], Rc[1]]);
         // дужка кута біля центра — інакше не видно, який саме кут мають на увазі
         var rr = Math.min(rx, ry) * 0.22;
-        out.tag = angleTag([cx, cy], rr, a1 + arcSegs(cx, cy, rr, rr, a1, a2, out.segs) / 2);
+        out.tag = angleTag([cx, cy], rr, a1, a1 + arcSegs(cx, cy, rr, rr, a1, a2, out.segs));
         out.dots.push([cx, cy]);
         out.ends = [P, Rc];
       } else if (item.k === 'inscang') {
@@ -416,7 +416,7 @@
         while (b2 - b1 > 180) b2 -= 360;                 // дужка — з боку кута, а не навколо вершини
         while (b2 - b1 < -180) b2 += 360;
         arcSegs(Vi[0], Vi[1], rv, rv, Math.min(b1, b2), Math.max(b1, b2), out.segs);
-        out.tag = angleTag(Vi, rv, (b1 + b2) / 2);
+        out.tag = angleTag(Vi, rv, b1, b2);
         out.dots.push(Vi);
         out.ends = [P, Ri, Vi];
       } else if (item.k === 'concentr') {

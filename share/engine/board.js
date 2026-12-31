@@ -660,6 +660,14 @@
     return [u[1] * k, -u[0] * k];
   }
 
+  /** Підпис кута: біля своєї дужки, а у вузькому куті — далі від вершини, туди, де вміщується між сторонами. */
+  function angleLabel(it, tag, text, px, s) {
+    var b = labelSize(text, px), d = tag.d, along = reach(d, b.w, b.h), off = 5 * s + along;
+    var fits = (reach([-d[1], d[0]], b.w, b.h) + 3 * s) / Math.tan(tag.half) + along - tag.r;
+    if (tag.half < 1) off = Math.max(off, Math.min(fits, off + 24 * s));
+    return { k: 'd', it: it, text: text, px: px, w: b.w, h: b.h, x: tag.at[0] + d[0] * off, y: tag.at[1] + d[1] * off };
+  }
+
   /**
    * Підпис лінії (висоти, радіуса, хорди…): { k: 'd', it, text, x, y, px, w, h } чи null. Біля середини, праворуч,
    * від горизонтальної — над нею; а де з того боку тісно (дуга, сторона, сусідня лінія) — з другого.
@@ -668,13 +676,9 @@
   function lineLabel(it, scale, items) {
     var g = prims.get(it), seg = g && g.segs[0], text = it.sl && it.sl[0];
     if (!seg || !text) return null;
-    var s = 1 / (scale || 1), px = 16 * s, b;
-    if (g.tag) {                                                          // кут — біля своєї дужки, з градусами
-      text = degrees(text); b = labelSize(text, px);
-      var off = 5 * s + reach(g.tag.d, b.w, b.h);
-      return { k: 'd', it: it, text: text, px: px, w: b.w, h: b.h, x: g.tag.at[0] + g.tag.d[0] * off, y: g.tag.at[1] + g.tag.d[1] * off };
-    }
-    b = labelSize(text, px);
+    var s = 1 / (scale || 1), px = 16 * s;
+    if (g.tag) return angleLabel(it, g.tag, degrees(text), px, s);
+    var b = labelSize(text, px);
     var out = sideways(unit2([seg[0], seg[1]], [seg[2], seg[3]])), far = 6 * s + reach(out, b.w, b.h);
     var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items);
     function room(k) { return Math.min.apply(null, near.map(function (n) { return distTo([M[0] + out[0] * far * k, M[1] + out[1] * far * k], n); })); }

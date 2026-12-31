@@ -538,6 +538,23 @@ scenario('Дужка вписаного кута — завжди між йог�
   same(bad.join(), '', 'підпис дивиться всередину кута за будь-якого повороту');
 });
 
+scenario('Підпис кута не лежить на сторонах', function () {
+  var S = circleOf('коло O, вписаний кут ACB=40'), x = S.one('inscang'), B = S.d.w.screen.Board;
+  S.d.figs()[0].a = [100, 100, 300, 300];                       // невелике коло; літера в заміннику полотна вузенька, тож довгий рядок тут — як «40°» насправді
+  x.sl = { 0: '40,12345678901234567' };
+  S.d.b.changed(); S.d.b.render();
+  var P = B.constructionPrims(x), L = B.lineLabel(x, 1, S.d.b.items()), V = P.ends[2];
+  [0, 1].forEach(function (i) {
+    var s = P.ends[i], l = Math.hypot(s[0] - V[0], s[1] - V[1]), n = [-(s[1] - V[1]) / l, (s[0] - V[0]) / l];
+    var gap = Math.abs((L.x - V[0]) * n[0] + (L.y - V[1]) * n[1]) - Math.abs(n[0]) * L.w / 2 - Math.abs(n[1]) * L.h / 2;
+    ok(gap > 0, 'до сторони ще ' + gap.toFixed(1) + ' px');
+  });
+  x.a2 = x.a1 + 16;
+  S.d.b.changed(); S.d.b.render();
+  P = B.constructionPrims(x); L = B.lineLabel(x, 1, S.d.b.items());
+  ok(Math.hypot(L.x - P.tag.at[0], L.y - P.tag.at[1]) < 60, 'а в гострому куті не тікає далеко від дужки');
+});
+
 scenario('Виправили градуси — кут лишається, де стояв', function () {
   var S = circleOf('коло O, центральний кут AOB=80'), x = S.one('central');
   x.a1 = 10; x.a2 = 90;

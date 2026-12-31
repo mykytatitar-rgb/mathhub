@@ -126,6 +126,8 @@ scenario('Набірник: дріб і дужки на всю його висо
   same(fmt('(a+b)^2'), '(a+b)<sup>2</sup>', 'без дробу дужки звичайні');
   same(fmt('\\left|\\frac{x}{2}\\right|'), '⟮|[x|2]|⟯', 'модуль');
   same(fmt('\\cos(\\frac{a}{b})').replace(/<[^>]*>/g, ''), 'cos⟮([a|b])⟯', 'дужка після назви функції');
+  var any = MathFmt.render('f \\iff \\left[\\begin{array}{l} a \\\\ b \\end{array}\\right.');
+  ok(/mf-cases--any/.test(any) && !/[\[.]/.test(any.replace(/<[^>]*>/g, '')), 'сукупність: квадратна дужка на всю висоту рядків, без літери «[» і крапки');
   ok(!/\./.test(MathFmt.render('\\left.\\frac{x}{2}\\right|').replace(/<[^>]*>/g, '')), 'порожня дужка \\left. — нічого, а не крапка');
   same(fmt('\\left[0; \\frac{1}{2}\\right)'), '⟮[0; [1|2])⟯', 'проміжок: дужки різні');
   same([fmt('\\dfrac{1}{2}'), fmt('\\tfrac{1}{2}'), fmt('\\frac12'), fmt('\\frac 32'), fmt('\\frac {a} {b}'), fmt('\\frac{a+1}a')].join(' '), '[1|2] [1|2] [1|2] [3|2] [a|b] [a+1|a]', 'усі записи дробу з банку');

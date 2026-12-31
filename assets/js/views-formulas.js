@@ -5,9 +5,8 @@
    «яка формула», а «звідки вона взялась» — і відповідь має бути під рукою
    посеред уроку, а не в пам'яті чи в підручнику на полиці.
 
-   Тому кожна формула тут — картка: сама формула, коли її можна
-   застосовувати, приклад і доведення кроками, яке розгортається одним
-   дотиком. Доведення спираються одне на одне («синус подвійного кута —
+   Тому кожна формула тут — клітинка аркуша: сама формула й коротка умова,
+   а за дотиком — приклад і доведення кроками. Доведення спираються одне на одне («синус подвійного кута —
    з синуса суми»), і ці звʼязки клікабельні: можна пройти ланцюжок аж до
    першооснови. Кожна формула прив'язана до теми на карті математики й до
    задач у банку.
@@ -340,85 +339,64 @@
     return '<button class="fx-chip" data-act="fx-go" data-arg="' + id + '">' + fmt(L(x).t) + '</button>';
   }
 
-  function card(raw, opts) {
-    opts = opts || {};
-    var it = L(raw);
+  function letters(html) { return html.replace(/<[^>]*>/g, '').length; }
+  /** Скільки місця просить формула: довга стає на весь рядок; рядки системи стоять один під одним, тож їм тісно пізніше. */
+  function isWide(html) { return letters(html) > (/mf-rows/.test(html) ? 32 : 26); }
+  /** Коротку умову («a ≠ 0») видно одразу: без неї формула неповна. Довга — серед пояснень. */
+  function isShort(w) { return !!w && letters(fmt(w)) <= 60; }
+
+  function relHtml(name, ids, cls) {
+    return ids && ids.length ? '<div class="fx__rel' + (cls || '') + '"><span>' + name + '</span>' + ids.map(chip).join('') + '</div>' : '';
+  }
+  function linksHtml(topic) {
+    if (!topicName[topic]) return '';
+    return '<div class="fx__links">' +
+      '<button class="fx__link" data-act="nav" data-arg="#/bank?topic=' + topic + '">' + icon('layers', 15) + T('Задачі', 'Problems') + '</button>' +
+      '<button class="fx__link" data-act="nav" data-arg="#/mathmap?t=' + topic + '"' + (en() ? '' : ' title="' + U.esc(topicName[topic]) + '"') + '>' + icon('mathmap', 15) +
+        T('Тема на карті', 'Map topic') + '</button></div>';
+  }
+  /** Усе, що під формулою: умова, приклад, доведення, помилка, звʼязки. */
+  function moreHtml(it) {
     var steps = it.p || [];
-    var isOpen = !!open[it.id];
-    var topic = topicOf(it);
-    var back = usedBy[it.id] || [];
+    return '<div class="fx__more">' +
+      (it.w && !isShort(it.w) ? '<p class="fx__w">' + fmt(it.w) + '</p>' : '') +
+      (it.ex ? '<p class="fx__ex"><b>' + T('Приклад.', 'Example.') + '</b> ' + fmt(it.ex) + '</p>' : '') +
+      (it.err ? '<p class="fx__err"><b>' + T('Типова помилка.', 'Common mistake.') + '</b> ' + fmt(it.err) + '</p>' : '') +
+      (steps.length ? '<h4 class="fx__pt">' + U.esc(it.pt || T('Доведення', 'Proof')) + '</h4>' + relHtml(T('Спирається на', 'Relies on'), it.uses) +
+        '<ol class="fx__steps">' + steps.map(function (s) { return '<li>' + fmt(s) + '</li>'; }).join('') + '</ol>' : '') +
+      (it.note ? '<p class="fx__note">' + fmt(it.note) + '</p>' : '') +
+      relHtml(T('З неї випливає', 'Used in'), usedBy[it.id], ' fx__rel--back') + linksHtml(topicOf(it)) + '</div>';
+  }
 
-    /* Англійська назва поруч з українською прибрана: у кожній мові — лише
-       своя. Англійською формулу й так знаходить пошук. */
-    return '<article class="fx' + (isOpen ? ' is-open' : '') + '" id="fx-' + it.id + '">' +
-      '<div class="fx__head">' +
-        '<h3 class="fx__t">' + fmt(it.t) + '</h3>' +
-        (opts.withSec && secById[it.sec]
-          ? '<button class="fx__sec" data-act="fx-go" data-arg="' + it.id + '">' + U.esc(secTitle(secById[it.sec])) + '</button>'
-          : '') +
-      '</div>' +
-      '<div class="fx__f">' + tex(it.f) + '</div>' +
-      (it.w ? '<div class="fx__w">' + icon('info', 14) + '<span>' + fmt(it.w) + '</span></div>' : '') +
-      (it.ex ? '<div class="fx__ex"><b>' + T('Приклад.', 'Example.') + '</b> ' + fmt(it.ex) + '</div>' : '') +
-      (it.fig && !steps.length ? '<div class="fx__fig">' + figure(it.fig) + '</div>' : '') +
-
-      '<div class="fx__acts">' +
-        (steps.length
-          ? '<button class="fx__proofbtn" data-act="fx-proof" data-arg="' + it.id + '" aria-expanded="' + isOpen + '">' +
-            icon('chevronR', 15) + '<span>' + U.esc(it.pt || T('Доведення', 'Proof')) + '</span></button>'
-          : '') +
-        '<span class="fx__links">' +
-          (topic && topicName[topic]
-            ? '<button class="fx__link" data-act="nav" data-arg="#/mathmap?t=' + topic + '"' +
-                (en() ? '' : ' title="' + U.esc(topicName[topic]) + '"') + '>' +
-              icon('mathmap', 14) + T('Тема на карті', 'Map topic') + '</button>' +
-              '<button class="fx__link" data-act="nav" data-arg="#/bank?topic=' + topic + '">' +
-              icon('layers', 14) + T('Задачі', 'Problems') + '</button>'
-            : '') +
-        '</span>' +
-      '</div>' +
-
-      (steps.length
-        ? '<div class="fx__proof">' +
-            (it.fig ? '<div class="fx__fig">' + figure(it.fig) + '</div>' : '') +
-            ((it.uses || []).length
-              ? '<div class="fx__rel"><span>' + T('Спирається на:', 'Relies on:') + '</span>' + it.uses.map(chip).join('') + '</div>'
-              : '') +
-            '<ol class="fx__steps">' + steps.map(function (s) { return '<li>' + fmt(s) + '</li>'; }).join('') + '</ol>' +
-            '<div class="fx__qed">∎</div>' +
-          '</div>'
-        : '') +
-
-      (it.note ? '<div class="blk-info fx__note">' + fmt(it.note) + '</div>' : '') +
-      (it.err ? '<div class="blk-warn fx__note">' + icon('alert', 15) + '<span><b>' +
-        T('Типова помилка.', 'Common mistake.') + '</b> ' + fmt(it.err) + '</span></div>' : '') +
-      (back.length
-        ? '<div class="fx__rel fx__rel--back"><span>' + T('На ній тримаються:', 'Used in:') + '</span>' + back.map(chip).join('') + '</div>'
-        : '') +
-    '</article>';
+  /* Аркуш формул, а не стовпчик карток (31.12.26 — «храмає і по дизайну, і по структурі»): видно назву, малюнок
+     і формулу, решта — за дотиком. Увесь розділ — перед очима. */
+  function card(raw, opts) {
+    var it = L(raw), html = tex(it.f), isOpen = !!open[it.id];
+    return '<article class="fx' + (isOpen ? ' is-open' : '') + '" id="fx-' + it.id + '"' + (isWide(html) ? ' data-wide' : '') + '>' +
+      '<button class="fx__top" data-act="fx-proof" data-arg="' + it.id + '" aria-expanded="' + isOpen + '">' +
+        '<span class="fx__t">' + fmt(it.t) + (opts && opts.withSec ? '<em>' + U.esc(secTitle(secById[it.sec])) + '</em>' : '') + '</span>' +
+        '<span class="fx__row">' + (it.fig ? '<span class="fx__fig">' + figure(it.fig) + '</span>' : '') + '<span class="fx__f">' + html + '</span></span>' +
+        (isShort(it.w) ? '<span class="fx__if">' + fmt(it.w) + '</span>' : '') +
+      '</button>' + moreHtml(it) + '</article>';
   }
 
   /* ============================================================
      Сторінка
      ============================================================ */
 
-  function bar(count, q, proofs) {
+  function bar(q) {
     var sheets = S.db().materials.filter(function (m) { return m.type === 'theory'; });
     return '<div class="ref__bar">' +
-      '<div class="ref__title">' + T('База формул', 'Formula base') + '</div>' +
-      '<div class="ref__count">' + (count
-        ? N(count, 'формула', 'формули', 'формул', 'formula', 'formulas') + ' · ' +
-          N(proofs, 'доведення', 'доведення', 'доведень', 'proof', 'proofs')
-        : T('з доведеннями', 'with proofs')) + '</div>' +
+      '<div class="ref__title">' + T('Формули', 'Formulas') + '</div>' +
+      '<input class="ref__q" data-ref-q type="search" placeholder="' + T('Знайти: синус суми, Герон, a² − b²', 'Find: sine of a sum, Heron, a² − b²') + '" ' +
+        // на телефоні: клавіша «Знайти», без автозаміни й великої літери на початку запиту
+        'value="' + U.esc(q || '') + '" autocomplete="off" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       /* Мову видно й перемкнути одним дотиком; кожна кнопка підписана
          своєю мовою — так її знайде й той, хто іншої не читає. */
       '<div class="fx-lang" role="group" aria-label="' + T('Мова', 'Language') + '">' +
         '<button class="' + (en() ? '' : 'is-on') + '" data-act="fx-lang" data-arg="uk" lang="uk">УКР</button>' +
         '<button class="' + (en() ? 'is-on' : '') + '" data-act="fx-lang" data-arg="en" lang="en">ENG</button>' +
       '</div>' +
-      '<input class="ref__q" data-ref-q type="search" placeholder="' + T('Знайти формулу…', 'Find a formula…') + '" ' +
-        // на телефоні: клавіша «Знайти», без автозаміни й великої літери на початку запиту
-        'value="' + U.esc(q || '') + '" autocomplete="off" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<button class="btn btn--ghost btn--sm" data-act="sheet-print">' + icon('download', 15) + T('Друк', 'Print') + '</button>' +
       /* Англійські шпаргалки — лише в англійському режимі: в українському
          це була б єдина англійська річ на сторінці. */
@@ -429,34 +407,90 @@
     '</div>';
   }
 
+  /** Сім галузей; розділи видно лише в тій, де ми зараз. */
   function nav(cur) {
     var D = window.FORMULAS;
     return DOMAINS.map(function (d) {
-      var secs = D.sections.filter(function (s) { return s.dom === d[0]; });
+      var secs = D.sections.filter(function (s) { return s.dom === d[0]; }), here = !!cur && cur.dom === d[0];
       if (!secs.length) return '';
-      return '<div class="fxn__dom">' + T(d[1], d[2]) + '</div>' + secs.map(function (s) {
-        return '<button class="ref__t' + (s.id === cur ? ' is-on' : '') + '" data-act="fx-sec" data-arg="' + s.id + '">' +
-          '<span class="truncate">' + U.esc(secTitle(s)) + '</span>' +
-          '<span class="fxn__n">' + s.items.length + '</span></button>';
-      }).join('');
+      return '<button class="fxn__dom' + (here ? ' is-on' : '') + '" data-act="fx-sec" data-arg="' + secs[0].id + '" aria-expanded="' + here + '">' + T(d[1], d[2]) + '</button>' +
+        (here ? secs.map(function (s) {
+          return '<button class="ref__t' + (s === cur ? ' is-on' : '') + '" data-act="fx-sec" data-arg="' + s.id + '">' + U.esc(secTitle(s)) + '</button>';
+        }).join('') : '');
     }).join('');
   }
 
-  function norm(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е'); }
+  /** Наступний розділ — унизу, щоб гортати далі, не вертаючись до переліку. */
+  function nextHtml(sec) {
+    var all = window.FORMULAS.sections.slice().sort(function (a, b) { return domAt(a) - domAt(b); }), next = all[all.indexOf(sec) + 1];
+    return next ? '<button class="fx-next" data-act="fx-sec" data-arg="' + next.id + '">' + U.esc(secTitle(next)) + icon('chevronR', 17) + '</button>' : '';
+  }
+  function domAt(s) { return DOMAINS.map(function (d) { return d[0]; }).indexOf(s.dom); }
 
-  /* Пошук — вибраною мовою: українською в назвах, ключових словах і
-     умовах, англійською — в англійських. Сам запис формули — однаковий. */
+  var LAST_KEY = 'mathhub.fx.sec';       // розділ, на якому зупинились, — на цьому пристрої
+  function lastSec(id) {
+    try { if (id) localStorage.setItem(LAST_KEY, id); else return localStorage.getItem(LAST_KEY); } catch (e) { /* приватне вікно */ }
+    return null;
+  }
+
+  /** Пошук — вибраною мовою (formulasearch.js); сам запис формули — однаковий. */
   function search(q) {
-    var ql = norm(q), qs = ql.replace(/\s+/g, '');
-    return window.FORMULAS.items.filter(function (raw) {
-      var it = L(raw);
-      var s = secById[raw.sec];
-      var hay = norm((en()
-        ? [it.t, raw.en, s && secTitle(s), it.w]
-        : [it.t, raw.k, s && s.title, it.w]).join(' '));
-      if (hay.indexOf(ql) >= 0) return true;
-      return norm(raw.f).replace(/\s+/g, '').indexOf(qs) >= 0;
-    });
+    var D = window.FORMULAS;
+    return FormulaSearch.find({
+      sections: D.sections.map(function (s) { return { id: s.id, title: secTitle(s) }; }),
+      items: D.items.map(L)
+    }, q).map(function (it) { return byId[it.id]; });
+  }
+
+  function waitHtml(q) {
+    return '<div class="ref">' + bar(q) +
+      (isFailed()
+        ? '<div class="page"><div class="card">' +
+            C.empty('alert', T('База формул не відкрилась', 'The formula base did not open'),
+              T('Немає звʼязку, а на пристрої її ще немає.', 'No connection, and it is not on this device yet.'),
+              '<button class="btn btn--primary" data-act="fx-retry">' + T('Спробувати ще', 'Try again') + '</button>') +
+          '</div></div>'
+        : '<div class="board-wait"></div>') +
+      '</div>';
+  }
+
+  /* Три вигляди сторінки: знахідки, формули теми карти, розділ. Кожен — { head, body, nav }. */
+  function cards(items) { return items.map(function (it) { return card(it, { withSec: true }); }).join(''); }
+  function foundPage(q) {
+    var found = search(q);
+    return {
+      head: U.esc(q) + '<span class="ref__sub">' + N(found.length, 'знахідка', 'знахідки', 'знахідок', 'result', 'results') + '</span>',
+      body: found.length ? cards(found.slice(0, 60))
+        : '<div class="card">' + C.empty('search', T('Нічого не знайшлося', 'Nothing found'),
+            T('Шукається в назвах, ключових словах і в самому записі формули: «синус суми», «a^2-b^2», «Герон».',
+              'Search looks in titles, conditions and the formula itself: “sine of a sum”, “a^2-b^2”, “Heron”.')) + '</div>',
+      nav: null
+    };
+  }
+  function topicPage(topic, sec) {
+    var items = window.FORMULAS.items.filter(function (it) { return topicOf(it) === topic; });
+    return {
+      // назви тем карти — українські; англійською показуємо лише кількість
+      head: T(U.esc(topicName[topic]), 'Map topic') + '<span class="ref__sub">' +
+        N(items.length, 'формула', 'формули', 'формул', 'formula', 'formulas') + T(' теми', '') + '</span>',
+      body: '<div class="fx-topicbar"><button class="btn btn--ghost btn--sm" data-act="fx-sec" data-arg="' + sec.id + '">' +
+          icon('arrowLeft', 15) + T('Усі розділи', 'All sections') + '</button></div>' +
+        (items.length ? cards(items) : '<div class="card">' + C.empty('book', T('До цієї теми формул ще немає', 'No formulas for this topic yet'), '') + '</div>'),
+      nav: null
+    };
+  }
+  function secPage(sec) {
+    var allOpen = sec.items.every(function (it) { return open[it.id]; }), note = secNote(sec);
+    return {
+      head: U.esc(secTitle(sec)) + '<button class="fx-all" data-act="fx-all" data-arg="' + sec.id + '">' + (allOpen ? T('Згорнути', 'Collapse') : T('Розгорнути всі', 'Expand all')) + '</button>',
+      body: (note ? '<p class="fx-intro">' + fmt(note) + '</p>' : '') + sec.items.map(function (it) { return card(it); }).join('') + nextHtml(sec),
+      nav: sec
+    };
+  }
+  /** Розділ з адреси, з формули в адресі, останній відкритий — або перший. */
+  function pickSec(query) {
+    var it = byId[query.f], ids = [query.s, it && it.sec, lastSec()].filter(function (id) { return secById[id]; });
+    return ids.length ? secById[ids[0]] : window.FORMULAS.sections[0];
   }
 
   V.formulas = function (query) {
@@ -465,61 +499,18 @@
 
     if (window.FORMULAS && state === 'idle') state = 'ready';
     if (window.FORMULAS_EN && stateEn === 'idle') stateEn = 'ready';
-    if (!isReady()) {
-      ensure();
-      return '<div class="ref">' + bar(0, q) +
-        (isFailed()
-          ? '<div class="page"><div class="card">' +
-              C.empty('alert', T('База формул не відкрилась', 'The formula base did not open'),
-                T('Немає звʼязку, а на пристрої її ще немає.', 'No connection, and it is not on this device yet.'),
-                '<button class="btn btn--primary" data-act="fx-retry">' + T('Спробувати ще', 'Try again') + '</button>') +
-            '</div></div>'
-          : '<div class="board-wait"></div>') +
-        '</div>';
-    }
+    if (!isReady()) { ensure(); return waitHtml(q); }
     index();
 
-    var D = window.FORMULAS;
-    var sec = secById[query.s] || (query.f && byId[query.f] && secById[byId[query.f].sec]) || D.sections[0];
-    var topic = query.topic && topicName[query.topic] ? query.topic : '';
-
-    var head, body;
-    if (q.length > 1) {
-      var found = search(q);
-      head = U.esc(q) + '<span class="ref__sub">' + N(found.length, 'знахідка', 'знахідки', 'знахідок', 'result', 'results') + '</span>';
-      body = found.length
-        ? found.slice(0, 60).map(function (it) { return card(it, { withSec: true }); }).join('')
-        : '<div class="card">' + C.empty('search', T('Нічого не знайшлося', 'Nothing found'),
-            T('Шукається в назвах, ключових словах і в самому записі формули: «синус суми», «a^2-b^2», «Герон».',
-              'Search looks in titles, conditions and the formula itself: “sine of a sum”, “a^2-b^2”, “Heron”.')) + '</div>';
-    } else if (topic) {
-      var inTopic = D.items.filter(function (it) { return topicOf(it) === topic; });
-      // назви тем карти — українські; англійською показуємо лише кількість
-      head = T(U.esc(topicName[topic]), 'Map topic') + '<span class="ref__sub">' +
-        N(inTopic.length, 'формула', 'формули', 'формул', 'formula', 'formulas') + T(' теми', '') + '</span>';
-      body = '<div class="fx-topicbar"><button class="btn btn--ghost btn--sm" data-act="fx-sec" data-arg="' + sec.id + '">' +
-          icon('arrowLeft', 15) + T('Усі розділи', 'All sections') + '</button></div>' +
-        (inTopic.length
-          ? inTopic.map(function (it) { return card(it, { withSec: true }); }).join('')
-          : '<div class="card">' + C.empty('book', T('До цієї теми формул ще немає', 'No formulas for this topic yet'), '') + '</div>');
-    } else {
-      var allOpen = sec.items.every(function (it) { return !(it.p || []).length || open[it.id]; });
-      var note = secNote(sec);
-      head = U.esc(secTitle(sec)) + '<span class="ref__sub">' +
-        N(sec.items.length, 'формула', 'формули', 'формул', 'formula', 'formulas') + '</span>' +
-        '<button class="fx-all" data-act="fx-all" data-arg="' + sec.id + '">' +
-          (allOpen ? T('Згорнути доведення', 'Collapse proofs') : T('Розгорнути всі доведення', 'Expand all proofs')) + '</button>';
-      body = (note ? '<div class="fx-intro">' + fmt(note) + '</div>' : '') +
-        sec.items.map(function (it) { return card(it); }).join('');
-    }
-
-    var proofs = D.items.filter(function (it) { return (it.p || []).length; }).length;
-    return '<div class="ref ref--fx"' + (en() ? ' lang="en"' : '') + '>' + bar(D.items.length, q, proofs) +
+    var sec = pickSec(query);
+    lastSec(sec.id);
+    var page = q.length > 1 ? foundPage(q) : topicName[query.topic] ? topicPage(query.topic, sec) : secPage(sec);
+    return '<div class="ref ref--fx"' + (en() ? ' lang="en"' : '') + '>' + bar(q) +
       '<div class="ref__body">' +
-        '<nav class="ref__nav fxn">' + nav(q.length > 1 || topic ? '' : sec.id) + '</nav>' +
+        '<nav class="ref__nav fxn">' + nav(page.nav) + '</nav>' +
         '<div class="ref__main" data-fx-main>' +
-          '<div class="ref__h">' + head + '</div>' +
-          '<div class="fx-list">' + body + '</div>' +
+          '<div class="ref__h">' + page.head + '</div>' +
+          '<div class="fx-list">' + page.body + '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -557,16 +548,15 @@
       var el = document.getElementById('fx-' + id);
       if (!el) return;
       el.classList.toggle('is-open', !!open[id]);
-      var b = el.querySelector('.fx__proofbtn');
-      if (b) b.setAttribute('aria-expanded', String(!!open[id]));
+      el.querySelector('.fx__top').setAttribute('aria-expanded', String(!!open[id]));
+      if (open[id] && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     },
     'fx-all': function (secId) {
       index();
       var s = secById[secId];
       if (!s) return;
-      var withProof = s.items.filter(function (it) { return (it.p || []).length; });
-      var allOpen = withProof.every(function (it) { return open[it.id]; });
-      withProof.forEach(function (it) { open[it.id] = !allOpen; });
+      var allOpen = s.items.every(function (it) { return open[it.id]; });
+      s.items.forEach(function (it) { open[it.id] = !allOpen; });
       window.App.render();
     },
     'fx-sec': function (id) { location.hash = '#/reference?s=' + id; },

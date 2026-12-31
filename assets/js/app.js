@@ -56,7 +56,8 @@
       'assets/js/formulas-analysis.js',
       'assets/js/formulas-prob.js',
       'assets/js/formulas-plane.js',
-      'assets/js/formulas-space.js'
+      'assets/js/formulas-space.js',
+      'assets/js/formulas-more.js'
     ],
     // рукопис на дошці → слайд Beamer: набір слайда й MathJax (2 МБ) — лише коли перетворюють
     beamer: [
@@ -87,7 +88,8 @@
       'assets/js/formulas-en-analysis.js',
       'assets/js/formulas-en-prob.js',
       'assets/js/formulas-en-plane.js',
-      'assets/js/formulas-en-space.js'
+      'assets/js/formulas-en-space.js',
+      'assets/js/formulas-en-more.js'
     ]
   };
   var lazyFiles = {};                     // файл → обіцянка, що він виконався

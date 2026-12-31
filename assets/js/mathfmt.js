@@ -136,7 +136,11 @@
     return b === '.' ? '' : b.replace(/^\\/, '');
   }
 
+  /* Сукупність («або») пишуть масивом із квадратною дужкою ліворуч — читаємо її як окреме середовище. */
+  var ANYOF = /\\left\s*\[\s*\\begin\{array\}(?:\{[^{}]*\})?((?:(?!\\end\{array\})[\s\S])*)\\end\{array\}\s*\\right\s*\./g;
+
   function parse(s) {
+    s = s.replace(ANYOF, '\\begin{anyof}$1\\end{anyof}');
     var out = '';
     var i = 0;
 
@@ -195,10 +199,10 @@
           if (s.charAt(i) === '{') i = readGroup(s, i).end;
           /* Система рівнянь — з фігурною дужкою ліворуч: без неї два рядки
              читаються як дві окремі рівності, а не як «одночасно». */
-          var cases = envg.body === 'cases';
-          if (name === 'begin' && /cases|array|tabular|matrix|aligned|align|gather/.test(envg.body)) {
-            out += cases ? '<span class="mf-cases"><span class="mf-rows">' : '<span class="mf-rows">';
-          } else if (name === 'end' && /cases|array|tabular|matrix|aligned|align|gather/.test(envg.body)) {
+          var any = envg.body === 'anyof', cases = any || envg.body === 'cases';
+          if (name === 'begin' && /anyof|cases|array|tabular|matrix|aligned|align|gather/.test(envg.body)) {
+            out += cases ? '<span class="mf-cases' + (any ? ' mf-cases--any' : '') + '"><span class="mf-rows">' : '<span class="mf-rows">';
+          } else if (name === 'end' && /anyof|cases|array|tabular|matrix|aligned|align|gather/.test(envg.body)) {
             out += cases ? '</span></span>' : '</span>';
           }
           continue;

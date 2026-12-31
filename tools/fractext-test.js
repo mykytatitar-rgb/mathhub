@@ -183,7 +183,7 @@ function load(w, files) { files.forEach(function (f) { vm.runInContext(T.src('as
 
 scenario('База формул: кожна формула з прикладом, доведенням і малюнком, обома мовами', async function () {
   var w = T.world(), ctx = w.screen, n = 0;
-  var parts = ['algebra', 'trig', 'analysis', 'prob', 'plane', 'space'];
+  var parts = ['algebra', 'trig', 'analysis', 'prob', 'plane', 'space', 'more'];
   load(w, ['mathmap-data'].concat(parts.map(function (p) { return 'formulas-' + p; }), parts.map(function (p) { return 'formulas-en-' + p; }), 'views-formulas'));
   ctx.App = { need: function () { return Promise.resolve(); }, render: function () {} };
   ctx.location.hash = '#/reference';

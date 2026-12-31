@@ -2977,6 +2977,7 @@
     if (V.mountFormulas && route && route.parts && route.parts[0] === 'reference') V.mountFormulas(route.query);
     V.mountTrainer(route);
     V.mountMentor();
+    V.mountPromo();
     // довгі нотатки в «Моє» згорнуті; позначаємо ті, що справді обрізані, — лише їх і розгортають
     U.$$('.desk__n').forEach(function (n) { n.classList.toggle('is-clamped', n.scrollHeight > n.clientHeight + 4); });
     if (V.scrollScheduleToWork) V.scrollScheduleToWork();

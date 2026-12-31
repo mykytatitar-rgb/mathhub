@@ -1,0 +1,47 @@
+/* «Просування» (assets/js/promo.js). Картки, кнопки, чипи, поля — з app.css. */
+.pv-week { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 20px; margin-bottom: 20px; font-size: 16px; color: var(--ink); }
+.pv-week > span { font-weight: 600; margin-right: 4px; }
+.pv-week > b { font-weight: 750; }
+.pv-weeks { display: flex; gap: 5px; margin-left: auto; }
+.pv-weeks i { width: 20px; height: 20px; border-radius: 6px; background: var(--line); }
+.pv-weeks .is-part { background: var(--brand-300); }
+.pv-weeks .is-full { background: var(--green); }
+.pv-weeks .is-now { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--brand-600); margin-left: 4px; }
+.pv-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 20px; }
+.pv-col h2 { margin: 0 0 10px; font-size: 16px; font-weight: 750; color: var(--ink); }
+.pv-col h2 span { margin-left: 8px; color: var(--brand-700); }
+.pv-card, .pv-idea { display: flex; flex-direction: column; gap: 6px; width: 100%; font: inherit; text-align: left; color: var(--ink); background: #fff; border: 1px solid var(--line);
+  border-radius: 14px; padding: 13px 15px; cursor: pointer; }
+.pv-card { margin-bottom: 10px; }
+.pv-card b, .pv-idea b { font-size: 16px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.pv-card b:empty::before { content: 'Без назви'; }
+.pv-card span, .pv-idea span { font-size: 14.5px; color: var(--ink-2); }
+.pv-card:hover, .pv-idea:hover { border-color: var(--brand-300); background: var(--brand-50); }
+.pv-ideas { min-height: 220px; }
+.pv-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.pv-one { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.pv-side { display: grid; gap: 16px; }
+.pv-side .card { padding: 18px 20px; }
+.pv-f { display: block; margin-bottom: 14px; }
+.pv-f > span { display: block; font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 7px; }
+.pv-f .input, .pv-f .textarea { width: 100%; font-size: 17px; line-height: 1.6; color: var(--ink); }
+.pv-side .pv-f .textarea { font-size: 15.5px; }
+.pv-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.pv-chips + .pv-f { margin: 14px 0 0; }
+.pv-title { display: block; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 600; color: var(--brand-700); text-align: left; padding: 6px 4px; cursor: pointer; }
+.pv-title:hover { text-decoration: underline; }
+.pv-write { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0 18px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.pv-beats { margin-bottom: 14px; }
+.pv-beat { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 18px; line-height: 1.55; color: var(--ink); font-weight: 500; }
+.pv-beat p { margin: 0; overflow-wrap: anywhere; }
+.pv-beat p + p { font-size: 19px; color: var(--brand-700); }
+.pv-beat--h { border: 0; padding: 0 0 8px; font-size: 15px; font-weight: 700; }
+.pv-fail { margin: -6px 0 16px; font-size: 15.5px; font-weight: 600; color: var(--red-ink); }
+.pv-how { margin: 12px 0 0; padding-left: 20px; font-size: 15.5px; line-height: 1.55; color: var(--ink); }
+.pv-how li { margin-bottom: 9px; }
+.pv-side summary { cursor: pointer; }
+.pv-del { justify-self: start; }
+@media (max-width: 1240px) { .pv-one { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media (max-width: 960px) { .pv-one { grid-template-columns: minmax(0, 1fr); } .pv-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .pv-beat { grid-template-columns: minmax(0, 1fr); gap: 4px; } .pv-beat--h { display: none; } .pv-cols { grid-template-columns: minmax(0, 1fr); } .pv-weeks { margin-left: 0; } }

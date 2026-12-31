@@ -76,6 +76,9 @@ scenario('Про роботу йдуть числа, а не імена й не 
   ok(!/карті/.test(w.M.life().join()), 'теми, якої вже немає на карті, не називає');
   w.S.add('mathmap', { id: 'app.lp', s: 1 });
   ok(/вивчає: Лінійне програмування/.test(w.M.life().join()), 'а живу — так');
+  ok(!/YouTube/.test(w.M.life().join()), 'відео ще немає — і мови немає');
+  w.S.add('promo', { k: 'v', t: 'Х', st: 'out', on: '2026-12-12', at: '' }); w.S.add('promo', { k: 'v', t: 'У', st: 'film', at: '' });
+  ok(/викладено 1, у роботі 1, ідей 0/.test(w.M.life().join()), 'а є — знає, скільки');
   w.open();
   await w.write('Привіт');
   var life = w.sent[0].life.join('\n'), all = JSON.stringify(w.sent[0]);

@@ -144,6 +144,7 @@
       daysoff: [],    // вихідні: {id: '2026-12-29'} (S.toggleDayOff)
       trainer: [],    // тренажер за підручниками: {id: 'a8.1', t, th, …} — запис на пункт (S.trainerMark)
       mentor: [],     // «Наставник»: репліки, памʼять, кроки (mentor.js)
+      promo: [],      // «Просування»: відео від ідеї до викладеного (promo.js)
       boards: []      // {id, lessonId, slides:[{id,title,bg,items:[]}], updatedAt}
     };
   }

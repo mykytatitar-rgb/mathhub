@@ -55,6 +55,8 @@
     var now = at(1).filter(LessonTopics.known);
     if (now.length) out.push('У своїй карті математики вивчає: ' + now.slice(0, 8).map(LessonTopics.name).join(', '));
     if (at(3).length) out.push('Тем карти закрито: ' + at(3).length);
+    var vids = window.Promo ? Promo.videos() : [];
+    if (vids.length) out.push('Відео для YouTube: викладено ' + vids.filter(function (v) { return v.st === 'out'; }).length + ', у роботі ' + Promo.open().length + ', ідей ' + vids.filter(function (v) { return v.st === 'idea'; }).length);
     return out;
   };
 

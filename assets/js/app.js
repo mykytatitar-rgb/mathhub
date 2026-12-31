@@ -143,7 +143,9 @@
     { hash: '#/mathmap',   icon: 'mathmap',   label: 'Карта математики', count: function () {
         return (S.db().mathmap || []).filter(function (m) { return Number(m.s) === 1; }).length; } },
     /* Наставник — для мене самого; лічильник — відкриті кроки. */
-    { hash: '#/mentor',    icon: 'mentor',    label: 'Наставник', count: function () { return Mentor.open().length; } }
+    { hash: '#/mentor',    icon: 'mentor',    label: 'Наставник', count: function () { return Mentor.open().length; } },
+    /* Просування — відео для YouTube; лічильник — ті, що вже зі сценарієм чи зняті, але не викладені. */
+    { hash: '#/promo',     icon: 'video',     label: 'Просування', count: function () { return Promo.open().length; } }
   ];
 
   /* ============================================================
@@ -530,7 +532,7 @@
   var TITLES = {
     '': 'Огляд', students: 'Учні', student: 'Учні', schedule: 'Розклад', finance: 'Фінанси',
     materials: 'Матеріали', reference: 'Формули', sheet: 'Cheat sheets', bank: 'Банк задач',
-    olymp: 'Олімпіади', desk: 'Моє', mathmap: 'Карта математики', mentor: 'Наставник', settings: 'Налаштування'
+    olymp: 'Олімпіади', desk: 'Моє', mathmap: 'Карта математики', mentor: 'Наставник', promo: 'Просування', settings: 'Налаштування'
   };
 
   /* Дії смуги, що сховались під «⋯»: значки без підпису на дотиковому
@@ -716,7 +718,7 @@
        сторінка буває перемальована й посеред набору (приїхали зміни з
        іншого пристрою) — тоді поле стає на місце з курсором там, де був. */
     var act = document.activeElement;
-    var field = act && act.matches && ['#stu-search', '[data-ref-q]', '[data-me-in]'].filter(function (s) { return act.matches(s); })[0];
+    var field = act && act.matches && ['#stu-search', '[data-ref-q]', '[data-me-in]', '[data-pv="t"]', '[data-pv="script"]', '[data-pv="desc"]', '[data-pv="url"]'].filter(function (s) { return act.matches(s); })[0];
     var restore = field ? { sel: field, pos: act.selectionStart } : null;
 
     /* Поки розділ тягнуть під рукою, панель не перемальовуємо: інакше
@@ -758,6 +760,8 @@
           html = V.mathmap ? V.mathmap(route.query) : ''; break;
         case 'mentor':
           html = V.mentor(); break;
+        case 'promo':
+          html = V.promo(route.parts[1]); break;
         case 'olymp':
           html = V.olymp ? V.olymp(route.query) : ''; break;
         case 'bank':
@@ -1583,7 +1587,7 @@
   // деталі за графіками фінансів: стовпчик місяця, сектор учня
   if (V.financeActions) Object.keys(V.financeActions).forEach(function (k) { ACTIONS[k] = V.financeActions[k]; });
   if (V.askActions) Object.assign(ACTIONS, V.askActions);
-  Object.assign(ACTIONS, V.topicActions, V.mentorActions);
+  Object.assign(ACTIONS, V.topicActions, V.mentorActions, V.promoActions);
   // від учнів у Telegram: вікно, де вирішують, що куди опублікувати
   if (V.tgActions) Object.keys(V.tgActions).forEach(function (k) { ACTIONS[k] = V.tgActions[k]; });
   // сторінка учня: «Дошка» вибирає урок у мить дотику

@@ -18,6 +18,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { mentorAsk, parseMentor } from "./mentor.ts";
+import { parseVideo, videoAsk } from "./video.ts";
 
 // Секрети воркера (ANTHROPIC_API_KEY, GEMINI_API_KEY, GEMINI_MODEL) — ставляться на кожен запит.
 let ENV: Record<string, string | undefined> = {};
@@ -596,13 +597,14 @@ export async function latex(req: Request, env: Record<string, string | undefined
       return lines.length ? { lines, ...how } : null;
     });
   }
-  // «Наставник»: розмова (mentor.ts)
-  if (body.mode === "mentor") {
-    const ask = mentorAsk(body);
+  // «Наставник» — розмова (mentor.ts), «Просування» — сценарій відео (video.ts): питання й відповідь простим текстом
+  const [asks, parse] = body.mode === "mentor" ? [mentorAsk, parseMentor] : body.mode === "video" ? [videoAsk, parseVideo] : [];
+  if (asks && parse) {
+    const ask = asks(body);
     if (!ask) return json({ error: "body" }, 400, origin);
     return answer(origin, async () => {
       const { text, ...how } = await read({ ...ask, images: [], solve: true });
-      const said = parseMentor(text);
+      const said = parse(text);
       return said && { ...said, ...how };
     });
   }

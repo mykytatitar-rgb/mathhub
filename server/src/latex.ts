@@ -19,6 +19,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { mentorAsk, parseMentor } from "./mentor.ts";
 import { parseVideo, videoAsk } from "./video.ts";
+import { parseStudy, studyAsk } from "./study.ts";
+import { clip, type Video } from "./clip.ts";
 
 // Секрети воркера (ANTHROPIC_API_KEY, GEMINI_API_KEY, GEMINI_MODEL) — ставляться на кожен запит.
 let ENV: Record<string, string | undefined> = {};
@@ -120,7 +122,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /* Що прочитати й на що відповісти. video — уривок ролика YouTube: його вміє
    дивитись лише Gemini (адресу бере сам Google, нічого не качаємо). */
-type Video = { url: string; from: number; to: number };
 // solve — розвʼязати чи порадити, а не переписати в JSON: думати глибше, відповідати простим текстом
 type Ask = { system: string; prompt: string; images: string[]; mime?: string; video?: Video; solve?: boolean };
 
@@ -375,8 +376,6 @@ $$ \frac{1 - 2a - 2}{a+1} < 0 $$
 ! Відповідь: $a \in (-\infty; -1) \cup \{-\frac{1}{2}\} \cup [1; +\infty)$
 === END ===`;
 
-const LONGEST = 40 * 60, USUAL = 25 * 60;        // с: довше за LONGEST не дивимось; кінця не вказано — USUAL
-
 const CHECK = `Below is a draft sheet. Solve its problem independently from the statement, then compare line by line: signs, conditions of the cases, boundary points, number lines, the answer. Correct every wrong line, add the steps that are missing, fix lines that break the format. Return the whole corrected sheet, also when nothing had to change.
 
 `;
@@ -392,14 +391,11 @@ function clashes(faults: unknown): string {
 function sheetAsk(body: any): Ask | null {
   const images = (Array.isArray(body.images) ? body.images : []).filter((x: unknown) => typeof x === "string" && x).slice(0, 12);
   const note = body.note ? `\nThe tutor asks: ${String(body.note).slice(0, 500)}` : "";
-  const v = body.video, draft = String(body.draft || "");
+  const video = clip(body.video), draft = String(body.draft || "");
   if (draft) return draft.length > 20000 ? null : { system: SHEET_SYSTEM, solve: true, images: [], prompt: CHECK + clashes(body.faults) + "The draft:\n\n" + draft };
-  if (v && /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(v.url)) {
-    const from = Math.max(0, Math.floor(Number(v.from) || 0));
-    const to = Math.floor(Number(v.to) || 0);
+  if (video) {
     return {
-      system: SHEET_SYSTEM, solve: true, images: [],
-      video: { url: v.url, from, to: Math.min(from + LONGEST, to > from ? to : from + USUAL) },
+      system: SHEET_SYSTEM, solve: true, images: [], video,
       prompt: "Make the sheet for the first problem solved in this fragment: from its statement to its answer. Ignore everything after that answer." + note,
     };
   }
@@ -552,6 +548,15 @@ async function answer(origin: string | null, make: () => Promise<object | null>)
   }
 }
 
+// «Наставник» — розмова, «Просування» — сценарій відео, «Розбір» — теорія з матеріалу
+type Talk = { ask: (body: unknown) => (Partial<Ask> & { system: string; prompt: string }) | null; parse: (text: string) => object | null };
+const TALKS: Record<string, Talk> = {
+  mentor: { ask: mentorAsk, parse: parseMentor },
+  video: { ask: videoAsk, parse: parseVideo },
+  study: { ask: studyAsk, parse: parseStudy },
+};
+function tooBig(images: string[]): boolean { return images.reduce((n, x) => n + x.length, 0) > 16_000_000; }
+
 export async function latex(req: Request, env: Record<string, string | undefined>, caller: string | null): Promise<Response> {
   ENV = env;
   const origin = req.headers.get("origin");
@@ -590,21 +595,22 @@ export async function latex(req: Request, env: Record<string, string | undefined
   }
   if (body.mode === "sheet") {
     const ask = sheetAsk(body);
-    if (!ask || ask.images.reduce((n, x) => n + x.length, 0) > 16_000_000) return json({ error: "image" }, 400, origin);
+    if (!ask || tooBig(ask.images)) return json({ error: "image" }, 400, origin);
     return answer(origin, async () => {
       const { text, ...how } = await read(ask);
       const lines = parseLines(text);
       return lines.length ? { lines, ...how } : null;
     });
   }
-  // «Наставник» — розмова (mentor.ts), «Просування» — сценарій відео (video.ts): питання й відповідь простим текстом
-  const [asks, parse] = body.mode === "mentor" ? [mentorAsk, parseMentor] : body.mode === "video" ? [videoAsk, parseVideo] : [];
-  if (asks && parse) {
-    const ask = asks(body);
+  // Розділи кабінету: питання й відповідь простим текстом
+  const talk = Object.hasOwn(TALKS, body.mode) ? TALKS[body.mode] : null;
+  if (talk) {
+    const ask = talk.ask(body);
     if (!ask) return json({ error: "body" }, 400, origin);
+    if (tooBig(ask.images || [])) return json({ error: "image" }, 400, origin);
     return answer(origin, async () => {
-      const { text, ...how } = await read({ ...ask, images: [], solve: true });
-      const said = parse(text);
+      const { text, ...how } = await read({ images: [], ...ask, solve: true });
+      const said = talk.parse(text);
       return said && { ...said, ...how };
     });
   }

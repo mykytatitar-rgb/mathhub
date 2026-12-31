@@ -18,7 +18,9 @@ function desk() {
   x.Beamer = { ready: function () { return Promise.resolve(); }, render: function (p) { d.drawn.push(p.h); return Promise.resolve({}); } };
   x.ImgStore.ingest = function () { return Promise.resolve({ key: 'k' + d.drawn.length, w: 1000, h: 500 }); };
   d.drawn = []; d.sent = []; d.drafts = []; d.says = { lines: ['один', '|', 'два'] };
+  d.theory = [];
   w.V.readBoard = function (ask) {
+    if (ask.mode === 'study') { d.theory.push(ask); return new Promise(function () {}); }     // «Розбір» — study-test.js
     if ('draft' in ask) { d.drafts.push(ask); return d.checks instanceof Error ? Promise.reject(d.checks) : Promise.resolve(d.checks || { lines: ask.draft.split('\n') }); }
     d.sent.push(ask); return d.says instanceof Error ? Promise.reject(d.says) : Promise.resolve(d.says);
   };
@@ -199,6 +201,7 @@ scenario('Відео: посилання в те саме вікно або пр
   return w.wait(1).then(function () {
     same(d.sent, [{ mode: 'sheet', video: { url: 'https://www.youtube.com/watch?v=-a-9CF4IFUk', from: 10080, to: 11460 } }], 'іде лише адреса й час');
     same(d.sheets().length, 2, 'аркуші на дошці');
+    same(d.theory, [{ mode: 'study', video: d.sent[0].video }], 'теорія з того самого уривка — у «Розбір»');
     d.b.setSelection([d.sheets()[0]]);
     d.b.copySelection();
     paste(w, LINK);

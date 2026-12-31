@@ -54,8 +54,8 @@
 
   function jpeg(canvas) { return canvas.toDataURL('image/jpeg', 0.85).split(',')[1]; }
 
-  /** Файл картинки → JPEG для розпізнавача. */
-  function readFile(file) {
+  /** Файл картинки → JPEG для розпізнавача; не читається — null. */
+  M.jpegOf = function (file) {
     return createImageBitmap(file).then(function (img) {
       var k = Math.min(1, SHOT / Math.max(img.width, img.height)), c = document.createElement('canvas'), g = c.getContext('2d');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -64,7 +64,7 @@
       g.drawImage(img, 0, 0, c.width, c.height);
       return jpeg(c);
     }).catch(function () { return null; });
-  }
+  };
 
   function timeField(name, label, hint) {
     return '<label class="field" style="flex:1"><span class="field__label">' + label + '</span>' +
@@ -96,7 +96,7 @@
     function add(files) {
       var good = files.filter(function (f) { return /^image\//.test(f.type); });
       if (good.length < files.length) U.toast('Тут потрібні картинки; відео — посиланням на YouTube', 'err');
-      Promise.all(good.map(readFile)).then(function (read) {
+      Promise.all(good.map(M.jpegOf)).then(function (read) {
         var got = read.filter(Boolean);
         if (got.length < read.length) U.toast('Не вдалося прочитати картинку', 'err');
         if (!got.length) return;
@@ -136,25 +136,42 @@
     var e = V.boardEngine(), own = !!e && M.readable(e.selection), shots = own ? shotsOf(e) : [], near = own ? e.selectionBounds() : null;
     if (!e) return;
     if (V.boardBusy()) { U.toast('Попередній аркуш ще оформлюється'); return; }
+    M.window({
+      title: 'Аркуш із розвʼязанням', sub: 'Скріни або відео стануть оформленим розвʼязанням на дошці', ok: 'Оформити', icon: 'sheet', shots: shots, text: text,
+      note: 'Gemini від Google читає й перевіряє розвʼязання: скріни — хвилину-дві, відео — довше. На дошці можна працювати далі.',
+      onAsk: function (ask) { return M.make(ask, near); }
+    });
+  };
+
+  /** Ctrl+V поза дошкою: на дошці вставку ловить вона сама (views-board.js). */
+  function pasted(e) {
+    var data = e.clipboardData;
+    if (data && !V.boardEngine()) M.take(e, [].slice.call(data.files || []).filter(function (f) { return /^image\//.test(f.type); }), data.getData('text/plain'));
+  }
+
+  /** Вікно «скріни або ролик»: { title, sub, note, ok, icon, shots, text — посилання, onAsk({ video } | { images }) → false, щоб лишити відкритим }. */
+  M.window = function (o) {
+    var shots = o.shots || [];
     C.modal({
-      title: 'Аркуш із розвʼязанням', sub: 'Скріни або відео стануть оформленим розвʼязанням на дошці',
+      title: o.title, sub: o.sub,
       body: '<div data-pics style="margin-bottom:18px"><div class="photo-strip sheet-strip" data-strip></div></div>' +
         '<label class="field"><span class="field__label">Посилання на YouTube</span>' +
           '<input class="input" name="link" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"></label>' +
         '<div data-when hidden><div class="row mt-3" style="gap:12px;align-items:flex-start">' + timeField('from', 'Від', '2:48:00') + timeField('to', 'До', 'сам знайде кінець') + '</div></div>' +
-        '<p class="mt-3">Gemini від Google читає й перевіряє розвʼязання: скріни — хвилину-дві, відео — довше. На дошці можна працювати далі.</p>',
+        '<p class="mt-3">' + o.note + '</p>',
       buttons: [
         { label: 'Скасувати', kind: 'btn--ghost', act: 'cancel' },
-        { label: 'Оформити', kind: 'btn--primary', act: 'save', icon: 'sheet', onClick: function (root) {
+        { label: o.ok, kind: 'btn--primary', act: 'save', icon: o.icon, onClick: function (root) {
           var ask = asked(root, shots);
           if (typeof ask === 'string') { U.toast(ask, 'err'); return false; }
-          return M.make(ask, near) !== false;
+          return o.onAsk(ask) !== false;
         } }
       ],
-      onClose: function () { win = null; },
+      onClose: function () { win = null; window.removeEventListener('paste', pasted); },
       onMount: function (root) {
         win = mount(root, shots);
-        if (text) win.link(text);
+        if (o.text) win.link(o.text);
+        window.addEventListener('paste', pasted);
       }
     });
   };
@@ -299,6 +316,7 @@
     ]).then(function (r) {
       return draw(r[0]).then(function (sheets) {
         done[key] = r[0];
+        window.Study.auto(ask);
         var now = V.boardEngine();
         if (!now || V.boardCurrent().id !== board) { U.toast('Аркуш готовий: поверніться на ту дошку й натисніть ще раз — зʼявиться одразу', 'ok'); return; }
         delete done[key];                                  // натиснуть ще раз — отже, цей не влаштував: читаємо наново

@@ -145,6 +145,7 @@
       trainer: [],    // тренажер за підручниками: {id: 'a8.1', t, th, …} — запис на пункт (S.trainerMark)
       mentor: [],     // «Наставник»: репліки, памʼять, кроки (mentor.js)
       promo: [],      // «Просування»: відео від ідеї до викладеного (promo.js)
+      study: [],      // «Розбір»: матеріали й поняття з них (study.js)
       boards: []      // {id, lessonId, slides:[{id,title,bg,items:[]}], updatedAt}
     };
   }

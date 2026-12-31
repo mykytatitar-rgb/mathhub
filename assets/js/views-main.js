@@ -1827,6 +1827,7 @@
 
         (m.url ? '<a class="btn btn--soft btn--sm" href="' + U.esc(m.url) + '" target="_blank" rel="noopener" ' +
           'style="align-self:flex-start">' + icon('link', 15) + 'Відкрити</a>' : '') +
+        (Study.can(m) ? '<button class="btn btn--soft btn--sm" data-act="sd-mat" data-arg="' + m.id + '" style="align-self:flex-start">' + icon('brain', 15) + 'Розібрати</button>' : '') +
         '</div>';
     }
 
@@ -2978,6 +2979,7 @@
     V.mountTrainer(route);
     V.mountMentor();
     V.mountPromo();
+    V.mountStudy();
     // довгі нотатки в «Моє» згорнуті; позначаємо ті, що справді обрізані, — лише їх і розгортають
     U.$$('.desk__n').forEach(function (n) { n.classList.toggle('is-clamped', n.scrollHeight > n.clientHeight + 4); });
     if (V.scrollScheduleToWork) V.scrollScheduleToWork();

@@ -119,6 +119,7 @@ var CODE = {
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/trigarc.js': 'd5e9aebe248b7c7e',
   './share/engine/tidy.js': '5327f8482d942dba',
+  './share/engine/valtable.js': '0000000000000000',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/asks.js': '412bed012e62cef4',

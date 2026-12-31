@@ -912,6 +912,7 @@
       }
     } else {
       xs = [it.a[0], it.a[2]]; ys = [it.a[1], it.a[3]];
+      if (it.t === 'f' && it.tab && window.ValTable) ys.push(ValTable.bottom(it) || ys[0]);        // і таблиця під ним
     }
     if (!xs.length) return null;
     return {
@@ -1002,9 +1003,7 @@
       return x >= sx1 - tol && x <= sx2 + tol && y >= sy1 - tol && y <= sy2 + tol;
     }
     if (it.t === 'f') {
-      var fx1 = Math.min(it.a[0], it.a[2]), fx2 = Math.max(it.a[0], it.a[2]);
-      var fy1 = Math.min(it.a[1], it.a[3]), fy2 = Math.max(it.a[1], it.a[3]);
-      return x >= fx1 - tol && x <= fx2 + tol && y >= fy1 - tol && y <= fy2 + tol;
+      return inBounds(itemBounds(it), x, y, tol);
     }
     /* Вісь ловимо ширшою смугою, ніж лінію: у неї є ділення й підписи під
        нею, і тицяти треба туди, де вона виглядає, а не в саму риску. */
@@ -1333,6 +1332,11 @@
   Board.axisLetter = axisLetter;
   Board.system = function (it) { return planeSys(it, true); };
   Board.GRAPH_COLORS = GRAPH_COLORS;
+  Board.planeMap = planeMap;
+  /** Звичайні криві площини: [{ ex, n — назва, c, f — функція }], без нерівностей і повернутих. */
+  Board.plainCurves = function (it) {
+    return curvesOf(it).map(function (g) { return { ex: g.ex, n: g.n || axisLetter(it), c: g.c, f: fnOf(g.ex), op: g.op }; }).filter(function (g) { return g.f && !g.op; });
+  };
 
   /** Перша функція площини — для похідної, площі й двох точок; повернута — вже ні. */
   function planeFn(it) { var g = liveFns(it)[0]; return g && !moved(g) ? fnOf(g.ex) : null; }
@@ -3414,6 +3418,7 @@
       drawPlanePoints(ctx, it, m, fn, fsz);
       if (it.asy) drawAsymptotes(ctx, it, m, fsz);
       drawCrossings(ctx, it, m, fsz);
+      if (it.tab && window.ValTable) ValTable.draw(ctx, it, m);
 
       ctx.lineCap = wasCap; ctx.lineJoin = wasJoin;
       return;

@@ -63,6 +63,7 @@
     ['lev', 'Пряма @ = …', 'Тягніть її вгору-вниз: видно, скільки розв’язків'], ['cnt', 'Скільки розв’язків', 'За кожного @ — таблицею'], ['xy', 'Координати', 'Координати точок на графіку'],
     ['asy', 'Асимптоти'], ['der', 'Похідна f ′'],
     ['turn', 'Крутити', 'Візьміть пряму чи криву й ведіть: видно, на скільки градусів вона стоїть'],
+    ['tab', 'Таблиця', 'Значення функції — під графіком, її точки — на кривій'],
     ['dot', 'Точка', 'Котиться по графіку, поруч — її координати'], ['same', 'Усі x', 'Усі x, за яких значення таке саме, як у точці'], ['tan', 'Дотична'], ['integ', 'Площа'], ['rn', 'Прямокутники'],
     ['grid', 'Сітка'], ['nums', 'Числа'], ['leg', 'Формули']];
   // з чого почати, коли панель порожня: [як видно, що надрукувати]
@@ -83,7 +84,7 @@
   function usable(k) {
     var fns = Board.graphFns(item), M = Board.system(item), curves = M.on ? 0 : fns.filter(function (f) { return !f.rel; }).length, p = led();
     var first = curves && !fns[0].rel;
-    var need = { zero: curves, cross: curves > 1, asy: curves, dot: curves, tan: curves, same: curves && isOn('dot'), der: first, integ: first, rn: first,
+    var need = { zero: curves, cross: curves > 1, asy: curves, dot: curves, tab: curves, tan: curves, same: curves && isOn('dot'), der: first, integ: first, rn: first,
       sys: M.open && fns.length > 1, odz: M.all.dom.length, xy: M.open, lev: fns.length, cnt: p ? p.counts.length : fns.length,
       two: halves(fns) || isPair(fns), fam: Board.hasPencil(item),
       turn: Board.turnables(item).length };
@@ -169,6 +170,14 @@
   }
   function levelHtml() { return isOn('lev') ? '<div class="graph-area">' + num('lev', 'Пряма ' + U.esc(Board.axisLetter(item)) + ' =') + '</div>' : ''; }
 
+  /** Таблиця: які x (можна вписати свої) і чи видно y. */
+  function tableHtml() {
+    if (!item.tab || !usable('tab')) return '';
+    return '<div class="graph-area graph-tab"><label>x: <input class="input" data-gtabx value="' + U.esc(ValTable.xs(item).map(function (x) { return Board.num(x, 1000); }).join('; ')) +
+        '" title="Свої числа — через «;»" autocomplete="off"></label>' +
+      '<button class="graph-chip' + (item.tab === 2 ? ' is-on' : '') + '" data-gblank aria-pressed="' + (item.tab === 2) + '" title="Рядок y порожній: рахує учень">Сховати y</button></div>';
+  }
+
   /** Літера у формулі: повзунок і число. */
   function paramsHtml() {
     return (item ? Board.params(item) : []).map(function (p) {
@@ -220,7 +229,7 @@
       '<div class="graph-chips">' + CHIPS.filter(function (c) { return usable(c[0]); }).map(function (c) {
         return '<button class="graph-chip' + (isOn(c[0]) ? ' is-on' : '') + '" data-gchip="' + c[0] + '" aria-pressed="' + isOn(c[0]) + '"' +
           (c[2] ? ' title="' + lettered(c[2], c[0]) + '"' : '') + '>' + c[1].replace('@', up) + '</button>';
-      }).join('') + (G.oneLetter() ? '<button class="graph-chip" data-act="board-graph-iv" title="Вісь, знаки, відповідь">Метод інтервалів</button>' : '') + '</div>' + domHtml() + levelHtml() + '<div data-gcounts>' + countHtml() + '</div>' + asyHtml() + areaHtml() +
+      }).join('') + (G.oneLetter() ? '<button class="graph-chip" data-act="board-graph-iv" title="Вісь, знаки, відповідь">Метод інтервалів</button>' : '') + '</div>' + domHtml() + levelHtml() + '<div data-gcounts>' + countHtml() + '</div>' + asyHtml() + tableHtml() + areaHtml() +
       '<button class="btn btn--ghost btn--sm graph-new" data-gnew title="Поруч, на своїх осях">' + icon('graph', 14) + 'Новий графік</button>';
   }
 
@@ -433,6 +442,7 @@
     tan: function (on) { return on ? point({ tan: 1 }) : { tan: 0, pts: item.dot ? 1 : 0 }; },
     integ: function (on) { return Object.assign({ integ: on ? 1 : 0 }, bounds()); },
     rn: function (on) { return Object.assign({ rn: on ? 6 : 0 }, bounds()); },
+    tab: function (on) { return { tab: on ? 1 : 0, tabx: null }; },
     turn: function (on) { return on ? Board.turnStart(item) : Board.turnStop(item); },
     lev: function (on) { return { lev: on ? Board.levelStart(item) : null }; },
     two: halved
@@ -462,6 +472,7 @@
       change(CHIP_ACT[k] ? CHIP_ACT[k](on) : patch);
       if (k === 'two') load(item); else renderTools();
     },
+    'data-gblank': function () { change({ tab: item.tab === 2 ? 1 : 2 }); renderTools(); },
     'data-grk': function (v) { change({ rk: v }); renderTools(); },
     'data-gzoom': function (v) { quietly(function () { engine().zoomGraph(item, Number(v)); }); renderTools(); },
     'data-gfit': function () { change({ auto: 1, fns: fnsOf() }); renderTools(); },
@@ -490,7 +501,13 @@
   }
 
   /** Число з поля: π, 3/2, 1,5 — теж числа. */
-  function typedNum(t) { var c = Plot.compile(t.value + '+0x'); return c.f ? c.f(0) : NaN; }
+  function typedNum(t) { return numberIn(t.value); }
+  function numberIn(s) { var c = Plot.compile(s + '+0x'); return c.f ? c.f(0) : NaN; }
+  /** «−2; 0; 1/2» — числа через «;» чи пропуск; недописане пропускаємо, порожнє — null: підберуться самі. */
+  function numbersIn(s) {
+    var list = s.split(/[;\s]+/).filter(Boolean).map(numberIn).filter(isFinite);
+    return list.length ? list : null;
+  }
 
   function onInput(e) {
     var t = e.target;
@@ -499,7 +516,8 @@
     else if (t.hasAttribute('data-grn')) {
       change({ rn: Number(t.value) });
       box().querySelector('[data-grnval]').textContent = t.value;
-    } else if (t.closest('[data-gpar]')) letterMoved(t, t.closest('[data-gpar]').getAttribute('data-gpar'));
+    } else if (t.hasAttribute('data-gtabx')) change({ tabx: numbersIn(t.value) });
+    else if (t.closest('[data-gpar]')) letterMoved(t, t.closest('[data-gpar]').getAttribute('data-gpar'));
     else if (isFinite(typedNum(t))) numberTyped(t, typedNum(t));
   }
   /** Повели повзунок літери l (липне до межі) чи вписали її число. */

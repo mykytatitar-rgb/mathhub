@@ -73,6 +73,8 @@ var CODE = {
   './assets/js/graphpanel.js': '24a6b157538157b4',
   './assets/js/trigpanel.js': '8ac132ae2d8efe42',
   './assets/js/intervalpanel.js': 'f11c4c17999b64ff',
+  './assets/js/formulasearch.js': '0000000000000000',
+  './assets/js/formulapanel.js': '0000000000000000',
   './assets/js/figures.js': '71d31ea1a4e70a8d',
   './assets/js/figurepanel.js': 'a913ed49e9f90b61',
   './assets/js/figurecard.js': '3efbfd162828a594',

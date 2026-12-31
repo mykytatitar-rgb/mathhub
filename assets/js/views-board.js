@@ -175,6 +175,7 @@
       '<div class="tool-sep"></div>' +
       '<button class="tool-btn" data-act="board-graph" title="Графік за формулою (G)">' + icon('graph', 20) + '</button>' +
       '<button class="tool-btn" data-act="board-figure" title="Креслення за умовою (F)">' + icon('figure', 20) + '</button>' +
+      '<button class="tool-btn" data-act="board-formula" title="Друкована формула (Q)">' + icon('formula', 20) + '</button>' +
       GROUPS.map(function (g) {
         return '<button class="tool-btn tool-grp" data-group="' + g.id + '" ' +
           'title="' + U.esc(g.label) + '">' +
@@ -307,6 +308,7 @@
         '<aside class="board-log" data-stlog hidden></aside>' +
         '<aside class="board-log graph-panel" data-graph hidden aria-label="Графік"></aside>' +
         '<aside class="board-log graph-panel" data-figure hidden aria-label="Креслення"></aside>' +
+        '<aside class="board-log graph-panel" data-formula hidden aria-label="Формула"></aside>' +
         '<aside class="board-log graph-panel" data-trig hidden aria-label="Тригонометричне коло"></aside>' +
         '<aside class="board-log graph-panel" data-iv hidden aria-label="Метод інтервалів"></aside>' +
 
@@ -4467,6 +4469,8 @@
       }, function () { U.toast('Немає звʼязку — правка не відкрилась', 'err'); });
   }
 
+  /** Напис чи слайд перемалювати за змістом tx — на тому самому місці й у тому самому масштабі. */
+  V.redrawTx = applyTx;
   function applyTx(item, tx, color, slideRef) {
     var B = window.Beamer;
     var made = color
@@ -5382,6 +5386,7 @@
     var kk = letterOf(e);
     if (kk === 'g' || kk === 'k') { e.preventDefault(); columnToggle('graph'); return; }      // K — колишня «Координатна площина»
     if (kk === 'f') { e.preventDefault(); columnToggle('figure'); return; }
+    if (kk === 'q') { e.preventDefault(); columnToggle('formula'); return; }
     if (map[kk]) { e.preventDefault(); setTool(map[kk]); return; }
     if (kk === 'r') { e.preventDefault(); eng.setShape('rect'); renderOpts(); return; }
     // «O» зайнята точкою (див. map вище) — коло обирається в панелі фігур
@@ -6186,7 +6191,11 @@
     'board-copy': function () { copySelected(); },
     'board-typeset': function () { typesetSelection(); },
     'board-calligraphy': function () { typesetSelection('ink'); },
-    'board-tx-edit': function () { if (cur) editTx(cur.engine.selection[0]); },
+    'board-tx-edit': function () {
+      var it = cur && cur.engine.selection[0];
+      if (it && it.tx && it.tx.src != null) { if (columnHidden('formula')) columnToggle('formula'); }      // набрана в панелі — там і правимо
+      else if (it) editTx(it);
+    },
     'board-tex': function () { downloadTex(); },
     'board-img-save': function () { saveImageFile(cur && cur.engine.selection[0]); },
     'board-duplicate': function () { cur.engine.duplicateSelection(); },
@@ -6334,6 +6343,7 @@
     'board-graph-join': function () { cur.engine.joinGraphs(cur.engine.selection.slice()); },
     'board-graph-turn': function () { GraphPanel.turn(cur.engine.selection[0]); updateSelBar(); },
     'board-figure': function () { columnToggle('figure'); },
+    'board-formula': function () { columnToggle('formula'); },
     'board-trig-panel': function () { columnToggle('trig'); },
     'board-trig': function () { addTrigCircle(); },
     'board-num-key': function (arg) { numKey(arg); },
@@ -7211,16 +7221,16 @@
         : '<div class="board-log__empty">Учень на цій дошці ще нічого не писав і не вставляв.</div>');
   }
 
-  /* «Графік», «Креслення», «Тригонометричне коло», «Метод інтервалів» і «Що робив учень» — та сама колонка: відкрита лише одна. */
+  /* «Графік», «Креслення», «Формула», «Тригонометричне коло», «Метод інтервалів» і «Що робив учень» — та сама колонка: відкрита лише одна. */
   var COLUMN = { stlog: function () { stLogToggle(); }, graph: function () { GraphPanel.toggle(); }, figure: function () { FigurePanel.toggle(); }, trig: function () { TrigPanel.toggle(); },
-    iv: function () { IntervalPanel.toggle(); } };
+    iv: function () { IntervalPanel.toggle(); }, formula: function () { FormulaPanel.toggle(); } };
   function columnHidden(name) { var el = document.querySelector('[data-' + name + ']'); return !el || el.hidden; }
   function columnToggle(name) {
     Object.keys(COLUMN).forEach(function (k) { if (k !== name && !columnHidden(k)) COLUMN[k](); });
     COLUMN[name]();
     updateSelBar();                                        // відкрите — уже не пропонуємо відкрити
   }
-  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); TrigPanel.sync(); IntervalPanel.sync(); }
+  function syncPanels() { GraphPanel.sync(); FigurePanel.sync(); FigureCard.sync(); TrigPanel.sync(); IntervalPanel.sync(); FormulaPanel.sync(); }
 
   /* Один дотик — коло вже на дошці, поруч його панель. У вузькому вікні панель лягає поверх дошки й сховала б саме коло,
      тож там її відкривають кнопкою на панелі виділеного. */

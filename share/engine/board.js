@@ -7984,7 +7984,7 @@
     var others = this.items().filter(function (x) { return x.t === 'f'; });
     var near = o.near || (others.length ? unionBounds(others) : null);      // не поверх попереднього графіка
     var c = this.toWorld(free / 2, this.cssH / 2), w = unit * cols / 2, h = unit * rows / 2;
-    if (near) c = { x: near.x2 + 40 / this.scale + w, y: (near.y1 + near.y2) / 2 };
+    if (near) c = { x: near.x2 + 40 / this.scale + w, y: near.y1 + h };       // верх у верх: під першим може бути таблиця
     it.a = [round(c.x - w), round(c.y - h), round(c.x + w), round(c.y + h)];
     this.snapshot();
     this.slide.items.push(it);

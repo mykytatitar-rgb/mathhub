@@ -332,6 +332,23 @@
     return '$' + write([p], word) + '$';
   }
 
+  /* Набране з клавіатури, як пишуть: (−b ± √D)/(2a), x_1, lim_(x→0), {x + y = 3; x − y = 1. */
+  var NAMES = [[/[{}]/g, '\\$&'], [/sqrt\s*\(/g, '√('], [/<=/g, '≤'], [/>=/g, '≥'], [/!=/g, '≠'], [/<?->/g, function (m) { return m.length > 2 ? '⇔' : '→'; }], [/=>/g, '⇒'],
+    [/(^|[^A-Za-z0-9_^])([A-Za-z])(\d+(?:,\d+)?)(?![\d.,(])/g, '$1$2_($3)']];
+  var LAWS = [[/(?<!_\{)(\d),(?=\d)/g, '$1{,}'], [/(^|[^\\a-zA-Z])lim(?![a-zA-Z])/g, '$1\\lim'], [/∫/g, '\\int '], [/[Σ∑](?=\s*_)/g, '\\sum '], [/(\\text\{[^{}]*\})/g, '\\;$1\\;']];
+  var IS = /[=<>≤≥≠]|\\(?:le|ge|ne)(?![a-z])/;
+  function each(list, s) { return list.reduce(function (t, r) { return t.replace(r[0], r[1]); }, s); }
+  function typed(s) { return each(LAWS, write(F.tree(each(NAMES, s), { strict: 1 }), word)).trim(); }
+
+  /** Набране → TeX. «{ …; …» — система, «[ …; …» — сукупність (лише коли в кожній частині є знак порівняння). TeX лишається собою. */
+  F.typed = function (src) {
+    var s = String(src).trim(), m = /^([{[])([^\]}]*;[^\]}]*)[}]?$/.exec(s), rows = m && m[2].split(';').map(function (r) { return r.trim(); }).filter(Boolean);
+    if (/\\[a-zA-Z]/.test(s)) return F.tex(s);
+    if (!m || !rows.every(function (r) { return IS.test(r); })) return typed(s);
+    rows = rows.map(typed).join(' \\\\ ');
+    return m[1] === '{' ? '\\begin{cases}' + rows + '\\end{cases}' : '\\left[\\begin{array}{l}' + rows + '\\end{array}\\right.';
+  };
+
   /** Речення з формулами в $…$: дріб у словах — теж формула: «1/2 зошита» → «$\frac{1}{2}$ зошита». */
   F.mixed = function (s) {
     return String(s).split(/(\$[^$]+\$)/).map(function (part, i) { return i % 2 ? F.tex(part) : F.tree(part, {}).map(said).join(''); }).join('');

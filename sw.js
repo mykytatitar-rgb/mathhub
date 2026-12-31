@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v337';
+var VERSION = 'vektor-v338';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -39,11 +39,11 @@ var CODE = {
   './assets/css/board.css': '844a76566980ff32',
   './assets/css/trainer.css': '1ea93579c3d65191',
   './assets/css/mentor.css': '11c9b7ab481582ee',
-  './assets/css/promo.css': '0000000000000000',
-  './assets/js/icons.js': '677e908610b1ab46',
+  './assets/css/promo.css': '753170ba43b8106d',
+  './assets/js/icons.js': 'ebec682900537b48',
   './assets/js/utils.js': 'a432bc24b6db66e3',
   './assets/js/disk.js': '2fdfde91b94ed824',
-  './assets/js/store.js': 'f3f6a49e839517d2',
+  './assets/js/store.js': 'e4603aaa705c5572',
   './assets/js/vault.js': '90da68c317442696',
   './assets/js/cloudconfig.js': 'c9c0a21ed9ee9aff',
   './assets/js/serverswitch.js': '798fd70df26a5dc4',
@@ -67,9 +67,9 @@ var CODE = {
   './share/engine/visits.js': '7300708eee1f05a1',
   './assets/js/boardops.js': '671626d1b04e03be',
   './assets/js/live.js': '5905072b22fbdaa3',
-  './assets/js/recsync.js': '6f41e17508839dd0',
+  './assets/js/recsync.js': 'fb9f32660d965739',
   './assets/js/cloudimages.js': '4687bc4e67080465',
-  './assets/js/views-main.js': 'cc9231fa8a40f7df',
+  './assets/js/views-main.js': '8ad1edb08107ed14',
   './assets/js/views-schedule.js': '2f1650c23227430f',
   './assets/js/views-student.js': '1cce4d5bdfb1f481',
   './assets/js/graphpanel.js': '82122d9912166591',
@@ -83,8 +83,8 @@ var CODE = {
   './assets/js/clipimage.js': '16aae252ba0516d1',
   './assets/js/views-board.js': '6af4b6125c066dc9',
   './assets/js/sheetmaker.js': '5a3bf71ffc89e8c2',
-  './assets/js/mentor.js': 'b91cfe440f4b932f',
-  './assets/js/promo.js': '0000000000000000',
+  './assets/js/mentor.js': '786775ed9a871090',
+  './assets/js/promo.js': '5b754f0e06adee6b',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',
   './assets/js/views-tg.js': 'd1b092215b00e2c7',
   './assets/js/bankseal.js': '37fc40b304ac41e2',
@@ -97,7 +97,7 @@ var CODE = {
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'e79350b132cd16ab',
-  './assets/js/app.js': '0221fc13cc14b7a5',
+  './assets/js/app.js': '2deb30956dc4c4ff',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',

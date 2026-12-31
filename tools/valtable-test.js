@@ -59,7 +59,7 @@ scenario('Таблиця стоїть під рамкою й належить г
   same(d.under().slice(0, 9).join(' '), 'x −3 −2 −1 0 1 2 3 y', 'на дошці — рядок x, далі y');
   var dots = d.drawn().filter(function (c) { return c[0] === 'arc'; }).length;
   ok(dots >= 5, 'точки таблиці — на кривій: ' + dots);
-  D.type(d.field(), '0; 1; 50');
+  D.type(d.field(), '0; 1; 4; 50');
   var a = d.it().a;
   ok(d.drawn().filter(function (c) { return c[0] === 'arc'; }).every(function (c) { return c[1] >= a[0] && c[1] <= a[2] && c[2] >= a[1] && c[2] <= a[3]; }), 'точки поза рамкою не малюються');
   D.type(d.field(), '');

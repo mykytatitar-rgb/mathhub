@@ -30,8 +30,8 @@
           arctg: '\\operatorname{arctg}', arcctg: '\\operatorname{arcctg}', arccot: '\\operatorname{arccot}',
           arc: ['\\overset{\\frown}{#1}', 1],
           cosec: '\\operatorname{cosec}',
-          // кольори доведення у «Формулах»: додали, відняли, зібрали разом
-          added: ['{\\color[RGB]{88,196,221}{#1}}', 1], taken: ['{\\color[RGB]{252,98,85}{#1}}', 1], whole: ['{\\color[RGB]{131,193,103}{#1}}', 1],
+          // кольори доведення у «Формулах»: додали, відняли, зібрали разом; самі відтінки — в app.css
+          added: ['{\\color{added}{#1}}', 1], taken: ['{\\color{taken}{#1}}', 1], whole: ['{\\color{whole}{#1}}', 1],
           cut: ['{\\color[RGB]{217,45,32}\\cancel{\\color[RGB]{23,22,58}{#1}}}', 1]          // скорочене — червоною рискою (аркуш, sheet.js)
         }
       },

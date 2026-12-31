@@ -100,4 +100,11 @@ scenario('Кольори як у ролику: додане, відняте, з�
   same(w.MathFmt.render('\\added{+ 3x} \\taken{- 3x}').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(), '+ 3x - 3x', 'у звичайному вигляді — просто формула');
 });
 
+scenario('Кожен колір доведення має відтінок у стилях', function () {
+  var read = function (f) { return fs.readFileSync(path.join(__dirname, '..', f), 'utf8'); }, css = read('assets/css/app.css');
+  var names = (read('assets/js/beamer.js').match(/\\\\color\{(\w+)\}/g) || []).map(function (m) { return /\{(\w+)\}/.exec(m)[1]; });
+  same(names.join(), 'added,taken,whole', 'три макроси');
+  names.forEach(function (n) { ok(css.indexOf('.ti [fill="' + n + '"]') > 0, n + ' — є відтінок'); });
+});
+
 cab.run();

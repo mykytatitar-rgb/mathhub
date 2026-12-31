@@ -2879,16 +2879,12 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .ti--main.is-ink { display: block; font-size: 1.24em; line-height: 1.2; padding: 6px 2px; }
 .ti--main.is-ink > svg { display: block; max-width: 100%; }
 
-/* Дошка «як у ролику» (31.12.26): майже чорне тло, закон — бурштиновий, викладки — білі. На папері — звичайні кольори. */
-@media screen {
-  .ref--fx .ref__main {
-    --ink: #f2f4f9; --ink-2: #c5ccdb; --muted: #aab3c5; --muted-2: #8b95a9; --surface: transparent; --line: rgba(255,255,255,.13); --bg: #010a14;
-    --blue-50: rgba(255,255,255,.08); --blue-100: rgba(255,255,255,.2); --blue-300: rgba(255,255,255,.42);
-    --blue-500: #58c4dd; --blue-600: #58c4dd; --blue-700: #9fd9e8; --red-ink: #fc7a6c;
-    color: var(--ink); color-scheme: dark;
-  }
-  .ref--fx .fx__f { color: #f5b45c; }
-}
+/* Закон — кольором «Вектора», викладки — чорнилом. Частини доведення: додали, відняли, зібрали разом (макроси в beamer.js). */
+.ref--fx .fx { border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.ref--fx .fx__f { color: var(--brand-700); }
+.ti [fill="added"] { fill: #08758F; stroke: #08758F; }
+.ti [fill="taken"] { fill: var(--red-ink); stroke: var(--red-ink); }
+.ti [fill="whole"] { fill: var(--green-ink); stroke: var(--green-ink); }
 
 @media (max-width: 1000px) {
   .ref--fx .ref__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

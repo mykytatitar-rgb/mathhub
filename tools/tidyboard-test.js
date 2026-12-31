@@ -47,6 +47,17 @@ scenario('Притримали перо в кінці — фігура рівн�
   same(kinds(d), 'g:square', 'і вперед — знову рівна');
 });
 
+scenario('Зупинились і повели далі — рівняти зарано; підняли — тим паче', async function () {
+  var d = T.desk(), end = drag(d, BOX);
+  await d.w.wait(300);
+  d.b._pointerMove(ev(206, 112));
+  await d.w.wait(350);
+  up(d, [206, 112]);
+  same(kinds(d), 'p', 'дві короткі зупинки — не притримування');
+  await d.w.wait(400);
+  same(kinds(d) + (d.b.items()[0].as ? ' as' : ''), 'p', 'і вже написане само не рівняється');
+});
+
 scenario('Перо на місці трохи тремтить — це теж «притримав»', async function () {
   var d = T.desk(), end = drag(d, BOX);
   for (var i = 0; i < 8; i++) { await d.w.wait(100); d.b._pointerMove(ev(end[0] + (i % 2) * 2, end[1] - (i % 3))); }
@@ -77,6 +88,16 @@ scenario('За точками: дотик — вершина, перша ще р
   same(d.b.namesOf(d.b.items()[0]).join(''), 'ABCD', 'і вершини мають назви');
   d.b.undo();
   same(kinds(d), '', 'один крок назад прибирає її всю');
+});
+
+scenario('За точками: двічі в те саме місце — теж готово; крок назад світиться одразу', function () {
+  var d = T.desk(), undo = {};
+  d.w.screen.document.querySelectorAll = function (sel) { return sel === '[data-act="board-undo"]' ? [undo] : []; };
+  d.b.setTool('poly');
+  tap(d, 200, 400);
+  same(undo.disabled, false, 'є вершина — її можна зняти');
+  tap(d, 460, 400); tap(d, 330, 170); tap(d, 332, 171);
+  same(d.b.items().length && d.b.items()[0].pts.length, 3, 'трикутник, а не чотирикутник із вершиною на вершині');
 });
 
 scenario('За точками: крок назад знімає вершину, Esc — усе, Enter замикає', function () {

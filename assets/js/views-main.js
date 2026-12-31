@@ -209,6 +209,7 @@
 
     '<div class="page page--overlap dash">' +
       dashNext() +
+      V.mentorDashCard() +
       (V.askDashCard ? V.askDashCard() : '') +
       (V.tgDashCard ? V.tgDashCard() : '') +
       // на телефоні плитки ховаються: те саме нижче показують «Сьогодні» й «Дохід»
@@ -2975,6 +2976,7 @@
     if (V.mountBank && route && route.parts && route.parts[0] === 'bank') V.mountBank();
     if (V.mountFormulas && route && route.parts && route.parts[0] === 'reference') V.mountFormulas(route.query);
     V.mountTrainer(route);
+    V.mountMentor();
     // довгі нотатки в «Моє» згорнуті; позначаємо ті, що справді обрізані, — лише їх і розгортають
     U.$$('.desk__n').forEach(function (n) { n.classList.toggle('is-clamped', n.scrollHeight > n.clientHeight + 4); });
     if (V.scrollScheduleToWork) V.scrollScheduleToWork();

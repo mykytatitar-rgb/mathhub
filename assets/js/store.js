@@ -143,6 +143,7 @@
       boardat: [],    // де лишили дошку: {id: урок, sl: слайд, at} — для інших пристроїв (S.rememberSlide)
       daysoff: [],    // вихідні: {id: '2026-12-29'} (S.toggleDayOff)
       trainer: [],    // тренажер за підручниками: {id: 'a8.1', t, th, …} — запис на пункт (S.trainerMark)
+      mentor: [],     // «Наставник»: репліки, памʼять, кроки (mentor.js)
       boards: []      // {id, lessonId, slides:[{id,title,bg,items:[]}], updatedAt}
     };
   }

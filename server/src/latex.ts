@@ -17,6 +17,7 @@
 // самі, навіть якщо шлюз Supabase перевірку JWT уже зробив.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { mentorAsk, parseMentor } from "./mentor.ts";
 
 // Секрети воркера (ANTHROPIC_API_KEY, GEMINI_API_KEY, GEMINI_MODEL) — ставляться на кожен запит.
 let ENV: Record<string, string | undefined> = {};
@@ -119,7 +120,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /* Що прочитати й на що відповісти. video — уривок ролика YouTube: його вміє
    дивитись лише Gemini (адресу бере сам Google, нічого не качаємо). */
 type Video = { url: string; from: number; to: number };
-// solve — розвʼязати й написати рядками, а не переписати в JSON: думати глибше, відповідати простим текстом
+// solve — розвʼязати чи порадити, а не переписати в JSON: думати глибше, відповідати простим текстом
 type Ask = { system: string; prompt: string; images: string[]; mime?: string; video?: Video; solve?: boolean };
 
 async function viaClaude({ system, prompt, images, mime }: Ask): Promise<string> {
@@ -593,6 +594,16 @@ export async function latex(req: Request, env: Record<string, string | undefined
       const { text, ...how } = await read(ask);
       const lines = parseLines(text);
       return lines.length ? { lines, ...how } : null;
+    });
+  }
+  // «Наставник»: розмова (mentor.ts)
+  if (body.mode === "mentor") {
+    const ask = mentorAsk(body);
+    if (!ask) return json({ error: "body" }, 400, origin);
+    return answer(origin, async () => {
+      const { text, ...how } = await read({ ...ask, images: [], solve: true });
+      const said = parseMentor(text);
+      return said && { ...said, ...how };
     });
   }
   // PNG у base64 без префікса data:, не більше ~6 МБ

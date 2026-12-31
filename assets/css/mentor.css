@@ -1,0 +1,48 @@
+/* «Наставник» (assets/js/mentor.js): розмова ліворуч, кроки й памʼять праворуч. Картки, кнопки, чипи — з app.css. */
+.me { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.me-talk { display: flex; flex-direction: column; height: calc(100vh - 210px); min-height: 440px; padding: 0; overflow: hidden; }
+.me-log { flex: 1; overflow-y: auto; padding: 24px 28px 12px; display: flex; flex-direction: column; gap: 14px; }
+.me-log > :first-child { margin-top: auto; }
+.me-day { align-self: center; font-size: 14px; font-weight: 650; color: var(--ink-2); padding: 6px 0; }
+.me-m { max-width: 640px; font-size: 17px; line-height: 1.6; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.me-m p { margin: 0 0 10px; }
+.me-m p:last-child { margin: 0; }
+.me-m--me { align-self: flex-end; max-width: 78%; padding: 11px 16px; background: var(--brand-50); border-radius: 18px 18px 5px 18px; }
+.me-m--he { padding-left: 16px; border-left: 3px solid var(--brand-300); }
+.me-wait { display: flex; gap: 6px; align-items: center; height: 28px; }
+.me-wait i { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-600); animation: me-wait 1.2s infinite ease-in-out both; }
+.me-wait i:nth-child(2) { animation-delay: .16s; }
+.me-wait i:nth-child(3) { animation-delay: .32s; }
+@keyframes me-wait { 0%, 70%, 100% { opacity: .25; } 35% { opacity: 1; } }
+.me-fail { font-size: 15px; font-weight: 600; color: var(--red-ink); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.me-more { align-self: center; }
+.me-write { display: flex; align-items: flex-end; gap: 10px; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.me-write .textarea { flex: 1; min-height: 46px; max-height: 220px; resize: none; font-size: 17px; line-height: 1.45; padding: 11px 14px; }
+.me-write .btn { height: 46px; padding: 0 16px; }
+.me-first { max-width: 560px; width: 100%; margin: auto; }
+.me-first h2 { margin: 0 0 16px; font-size: 24px; font-weight: 800; letter-spacing: -.4px; }
+.me-start { display: block; width: 100%; text-align: left; font: inherit; font-size: 16px; font-weight: 600; color: var(--ink); background: #fff; border: 1px solid var(--line);
+  border-radius: 14px; padding: 12px 16px; margin-bottom: 8px; cursor: pointer; }
+.me-start:hover { border-color: var(--brand-300); background: var(--brand-50); }
+.me-side { display: grid; gap: 16px; }
+.me-side .card { padding: 18px 20px; }
+.me-none { margin: 10px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
+.me-step { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-size: 16px; font-weight: 600; line-height: 1.45; }
+.me-step > span, .me-fact > span { flex: 1; min-width: 0; }
+.me-check { flex: none; width: 24px; height: 24px; margin: 0; border: 2px solid var(--brand-600); border-radius: 8px; background: #fff; cursor: pointer; }
+.me-check:hover { background: var(--brand-100); }
+.me-way, .me-facts { font-size: 15px; }
+.me-way { margin-top: 14px; }
+.me-side summary { cursor: pointer; }
+.me-way summary { font-weight: 700; }
+.me-was { margin-top: 9px; line-height: 1.45; }
+.me-was b { color: var(--green-ink); margin-right: 4px; }
+.me-how { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.me-fact { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; line-height: 1.45; }
+.me-dash { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
+.me-dash__t { flex: 1; border: 0; background: none; padding: 0; font: inherit; font-size: 16px; font-weight: 550; line-height: 1.45; text-align: left; color: var(--ink); cursor: pointer; }
+.me-dash__t b { color: var(--brand-700); margin-right: 6px; }
+@media (max-width: 1240px) { .me { grid-template-columns: minmax(0, 1fr) 250px; gap: 16px; } }
+@media (max-width: 960px) { .me { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .me-talk { height: calc(100vh - 170px); height: calc(100dvh - 170px); } .me-log { padding: 18px 16px 10px; } .me-write { padding: 10px 12px 12px; } .me-m--me { max-width: 88%; } }
+@media (prefers-reduced-motion: reduce) { .me-wait i { animation: none; } }

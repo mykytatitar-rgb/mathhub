@@ -103,6 +103,7 @@
     return out.filter(function (id, i) { return byId[id] && out.indexOf(id) === i && S.mapStatus(id, studentId) === 1; });
   };
 
+  T.known = function (id) { return !!byId[id]; };
   T.name = function (id) { return byId[id].name; };
 
   /** Пошук серед усіх тем карти: спершу — за назвою, далі — за тим, що в темі. */

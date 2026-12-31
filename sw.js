@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v336';
+var VERSION = 'vektor-v337';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -80,7 +80,7 @@ var CODE = {
   './assets/js/figurepanel.js': 'a913ed49e9f90b61',
   './assets/js/figurecard.js': '3efbfd162828a594',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': '20558238e2912b57',
+  './assets/js/views-board.js': '6af4b6125c066dc9',
   './assets/js/sheetmaker.js': '5a3bf71ffc89e8c2',
   './assets/js/mentor.js': 'b91cfe440f4b932f',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',
@@ -95,7 +95,7 @@ var CODE = {
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'e79350b132cd16ab',
-  './assets/js/app.js': 'f24233f20d07358c',
+  './assets/js/app.js': '0221fc13cc14b7a5',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -124,12 +124,12 @@ var CODE = {
   './share/engine/intervals.js': '08d93acc35927778',
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/trigarc.js': 'd5e9aebe248b7c7e',
-  './share/engine/tidy.js': '5327f8482d942dba',
+  './share/engine/tidy.js': 'b560d46f3f7a2372',
   './share/engine/valtable.js': '7f31cef4f9c42d72',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/asks.js': '412bed012e62cef4',
-  './share/engine/board.js': '00aebf3d1782032f',
+  './share/engine/board.js': '23c447ff9f912ef3',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
   './assets/js/spans.js': '6e8fe2a596f0c604',
   './assets/js/trainer.js': '086d7275f9ec775f',

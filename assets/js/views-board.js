@@ -490,6 +490,8 @@
     try { engine.solidKind = localStorage.getItem(SOLID_KIND) || 'cube'; } catch (e) {}
     try { engine.setEraserSize(localStorage.getItem(ERASER_SIZE)); } catch (e) {}
     try { engine.setEraserWhole(localStorage.getItem(ERASER_WHOLE) === '1'); } catch (e) {}
+    engine.evenLines = true;
+    try { engine.evenLines = localStorage.getItem(EVEN_LINES) !== '0'; } catch (e) {}
     try { engine.laserColor = localStorage.getItem(LASER_COLOR) || LASER_COLORS[0]; } catch (e) {}
     engine.setSlide(board.slides[cur.index]);
     cur.said = board.slides[cur.index] && board.slides[cur.index].id;   // див. rememberSlide
@@ -900,6 +902,12 @@
     U.onClick(root, '[data-smooth]', function () {
       engine.smoothing = ((engine.smoothing || 0) + 1) % 3;
       renderOpts();                          // рівень видно на самій кнопці — без повідомлення
+    });
+
+    U.onClick(root, '[data-even]', function () {
+      engine.evenLines = !engine.evenLines;
+      try { localStorage.setItem(EVEN_LINES, engine.evenLines ? '1' : '0'); } catch (e) {}
+      renderOpts();
     });
 
     U.onClick(root, '[data-measures]', function () {
@@ -3155,6 +3163,12 @@
 
   var SMOOTH_LABELS = ['без корекції', 'легка — гасить дрижання', 'сильна — для схем'];
 
+  function stripEvenHtml() {
+    var on = cur.engine.evenLines;
+    return '<button class="dot-btn dot-btn--icon' + (on ? ' is-active' : '') + '" data-even aria-pressed="' + on +
+      '" title="Рівні риски: ' + (on ? 'риска дробу й відрізок стають рівними самі' : 'вимкнено — лишаються, як провели') + '">' + icon('minus', 18) + '</button>';
+  }
+
   function stripSmoothHtml() {
     var lv = cur.engine.smoothing || 0;
     return '<button class="dot-btn dot-btn--icon' + (lv ? ' is-active' : '') +
@@ -3188,6 +3202,7 @@
   var SOLID_KIND = 'mathhub.solidKind';
   var ERASER_SIZE = 'mathhub.eraserSize';
   var ERASER_WHOLE = 'mathhub.eraserWhole';       // '1' — гумка стирає весь штрих
+  var EVEN_LINES = 'mathhub.evenLines';       // '0' — риски лишати кривими, як провели
   function solidKindsHtml() {
     var K = window.Solids ? Solids.KINDS : {};
     var on = cur.engine.solidKind || 'cube';
@@ -3303,7 +3318,7 @@
       inner = strokeWidthHtml() +
         '<div class="w-sep"></div>' + stripColorsHtml() +
         (cur.engine.tool === 'pen'
-          ? '<div class="w-sep"></div><div class="w-smooth">' + stripSmoothHtml() + '</div>'
+          ? '<div class="w-sep"></div><div class="w-smooth">' + stripEvenHtml() + stripSmoothHtml() + '</div>'
           : '');
     }
     // тіло: яке ставити (досі — лише куб), товщина ребер, колір

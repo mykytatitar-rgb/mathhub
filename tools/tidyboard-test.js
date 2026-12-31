@@ -47,6 +47,25 @@ scenario('Притримали перо в кінці — фігура рівн�
   same(kinds(d), 'g:square', 'і вперед — знову рівна');
 });
 
+scenario('Рівні риски: дріб рівний, щойно підняли перо', function () {
+  var d = T.desk();
+  function draw(P) { up(d, drag(d, P)); return d.b.items()[d.b.items().length - 1]; }
+  function level(it) { return it.d.every(function (v, i) { return i % 2 === 0 || v === it.d[1]; }); }
+  same(d.b.evenLines, true, 'у кабінеті увімкнено з першої хвилини');
+  d.b.evenLines = false;
+  ok(!level(draw([[300, 300], [360, 312], [430, 316]])), 'вимкнено — лишається, як провели');
+  d.b.undo();
+  d.b.evenLines = true;
+  draw([[310, 240], [330, 280], [350, 240]]);
+  draw([[370, 240], [390, 280], [420, 240]]);
+  var it = draw([[300, 300], [360, 312], [430, 330]]);
+  ok(it.t === 'p' && level(it), 'риска під чисельником — горизонтальна, і це звичайний штрих');
+  same([it.c, it.w].join(), [d.b.color, d.b.width].join(), 'колір і товщина — пера');
+  d.b.undo();
+  same(d.b.items().length, 2, 'один крок назад прибирає риску цілком');
+  same(draw([[500, 200], [520, 260], [560, 200], [600, 260]]).d.length > 40, true, 'літеру — як написали');
+});
+
 scenario('Зупинились і повели далі — рівняти зарано; підняли — тим паче', async function () {
   var d = T.desk(), end = drag(d, BOX);
   await d.w.wait(300);

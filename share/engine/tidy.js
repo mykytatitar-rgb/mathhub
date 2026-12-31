@@ -2,7 +2,8 @@
    (дотик — вершина, перша вершина ще раз — замкнули).
 
    Геометрія тут без дошки: Tidy.stroke — штрих → фігура, Tidy.square —
-   «майже прямокутник» → прямокутник, Tidy.next — куди стане наступна вершина.
+   «майже прямокутник» → прямокутник, Tidy.next — куди стане наступна вершина,
+   Tidy.even — риска, проведена рукою, → рівна (без притримування).
    Нижче — як це робить рушій. Одиниця px — один піксель екрана в точках дошки. */
 (function () {
   'use strict';
@@ -10,6 +11,7 @@
   var T = {};
   var D2R = Math.PI / 180, N = 128, REACH = 4;        // штрих — 128 точок уздовж; злам шукаємо на відстані чотирьох
 
+  function tenth(v) { return Math.round(v * 10) / 10; }
   function sub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
   function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
   function mid(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
@@ -289,6 +291,52 @@
   };
 
   /* ============================================================
+     Риска
+     ============================================================
+
+     31.12.26: «часто в мене дуже криві лінії виходять, особливо для дробів». На справжніх дошках 1391 риска дробу:
+     половина нахилена до 7°, 95 % — до 18°, кривина — до 7 % довжини. Такий нахил має і звичайний відрізок
+     креслення, тож горизонтальною сильно похилу риску робимо, лише коли над нею чи під нею написано. */
+  var LEAST = 12, LONG = 56, JOIN = 8;                                   // px: коротше — крапка; довга лінія; дотик до чужого кінця
+
+  /** Чи над рискою M { x1, x2, y, len } або під нею є письмо: дрібніше за неї, поруч, не з самого краю. */
+  function written(M, ink) {
+    return [-1, 1].some(function (side) {
+      var by = ink.filter(function (b) {
+        var h = b.y2 - b.y1, cx = (b.x1 + b.x2) / 2, off = ((b.y1 + b.y2) / 2 - M.y) * side;
+        return cx > M.x1 && cx < M.x2 && b.x2 - b.x1 < M.len * 1.05 && h < M.len * 1.2 && off > 0 && off - h / 2 < M.len * 0.45;
+      });
+      return Math.max.apply(null, by.map(function (b) { return b.x2; })) - Math.min.apply(null, by.map(function (b) { return b.x1; })) > M.len * 0.3;
+    });
+  }
+
+  /** Відрізок як штрих: точки часті, щоб гумка стирала й частину. */
+  function dashed(A, B, step) {
+    var n = Math.max(1, Math.ceil(dist(A, B) / step)), out = [];
+    for (var i = 0; i <= n; i++) out.push(tenth(A[0] + (B[0] - A[0]) * i / n), tenth(A[1] + (B[1] - A[1]) * i / n));
+    return out;
+  }
+
+  /** Горизонтальна замість A–B, якщо вона майже така або при ній написано; null — лежати їй не треба. */
+  function lying(A, B, tilt, bow, px, near) {
+    var M = { x1: Math.min(A[0], B[0]), x2: Math.max(A[0], B[0]), y: (A[1] + B[1]) / 2, len: dist(A, B) };
+    if (!(tilt <= 8 && bow <= 0.06) && !written(M, near)) return null;
+    // риска від чужого кінця (дашок кореня, полиця літери) там і починається
+    var joined = near.some(function (b) { return b.ends.some(function (e) { return dist(e, A) < JOIN * px; }); }), y = joined ? A[1] : M.y;
+    return [[A[0], y], [B[0], y]];
+  }
+
+  /** Штрих-риска → рівний штрих; null — це не риска. ink() — рамки написаного поруч: { x1, y1, x2, y2, ends }. */
+  T.even = function (flat, px, ink) {
+    var P = points(flat), A = P[0], B = P[P.length - 1], len = dist(A, B), l = { p: A, d: unit(sub(B, A)) };
+    if (len < LEAST * px || len < pathLen(P) * 0.88) return null;
+    var bow = Math.max.apply(null, P.map(function (p) { return dist(p, foot(p, l)); })) / len, tilt = Math.asin(Math.abs(l.d[1])) / D2R;
+    if (bow > 0.1) return null;
+    var Q = (tilt <= 20 && lying(A, B, tilt, bow, px, ink())) || (len >= LONG * px && bow <= 0.04 && level([A, B], 4));
+    return Q ? dashed(Q[0], Q[1], JOIN * px) : null;
+  };
+
+  /* ============================================================
      Наступна вершина
      ============================================================ */
 
@@ -365,6 +413,17 @@
     this.renderInk();
   };
 
+  /** Точки штриха d — рівною рискою, якщо це риска; інакше — null. */
+  B._even = function (d) {
+    var self = this;
+    return T.even(d.d, 1 / this.scale, function () {
+      return self.items().map(function (it) {
+        var b = window.Board.itemBounds(it), P = it.t === 'p' ? points(it.d) : [];
+        return b && { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, ends: P.length ? [P[0], P[P.length - 1]] : [] };
+      }).filter(Boolean);
+    });
+  };
+
   /** Штрих уже на дошці — ставимо на його місце рівну фігуру окремим кроком: крок назад повертає намальоване. */
   B._layNeat = function (stroke, neat) {
     this.snapshot();
@@ -373,7 +432,6 @@
     this.changed();
   };
 
-  function tenth(v) { return Math.round(v * 10) / 10; }
   /** { sh, pts } чи { sh, a } → обʼєкт дошки; look — колір, товщина, заливка, підписи. */
   function shape(R, look) {
     var b = R.pts ? box(R.pts) : { x1: R.a[0], y1: R.a[1], x2: R.a[2], y2: R.a[3] }, it = { t: 'g', sh: R.sh, a: [b.x1, b.y1, b.x2, b.y2].map(tenth) };

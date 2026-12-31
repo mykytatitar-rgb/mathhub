@@ -54,6 +54,9 @@ scenario('Набрали, Enter — на дошці; наступна стає �
   ok(b[0] === a[0] && b[1] >= a[3] && b[1] < a[3] + 30, 'друга — рядком під першою');
   d.b.undo();
   same(d.made().length, 1, 'крок назад прибирає лише другу');
+  d.write('y = x'); D.key(d.field(), 'Enter'); D.key(d.field(), 'Enter'); await cab.settle(); await cab.settle();
+  same(d.made().length, 2, 'двічі Enter — одна формула');
+  d.b.undo();
   await d.enter('   ');
   same(d.made().length, 1, 'порожнє не ставить нічого');
 });
@@ -142,6 +145,7 @@ scenario('Пошук: закінчення не заважають, запис �
   ok(/квадратів/i.test(first('a^2-b^2')), 'a^2-b^2 → ' + first('a^2-b^2'));
   ok(/Герон/i.test(first('герона')), 'герона → ' + first('герона'));
   same(x.FormulaSearch.find(x.FORMULAS, 'Σ_(k=1)^n k = n(n+1)/2').filter(function (it) { return /sin/.test(it.t); }).length, 0, 'окремі літери — не слова');
+  same(x.FormulaSearch.find({ sections: [], items: [{ t: 'Площа', w: 'за формулою Герона' }, { t: 'Формула Герона' }] }, 'герон')[0].t, 'Формула Герона', 'у назві — вище, ніж в умові');
   same(x.FormulaSearch.find(x.FORMULAS, '  ').length, 0, 'порожнє — нічого');
 });
 

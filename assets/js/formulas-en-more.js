@@ -101,6 +101,35 @@
   f('p-mean', 'Expected value', { w: '$X$ takes the value $x_i$ with probability $p_i$. For $n$ Bernoulli trials $E = np$.', ex: R`A die: $E = \frac{1 + 2 + \ldots + 6}{6} = 3{,}5$`, pt: 'Why it is so',
     p: ['In $N$ trials the value $x_i$ appears about $Np_i$ times.', R`The total is about $N(x_1p_1 + \ldots + x_np_n)$, and the mean is this total divided by $N$.`] });
 
+  sec('cubic', 'Cubic equation: Cardano’s formula', 'The path: divide by $a$ → remove $x^2$ by a substitution → look for a root as a sum $u + v$ → a quadratic equation for $u^3$ and $v^3$.');
+  f('cub-norm', 'Divide by the leading coefficient', { w: R`$a \ne 0$`, ex: R`$2x^3 + 12x^2 + 6x - 20 = 0 \iff x^3 + 6x^2 + 3x - 10 = 0$`,
+    p: [R`$a \ne 0$, so both sides may be divided by $a$, and the roots stay the same.`] });
+  f('cub-shift', 'The substitution that removes $x^2$', { w: R`$a \ne 0$. Then $x = y - \frac{b}{3a}$.`, ex: R`$x^3 + 6x^2 + 3x - 10 = 0$, $y = x + 2$: $y^3 - 9y = 0$, so $y = 0; \pm 3$ and $x = -2; 1; -5$`,
+    p: [R`Prepare the cube of a sum: $\frac{b}{a}x^2 = 3 \cdot \frac{b}{3a} \cdot x^2$.`,
+      R`Add and subtract what is missing: $x^3 + 3\left(\frac{b}{3a}\right)x^2 + 3\left(\frac{b}{3a}\right)^2x + \left(\frac{b}{3a}\right)^3 - 3\left(\frac{b}{3a}\right)^2x - \left(\frac{b}{3a}\right)^3 + \frac{c}{a}x + \frac{d}{a} = 0$.`,
+      R`The first four terms are the cube of a sum: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)x + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Substitute $x = \left(x + \frac{b}{3a}\right) - \frac{b}{3a}$: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)\left(x + \frac{b}{3a}\right) - \frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Let $y = x + \frac{b}{3a}$. The factor at $y$ is $p$, the constant terms together are $q$.`],
+    err: R`$3\left(\frac{b}{3a}\right)^2 = \frac{b^2}{3a^2}$: the denominator has $a^2$, not $a$.` });
+  f('cub-pq', 'What $p$ and $q$ are', { ex: R`$x^3 + 6x^2 + 3x - 10 = 0$: $p = 3 - 12 = -9$, $q = 16 - 6 - 10 = 0$`,
+    p: ['$p$ is the factor at $y$ after the substitution.', R`$q = -\frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \frac{b^3}{27a^3} = -\frac{bc}{3a^2} + \frac{b^3}{9a^3} - \frac{b^3}{27a^3} + \frac{d}{a}$.`, R`$\frac{b^3}{9a^3} - \frac{b^3}{27a^3} = \frac{2b^3}{27a^3}$.`] });
+  f('cub-sum', 'Cube of a sum through $u + v$', { ex: R`$u + v = 5$, $uv = 6$: $u^3 + v^3 = 125 - 90 = 35$`,
+    p: [R`$(u + v)^3 = u^3 + 3u^2v + 3uv^2 + v^3$.`, R`Factor out $3uv$: $3u^2v + 3uv^2 = 3uv(u + v)$.`] });
+  f('cub-uv', 'A root as a sum of two numbers', { ex: R`$y^3 + 6y - 20 = 0$: $u^3 + v^3 = 20$, $uv = -2$`,
+    p: [R`Substitute $y = u + v$ into $y^3 + py + q = 0$: $(u + v)^3 + p(u + v) + q = 0$.`, R`Expand the cube: $u^3 + v^3 + 3uv(u + v) + p(u + v) + q = 0$.`, R`Factor out $u + v$: $u^3 + v^3 + q + (3uv + p)(u + v) = 0$.`,
+      R`One number $y$ splits into a sum $u + v$ in infinitely many ways, so we may choose one more condition: $3uv + p = 0$.`,
+      R`What remains is $\begin{cases} u^3 + v^3 = -q \\ u^3v^3 = -\frac{p^3}{27} \end{cases}$ By Vieta, $u^3$ and $v^3$ are the roots of $t^2 + qt - \frac{p^3}{27} = 0$.`] });
+  f('cub-cardano', 'Cardano’s formula', { w: R`For $y^3 + py + q = 0$ when $\frac{q^2}{4} + \frac{p^3}{27} \ge 0$.`, ex: R`$y^3 + 6y - 20 = 0$: $y = \sqrt[3]{10 + \sqrt{108}} + \sqrt[3]{10 - \sqrt{108}} = 2$`,
+    p: [R`$t^2 + qt - \frac{p^3}{27} = 0$ is a quadratic equation for $u^3$ and $v^3$.`, R`$t = \frac{-q \pm \sqrt{q^2 + \frac{4p^3}{27}}}{2} = -\frac{q}{2} \pm \sqrt{\frac{q^2}{4} + \frac{p^3}{27}}$.`,
+      R`One root is $u^3$, the other is $v^3$. Their cube roots are $u$ and $v$, and $uv = \sqrt[3]{-\frac{p^3}{27}} = -\frac{p}{3}$, exactly the condition we chose.`, R`$y = u + v$.`],
+    err: R`This is $y$, not $x$. At the end: $x = y - \frac{b}{3a}$.` });
+  f('cub-count', 'How many real roots', { f: R`\Delta = \frac{q^2}{4} + \frac{p^3}{27}: \quad \begin{cases} \Delta > 0, & \text{one root} \\ \Delta = 0, & 2u, \; -u, \; -u \\ \Delta < 0, & \text{three roots} \end{cases}`, w: R`For $y^3 + py + q = 0$; $u = \sqrt[3]{-\frac{q}{2}}$. If $p = q = 0$, all three roots are $0$.`, ex: R`$y^3 - 3y + 2 = 0$: $\Delta = 1 - 1 = 0$, roots $-2; 1; 1$`,
+    p: [R`Let $\Delta \ge 0$ and let $y_1 = u + v$ be Cardano’s root. Then $y^3 + py + q = (y - y_1)(y^2 + y_1y + y_1^2 + p)$.`, R`The discriminant of the second factor: $y_1^2 - 4y_1^2 - 4p = -3(u + v)^2 + 12uv = -3(u - v)^2$.`,
+      R`$\Delta > 0$: $u \ne v$, the discriminant is negative, so there is one root.`, R`$\Delta = 0$: $u = v$, the discriminant is zero: $y_1 = 2u$ and twice $-\frac{y_1}{2} = -u$.`, R`$\Delta < 0$: the trigonometric formula gives three different roots.`] });
+  f('cub-trig', 'Three roots through the cosine', { w: R`When $\frac{q^2}{4} + \frac{p^3}{27} < 0$; $k = 0, 1, 2$.`, ex: R`$y^3 - 3y + 1 = 0$: $\cos\varphi = -\frac{1}{2}$, roots $2\cos 40^\circ$, $2\cos 160^\circ$, $2\cos 280^\circ$`,
+    p: [R`The condition gives $p < 0$. Let $r = \sqrt{-\frac{p}{3}}$, so $p = -3r^2$. Look for $y = 2r\cos\alpha$.`, R`$8r^3\cos^3\alpha - 6r^3\cos\alpha + q = 2r^3(4\cos^3\alpha - 3\cos\alpha) + q = 2r^3\cos 3\alpha + q = 0$.`,
+      R`$\cos 3\alpha = -\frac{q}{2r^3}$. The condition gives $\frac{q^2}{4} < r^6$, so the fraction lies between $-1$ and $1$: such an angle $\varphi = 3\alpha$ exists.`, R`$3\alpha = \varphi + 360^\circ k$: for $k = 0, 1, 2$ we get three different values of $y$.`] });
+
   sec('tricen', 'Ceva, Menelaus, Ptolemy', 'The theorems behind olympiad problems and harder exam geometry.');
   f('area-ratio', 'Areas of triangles with a common angle', { w: R`$a$ and $b$ are the sides at the equal angle. The same holds when the angles add up to $180^\circ$.`,
     p: [R`$S_1 = \frac{1}{2}a_1b_1\sin\gamma$, $S_2 = \frac{1}{2}a_2b_2\sin\gamma$.`, R`Divide: the sines and halves cancel. For supplementary angles $\sin(180^\circ - \gamma) = \sin\gamma$.`] });

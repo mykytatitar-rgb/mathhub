@@ -207,6 +207,54 @@
     p: [R`За $N$ дослідів значення $x_i$ випаде приблизно $Np_i$ разів.`, R`Сума — приблизно $N(x_1p_1 + \ldots + x_np_n)$, а середнє — це вона, поділена на $N$.`]
   });
 
+  /* ================================================================ Кубічне рівняння */
+  sec('cubic', 'alg', 'Кубічне рівняння: формула Кардано', 'alg.polynomials', 'Шлях: ділимо на $a$ → заміною прибираємо $x^2$ → шукаємо корінь як суму $u + v$ → квадратне рівняння для $u^3$ і $v^3$.');
+
+  f('cub-norm', 'Ділимо на старший коефіцієнт', R`ax^3 + bx^2 + cx + d = 0 \iff x^3 + \frac{b}{a}x^2 + \frac{c}{a}x + \frac{d}{a} = 0`, {
+    en: 'Monic cubic', w: R`$a \ne 0$`, ex: R`$2x^3 + 12x^2 + 6x - 20 = 0 \iff x^3 + 6x^2 + 3x - 10 = 0$`,
+    p: [R`$a \ne 0$, тож ділити обидві частини на $a$ можна, а корені ті самі.`]
+  });
+  f('cub-shift', 'Заміна, що прибирає $x^2$', R`y = x + \frac{b}{3a} \implies y^3 + py + q = 0`, {
+    en: 'Depressed cubic', w: R`$a \ne 0$. Далі $x = y - \frac{b}{3a}$.`, uses: ['fsm-cubesum', 'cub-norm'], ex: R`$x^3 + 6x^2 + 3x - 10 = 0$, $y = x + 2$: $y^3 - 9y = 0$, тож $y = 0; \pm 3$ і $x = -2; 1; -5$`,
+    p: [R`Готуємо куб суми: $\frac{b}{a}x^2 = 3 \cdot \frac{b}{3a} \cdot x^2$.`,
+      R`Додаємо й віднімаємо те, чого бракує: $x^3 + 3\left(\frac{b}{3a}\right)x^2 + 3\left(\frac{b}{3a}\right)^2x + \left(\frac{b}{3a}\right)^3 - 3\left(\frac{b}{3a}\right)^2x - \left(\frac{b}{3a}\right)^3 + \frac{c}{a}x + \frac{d}{a} = 0$.`,
+      R`Перші чотири доданки — куб суми: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)x + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Підставляємо $x = \left(x + \frac{b}{3a}\right) - \frac{b}{3a}$: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)\left(x + \frac{b}{3a}\right) - \frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Позначаємо $y = x + \frac{b}{3a}$. Множник біля $y$ — це $p$, вільні члени разом — $q$.`],
+    err: R`$3\left(\frac{b}{3a}\right)^2 = \frac{b^2}{3a^2}$: у знаменнику $a^2$, а не $a$.`
+  });
+  f('cub-pq', 'Чому дорівнюють $p$ і $q$', R`p = \frac{c}{a} - \frac{b^2}{3a^2}, \quad q = \frac{2b^3}{27a^3} - \frac{bc}{3a^2} + \frac{d}{a}`, {
+    en: 'Coefficients of the depressed cubic', uses: ['cub-shift'], ex: R`$x^3 + 6x^2 + 3x - 10 = 0$: $p = 3 - 12 = -9$, $q = 16 - 6 - 10 = 0$`,
+    p: [R`$p$ — множник біля $y$ після заміни.`, R`$q = -\frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \frac{b^3}{27a^3} = -\frac{bc}{3a^2} + \frac{b^3}{9a^3} - \frac{b^3}{27a^3} + \frac{d}{a}$.`,
+      R`$\frac{b^3}{9a^3} - \frac{b^3}{27a^3} = \frac{2b^3}{27a^3}$.`]
+  });
+  f('cub-sum', 'Куб суми через $u + v$', R`(u + v)^3 = u^3 + v^3 + 3uv(u + v)`, {
+    en: 'Cube of a sum, regrouped', map: 'alg.formulas', uses: ['fsm-cubesum'], ex: R`$u + v = 5$, $uv = 6$: $u^3 + v^3 = 125 - 90 = 35$`,
+    p: [R`$(u + v)^3 = u^3 + 3u^2v + 3uv^2 + v^3$.`, R`Виносимо $3uv$: $3u^2v + 3uv^2 = 3uv(u + v)$.`]
+  });
+  f('cub-uv', 'Корінь як сума двох чисел', R`y = u + v \implies u^3 + v^3 + q + (3uv + p)(u + v) = 0`, {
+    en: 'Cardano substitution', uses: ['cub-sum', 'cub-shift', 'quad-vieta-inv'], ex: R`$y^3 + 6y - 20 = 0$: $u^3 + v^3 = 20$, $uv = -2$`,
+    p: [R`Підставляємо $y = u + v$ у $y^3 + py + q = 0$: $(u + v)^3 + p(u + v) + q = 0$.`, R`Розкриваємо куб: $u^3 + v^3 + 3uv(u + v) + p(u + v) + q = 0$.`, R`Виносимо $u + v$: $u^3 + v^3 + q + (3uv + p)(u + v) = 0$.`,
+      R`Одне число $y$ розбивається на суму $u + v$ безліччю способів, тож додаткову умову обираємо самі: $3uv + p = 0$.`,
+      R`Лишається $\begin{cases} u^3 + v^3 = -q \\ u^3v^3 = -\frac{p^3}{27} \end{cases}$ За теоремою Вієта $u^3$ і $v^3$ — корені рівняння $t^2 + qt - \frac{p^3}{27} = 0$.`]
+  });
+  f('cub-cardano', 'Формула Кардано', R`y = \sqrt[3]{-\frac{q}{2} + \sqrt{\frac{q^2}{4} + \frac{p^3}{27}}} + \sqrt[3]{-\frac{q}{2} - \sqrt{\frac{q^2}{4} + \frac{p^3}{27}}}`, {
+    en: 'Cardano formula', uses: ['cub-uv', 'quad-roots'], w: R`Для $y^3 + py + q = 0$, коли $\frac{q^2}{4} + \frac{p^3}{27} \ge 0$.`, ex: R`$y^3 + 6y - 20 = 0$: $y = \sqrt[3]{10 + \sqrt{108}} + \sqrt[3]{10 - \sqrt{108}} = 2$`,
+    p: [R`$t^2 + qt - \frac{p^3}{27} = 0$ — квадратне рівняння для $u^3$ і $v^3$.`, R`$t = \frac{-q \pm \sqrt{q^2 + \frac{4p^3}{27}}}{2} = -\frac{q}{2} \pm \sqrt{\frac{q^2}{4} + \frac{p^3}{27}}$.`,
+      R`Один корінь — $u^3$, другий — $v^3$. Кубічні корені з них дають $u$ і $v$, причому $uv = \sqrt[3]{-\frac{p^3}{27}} = -\frac{p}{3}$ — саме та умова, яку ми обрали.`, R`$y = u + v$.`],
+    err: R`Це $y$, а не $x$. Наприкінці: $x = y - \frac{b}{3a}$.`
+  });
+  f('cub-count', 'Скільки дійсних коренів', R`\Delta = \frac{q^2}{4} + \frac{p^3}{27}: \quad \begin{cases} \Delta > 0, & \text{один корінь} \\ \Delta = 0, & 2u, \; -u, \; -u \\ \Delta < 0, & \text{три корені} \end{cases}`, {
+    en: 'Number of real roots', uses: ['cub-cardano', 'cub-trig', 'quad-roots'], w: R`Для $y^3 + py + q = 0$; $u = \sqrt[3]{-\frac{q}{2}}$. Якщо $p = q = 0$, усі три корені — $0$.`, ex: R`$y^3 - 3y + 2 = 0$: $\Delta = 1 - 1 = 0$, корені $-2; 1; 1$`,
+    p: [R`Нехай $\Delta \ge 0$ і $y_1 = u + v$ — корінь за Кардано. Тоді $y^3 + py + q = (y - y_1)(y^2 + y_1y + y_1^2 + p)$.`, R`Дискримінант другого множника: $y_1^2 - 4y_1^2 - 4p = -3(u + v)^2 + 12uv = -3(u - v)^2$.`,
+      R`$\Delta > 0$: $u \ne v$, дискримінант відʼємний — корінь один.`, R`$\Delta = 0$: $u = v$, дискримінант нульовий — $y_1 = 2u$ і двічі $-\frac{y_1}{2} = -u$.`, R`$\Delta < 0$: три різні корені дає тригонометрична формула.`]
+  });
+  f('cub-trig', 'Три корені: через косинус', R`y_k = 2\sqrt{-\frac{p}{3}} \cdot \cos\frac{\varphi + 360^\circ k}{3}, \quad \cos\varphi = -\frac{q}{2}\sqrt{-\frac{27}{p^3}}`, {
+    en: 'Trigonometric solution', uses: ['trig-triple'], w: R`Коли $\frac{q^2}{4} + \frac{p^3}{27} < 0$; $k = 0, 1, 2$.`, ex: R`$y^3 - 3y + 1 = 0$: $\cos\varphi = -\frac{1}{2}$, корені $2\cos 40^\circ$, $2\cos 160^\circ$, $2\cos 280^\circ$`,
+    p: [R`З умови $p < 0$. Позначимо $r = \sqrt{-\frac{p}{3}}$, тоді $p = -3r^2$. Шукаємо $y = 2r\cos\alpha$.`, R`$8r^3\cos^3\alpha - 6r^3\cos\alpha + q = 2r^3(4\cos^3\alpha - 3\cos\alpha) + q = 2r^3\cos 3\alpha + q = 0$.`,
+      R`$\cos 3\alpha = -\frac{q}{2r^3}$. З умови $\frac{q^2}{4} < r^6$, тож дріб лежить між $-1$ і $1$: такий кут $\varphi = 3\alpha$ існує.`, R`$3\alpha = \varphi + 360^\circ k$ — для $k = 0, 1, 2$ маємо три різні значення $y$.`]
+  });
+
   /* ================================================================ Теореми трикутника */
   sec('tricen', 'plane', 'Чеви, Менелай, Птолемей', 'geo.olympiad', 'Теореми, на яких тримаються олімпіадні задачі й друга частина НМТ.');
 

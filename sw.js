@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v332';
+var VERSION = 'vektor-v333';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -38,7 +38,7 @@ var CODE = {
   './assets/css/app.css': 'f16ab9e3602fbbc7',
   './assets/css/board.css': '603e7858dc72276b',
   './assets/css/trainer.css': '1ea93579c3d65191',
-  './assets/js/icons.js': 'e92c1e5192fba6a0',
+  './assets/js/icons.js': '66c205fa8f3c93ee',
   './assets/js/utils.js': 'a432bc24b6db66e3',
   './assets/js/disk.js': '2fdfde91b94ed824',
   './assets/js/store.js': '46adc868323634c7',
@@ -73,11 +73,11 @@ var CODE = {
   './assets/js/graphpanel.js': '24a6b157538157b4',
   './assets/js/trigpanel.js': '8ac132ae2d8efe42',
   './assets/js/intervalpanel.js': 'f11c4c17999b64ff',
-  './assets/js/figures.js': 'eb8e526923e1b6be',
-  './assets/js/figurepanel.js': 'ce79c1f28fabf3a3',
-  './assets/js/figurecard.js': 'c4ce782e3d907754',
+  './assets/js/figures.js': '71d31ea1a4e70a8d',
+  './assets/js/figurepanel.js': 'a913ed49e9f90b61',
+  './assets/js/figurecard.js': '3efbfd162828a594',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': 'cb33dc745ddd45e7',
+  './assets/js/views-board.js': '2becc66e68d3a8b6',
   './assets/js/sheetmaker.js': '5a3bf71ffc89e8c2',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',
   './assets/js/views-tg.js': 'd1b092215b00e2c7',
@@ -91,7 +91,7 @@ var CODE = {
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': '991ddb36dee2ff8c',
-  './assets/js/app.js': 'be0514a19173fa55',
+  './assets/js/app.js': '28196de3cb8b2041',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -107,7 +107,7 @@ var CODE = {
   './assets/js/formulas-en-plane.js': '2b2a0c4045698224',
   './assets/js/formulas-en-space.js': '53f656fe91dbcbe1',
   './assets/js/shapefacts.js': '93702f06fa4dd1f0',
-  './share/engine/constructions.js': '4d6db35f05769086',
+  './share/engine/constructions.js': '308174b746de35d8',
   './share/engine/plot.js': 'b4b2fa120e9a1923',
   './share/engine/relation.js': 'e4687414b2173b37',
   './share/engine/locus.js': 'be2310070f7e9fe0',
@@ -118,11 +118,11 @@ var CODE = {
   './share/engine/intervals.js': '08d93acc35927778',
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/trigarc.js': 'd5e9aebe248b7c7e',
-  './share/engine/tidy.js': '0000000000000000',
+  './share/engine/tidy.js': '5327f8482d942dba',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/asks.js': '412bed012e62cef4',
-  './share/engine/board.js': '70a490c190a24181',
+  './share/engine/board.js': '1ab5a239a048459c',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
   './assets/js/spans.js': '6e8fe2a596f0c604',
   './assets/js/trainer.js': '086d7275f9ec775f',

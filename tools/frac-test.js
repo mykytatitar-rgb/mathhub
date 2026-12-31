@@ -128,6 +128,11 @@ scenario('Набірник: дріб і дужки на всю його висо
   same(fmt('\\cos(\\frac{a}{b})').replace(/<[^>]*>/g, ''), 'cos⟮([a|b])⟯', 'дужка після назви функції');
   var any = MathFmt.render('f \\iff \\left[\\begin{array}{l} a \\\\ b \\end{array}\\right.');
   ok(/mf-cases--any/.test(any) && !/[\[.]/.test(any.replace(/<[^>]*>/g, '')), 'сукупність: квадратна дужка на всю висоту рядків, без літери «[» і крапки');
+  function words(tex) { return MathFmt.render(tex).replace(/<br>/g, '|').replace(/<[^>]*>/g, ''); }
+  var two = words('\\begin{cases} x, & a > 1 \\\\ y, & b \\end{cases}');
+  ok(!/&amp;/.test(two) && /x,\s*\u2003\s*a &gt; 1/.test(two) && /y,\s*\u2003\s*b/.test(two), 'стовпці системи: «&» — це проміжок, а не знак   (' + JSON.stringify(two) + ')');
+  ok(!/&amp;|\u2003/.test(words('\\begin{aligned} x &= 1 \\\\ y &\\le 2 \\end{aligned}')), 'вирівнювання за знаком «&=» — без сліду');
+  ok(/&amp;/.test(words('A \\& B')), 'справжній «\\&» лишається')
   ok(!/\./.test(MathFmt.render('\\left.\\frac{x}{2}\\right|').replace(/<[^>]*>/g, '')), 'порожня дужка \\left. — нічого, а не крапка');
   same(fmt('\\left[0; \\frac{1}{2}\\right)'), '⟮[0; [1|2])⟯', 'проміжок: дужки різні');
   same([fmt('\\dfrac{1}{2}'), fmt('\\tfrac{1}{2}'), fmt('\\frac12'), fmt('\\frac 32'), fmt('\\frac {a} {b}'), fmt('\\frac{a+1}a')].join(' '), '[1|2] [1|2] [1|2] [3|2] [a|b] [a+1|a]', 'усі записи дробу з банку');

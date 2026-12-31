@@ -373,6 +373,9 @@
       while (i < s.length && isVar(s.charAt(i))) { run += s.charAt(i); i++; }
       if (run) { out += '<i class="mf-v">' + run + '</i>'; continue; }
 
+      /* «&» у LaTeX — межа стовпців: перед знаком відношення це лише вирівнювання, деінде — проміжок. */
+      if (c === '&') { out += /^\s*(?:[=<>≤≥≠≈]|\\(?:[lg]eq?|[lg]t|ne|approx|sim|equiv|iff|Rightarrow)(?![a-zA-Z]))/.test(s.slice(i + 1)) ? '' : '\u2003'; i++; continue; }
+
       out += esc(c) + (c === ';' && /[^\s\\]/.test(s.charAt(i + 1)) ? '\u00A0' : '');      // (a; b), а не (a;b)
       i++;
     }

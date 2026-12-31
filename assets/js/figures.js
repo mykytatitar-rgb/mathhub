@@ -60,12 +60,13 @@
   }
 
   // слова, з яких починається окреме речення
-  var LINES = '(?:висот|медіан|бісектрис|діагонал|хорд|дотичн|радіус|діаметр)[' + UA + ']*|середн[' + UA + ']+\\s+ліні[' + UA + ']+';
+  var LINES = '(?:висот|медіан|бісектрис|діагонал|хорд|дотичн|січн|радіус|діаметр)[' + UA + ']*|(?:центральний|вписаний)кут|середн[' + UA + ']+\\s+ліні[' + UA + ']+';
   var WORDS = LINES + '|(?:впис|опис)ан[' + UA + ']+\\s+кол[оа]|(?:катет|гіпотенуз|основ|бічн|сторон)[' + UA + ']*|кут(?:ом)?|∠';
 
   // що на що замінити, по черзі; коми потім розділять речення
   var TIDY = [
     [/[△∆Δ]\s*/g, ''],
+    [/(центральн|вписан)[а-яіїєґ]*\s+кут[а-яіїєґ]*/gi, function (all, w) { return w.toLowerCase() + 'ийкут'; }],      // одним словом: це не кут фігури
     [/(^|\s)[Дд]ано(?![а-яіїєґ])\s*:?/g, '$1'],
     [re('(V{1,3})\\s*[-–—]\\s*\\?|[Зз]най(?:ти|діть)\\s*:?\\s*(?:кут\\s+|сторону\\s+|∠)?(V{1,3})(?!V|=)', 'g'), ',$1$2=?'],
     [/(\d),(\d)/g, '$1.$2'],                                                              // десяткова кома
@@ -574,7 +575,8 @@
 
   /* Де на колі перша, друга… лінія кожного виду (у хорди — її середина): друга хорда навпроти першої, радіуси — врізнобіч.
      Спільні літери зводить рушій (meetAtLetters). */
-  var PLACES = { radius: [35, 155, 275, 95], diameter: [0, 60, 120, 30], chord: [270, 90, 0, 180], tangent: [60, 300, 180, 120] };
+  var PLACES = { radius: [35, 155, 275, 95], diameter: [0, 60, 120, 30], chord: [270, 90, 0, 180], tangent: [60, 300, 180, 120],
+    secant: [90, 270, 0, 180], central: [270, 90, 0, 180], inscang: [270, 90, 0, 180] };
 
   /** Лінія кола: радіус чи діаметр із числом задають і саме коло. «R=5» і «радіус OA» — про ту саму лінію:
       назва йде до безіменної, число — до першої; сказали двічі — чинне останнє. */
@@ -587,6 +589,24 @@
     if (v > 0 && per) { R.r = v / per; R.numbers = true; }
   }
 
+  /** Кут у колі: AOB — від A до B, вершина O; ACB — вершина C, а назви кінців ідуть першими (так їх веде рушій). */
+  function circleAngle(R, k, name, value) {
+    var L = (name || '').split('');
+    circleLine(R, k, name ? (k === 'central' ? [L[0], L[2]] : [L[0], L[2], L[1]]).join('') : '', value);
+  }
+
+  // дуга під лінією з двома кінцями, °: числа немає — 100
+  var ARC = {
+    chord: function (v, r) { return 2 * Math.asin(Math.min(1, v / (2 * r))) / DEG; },
+    central: function (v) { return v; },
+    inscang: function (v) { return 2 * v; }
+  };
+  function impossibleLine(c, v, r) {
+    if (c.k === 'chord' && v > 2 * r) return 'Хорда ' + c.sl[0] + ' довша за діаметр';
+    if (c.k === 'inscang' && v >= 180) return 'Вписаний кут менший за 180°';
+    return c.k === 'central' && v >= 360 ? 'Центральний кут менший за 360°' : '';
+  }
+
   var CIRCLE = [
     ['^кол[оа](?:\\s+(?:з\\s+центром\\s+)?(V))?$', function (R, m) { if (m[1]) R.names = [m[1]]; }],
     ['^([Rr])=(.+)$', function (R, m) { circleLine(R, 'radius', '', m[2]); }],
@@ -594,7 +614,10 @@
     ['^радіус[' + UA + ']*\\s*(V{0,2})\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'radius', m[1].replace(R.names[0], ''), m[2]); }],
     ['^діаметр[' + UA + ']*\\s*(VV)?\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'diameter', m[1], m[2]); }],
     ['^хорд[' + UA + ']*\\s*(VV)?\\s*=?\\s*(.*)$', function (R, m) { circleLine(R, 'chord', m[1], m[2]); }],
-    ['^дотичн[' + UA + ']*(?:\\s+[ву]\\s+точ[' + UA + ']+)?\\s*(V)?$', function (R, m) { circleLine(R, 'tangent', m[1]); }]
+    ['^дотичн[' + UA + ']*(?:\\s+[ву]\\s+точ[' + UA + ']+)?\\s*(V)?$', function (R, m) { circleLine(R, 'tangent', m[1]); }],
+    ['^січн[' + UA + ']*\\s*(VV)?$', function (R, m) { circleLine(R, 'secant', m[1]); }],
+    ['^(центральний|вписаний)кут\\s*(VVV)?\\s*=?\\s*(.*)$', function (R, m) { circleAngle(R, m[1] === 'вписаний' ? 'inscang' : 'central', m[2], m[3]); }],
+    ['^∠(VVV)=?(.*)$', function (R, m) { circleAngle(R, m[1].charAt(1) === R.names[0] ? 'central' : 'inscang', m[1], m[2]); }]
   ].map(function (x) { return [re(x[0]), x[1]]; });
 
   function parseCircle(list) {
@@ -604,10 +627,9 @@
       if (hit) hit[1](R, hit[0].exec(s)); else R.skip.push(s);
     });
     R.cons.forEach(function (c) {
-      if (c.k !== 'chord') return;
-      var v = numberOf(c.sl && c.sl[0]);
-      if (v > 2 * R.r) said = 'Хорда ' + c.sl[0] + ' довша за діаметр';
-      var half = v > 0 ? Math.asin(Math.min(1, v / (2 * R.r))) / DEG : 50;
+      if (c.k !== 'secant' && !ARC[c.k]) return;
+      var v = numberOf(c.sl && c.sl[0]), half = v > 0 ? ARC[c.k](v, R.r) / 2 : 50;
+      said = said || impossibleLine(c, v, R.r);
       c.a2 = c.a1 + half; c.a1 -= half;
     });
     return said ? bad(said) : R;
@@ -634,14 +656,22 @@
      ============================================================ */
 
   var LINE_WORD = { height: 'висота', median: 'медіана', bisector: 'бісектриса', diagonal: 'діагональ', midline: 'середня лінія',
-    incircle: 'вписане коло', circum: 'описане коло', radius: 'радіус', diameter: 'діаметр', chord: 'хорда', tangent: 'дотична' };
+    incircle: 'вписане коло', circum: 'описане коло', radius: 'радіус', diameter: 'діаметр', chord: 'хорда', tangent: 'дотична',
+    secant: 'січна', central: 'центральний кут', inscang: 'вписаний кут' };
 
-  /** Побудова літерами: висота — від своєї вершини, радіус — від центра. */
+  /* Побудова літерами: висота — від своєї вершини, радіус — від центра, кут — вершиною посередині.
+     nm — її власні літери (порожньо — без назви), N — вершини фігури чи центр, i — від котрої вершини. */
+  function fromVertex(nm, N, i) { return N[i] + nm; }
+  var CALL = {
+    height: fromVertex, median: fromVertex, bisector: fromVertex,
+    diagonal: function (nm, N, i) { return N[i % 2] + N[i % 2 + 2]; },
+    radius: function (nm, N) { return nm && N[0] + nm; },
+    central: function (nm, N) { return nm && nm.charAt(0) + N[0] + nm.slice(1); },
+    inscang: function (nm) { return nm && nm.charAt(0) + nm.slice(2) + nm.charAt(1); }
+  };
   function lettersOf(c, names) {
-    var nm = [].concat(c.nm || []).join(''), i = c.i || 0;
-    if (c.k === 'diagonal') return names[i % 2] + names[i % 2 + 2];
-    if (/height|median|bisector/.test(c.k)) return names[i] + nm;
-    return c.k === 'radius' && nm ? names[0] + nm : nm;
+    var nm = [].concat(c.nm || []).join('');
+    return CALL[c.k] ? CALL[c.k](nm, names, c.i || 0) : nm;
   }
 
   function sayable(c, names) {

@@ -563,7 +563,7 @@
   function cornerLabel(pts, i, raw, deg, turn, s) {
     var n = pts.length, v = pts[i], p = pts[(i - 1 + n) % n], q = pts[(i + 1) % n], u1 = unit2(v, p), u2 = unit2(v, q);
     var near = Math.min(Math.hypot(p[0] - v[0], p[1] - v[1]), Math.hypot(q[0] - v[0], q[1] - v[1])), r = Math.min(22 * s, near * 0.3);
-    var label = /^-?\d+([.,]\d+)?$/.test(raw) ? raw + '°' : raw, dir = inward(u1, u2, deg, turn), px = 14 * s;
+    var label = degrees(raw), dir = inward(u1, u2, deg, turn), px = 14 * s;
     var L = { k: 'v', i: i, text: '', px: px, w: 14 * s, h: px, at: v, u1: u1, u2: u2, r: r, deg: deg }, dist = r * 0.6;
     if (label !== '90°') {
       // у вузькому куті напис відсуваємо туди, де він уже вміщається між сторонами
@@ -577,6 +577,9 @@
     L.y = v[1] + dir[1] * dist;
     return L;
   }
+
+  /** Число в підписі кута — з градусами: 60 → 60°; α лишається α. */
+  function degrees(raw) { return /^-?\d+([.,]\d+)?$/.test(raw) ? raw + '°' : raw; }
 
   /** Куди від вершини всередину кута: бісектриса між сторонами u1 й u2. */
   function inward(u1, u2, deg, turn) {
@@ -665,7 +668,13 @@
   function lineLabel(it, scale, items) {
     var g = prims.get(it), seg = g && g.segs[0], text = it.sl && it.sl[0];
     if (!seg || !text) return null;
-    var s = 1 / (scale || 1), px = 16 * s, b = labelSize(text, px);
+    var s = 1 / (scale || 1), px = 16 * s, b;
+    if (g.tag) {                                                          // кут — біля своєї дужки, з градусами
+      text = degrees(text); b = labelSize(text, px);
+      var off = 5 * s + reach(g.tag.d, b.w, b.h);
+      return { k: 'd', it: it, text: text, px: px, w: b.w, h: b.h, x: g.tag.at[0] + g.tag.d[0] * off, y: g.tag.at[1] + g.tag.d[1] * off };
+    }
+    b = labelSize(text, px);
     var out = sideways(unit2([seg[0], seg[1]], [seg[2], seg[3]])), far = 6 * s + reach(out, b.w, b.h);
     var M = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2], near = linesAround(it, items);
     function room(k) { return Math.min.apply(null, near.map(function (n) { return distTo([M[0] + out[0] * far * k, M[1] + out[1] * far * k], n); })); }
@@ -4851,12 +4860,16 @@
     });
   }
 
+  var ANGLE = { central: 1, inscang: 1 };                       // дуга від a1 до a2 — лише проти годинникової стрілки
+
   function turnEnds(x, to, mirror) {
     var a = to(x.a1), lap = normDeg(a) - a, ends = [a + lap];
     if (x.a2 != null) ends.push(to(x.a2) + lap);
     if (mirror && x.k !== 'chord' && x.k !== 'secant') ends.reverse();
     x.a1 = ends[0];
     if (ends.length > 1) x.a2 = ends[1];
+    if (x.av != null) x.av = normDeg(to(x.av));
+    if (mirror && ANGLE[x.k] && x.nm) x.nm = [x.nm[1], x.nm[0]].concat(x.nm.slice(2));       // і літери міняються кінцями
   }
 
   /* Що має сенс дзеркалити й крутити: креслення, а не написи й фото. */
@@ -8062,7 +8075,7 @@
     R.cons.forEach(function (c) {
       var same = had.filter(function (y) { return y.k === c.k && (R.round ? used.indexOf(y) < 0 : (y.i || 0) === (c.i || 0)); })[0];
       var x = same || Object.assign({ t: 'd', pid: it.id, c: it.c, w: Math.max(2, it.w - 1) }, c);
-      if (same && c.k === 'chord') chordLike(x, c);
+      if (same && c.a2 != null) chordLike(x, c);
       if (!window.Constructions.resolve(x, it)) { R.undone.push(c.k); return; }
       x.nm = c.nm || x.nm || self._footName(it, c.k) || null;
       x.sl = cleanLabels(c.sl);
@@ -8081,18 +8094,29 @@
   }
 
   /* Та сама літера — та сама точка кола: радіус OA, дотична в A й хорда AB сходяться в одній A.
-     Місце дає діаметр, далі хорда; решта підходить до них. */
+     Місце дає діаметр, далі хорда чи кут із числом, хорда без числа; решта підходить до них. */
   function meetAtLetters(lines) {
-    var at = {}, rank = { diameter: 0, chord: 1 };
-    function r(x) { return rank[x.k] == null ? 2 : rank[x.k]; }
+    var at = {};
+    function r(x) { return x.k === 'diameter' ? 0 : x.a2 == null ? 3 : x.sl ? 1 : 2; }
     lines.slice().sort(function (x, y) { return r(x) - r(y); }).forEach(function (x) {
-      var nm = [].concat(x.nm || []), chord = x.k === 'chord';
-      function end(i) { return x.k === 'diameter' ? x.a1 + 180 * (1 - i) : i ? x.a2 : x.a1; }
+      var nm = [].concat(x.nm || []), chord = x.a2 != null;
+      function end(i) {
+        if (i === 2) return x.av == null ? x.a1 + normDeg(x.a2 - x.a1) / 2 + 180 : x.av;      // вершина вписаного кута
+        return x.k === 'diameter' ? x.a1 + 180 * (1 - i) : i ? x.a2 : x.a1;
+      }
       var i = nm.findIndex(function (n) { return at[n] != null; }), by = i < 0 ? 0 : at[nm[i]] - end(i);
       x.a1 += by;
       if (chord) x.a2 = at[nm[1]] != null ? at[nm[1]] : x.a2 + by;
+      if (ANGLE[x.k]) arcTheShortWay(x, nm);
       nm.forEach(function (n, j) { at[n] = end(j); });
     });
+  }
+
+  /** Хорду вели від B до A — кут AOB усе одно менший за розгорнутий, якщо в умові не сказано більший. */
+  function arcTheShortWay(x, nm) {
+    if (normDeg(x.a2 - x.a1) <= 180 || (x.k === 'central' && x.sl && parseFloat(x.sl[0]) > 180)) return;
+    var a = x.a1; x.a1 = x.a2; x.a2 = a;
+    if (nm.length > 1) { a = nm[0]; nm[0] = nm[1]; nm[1] = a; x.nm = nm; }
   }
 
   /** Вікно, де видно все головне: у рівнянь, нерівностей і систем — їхній розвʼязок, у функцій — за Plot. */
@@ -8858,6 +8882,7 @@
   Board.shapePoints = shapePoints;
   Board.vertexName = vertexName;
   Board.partLabels = partLabels;
+  Board.lineLabel = lineLabel;
   Board.insideShape = insideShape;
   /** Точки, через які проводять переріз тіла, — з його власними назвами. */
   Board.solidPoints = function (it, kind) {

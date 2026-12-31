@@ -41,7 +41,7 @@
     ['трапеція', 'трапеція ABCD'], ['коло', 'коло O']];
   var EXAMPLES = ['ABC, AB=5, BC=8, B=60, висота AH', 'прямокутний ABC, AC=3, BC=4, медіана CM', 'трапеція ABCD, AD=10, BC=4, AB=CD=5', 'коло O, R=5, хорда AB=6, дотична'];
   // що провести в колі й де стане перше (кути, °); кожне наступне — далі по колу
-  var ROUND = { radius: [35], diameter: [0], chord: [233, 307], tangent: [60] };
+  var ROUND = { radius: [35], diameter: [0], chord: [233, 307], tangent: [60], secant: [20, 160], central: [220, 320], inscang: [220, 320] };
 
   function chip(label, data, on) {
     return '<button class="graph-chip' + (on ? ' is-on' : '') + '" ' + data + '>' + U.esc(label) + '</button>';

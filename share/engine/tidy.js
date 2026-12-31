@@ -162,11 +162,10 @@
    * ставали рівно, лишилось назвати.
    */
   T.square = function (P, rough) {
-    var a = rough ? 9 : 0.8, l = rough ? 0.04 : 0.006, n = P.length;
-    var K = (n === 3 ? THREE : n === 4 ? FOUR : MANY).filter(function (k) { return k.is(P, a, l); })[0];
-    var name = (K && K.sh) || PLAIN[n] || 'concave';
-    if (K) return { sh: name, pts: rough ? level(K.fix(P), 9) : K.fix(P) };
-    return { sh: name, pts: rough ? straighten(level(P, 6), 6) : P };
+    var a = rough ? 9 : 0.8, l = rough ? 0.04 : 0.006;
+    var K = ({ 3: THREE, 4: FOUR }[P.length] || MANY).filter(function (k) { return k.is(P, a, l); })[0];
+    if (K) return { sh: K.sh || PLAIN[P.length], pts: rough ? level(K.fix(P), 9) : K.fix(P) };
+    return { sh: PLAIN[P.length] || 'concave', pts: rough ? straighten(level(P, 6), 6) : P };
   };
 
   /* ============================================================

@@ -51,7 +51,7 @@
     },
     // коло: провести саме туди, де торкнулись
     r: function () {
-      var a = part.a, at = { radius: { a1: a }, diameter: { a1: a }, chord: { a1: a - 50, a2: a + 50 }, tangent: { a1: a } };
+      var a = part.a, at = { radius: { a1: a }, diameter: { a1: a }, chord: { a1: a - 50, a2: a + 50 }, tangent: { a1: a }, central: { a1: a - 50, a2: a + 50 }, inscang: { a1: a - 50, a2: a + 50 } };
       return { title: 'Центр', name: engine().namesOf(item)[0], rename: rename(0),
         acts: available(/angle/).filter(function (o) { return at[o.k]; }).map(function (o) { return toggle(o.label, Object.assign({ k: o.k }, at[o.k])); }) };
     },
@@ -60,7 +60,7 @@
       var letters = engine().namesOf(item), V = { title: Constructions.KINDS[item.k].label };
       if (Board.constructionPrims(item).segs.length) {
         V.value = (item.sl || {})[0];
-        V.chips = ['x', 'h', '?'];
+        V.chips = /central|inscang/.test(item.k) ? ['α', 'β', 'x', '?'] : ['x', 'h', '?'];
         V.put = function (v) { engine().setPart(item, 'line', 0, v); };
       }
       if (letters.length) {

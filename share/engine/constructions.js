@@ -220,6 +220,12 @@
     return span;
   }
 
+  /** Де підписати кут: v — вершина, r — радіус дужки, deg — куди дивиться бісектриса. d — напрям від вершини. */
+  function angleTag(v, r, deg) {
+    var at = onEllipse(v[0], v[1], r, r, deg);
+    return { at: at, d: norm(sub(at, v)) };
+  }
+
   function ellipseTangentDir(rx, ry, deg) {
     var t = deg * Math.PI / 180;
     return norm([-rx * Math.sin(t), -ry * Math.cos(t)]);
@@ -360,6 +366,7 @@
         out.segs.push([P[0] - d[0] * ext, P[1] - d[1] * ext,
                        R2[0] + d[0] * ext, R2[1] + d[1] * ext]);
         out.dots.push(P); out.dots.push(R2);
+        out.ends = [P, R2];
       } else if (item.k === 'tangent') {
         var td = ellipseTangentDir(rx, ry, a1);
         var half = Math.max(rx, ry) * 1.1;
@@ -389,14 +396,15 @@
         out.segs.push([cx, cy, Rc[0], Rc[1]]);
         // дужка кута біля центра — інакше не видно, який саме кут мають на увазі
         var rr = Math.min(rx, ry) * 0.22;
-        arcSegs(cx, cy, rr, rr, a1, a2, out.segs);
+        out.tag = angleTag([cx, cy], rr, a1 + arcSegs(cx, cy, rr, rr, a1, a2, out.segs) / 2);
         out.dots.push([cx, cy]);
+        out.ends = [P, Rc];
       } else if (item.k === 'inscang') {
         /* Вершина — посередині другої дуги: звідти кут видно найкраще, і
            одразу впадає в око, що він удвічі менший за центральний. */
         var spanI = a2 - a1;
         while (spanI <= 0) spanI += 360;
-        var Vi = onEllipse(cx, cy, rx, ry, a1 + spanI / 2 + 180);
+        var Vi = onEllipse(cx, cy, rx, ry, item.av == null ? a1 + spanI / 2 + 180 : item.av);
         var Ri = onEllipse(cx, cy, rx, ry, a2);
         out.segs.push([Vi[0], Vi[1], P[0], P[1]]);
         out.segs.push([Vi[0], Vi[1], Ri[0], Ri[1]]);
@@ -405,8 +413,12 @@
         var d1 = norm(sub(P, Vi)), d2 = norm(sub(Ri, Vi));
         var b1 = Math.atan2(-d1[1], d1[0]) * 180 / Math.PI;
         var b2 = Math.atan2(-d2[1], d2[0]) * 180 / Math.PI;
+        while (b2 - b1 > 180) b2 -= 360;                 // дужка — з боку кута, а не навколо вершини
+        while (b2 - b1 < -180) b2 += 360;
         arcSegs(Vi[0], Vi[1], rv, rv, Math.min(b1, b2), Math.max(b1, b2), out.segs);
+        out.tag = angleTag(Vi, rv, (b1 + b2) / 2);
         out.dots.push(Vi);
+        out.ends = [P, Ri, Vi];
       } else if (item.k === 'concentr') {
         /* Ламаною, а не примітивом «коло»: у еліпса концентричне коло було
            б колом, тобто не концентричним. */

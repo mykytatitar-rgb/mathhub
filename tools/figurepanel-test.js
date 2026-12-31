@@ -470,4 +470,39 @@ scenario('Торкнувся висоти — підпис, літера, при
   same(d.b.namesOf(c)[0], 'S', 'назва центра');
 });
 
+scenario('Центральний і вписаний кути — на одну дугу, з градусами й літерами', function () {
+  var d = desk(), C = d.w.screen.Board.constructionPrims;
+  d.open();
+  d.build('коло O, R=5, хорда AB, центральний кут AOB=80, вписаний кут ACB=40');
+  same(d.says(), '', 'умова зрозуміла');
+  var L = d.b.constructionsOf(d.figs()[0]), g = {};
+  L.forEach(function (x) { g[x.k] = C(x); });
+  function pts(list) { return list.map(function (p) { return p.map(Math.round).join(); }).join(' '); }
+  same(pts(g.central.ends), pts(g.inscang.ends.slice(0, 2)), 'A і B — ті самі точки кола');
+  same(pts(g.chord.ends), pts(g.central.ends), 'і хорда AB — між ними');
+  var V = g.inscang.ends[2], A = g.inscang.ends[0], B = g.inscang.ends[1];
+  function turn(p) { return Math.atan2(p[1] - V[1], p[0] - V[0]) * 180 / Math.PI; }
+  same(Math.round(Math.abs(turn(A) - turn(B))), 40, 'вписаний кут справді 40°');
+  var lab = L.map(function (x) { return d.w.screen.Board.lineLabel(x, 1, d.b.items()); }).filter(Boolean).map(function (x) { return x.text; });
+  same(lab.join(' '), '5 80° 40°', 'на кресленні — з градусами');
+  same(d.field().value, 'коло O, R=5, хорда AB, центральний кут AOB=80, вписаний кут ACB=40', 'умова читається назад');
+  d.b.clearSelection(); d.b.setSelection([d.figs()[0]]);
+  same(d.field().value, 'коло O, R=5, хорда AB, центральний кут AOB=80, вписаний кут ACB=40', 'і після нового виділення');
+  d.b.mirrorSelection('y');
+  L = d.b.constructionsOf(d.figs()[0]);
+  L.forEach(function (x) { g[x.k] = C(x); });
+  var span = L.filter(function (x) { return x.k === 'central'; })[0];
+  same([Math.round(((span.a2 - span.a1) % 360 + 360) % 360), pts(g.central.ends) === pts(g.inscang.ends.slice(0, 2))].join(), '80,true', 'віддзеркалили — той самий кут, а не 280°');
+});
+
+scenario('Коло: січна, центральний і вписаний кут — однією кнопкою', function () {
+  var d = desk();
+  d.open();
+  d.press('коло');
+  ['+ Січна', '+ Центральний кут', '+ Вписаний кут'].forEach(function (b) { d.press(b); });
+  same(d.lines(), 'central0 inscang0 secant0', 'проведено');
+  var L = d.b.constructionsOf(d.figs()[0]);
+  same(L[1].a1 + ' ' + L[1].a2, L[2].a1 + ' ' + L[2].a2, 'обидва кути — на ту саму дугу: видно, що один удвічі менший');
+});
+
 T.run();

@@ -182,6 +182,21 @@ same(F.parse('коло R=r, дотична').cons.map(function (x) { return x.k;
 same(JSON.stringify(F.parse('коло O, радіус OA=5, діаметр BC').cons.map(function (x) { return [x.k, x.nm, x.sl]; })), '[["radius","A",{"0":"5"}],["diameter",["B","C"],null]]', 'радіус і діаметр — з іменами');
 same([F.parse('коло радіуса 4').r, F.parse('коло діаметром 6').r].join(), '4,3', 'словами');
 
+console.log('• Кути й січна в колі');
+R = F.parse('коло O, центральний кут AOB=80');
+c = R.cons[0];
+same([R.err, c.k, c.nm.join(''), c.sl[0], Math.round(c.a2 - c.a1)].join(), ',central,AB,80,80', 'центральний кут: дуга між променями — 80°');
+R = F.parse('коло O, R=5, вписаний кут ACB=40');
+c = R.cons[1];
+same([c.k, c.nm.join(''), c.sl[0], Math.round(c.a2 - c.a1)].join(), 'inscang,ABC,40,80', 'вписаний 40° спирається на дугу 80°, вершина — середня літера');
+same(lines('коло O, центральний кут AOB, вписаний кут ACB'), 'centralAB inscangABC', 'без чисел — теж');
+R = F.parse('коло O, центральний кут AOB=100, вписаний кут ACB=50');
+same([R.cons[0].a1, R.cons[0].a2].join(), [R.cons[1].a1, R.cons[1].a2].join(), 'обидва — на ту саму дугу');
+same(lines('коло O, січна AB'), 'secantAB', 'січна');
+same(lines('коло O, хорда AB=6, центральний кут AOB=?'), 'chordAB=6 centralAB=?', 'знак питання');
+err('коло O, вписаний кут ACB=190', '180'); err('коло O, центральний кут AOB=400', '360');
+same(lines('ABC, кут B=60'), '', 'звичайний кут трикутника — як і був');
+
 console.log('• Так не буває — кажемо чому');
 function err(t, part) { var R = F.parse(t); ok(R.err && R.err.indexOf(part) >= 0, t + ' → ' + (R.err || 'намалювало')); }
 err('ABC, AB=2, BC=3, AC=7', '2 + 3'); err('ABC, A=100, B=90', '180'); err('ABC, A=30, B=60, C=80', '170'); err('ABC, C=90, AB=3, AC=5', 'Так не буває');

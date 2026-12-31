@@ -43,13 +43,22 @@
     return out.map(function (s, k) { return k ? '{}' + s : s; });
   };
 
+  /** Рядки системи: дроби — на повний зріст, а не дрібні, як LaTeX робить у таблицях. */
+  TI.rows = function (tex) {
+    return tex.replace(/(\\begin\{(array|cases)\}(?:\{[lcr]+\})?)([^]*?)(\\end\{\2\})/g, function (_, from, name, body, to) {
+      return from + body.split('\\\\').map(function (row) {
+        return row.split('&').map(function (cell) { return '\\displaystyle ' + cell; }).join('&');
+      }).join(/\\frac/.test(body) ? '\\\\[0.4em]' : '\\\\') + to;
+    });
+  };
+
   function key(tex, main) { return (main ? 'D' : 'I') + tex; }
   /** Креслена формула; '' — MathJax її не зрозумів. */
   function ink(tex, main) {
     var k = key(tex, main);
     if (made[k] === undefined) {
       try {
-        var parts = (main ? [tex] : TI.cut(tex)).map(function (s) { return svg((main ? '' : '\\displaystyle ') + window.Frac.tex(s), main); });
+        var parts = (main ? [tex] : TI.cut(tex)).map(function (s) { return svg((main ? '' : '\\displaystyle ') + TI.rows(window.Frac.tex(s)), main); });
         made[k] = parts.indexOf('') < 0 ? parts.join('') : '';
       } catch (e) { made[k] = ''; }
     }

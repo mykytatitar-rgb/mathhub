@@ -88,6 +88,13 @@ scenario('Речення: слова — як були, формули — на�
   ok(w.TexInk.html('a < b').indexOf('data-tex="a &lt; b"') > 0, 'запис екрановано');
 });
 
+scenario('Дроби в рядках системи — на повний зріст', function () {
+  var w = world();
+  same(w.TexInk.rows('\\begin{array}{l} p = \\frac{c}{a} \\\\ q \\end{array}'), '\\begin{array}{l}\\displaystyle  p = \\frac{c}{a} \\\\[0.4em]\\displaystyle  q \\end{array}', 'і рядки не злипаються');
+  same(w.TexInk.rows('\\begin{cases} x, & a \\\\ y \\end{cases}'), '\\begin{cases}\\displaystyle  x, &\\displaystyle  a \\\\\\displaystyle  y \\end{cases}', 'без дробів — звичайна відстань');
+  same(w.TexInk.rows('a^{\\frac{2}{3}}'), 'a^{\\frac{2}{3}}', 'поза системою нічого не міняємо');
+});
+
 scenario('Кольори як у ролику: додане, відняте, зібране', function () {
   var w = world();
   same(w.MathFmt.render('\\added{+ 3x} \\taken{- 3x}').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(), '+ 3x - 3x', 'у звичайному вигляді — просто формула');

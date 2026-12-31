@@ -8108,6 +8108,7 @@
       x.a1 += by;
       if (chord) x.a2 = at[nm[1]] != null ? at[nm[1]] : x.a2 + by;
       if (ANGLE[x.k]) arcTheShortWay(x, nm);
+      if (at[nm[2]] != null) x.av = at[nm[2]];
       nm.forEach(function (n, j) { at[n] = end(j); });
     });
   }

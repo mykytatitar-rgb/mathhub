@@ -495,6 +495,56 @@ scenario('Центральний і вписаний кути — на одну 
   same([Math.round(((span.a2 - span.a1) % 360 + 360) % 360), pts(g.central.ends) === pts(g.inscang.ends.slice(0, 2))].join(), '80,true', 'віддзеркалили — той самий кут, а не 280°');
 });
 
+/** Креслення за умовою: що де стоїть. at(вид) — [[літера, x, y], …] кінців. */
+function circleOf(text) {
+  var d = desk(), B = d.w.screen.Board, S = { d: d };
+  d.open();
+  d.build(text);
+  S.one = function (k) { return d.b.constructionsOf(d.figs()[0]).filter(function (x) { return x.k === k; })[0]; };
+  S.at = function (k) { return S.spots(S.one(k)); };
+  S.spots = function (x) { var P = B.constructionPrims(x), n = {}; P.ends.forEach(function (p, i) { n[x.nm[i]] = p.map(Math.round).join(); }); return n; };
+  S.arc = function (k) { var x = S.one(k); return Math.round(((x.a2 - x.a1) % 360 + 360) % 360); };
+  return S;
+}
+
+scenario('Кут у колі: літери стоять там, де вже стояли', function () {
+  var S = circleOf('коло O, хорда BA, центральний кут AOB');
+  same(S.at('central').A + ' ' + S.at('central').B, S.at('chord').A + ' ' + S.at('chord').B, 'хорду вели від B — A і B ті самі');
+  ok(S.arc('central') < 180, 'і кут — менший за розгорнутий: ' + S.arc('central'));
+  same(circleOf('коло O, центральний кут AOB=200').arc('central'), 200, 'більший — лише як так сказано');
+  S = circleOf('коло O, хорда AB, хорда BC, вписаний кут ACB');
+  same(S.at('inscang').C, S.spots(S.d.b.constructionsOf(S.d.figs()[0])[1]).C, 'вершина C — там, де її поставила хорда BC');
+  var was = S.at('inscang'), mid = S.d.b.selectionBounds();
+  S.d.b.mirrorSelection('y');
+  var now = S.at('inscang');
+  function flip(p, axis) { var q = p.split(',').map(Number); q[axis] = Math.round((axis ? mid.y1 + mid.y2 : mid.x1 + mid.x2) - q[axis]); return q; }
+  var axis = Math.abs(flip(was.A, 0)[0] - Number(now.A.split(',')[0])) < 3 && Math.abs(Number(was.A.split(',')[1]) - Number(now.A.split(',')[1])) < 3 ? 0 : 1;
+  ['A', 'B', 'C'].forEach(function (n) {
+    var want = flip(was[n], axis), got = now[n].split(',').map(Number);
+    ok(Math.abs(want[0] - got[0]) < 3 && Math.abs(want[1] - got[1]) < 3, 'дзеркало: ' + n + ' — навпроти свого місця');
+  });
+});
+
+scenario('Дужка вписаного кута — завжди між його сторонами', function () {
+  var S = circleOf('коло O, вписаний кут ACB=40'), x = S.one('inscang'), B = S.d.w.screen.Board, bad = [];
+  for (var i = 0; i < 48; i++) {
+    var a = i % 24 * 15;
+    x.a1 = a; x.a2 = a + 80;
+    x.av = i < 24 ? null : a + 40;                             // вершина й на меншій дузі: кут тоді тупий
+    S.d.b.changed(); S.d.b.render();
+    var P = B.constructionPrims(x), V = P.ends[2], m = [0, 1].map(function (i) { return (P.ends[0][i] + P.ends[1][i]) / 2 - V[i]; }), l = Math.sqrt(m[0] * m[0] + m[1] * m[1]);
+    if ((m[0] * P.tag.d[0] + m[1] * P.tag.d[1]) / l < 0.99) bad.push(i);
+  }
+  same(bad.join(), '', 'підпис дивиться всередину кута за будь-якого повороту');
+});
+
+scenario('Виправили градуси — кут лишається, де стояв', function () {
+  var S = circleOf('коло O, центральний кут AOB=80'), x = S.one('central');
+  x.a1 = 10; x.a2 = 90;
+  S.d.build('коло O, центральний кут AOB=60');
+  same([S.one('central').a1, S.one('central').a2].map(Math.round).join(), '20,80', 'середина — та сама, розхил — новий');
+});
+
 scenario('Коло: січна, центральний і вписаний кут — однією кнопкою', function () {
   var d = desk();
   d.open();

@@ -19,11 +19,12 @@
      кружечків. */
   var TOOLS = [
     { id: 'select',  icon: 'cursor',     label: 'Вибір і переміщення (V)' },
-    { id: 'pen',     icon: 'pen',        label: 'Олівець (P)',    opts: 'stroke' },
+    { id: 'pen',     icon: 'pen',        label: 'Олівець (P) — притримайте перо в кінці, і фігура чи лінія стане рівною',    opts: 'stroke' },
     { id: 'eraser',  icon: 'eraser',     label: 'Гумка — стирає написане олівцем: частину або весь штрих (E)', opts: 'eraser' },
     { id: 'text',    icon: 'textT',      label: 'Текст (T)',      opts: 'text' },
 
     { id: 'shape',   icon: 'shapes',     label: 'Фігури (S)',       opts: 'shape',  group: 'geo' },
+    { id: 'poly',    icon: 'polygon',    label: 'Фігура за точками (B)', opts: 'stroke', group: 'geo' },
     { id: 'point',   icon: 'dot',        label: 'Точка (O)',        opts: 'point',  group: 'geo' },
     { id: 'link',    icon: 'link2',      label: 'Провести від точки (C)', opts: 'link', group: 'geo' },
     { id: 'line',    icon: 'shapeLine',  label: 'Лінія (L)',        opts: 'stroke', group: 'geo' },
@@ -452,6 +453,8 @@
       // сцена намалювала перший кадр — на обкладинку; не побудувалась — запамʼятати чому
       onScenePoster: function (id, url) { scenePoster(id, url); },
       onSceneError: function (id, msg) { sceneErr[id] = msg; updateSelBar(); },
+      // вершину фігури за точками поставили чи зняли
+      onPoly: refreshUndo,
       // перший рух дуги закінчено — підказати другий, тихо, внизу дошки
       onArcStage: function (n) {
         if (n === 2) hint('Тепер ведіть по колу — дуга піде за рукою; біля 90°, 180° і ліній прилипає');
@@ -5375,7 +5378,7 @@
 
     var map = { v: 'select', p: 'pen', e: 'eraser', t: 'text', s: 'shape',
                 l: 'line', a: 'arrow', n: 'numline', j: 'solid', o: 'point', c: 'link', h: 'hand',
-                u: 'arc', z: 'laser' };
+                u: 'arc', z: 'laser', b: 'poly' };
     var kk = letterOf(e);
     if (kk === 'g' || kk === 'k') { e.preventDefault(); columnToggle('graph'); return; }      // K — колишня «Координатна площина»
     if (kk === 'f') { e.preventDefault(); columnToggle('figure'); return; }
@@ -5385,12 +5388,13 @@
     if (kk === 'm') { e.preventDefault(); toggleMeasures(); return; }
 
     stepCircle(e, eng);
+    if (e.key === 'Enter' && eng.polyEnd()) { e.preventDefault(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (eng.deleteSelection()) e.preventDefault();
+      if (eng.polyBack() || eng.deleteSelection()) e.preventDefault();
       return;
     }
     if (e.key === 'Escape') {
-      if (eng.cancelArc && eng.cancelArc()) return;     // недомальована дуга — лише її
+      if (eng.cancelArc() || eng.cancelPoly()) return;     // недомальована дуга чи фігура — лише її
       if (eng.selection.length) { eng.clearSelection(); eng.render(); return; }
       document.querySelector('[data-act="board-exit"]').click();
       return;

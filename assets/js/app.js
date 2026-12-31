@@ -43,6 +43,7 @@
       'share/engine/turn.js',
       'share/engine/points.js',
       'share/engine/board.js',
+      'share/engine/tidy.js',
       'share/engine/asks.js',
       'assets/js/fracviz.js'              // «Дроби» у «Візуалізувати»
     ],

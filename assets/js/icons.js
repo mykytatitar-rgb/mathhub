@@ -83,6 +83,7 @@
     shapeLine: '<path d="M5 19 19 5"/>',
     laser:     '<circle cx="17" cy="7" r="2.6"/><path d="M14.6 9.4C11 12.5 8 13 4 19" stroke-dasharray="0.5 3"/><path d="M17 1.6v1.6M22.4 7h-1.6M20.8 3.2l-1.1 1.1"/>',
     arc:       '<path d="M4 19a15 15 0 0 1 15-15"/><circle cx="19" cy="19" r="1.6"/><path d="M19 19 4 19" stroke-dasharray="2 2.4"/>',
+    polygon:   '<path d="M5 18.5 8 6l11 3.5-3 9.5z"/><circle cx="5" cy="18.5" r="1.7" fill="currentColor"/><circle cx="8" cy="6" r="1.7" fill="currentColor"/><circle cx="19" cy="9.5" r="1.7" fill="currentColor"/><circle cx="16" cy="19" r="1.7" fill="currentColor"/>',
     shapes:    '<path d="M8.2 3.5 13.4 12H3z"/><rect x="12.5" y="12.5" width="8.5" height="8" rx="1.6"/><circle cx="17" cy="7" r="3.6"/>',
     globe:     '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
     mathmap:   '<circle cx="12" cy="12" r="2.6"/><path d="M12 9.4V4.6M14.3 13.3l4.4 2.5M9.7 13.3l-4.4 2.5"/><circle cx="12" cy="3.2" r="1.6"/><circle cx="20" cy="16.6" r="1.6"/><circle cx="4" cy="16.6" r="1.6"/>',

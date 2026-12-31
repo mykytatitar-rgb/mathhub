@@ -3953,7 +3953,7 @@
   /* ---------- Слайд ---------- */
 
   Board.prototype.setSlide = function (slide, keepView) {
-    if (this.slide && slide && this.slide.id !== slide.id && this.cancelArc) this.cancelArc();
+    if (this.slide && slide && this.slide.id !== slide.id && this.cancelArc) { this.cancelArc(); this._poly = null; }
     // інший слайд — відкриті відео цього слайда закриваються
     if (this.slide && slide && this.slide.id !== slide.id && this._media) this._closeAllMedia();
     this._spotsOnlyOn(slide);
@@ -4274,6 +4274,7 @@
 
   Board.prototype.undo = function () {
     if (!this.slide) return false;
+    if (this._poly) return this.polyBack();     // недомальована фігура за точками — спершу її вершини
     this._closeTop();                          // порожній верхній крок — не крок
     if (!this.history.length) return false;
     var top = this.history.pop();
@@ -4312,7 +4313,7 @@
     return true;
   };
 
-  Board.prototype.canUndo = function () { return this.history.length > 0; };
+  Board.prototype.canUndo = function () { return !!this._poly || this.history.length > 0; };
   Board.prototype.canRedo = function () { return this.future.length > 0; };
 
   /* inked — зміна вже домальована в основу кадру (штрих пера, див.
@@ -5618,7 +5619,7 @@
     /* Точку й лінію пальцем ставимо, коли його підняли, а не в мить
        дотику: дотик міг стати початком масштабу двома пальцями, і на
        кресленні лишалась би зайва точка. Миша й стилус — одразу, як було. */
-    if ((this.tool === 'point' || this.tool === 'link') && kind === 'touch') {
+    if ((this.tool === 'point' || this.tool === 'link' || this.tool === 'poly') && kind === 'touch') {
       this._tapWait = { id: e.pointerId, x: p.x, y: p.y, w: w, what: this.tool };
       return;
     }
@@ -5698,18 +5699,13 @@
 
     if (this.tool === 'shape') {
       this.snapshot();
-      this.draft = {
-        t: 'g', id: uid('sh'), sh: this.shape, c: this.color, w: this.width,
-        f: this.fillOn ? fillFrom(this.color) : null,
-        m: this.showMeasures ? 1 : 0,
-        lb: this.showLabels ? 1 : 0,
-        fx: this.flipX ? 1 : 0,
-        a: [round(w.x), round(w.y), round(w.x), round(w.y)]
-      };
+      this.draft = Object.assign({ t: 'g', id: uid('sh'), sh: this.shape, fx: this.flipX ? 1 : 0,
+        a: [round(w.x), round(w.y), round(w.x), round(w.y)] }, this.shapeLook());
       return;
     }
 
     if (this.tool === 'point') { this._pointAt(w); return; }
+    if (this.tool === 'poly') { this._polyTap(w); return; }
 
     if (this.tool === 'arc') { this._arcDown(w, e); return; }
     if (this.tool === 'link') { this._linkAt(w); return; }
@@ -6882,6 +6878,7 @@
     if (this.band) { this._bandTo(w); this._edgePan(p); return; }
 
     if (!this.draft) {
+      if (this.tool === 'poly') this._polyHover(w);
       if (this.tool === 'select' && !this.readOnly) {
         var h = this._handleAt(w.x, w.y);
         if (h) {
@@ -6899,6 +6896,8 @@
 
     if (this.draft.t === 'p') {
       if (this._draftBy != null && e.pointerId !== this._draftBy) return;   // штрих пише лише те, що його почало
+      if (this.draft.as) return;                 // перо притримали — фігура вже рівна (tidy.js)
+      if (this._rest) this._rest(p);
       /* Усі точки, а не одна на кадр. Браузер зводить рух пера в одну
          подію на кадр (60 разів на секунду), а перо й миша дають у кілька
          разів більше. Досі бралась лише остання — і швидко написана буква
@@ -6994,6 +6993,7 @@
       if (e.type !== 'pointercancel' && tw.what === this.tool) {
         if (tw.what === 'point') this._pointAt(tw.w);
         else if (tw.what === 'link') this._linkAt(tw.w);
+        else if (tw.what === 'poly') this._polyTap(tw.w);
         else if (tw.what === 'text' && this.opts.onTextPlace) {
           this.opts.onTextPlace(tw.w, { x: tw.x, y: tw.y }, upKind);
         }
@@ -7071,7 +7071,8 @@
 
     if (this.draft && this.draft.t === 'p') {
       if (this._draftBy != null && e.pointerId !== this._draftBy) return;   // піднялось не те, що пише
-      var pd2 = this.draft;
+      var pd2 = this.draft, neat = pd2.as;
+      delete pd2.as;
       this.draft = null;
       this._draftBy = null;
       /* Без корекції почерку штрих лягає точно таким, яким його бачили під
@@ -7086,6 +7087,7 @@
       this.slide.items.push(stroke);
       this.rememberInitialView();
       this.changed(this._inkAppend(stroke));
+      if (neat) this._layNeat(stroke, neat);
       return;
     }
 
@@ -8026,6 +8028,11 @@
     return it;
   };
 
+  /** Яким малювати нове: колір, товщина, заливка, розміри й назви вершин — як обрано в панелі «Фігури». */
+  Board.prototype.shapeLook = function () {
+    return { c: this.color, w: this.width, f: this.fillOn ? fillFrom(this.color) : null, m: this.showMeasures ? 1 : 0, lb: this.showLabels ? 1 : 0 };
+  };
+
   /** Нова фігура кольору й товщини пера; геометрії ще немає. */
   Board.prototype._penShape = function () {
     return { t: 'g', id: uid('sh'), c: this.color, w: Math.max(2, Math.min(4, this.width)), f: this.fillOn ? fillFrom(this.color) : null };
@@ -8416,6 +8423,7 @@
     // незавершене зʼєднання не має переживати перемикання інструмента
     if (tool !== 'link') this.linkFrom = null;
     if (tool !== this.tool || tool !== 'arc') this.cancelArc();
+    if (tool !== 'poly') this._poly = null;
     this.tool = tool;
     if (tool !== 'select') this.clearSelection();
     this.band = null;
@@ -8623,7 +8631,8 @@
     ctx.translate(-this.cam.x, -this.cam.y);
 
     var self0 = this, i;
-    if (this.draft) { drawItem(ctx, this.draft, this.scale); drew = true; }
+    if (this.draft) { drawItem(ctx, this.draft.as || this.draft, this.scale); drew = true; }
+    if (this._poly && this._drawPoly(ctx)) drew = true;
     var arcG = this.draft && this.draft.t === 'q' ? this.draft : this._arcArm;
     if (arcG && arcG.o) { drawArcGuide(ctx, arcG, this.scale); drew = true; }
 
@@ -8860,6 +8869,7 @@
   Board.unitOf = unitOf;
   Board.unionBounds = unionBounds;
   Board.drawItem = drawItem;
+  Board.uid = uid;
   Board.drawBackground = drawBackground;
   Board.textOnLift = textOnLift;
 

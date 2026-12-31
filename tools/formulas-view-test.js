@@ -71,4 +71,18 @@ scenario('Формули теми карти: усі, з розділами, і 
   ok(names(page().go({ f: 'cx-moivre' })).join().indexOf('Формула Муавра') >= 0, 'формула в адресі відкриває свій розділ');
 });
 
+scenario('Формули креслить MathJax: видиме — одразу, доведення — коли розгорнули', function () {
+  var p = page(), ctx = p.w.screen, grown = [], main = {}, card = { classList: { toggle: function () {} }, querySelector: function () { return { setAttribute: function () {} }; } };
+  ctx.TexInk.grow = function (el) { grown.push(el); };
+  ctx.document.querySelector = function (s) { return s === '.fx-list' ? { parentNode: main } : null; };
+  ctx.document.getElementById = function (id) { return id === 'fx-ceva' ? card : null; };
+  ok(/class="ti ti--main" data-tex=/.test(cardOf(p.go({ s: 'tricen' }), 'ceva')), 'головна формула чекає на набір');
+  p.w.V.mountFormulas({});
+  ok(grown.length === 1 && grown[0] === main, 'сторінку показано — набираємо');
+  p.act['fx-proof']('ceva');
+  ok(grown.length === 2 && grown[1] === card, 'розгорнули — набираємо доведення');
+  p.act['fx-proof']('ceva');
+  same(grown.length, 2, 'згорнули — нічого');
+});
+
 T.run();

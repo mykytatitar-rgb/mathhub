@@ -91,11 +91,11 @@
   function fmt(t) {
     if (t == null || t === '') return '';
     if (en()) t = enTex(t);
-    return window.MathFmt ? MathFmt.text(t) : U.esc(t);
+    return window.TexInk ? TexInk.text(t) : U.esc(t);
   }
   function tex(t) {
     if (en()) t = enTex(t);
-    return window.MathFmt ? MathFmt.render(t) : U.esc(t);
+    return window.TexInk ? TexInk.html(t, true) : U.esc(t);
   }
 
   /** Формула вибраною мовою. Англійський переклад заміняє всі тексти:
@@ -518,6 +518,8 @@
 
   /** Після показу: прокрутити до формули з адреси й підсвітити її. */
   V.mountFormulas = function (query) {
+    var list = document.querySelector('.fx-list');
+    if (list) TexInk.grow(list.parentNode);
     if (!query || !query.f || placedFor === location.hash) return;
     var el = document.getElementById('fx-' + query.f);
     var main = document.querySelector('[data-fx-main]');
@@ -549,6 +551,7 @@
       if (!el) return;
       el.classList.toggle('is-open', !!open[id]);
       el.querySelector('.fx__top').setAttribute('aria-expanded', String(!!open[id]));
+      if (open[id]) TexInk.grow(el);
       if (open[id] && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
     },
     'fx-all': function (secId) {

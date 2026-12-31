@@ -183,7 +183,7 @@ function world() {
   vm.createContext(ctx);
   ['assets/js/utils.js', 'assets/js/store.js', 'assets/js/cloud.js', 'assets/js/components.js', 'assets/js/forms.js', 'share/engine/frac.js', 'assets/js/mathfmt.js', 'assets/js/shapefacts.js',
     'assets/js/views-main.js', 'share/engine/plot.js', 'share/engine/relation.js', 'share/engine/locus.js', 'share/engine/planesys.js', 'share/engine/params.js', 'share/engine/factors.js', 'share/engine/intervals.js', 'share/engine/points.js', 'share/engine/constructions.js', 'share/engine/trig.js', 'share/engine/trigarc.js', 'share/engine/turn.js', 'share/engine/board.js', 'share/engine/tidy.js', 'share/engine/valtable.js', 'share/engine/visits.js', 'share/engine/ops.js',
-    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/trigpanel.js', 'assets/js/intervalpanel.js', 'assets/js/formulasearch.js', 'assets/js/formulapanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/clipimage.js', 'assets/js/views-board.js', 'assets/js/sheetmaker.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js',
+    'assets/js/figures.js', 'assets/js/graphpanel.js', 'assets/js/trigpanel.js', 'assets/js/intervalpanel.js', 'assets/js/texink.js', 'assets/js/formulasearch.js', 'assets/js/formulapanel.js', 'assets/js/figurepanel.js', 'assets/js/figurecard.js', 'assets/js/clipimage.js', 'assets/js/views-board.js', 'assets/js/sheetmaker.js', 'assets/js/views-student.js', 'assets/js/views-schedule.js',
     'assets/js/mathmap-data.js', 'assets/js/lessonink.js', 'assets/js/lessontopics.js', 'assets/js/mentor.js', 'assets/js/promo.js', 'assets/js/study.js'].forEach(function (f) {
     vm.runInContext(src(f), ctx, { filename: f });
   });

@@ -76,6 +76,7 @@ var CODE = {
   './assets/js/graphpanel.js': '82122d9912166591',
   './assets/js/trigpanel.js': '8ac132ae2d8efe42',
   './assets/js/intervalpanel.js': 'f11c4c17999b64ff',
+  './assets/js/texink.js': '0000000000000000',
   './assets/js/formulasearch.js': '507265f2593bee2f',
   './assets/js/formulapanel.js': '850abb2faf4f23cb',
   './assets/js/figures.js': '71d31ea1a4e70a8d',

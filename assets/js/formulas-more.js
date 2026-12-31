@@ -217,11 +217,10 @@
   f('cub-shift', 'Заміна, що прибирає $x^2$', R`y = x + \frac{b}{3a} \implies y^3 + py + q = 0`, {
     en: 'Depressed cubic', w: R`$a \ne 0$. Далі $x = y - \frac{b}{3a}$.`, uses: ['fsm-cubesum', 'cub-norm'], ex: R`$x^3 + 6x^2 + 3x - 10 = 0$, $y = x + 2$: $y^3 - 9y = 0$, тож $y = 0; \pm 3$ і $x = -2; 1; -5$`,
     p: [R`Готуємо куб суми: $\frac{b}{a}x^2 = 3 \cdot \frac{b}{3a} \cdot x^2$.`,
-      R`Додаємо й віднімаємо те, чого бракує: $x^3 + 3\left(\frac{b}{3a}\right)x^2 + 3\left(\frac{b}{3a}\right)^2x + \left(\frac{b}{3a}\right)^3 - 3\left(\frac{b}{3a}\right)^2x - \left(\frac{b}{3a}\right)^3 + \frac{c}{a}x + \frac{d}{a} = 0$.`,
-      R`Перші чотири доданки — куб суми: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)x + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
-      R`Підставляємо $x = \left(x + \frac{b}{3a}\right) - \frac{b}{3a}$: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)\left(x + \frac{b}{3a}\right) - \frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
-      R`Позначаємо $y = x + \frac{b}{3a}$. Множник біля $y$ — це $p$, вільні члени разом — $q$.`],
-    err: R`$3\left(\frac{b}{3a}\right)^2 = \frac{b^2}{3a^2}$: у знаменнику $a^2$, а не $a$.`
+      R`Додаємо й віднімаємо те, чого бракує: $x^3 + 3\left(\frac{b}{3a}\right)x^2 \added{{}+ 3\left(\frac{b}{3a}\right)^2x} \added{{}+ \left(\frac{b}{3a}\right)^3} \taken{{}- 3\left(\frac{b}{3a}\right)^2x} \taken{{}- \left(\frac{b}{3a}\right)^3} + \frac{c}{a}x + \frac{d}{a} = 0$.`,
+      R`Перші чотири доданки — куб суми: $\whole{\left(x + \frac{b}{3a}\right)^3} + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)x + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Підставляємо $x = \left(x + \frac{b}{3a}\right) - \frac{b}{3a}$: $\whole{\left(x + \frac{b}{3a}\right)^3} + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)\whole{\left(x + \frac{b}{3a}\right)} - \frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Позначаємо $y = x + \frac{b}{3a}$. Множник біля $y$ — це $p$, вільні члени разом — $q$.`]
   });
   f('cub-pq', 'Чому дорівнюють $p$ і $q$', R`p = \frac{c}{a} - \frac{b^2}{3a^2}, \quad q = \frac{2b^3}{27a^3} - \frac{bc}{3a^2} + \frac{d}{a}`, {
     en: 'Coefficients of the depressed cubic', uses: ['cub-shift'], ex: R`$x^3 + 6x^2 + 3x - 10 = 0$: $p = 3 - 12 = -9$, $q = 16 - 6 - 10 = 0$`,

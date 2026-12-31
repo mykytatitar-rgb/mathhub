@@ -106,11 +106,10 @@
     p: [R`$a \ne 0$, so both sides may be divided by $a$, and the roots stay the same.`] });
   f('cub-shift', 'The substitution that removes $x^2$', { w: R`$a \ne 0$. Then $x = y - \frac{b}{3a}$.`, ex: R`$x^3 + 6x^2 + 3x - 10 = 0$, $y = x + 2$: $y^3 - 9y = 0$, so $y = 0; \pm 3$ and $x = -2; 1; -5$`,
     p: [R`Prepare the cube of a sum: $\frac{b}{a}x^2 = 3 \cdot \frac{b}{3a} \cdot x^2$.`,
-      R`Add and subtract what is missing: $x^3 + 3\left(\frac{b}{3a}\right)x^2 + 3\left(\frac{b}{3a}\right)^2x + \left(\frac{b}{3a}\right)^3 - 3\left(\frac{b}{3a}\right)^2x - \left(\frac{b}{3a}\right)^3 + \frac{c}{a}x + \frac{d}{a} = 0$.`,
-      R`The first four terms are the cube of a sum: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)x + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
-      R`Substitute $x = \left(x + \frac{b}{3a}\right) - \frac{b}{3a}$: $\left(x + \frac{b}{3a}\right)^3 + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)\left(x + \frac{b}{3a}\right) - \frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
-      R`Let $y = x + \frac{b}{3a}$. The factor at $y$ is $p$, the constant terms together are $q$.`],
-    err: R`$3\left(\frac{b}{3a}\right)^2 = \frac{b^2}{3a^2}$: the denominator has $a^2$, not $a$.` });
+      R`Add and subtract what is missing: $x^3 + 3\left(\frac{b}{3a}\right)x^2 \added{{}+ 3\left(\frac{b}{3a}\right)^2x} \added{{}+ \left(\frac{b}{3a}\right)^3} \taken{{}- 3\left(\frac{b}{3a}\right)^2x} \taken{{}- \left(\frac{b}{3a}\right)^3} + \frac{c}{a}x + \frac{d}{a} = 0$.`,
+      R`The first four terms are the cube of a sum: $\whole{\left(x + \frac{b}{3a}\right)^3} + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)x + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Substitute $x = \left(x + \frac{b}{3a}\right) - \frac{b}{3a}$: $\whole{\left(x + \frac{b}{3a}\right)^3} + \left(\frac{c}{a} - \frac{b^2}{3a^2}\right)\whole{\left(x + \frac{b}{3a}\right)} - \frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \left(\frac{b}{3a}\right)^3 = 0$.`,
+      R`Let $y = x + \frac{b}{3a}$. The factor at $y$ is $p$, the constant terms together are $q$.`] });
   f('cub-pq', 'What $p$ and $q$ are', { ex: R`$x^3 + 6x^2 + 3x - 10 = 0$: $p = 3 - 12 = -9$, $q = 16 - 6 - 10 = 0$`,
     p: ['$p$ is the factor at $y$ after the substitution.', R`$q = -\frac{b}{3a}\left(\frac{c}{a} - \frac{b^2}{3a^2}\right) + \frac{d}{a} - \frac{b^3}{27a^3} = -\frac{bc}{3a^2} + \frac{b^3}{9a^3} - \frac{b^3}{27a^3} + \frac{d}{a}$.`, R`$\frac{b^3}{9a^3} - \frac{b^3}{27a^3} = \frac{2b^3}{27a^3}$.`] });
   f('cub-sum', 'Cube of a sum through $u + v$', { ex: R`$u + v = 5$, $uv = 6$: $u^3 + v^3 = 125 - 90 = 35$`,

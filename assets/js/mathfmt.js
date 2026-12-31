@@ -247,7 +247,8 @@
 
         /* Жирне й каліграфічне розбираємо як формулу: там позначення, не слова. */
         if (name === 'mathbf' || name === 'mathit' || name === 'mathcal' ||
-            name === 'mathsf' || name === 'boldsymbol') {
+            name === 'mathsf' || name === 'boldsymbol' ||
+            name === 'added' || name === 'taken' || name === 'whole') {      // кольори доведення — лише в набраній формулі (beamer.js)
           var mg = readGroup(s, i);
           i = mg.end;
           out += parse(mg.body);
@@ -416,10 +417,11 @@
    */
   var MATHCUT = /\$\$([\s\S]*?)\$\$|\$([^$]+)\$|\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/g;
 
-  M.text = function (src) {
+  M.text = function (src, draw) {
     var str = String(src == null ? '' : src);
     if (!str.trim()) return '';
-    if (isFormula(str)) return M.render(str);
+    var put = typeof draw === 'function' ? draw : M.render;      // draw — інший набір формул (texink.js)
+    if (isFormula(str)) return put(str);
 
     var out = '';
     var at = 0;
@@ -427,7 +429,7 @@
       out += plain(str.slice(at, idx));
       var body = d2 != null ? d2 : d1 != null ? d1 : par != null ? par : brk;
       var block = d2 != null || brk != null;
-      var html = M.render(body);
+      var html = put(body);
       out += block ? '<div class="mf-block">' + html + '</div>' : html;
       at = idx + whole.length;
       return whole;

@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v340';
+var VERSION = 'vektor-v341';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -55,7 +55,7 @@ var CODE = {
   './assets/js/rates.js': 'ff30141b207ae297',
   './assets/js/tginbox.js': '6264272d5fe4fd8e',
   './share/engine/frac.js': 'fde02427454b1821',
-  './assets/js/mathfmt.js': 'a4be2c07c982894d',
+  './assets/js/mathfmt.js': '5366c1523a1e4472',
   './assets/js/sheets-data.js': 'f9cc81e09e4c0eb3',
   './assets/js/imagestore.js': 'bab35e8ed4553f8b',
   './assets/js/imgrestore.js': 'c9a72caf1b1f8371',
@@ -99,7 +99,7 @@ var CODE = {
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'e79350b132cd16ab',
-  './assets/js/app.js': '010c0f9dd45e6ffa',
+  './assets/js/app.js': 'f4153f15cd072037',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -108,14 +108,14 @@ var CODE = {
   './assets/js/formulas-prob.js': '6566cc4a9e79c2d2',
   './assets/js/formulas-plane.js': '113747c58cf8677c',
   './assets/js/formulas-space.js': '359d51de1e535b30',
-  './assets/js/formulas-more.js': '2df8b1d4a6af8858',
+  './assets/js/formulas-more.js': '931c651037c8cea9',
   './assets/js/formulas-en-algebra.js': '3e70c03136c66232',
   './assets/js/formulas-en-trig.js': '66ec121a27d8e164',
   './assets/js/formulas-en-analysis.js': 'e32c004fc272c0af',
   './assets/js/formulas-en-prob.js': 'a6b87491ffc66778',
   './assets/js/formulas-en-plane.js': '2b2a0c4045698224',
   './assets/js/formulas-en-space.js': '53f656fe91dbcbe1',
-  './assets/js/formulas-en-more.js': '4ab688d6a26c59ab',
+  './assets/js/formulas-en-more.js': 'b62b216d101c2664',
   './assets/js/shapefacts.js': '93702f06fa4dd1f0',
   './share/engine/constructions.js': '308174b746de35d8',
   './share/engine/plot.js': 'b4b2fa120e9a1923',

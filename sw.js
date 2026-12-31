@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v335';
+var VERSION = 'vektor-v336';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -35,7 +35,7 @@ var PAGES = [
 var CODE = {
   './assets/js/bootguard.js': 'e63adaa97ec9f5fd',
   './assets/js/sharejump.js': '63ddf99ffa872f53',
-  './assets/css/app.css': 'f16ab9e3602fbbc7',
+  './assets/css/app.css': 'a44db42096e78433',
   './assets/css/board.css': '844a76566980ff32',
   './assets/css/trainer.css': '1ea93579c3d65191',
   './assets/css/mentor.css': '11c9b7ab481582ee',
@@ -53,7 +53,7 @@ var CODE = {
   './assets/js/rates.js': 'ff30141b207ae297',
   './assets/js/tginbox.js': '6264272d5fe4fd8e',
   './share/engine/frac.js': 'fde02427454b1821',
-  './assets/js/mathfmt.js': '3b68a7b54fda5299',
+  './assets/js/mathfmt.js': 'a4be2c07c982894d',
   './assets/js/sheets-data.js': 'f9cc81e09e4c0eb3',
   './assets/js/imagestore.js': 'bab35e8ed4553f8b',
   './assets/js/imgrestore.js': 'c9a72caf1b1f8371',
@@ -89,13 +89,13 @@ var CODE = {
   './assets/js/olymp.js': '5883e59f840108af',
   './assets/js/views-olymp.js': '3f681bc8f44f6a45',
   './assets/js/views-bank.js': 'c054a110359c3cd9',
-  './assets/js/views-formulas.js': '104fee423ac3c6fe',
+  './assets/js/views-formulas.js': '631bb32768e954b0',
   './assets/js/mathmap-data.js': '700790e87ccf377f',
   './assets/js/mathmap-extras.js': 'ca128826134cc8bf',
   './assets/js/views-mathmap.js': '5dc39e57c8977b30',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'e79350b132cd16ab',
-  './assets/js/app.js': 'ffb0b545b3abcd1e',
+  './assets/js/app.js': 'f24233f20d07358c',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -104,14 +104,14 @@ var CODE = {
   './assets/js/formulas-prob.js': '6566cc4a9e79c2d2',
   './assets/js/formulas-plane.js': '113747c58cf8677c',
   './assets/js/formulas-space.js': '359d51de1e535b30',
-  './assets/js/formulas-more.js': '0000000000000000',
+  './assets/js/formulas-more.js': '2df8b1d4a6af8858',
   './assets/js/formulas-en-algebra.js': '3e70c03136c66232',
   './assets/js/formulas-en-trig.js': '66ec121a27d8e164',
   './assets/js/formulas-en-analysis.js': 'e32c004fc272c0af',
   './assets/js/formulas-en-prob.js': 'a6b87491ffc66778',
   './assets/js/formulas-en-plane.js': '2b2a0c4045698224',
   './assets/js/formulas-en-space.js': '53f656fe91dbcbe1',
-  './assets/js/formulas-en-more.js': '0000000000000000',
+  './assets/js/formulas-en-more.js': '4ab688d6a26c59ab',
   './assets/js/shapefacts.js': '93702f06fa4dd1f0',
   './share/engine/constructions.js': '308174b746de35d8',
   './share/engine/plot.js': 'b4b2fa120e9a1923',

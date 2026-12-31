@@ -8,7 +8,8 @@
 
    Записи — у db.mentor, кожен окремо (recsync.js):
      k: 'm' — репліка (who: 'me' | 'mentor', t, at);  'f' — що наставник памʼятає (t);
-        's' — крок (t, st: '' | 'done' | 'skip', on: день);  'h' — як веде (id 'how', manner).
+        's' — крок (t, st: '' | 'done' | 'skip', on: день);  'h' — як веде (id 'how', manner);
+        'p' — оцінка потенціалу (side: 'strong' | 'grow', t — разом із підставою).
    Відповідає server/src/mentor.ts (Gemini). Туди йдуть розмова, памʼять, кроки й кілька чисел про роботу —
    без імен учнів і без грошей. Сервер нічого з цього не зберігає. */
 (function () {
@@ -20,10 +21,12 @@
 
   var MANNERS = [['lead', 'Веде щодня', 'Сам відкриває день, тримає напрям і пропонує крок'], ['wait', 'Чекає', 'Відповідає, коли пишуть, і нічого не вимагає'],
     ['sensei', 'Суворий сенсей', 'Мало слів, висока планка, питає про зроблене']];
-  var STARTS = ['Який у мене потенціал і куди його вести?', 'Хочу рости в математиці — з чого почати?', 'Був важкий урок. Як вести його краще?',
+  var STARTS = ['Познайомся зі мною: питай', 'Який у мене потенціал і куди його вести?', 'Хочу рости в математиці — з чого почати?', 'Був важкий урок. Як вести його краще?',
     'Хочу знімати відео з математики, але не починаю', 'Мені зараз важко'];
 
-  var NOTE = 'Відповідає ШІ Google Gemini. Туди йдуть ця розмова, кроки, памʼять, кількість уроків і теми вашої карти — без імен учнів і без грошей. ' +
+  var JUDGE = 'Оціни мій потенціал чесно: що вже доведено, що лише ймовірно, що мене стримує і чого ти ще не знаєш.';
+
+  var NOTE = 'Відповідає ШІ Google Gemini. Туди йдуть ця розмова, кроки, памʼять, оцінка, кількість уроків і теми вашої карти — без імен учнів і без грошей. ' +
     'На безкоштовному тарифі Google може вчити на цьому свої моделі, тож таємниць тут краще не писати.';
 
   /* ---------- Записи ---------- */
@@ -33,6 +36,7 @@
   M.log = function () { return of('m'); };
   M.facts = function () { return of('f'); };
   M.steps = function () { return of('s'); };
+  M.portrait = function () { return of('p'); };
   M.open = function () { return M.steps().filter(function (s) { return !s.st; }); };
   M.manner = function () { var h = S.get('mentor', 'how'); return h ? h.manner : 'lead'; };
   M.setManner = function (m) {
@@ -52,6 +56,10 @@
     var today = S.lessonsOnDay(U.today()).filter(function (l) { return l.status === 'planned' || l.status === 'done'; }), map = S.mapEntries(), ids = Object.keys(map);
     function at(s) { return ids.filter(function (id) { return Number(map[id].s) === s; }); }
     var out = ['Уроків сьогодні: ' + today.length, 'Проведено за останні 7 днів: ' + lessons(-6, 0), 'За 7 днів до того: ' + lessons(-13, -7), 'Активних учнів: ' + S.students().length];
+    var done = M.steps().filter(function (s) { return s.st; }), learnt = S.db().study.filter(function (c) { return c.k === 'c'; });
+    out.push('Усього проведено: ' + lessons(-36500, 0));
+    if (done.length) out.push('Кроків наставника: зроблено ' + done.filter(function (s) { return s.st === 'done'; }).length + ' з ' + done.length);
+    if (learnt.length) out.push('Нових понять розібрано: ' + learnt.length + ', із них зрозуміло ' + learnt.filter(function (c) { return c.ok; }).length);
     var now = at(1).filter(LessonTopics.known);
     if (now.length) out.push('У своїй карті математики вивчає: ' + now.slice(0, 8).map(LessonTopics.name).join(', '));
     if (at(3).length) out.push('Тем карти закрито: ' + at(3).length);
@@ -67,8 +75,11 @@
 
   /* ---------- Розмова ---------- */
 
-  function keep(facts, r) {
-    (r.forget || []).forEach(function (n) { if (facts[n - 1]) S.remove('mentor', facts[n - 1].id); });
+  function drop(list, numbers) { (numbers || []).forEach(function (n) { if (list[n - 1]) S.remove('mentor', list[n - 1].id); }); }
+  function keep(facts, portrait, r) {
+    drop(facts, r.forget);
+    drop(portrait, r.revise);
+    (r.portrait || []).forEach(function (p) { add('p', { side: p.side, t: p.t }); });
     (r.remember || []).forEach(function (t) { add('f', { t: t }); });
     if (r.step) add('s', { t: r.step, st: '' });
     add('m', { who: 'mentor', t: r.text });
@@ -77,15 +88,16 @@
   /** Спитати наставника: open — хай сам відкриє день; інакше відповідає на останню репліку. */
   M.ask = function (open) {
     if (busy) return Promise.resolve();
-    var facts = M.facts().slice(-80);
+    var facts = M.facts().slice(-80), portrait = M.portrait().slice(-20);
     busy = true; failed = '';
     paint();
     return V.readBoard({
       mode: 'mentor', open: !!open, manner: M.manner(), now: now(), life: M.life(),
       facts: facts.map(function (f) { return f.t; }),
+      portrait: portrait.map(function (p) { return { side: p.side, t: p.t }; }),
       steps: M.steps().slice(-20).map(function (s) { return { t: s.t, st: s.st, on: s.on || String(s.at).slice(0, 10) }; }),
       log: M.log().slice(-SENT).map(function (m) { return { who: m.who, t: m.t }; })
-    }).then(function (r) { busy = false; keep(facts, r); paint(true); }, function (e) {
+    }).then(function (r) { busy = false; keep(facts, portrait, r); paint(true); }, function (e) {
       console.warn('наставник', e);
       busy = false; failed = open ? '' : FAILS[e.message] || 'Відповідь не дійшла.';   // день відкриється іншим разом — мовчки
       paint(true);
@@ -152,6 +164,17 @@
         return '<div class="me-was"><b>' + U.fmtDate(new Date(s.on)) + '</b> ' + window.MathFmt.text(s.t) + '</div>';
       }).join('') + '</details>' : '') + '</div>';
   }
+  function line(x, label) {
+    return '<div class="me-fact"><span>' + window.MathFmt.text(x.t) + '</span><button class="icon-btn" data-act="me-forget" data-arg="' + x.id + '" title="' + label + '" aria-label="' + label + '">' + icon('x', 14) + '</button></div>';
+  }
+  function portraitHtml() {
+    var all = M.portrait();
+    return '<div class="card"><h2 class="card-title">Потенціал</h2>' + [['strong', 'Сильне'], ['grow', 'Що стримує']].map(function (s) {
+      var list = all.filter(function (p) { return p.side === s[0]; });
+      return list.length ? '<div class="me-side-' + s[0] + '"><h3>' + s[1] + '</h3>' + list.map(function (p) { return line(p, 'Не погоджуюсь — прибрати'); }).join('') + '</div>' : '';
+    }).join('') + (all.length ? '' : '<p class="me-none">Оцінка складеться зі зробленого й сказаного, не з компліментів.</p>') +
+      '<button class="btn btn--soft btn--sm me-judge" data-act="me-judge">Оцінити чесно</button></div>';
+  }
   function mannerHtml() {
     var cur = M.manner();
     return '<div class="card"><h2 class="card-title">Як веде</h2><div class="me-how">' + MANNERS.map(function (m) {
@@ -161,18 +184,18 @@
   function factsHtml() {
     var facts = M.facts();
     return '<div class="card"><details class="me-facts"' + (facts.length && facts.length < 6 ? ' open' : '') + '><summary class="card-title">Що памʼятає' + (facts.length ? ': ' + facts.length : '') + '</summary>' +
-      facts.slice().reverse().map(function (f) {
-        return '<div class="me-fact"><span>' + U.esc(f.t) + '</span><button class="icon-btn" data-act="me-forget" data-arg="' + f.id + '" title="Забути" aria-label="Забути">' + icon('x', 14) + '</button></div>';
-      }).join('') +
-      '<p class="me-none">' + NOTE + '</p></details></div>';
+      facts.slice().reverse().map(function (f) { return line(f, 'Забути'); }).join('') +
+      '<p class="me-none">' + (M.log().length ? NOTE : 'Поки нічого.') + '</p></details></div>';
   }
+
+  function sideHtml() { return stepsHtml() + portraitHtml() + mannerHtml() + factsHtml(); }
 
   V.mentor = function () {
     return C.hero({ short: true, title: 'Наставник' }) +
       '<div class="page me"><div class="card me-talk"><div class="me-log" data-me-log>' + (M.log().length ? logHtml() : firstHtml()) + '</div>' +
         '<div class="me-write"><textarea class="textarea" data-me-in rows="1" aria-label="Написати наставнику" placeholder="Написати…"></textarea>' +
         '<button class="btn btn--primary" data-act="me-send" aria-label="Надіслати" title="Надіслати (Enter)">' + icon('send', 18) + '</button></div></div>' +
-        '<div class="me-side" data-me-side>' + stepsHtml() + mannerHtml() + factsHtml() + '</div></div>';
+        '<div class="me-side" data-me-side>' + sideHtml() + '</div></div>';
   };
 
   function grow(f) { f.style.height = 'auto'; f.style.height = Math.min(f.scrollHeight + 2, 220) + 'px'; }
@@ -184,7 +207,7 @@
     var log = document.querySelector('[data-me-log]'), side = document.querySelector('[data-me-side]');
     if (!log) return;
     log.innerHTML = M.log().length ? logHtml() : firstHtml();
-    if (all && side) side.innerHTML = stepsHtml() + mannerHtml() + factsHtml();
+    if (all && side) side.innerHTML = sideHtml();
     down();
   }
 
@@ -222,6 +245,7 @@
   V.mentorActions = {
     'me-send': send,
     'me-start': function (t) { M.say(t); },
+    'me-judge': function () { M.say(JUDGE); },
     'me-again': function () { M.ask(); },
     'me-more': function () { more++; paint(); document.querySelector('[data-me-log]').scrollTop = 0; },
     'me-manner': function (m) { M.setManner(m); paint(true); },

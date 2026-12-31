@@ -39,6 +39,14 @@ test('службові рядки — окремо від тексту', async (
   assert.deepEqual([r.json.text, r.json.remember, r.json.step, r.json.forget], ['Почни з малого.\n\nДві хвилини.', ['Боїться камери', 'Любить геометрію'], 'Записати 2 хвилини на телефон', [3]]);
 });
 
+test('оцінка потенціалу: модель бачить свою попередню й може її змінити', async () => {
+  const r = await talk({ log: LOG, portrait: [{ side: 'strong', t: 'Доводить почате до кінця — 27 справ' }, { side: 'grow', t: 'Відкладає камеру' }, { side: 'інше', t: 'x' }] },
+    'Бачу.\n@@STRONG: Помічає, де учень губиться — розповідь про урок\n@@GROW: Чекає ідеалу — третє «не готово»\n@@REVISE: 2\n@@REVISE: ні\n@@GROW:');
+  assert.match(r.asked, /1\. \[strong\] Доводить почате до кінця — 27 справ\n2\. \[grow\] Відкладає камеру\n3\. \[grow\] x/);
+  assert.deepEqual([r.json.text, r.json.portrait, r.json.revise], ['Бачу.', [{ side: 'strong', t: 'Помічає, де учень губиться — розповідь про урок' }, { side: 'grow', t: 'Чекає ідеалу — третє «не готово»' }], [2]]);
+  assert.match((await talk({ log: LOG }, 'x')).asked, /Your assessment of their potential: nothing yet/);
+});
+
 test('сам відкриває день; без слів людини й без відкриття — не питаємо', async () => {
   const r = await talk({ open: true, log: [] }, 'Сьогодні останній день року.');
   assert.match(r.asked, /Open the day yourself/);

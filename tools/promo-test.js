@@ -154,6 +154,13 @@ scenario('База формул ще не приїхала — сторінка 
   same(w.page.querySelectorAll('.pv-idea').length, 0, 'ще немає');
   await cab.settle(); await cab.settle();
   same([w.page.querySelectorAll('.pv-idea').length, w.needed].join(), '6,1', 'приїхала — є, і питали раз');
+
+  var y = world(true), x = y.screen, App = x.App;           // кабінет відкрили одразу тут: перший показ — раніше за window.App
+  x.App = undefined;
+  try { App.go('#/promo'); } catch (e) { ok(false, 'перший показ упав: ' + e.message); }
+  x.App = App;
+  await cab.settle(); await cab.settle();
+  same(y.page.querySelectorAll('.pv-idea').length, 6, 'відкрили кабінет одразу тут — ідеї теж є');
 });
 
 scenario('Чужа розмітка лишається текстом; немає такого відео — перелік', async function () {

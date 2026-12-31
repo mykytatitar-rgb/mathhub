@@ -125,7 +125,8 @@
   /* ---------- Сторінка ---------- */
 
   function draw() { if (/^#\/promo/.test(location.hash)) window.App.render(); }
-  function base() { return window.FORMULAS ? Promise.resolve() : window.App.need('formulas'); }
+  /** База формул. Перший показ буває раніше, ніж зʼявиться window.App, тож питаємо його за мить. */
+  function base() { return Promise.resolve().then(function () { return window.FORMULAS || window.App.need('formulas'); }); }
   function text(t) { return window.MathFmt.text(t); }
 
   function colHtml(s) {

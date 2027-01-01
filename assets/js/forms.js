@@ -575,7 +575,7 @@
       '<div class="row row--wrap" style="gap:6px 10px;color:var(--muted);font-size:13px;font-weight:600">' +
       icon('clock', 15) + U.fmtDateTime(ls.date) + ' · ' + U.fmtRelative(ls.date) +
       '<span class="spacer">' + U.money(ls.price || 0, S.lessonCur(ls)) + '</span></div>' +
-      LessonTopics.block(ls, 4) +
+      LessonTopics.block(ls, 4) + Prep.button(ls) +
       (ls.price > 0 && S.channelOf(ls.studentId).id === 'preply'
         ? C.preplySum(S.preplyLesson(ls), S.lessonCur(ls), ls.duration || 60) : '') +
       (ls.status === 'cancelled' || ls.status === 'missed'
@@ -652,6 +652,7 @@
       ].filter(Boolean),
 
       onMount: function (root, close) {
+        U.onClick(root, '[data-prep-open]', function () { close(); setTimeout(function () { Prep.open(id); }, 60); });
         U.$$('[data-mark]', root).forEach(function (inp) {
           inp.addEventListener('change', function () {
             var on = inp.checked;

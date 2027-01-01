@@ -1856,6 +1856,20 @@ a { color: inherit; text-decoration: none; }
 .topic-line { padding: 13px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .topic-line:first-of-type { border-top: 0; padding-top: 0; }
 
+/* Підготувати урок: формули й задачі рядками, зняте — блідіше */
+.prep-h { margin: 22px 0 4px; font-size: 16px; }
+.prep-row { display: flex; align-items: flex-start; gap: 8px; border-top: 1px solid var(--line); font-size: 15px; line-height: 1.6; color: var(--ink); }
+.prep-h + .prep-row { border-top: 0; }
+.prep-row__t { flex: 1; min-width: 0; display: flex; gap: 12px; padding: 12px 0; cursor: pointer; }
+.prep-row__t > input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--blue-600); }
+.prep-row__b { min-width: 0; overflow-wrap: anywhere; }
+.prep-row__t > input:not(:checked) + .prep-row__b { opacity: .45; }
+.prep-row > .icon-btn { margin-top: 6px; }
+.prep-f, .prep-i, .prep-a { display: block; }
+.prep-f { padding: 6px 0 2px; overflow-x: auto; }
+.prep-i { padding: 5px 0; }
+.prep-a { margin-top: 4px; color: var(--green-ink); }
+
 /* Постійний розклад у формі учня: дні — кнопки, нижче — час кожного уроку з хрестиком */
 .wk-days { display: flex; flex-wrap: wrap; gap: 6px; }
 .wk-days .chip { padding: 7px 11px 7px 8px; gap: 3px; font-size: 14px; color: var(--ink); }

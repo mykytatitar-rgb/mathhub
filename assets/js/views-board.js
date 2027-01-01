@@ -490,6 +490,9 @@
     try { engine.solidKind = localStorage.getItem(SOLID_KIND) || 'cube'; } catch (e) {}
     try { engine.setEraserSize(localStorage.getItem(ERASER_SIZE)); } catch (e) {}
     try { engine.setEraserWhole(localStorage.getItem(ERASER_WHOLE) === '1'); } catch (e) {}
+    var hand = HAND_LEVELS.length - 1;
+    try { hand = Number(localStorage.getItem(HAND_LEVEL) || hand); } catch (e) {}
+    setHand(engine, hand);
     engine.evenLines = true;
     try { engine.evenLines = localStorage.getItem(EVEN_LINES) !== '0'; } catch (e) {}
     try { engine.laserColor = localStorage.getItem(LASER_COLOR) || LASER_COLORS[0]; } catch (e) {}
@@ -900,7 +903,8 @@
     });
 
     U.onClick(root, '[data-smooth]', function () {
-      engine.smoothing = ((engine.smoothing || 0) + 1) % 3;
+      setHand(engine, (handLevel() + 1) % HAND_LEVELS.length);
+      try { localStorage.setItem(HAND_LEVEL, String(handLevel())); } catch (e) {}
       renderOpts();                          // рівень видно на самій кнопці — без повідомлення
     });
 
@@ -3161,7 +3165,14 @@
     }).join('') + '</div>';
   }
 
-  var SMOOTH_LABELS = ['без корекції', 'легка — гасить дрижання', 'сильна — для схем'];
+  /* Почерк: що робити зі штрихом, щойно перо піднялось. */
+  var HAND_LEVEL = 'mathhub.handwriting';
+  var HAND_LEVELS = ['як написано', 'рівніша лінія', 'охайно — цифри, знаки й літери стають рівними самі'];
+  function setHand(engine, level) {
+    engine.smoothing = level ? 1 : 0;
+    engine.hand = level === 2 && window.Hand ? Hand.memory() : null;
+  }
+  function handLevel() { return cur.engine.hand ? 2 : cur.engine.smoothing; }
 
   function stripEvenHtml() {
     var on = cur.engine.evenLines;
@@ -3170,20 +3181,11 @@
   }
 
   function stripSmoothHtml() {
-    var lv = cur.engine.smoothing || 0;
+    var lv = handLevel();
     return '<button class="dot-btn dot-btn--icon' + (lv ? ' is-active' : '') +
-      (lv === 2 ? ' is-strong' : '') + '" data-smooth title="Почерк: ' + SMOOTH_LABELS[lv] +
+      (lv === 2 ? ' is-strong' : '') + '" data-smooth title="Почерк: ' + HAND_LEVELS[lv] +
       ' (клік — наступний рівень)">' + icon('sparkles', 18) +
       (lv ? '<b class="dot-btn__lv">' + lv + '</b>' : '') + '</button>';
-  }
-
-  function smoothHtml() {
-    return '<button class="fill-toggle' + (cur.engine.smoothing ? ' is-active' : '') +
-      '" data-smooth title="Вирівнювати лінію після кожного штриха">' +
-      '<span class="fill-toggle__box" style="background:' +
-      (cur.engine.smoothing ? 'rgba(23,178,106,.2)' : 'transparent') +
-      ';border-color:var(--green)"></span>' +
-      (cur.engine.smoothing ? 'Почерк рівний' : 'Почерк як є') + '</button>';
   }
 
   /* Які тіла можна поставити — усі з Solids.KINDS. Вибір памʼятається:

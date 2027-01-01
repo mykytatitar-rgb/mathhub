@@ -63,7 +63,8 @@ scenario('Рівні риски: дріб рівний, щойно піднял�
   same([it.c, it.w].join(), [d.b.color, d.b.width].join(), 'колір і товщина — пера');
   d.b.undo();
   same(d.b.items().length, 2, 'один крок назад прибирає риску цілком');
-  same(draw([[500, 200], [520, 260], [560, 200], [600, 260]]).d.length > 40, true, 'літеру — як написали');
+  var v = draw([[500, 200], [520, 260], [560, 200], [600, 260]]), Y = v.d.filter(function (q, i) { return i % 2; });
+  ok(Math.max.apply(0, Y) - Math.min.apply(0, Y) > 50, 'літера лишається літерою');
 });
 
 scenario('Зупинились і повели далі — рівняти зарано; підняли — тим паче', async function () {

@@ -282,23 +282,6 @@
     return left.slice(0, left.length - 1).concat(right);
   }
 
-  /** Згладжування Чайкіна: зрізає різкі злами, лінія стає плавною. */
-  function chaikin(pts, keepEnds) {
-    if (pts.length < 3) return pts.slice();
-    var out = [pts[0]];
-    for (var i = 0; i < pts.length - 1; i++) {
-      var a = pts[i], b = pts[i + 1];
-      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
-      out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-    }
-    out.push(pts[pts.length - 1]);
-    return keepEnds === false ? out.slice(1, out.length - 1) : out;
-  }
-
-  /**
-   * Виправити криву від руки. Спершу прибираємо дрижання (rdp), потім
-   * згладжуємо (chaikin). Кінці лишаються на місці, тому лінія не «повзе».
-   */
   /** Ковзне середнє: гасить саме дрижання руки, не змінюючи форму. */
   function movingAverage(pts, radius) {
     if (pts.length < 5) return pts;
@@ -317,41 +300,14 @@
   }
 
   /**
-   * level: 1 — звичайна корекція, 2 — сильна.
-   * Спершу гасимо дрижання ковзним середнім, потім прибираємо зайві точки
-   * (rdp) і згладжуємо (chaikin). Кінці лишаються на місці.
+   * Погасити дрижання руки: усереднити сусідні точки й прибрати зайві (rdp). Форма букв лишається своєю:
+   * сильніше згладжування перетворювало рукописний текст на друкований. Кінці — на місці.
    */
-  function smoothStroke(flat, width, level) {
+  function smoothStroke(flat, width) {
     if (!flat || flat.length < 8) return flat;      // надто короткий штрих не чіпаємо
-    var lv = level == null ? 1 : level;
-    if (!lv) return flat;
-
     var pts = [];
     for (var i = 0; i < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
-
-    var strong = lv >= 2;
-    pts = movingAverage(pts, strong ? 2 : 1);
-
-    /* Легкий рівень навмисно майже не спрощує лінію: саме викидання точок
-       і подвійне згладжування перетворювало рукописний текст на друкований.
-       Тепер він лише гасить дрижання руки, а форма букв лишається своєю.
-       Сильний рівень — для схем і креслень, де потрібні рівні дуги. */
-    var eps = strong
-      ? Math.max(1.6, (width || 3) * 0.7)
-      : Math.max(0.35, (width || 3) * 0.12);
-    var simple = rdp(pts, eps);
-
-    // якщо після спрощення лишилось дуже мало точок — це вже пряма, згладжувати нічого
-    var smooth = simple;
-    if (simple.length >= 3 && strong) {
-      smooth = chaikin(chaikin(simple));
-    }
-
-    var out = [];
-    for (var j = 0; j < smooth.length; j++) {
-      out.push(round(smooth[j][0]), round(smooth[j][1]));
-    }
-    return out;
+    return [].concat.apply([], rdp(movingAverage(pts, 1), Math.max(0.35, (width || 3) * 0.12))).map(round);
   }
 
   /* ============================================================
@@ -3784,6 +3740,7 @@
        Раніше стояла сильна — і рукописний текст перетворювався на друкований,
        хоча людина хотіла бачити саме свій почерк. */
     this.smoothing = 0;
+    this.hand = null;                              // Hand.memory(): знаки й цифри — охайно; вмикає кабінет (handwriting.js)
     this.evenLines = false;                        // рівняти риски, щойно перо піднялось: вмикає кабінет
 
     this.selection = [];       // масив виділених об'єктів
@@ -7103,15 +7060,16 @@
          помітно змінювала форму. */
       var even = this.evenLines && !neat && this._even(pd2);          // риска дробу, корінь, відрізок — рівні (tidy.js)
       if (even) pd2.d = even;
-      else if (this.smoothing) pd2.d = smoothStroke(pd2.d, pd2.w, this.smoothing);
+      else if (this.smoothing) pd2.d = smoothStroke(pd2.d, pd2.w);
       /* Крок назад — зараз, коли перо піднялось, і лише «додано цей штрих»
          (див. _stepAdd): чуже, що могло лягти посеред штриха, ним не
          зачіпається, і перераховувати нічого не треба. */
       var stroke = ided(pd2);
+      var redone = this.hand && !neat ? this.hand.take(stroke, 1 / this.scale, this.slide) : [];     // перша риска «+» рівняється разом із другою
       this._stepAdd(stroke);
       this.slide.items.push(stroke);
       this.rememberInitialView();
-      this.changed(this._inkAppend(stroke));
+      this.changed(!redone.length && this._inkAppend(stroke));
       if (neat) this._layNeat(stroke, neat);
       return;
     }

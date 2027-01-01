@@ -131,6 +131,8 @@ var CODE = {
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/trigarc.js': 'd5e9aebe248b7c7e',
   './share/engine/tidy.js': 'b560d46f3f7a2372',
+  './assets/js/handwriting-data.js': '0000000000000000',
+  './assets/js/handwriting.js': '0000000000000000',
   './share/engine/valtable.js': '7f31cef4f9c42d72',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',

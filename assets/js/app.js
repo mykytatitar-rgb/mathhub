@@ -44,6 +44,8 @@
       'share/engine/points.js',
       'share/engine/board.js',
       'share/engine/tidy.js',
+      'assets/js/handwriting-data.js',    // охайний почерк: зразки й рушій
+      'assets/js/handwriting.js',
       'share/engine/valtable.js',
       'share/engine/asks.js',
       'assets/js/fracviz.js'              // «Дроби» у «Візуалізувати»

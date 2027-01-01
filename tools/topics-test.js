@@ -113,6 +113,21 @@ scenario('Пошук: за назвою, далі — за змістом тем
   same(find('абракадабра'), [], 'немає — порожньо');
 });
 
+scenario('Тема своїми словами → теми карти', function () {
+  var w = world();
+  function like(text, grade) { return w.T.like(text, grade || '11 клас'); }
+  [['Звичайні дроби', 'arith.fractions'], ['Linear Equations. Revision', 'alg.lineq'], ['Прямокутний трикутник(1)', 'geo.righttrig'], ['Доведення ділення дробів. Повторення з початку', 'arith.fractions'],
+    ['quadratic equations', 'alg.quadratic'], ['Квадратичная функция', 'an.quadraticfn'], ['Probability', 'prob.classical'], ['Derivatives', 'an.derivative'], ['логарифми', 'an.log']
+  ].forEach(function (t) { same([like(t[0]).sure, like(t[0]).ids[0]], [true, t[1]], t[0]); });
+  var g = like('Geometry and Shapes');
+  ok(!g.sure && g.ids[0] === 'geo.polyhedra' && g.ids.length === 12, 'ціла галузь — перелік від свого класу вниз: ' + g.ids.join(' '));
+  same(like('Перерізи. Повторення').ids, ['geo.sections'], 'назва з карти');
+  var alg = like('Algebra', '9 клас').ids;
+  ok(alg.length > 8 && alg.every(function (t, i) { return alg.indexOf(t) === i; }), 'тема двох класів — один раз');
+  same(like('Geometry', '8 клас').ids[0], 'geo.quads', 'для 8 класу — свій');
+  same([like('04.12.2026'), like('ПОВТОРЕННЯ З НУЛЯ(КАПІНОСОВ)'), like('Trial')], [{ sure: false, ids: [] }, { sure: false, ids: [] }, { sure: false, ids: [] }], 'не про тему — порожньо');
+});
+
 scenario('Вікно «Що проходили?»: дотик — і готово', function () {
   var w = world(), l = w.les('2026-12-12');
   w.T.after(l.id);

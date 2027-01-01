@@ -22,14 +22,21 @@
   /* Сканований текст: літери переплутані («ZCAM = 30°»), умови обірвані. На дошку перед учнем такому не можна. */
   var SCANNED = { m8a16: 1, m8g16: 1, ister6: 1 };
   var LETTER = 'A-Za-zА-Яа-яІіЇїЄєҐґ0-9';
-  var PICTURE = /рис\.|рисун|малюн|мал\. ?\d|відповідність між/i;
+  var PICTURE = /рис\.|рисун|малюн|мал\. ?\d|відповідність між|речення/i;
   var TORN = new RegExp([
     '\\$\\s*[\\^_]', '[a-z]\\$[\\^_]',             // показник відірвався від основи
     '\\s,', 'xxx',                                 // формула випала
     '\\^\\{log', '\\^\\{[^{}]*\\}\\s*\\^',             // основа логарифма чи показник — не на місці
-    '\\[(?:[12]|\\d\\d+|[a-z])\\]\\{',              // корінь із показником, якого не буває
-    '[À-ÿ]', '^[^А-ЯІЇЄҐA-Z\\d]',                 // чуже кодування; умова без початку
-    '\\d+\\.\\d+\\.? [А-ЯІЇЄҐ]'                    // прилипла наступна задача: «16.16 Точка…»
+    'sqrt\\[(?![3-9n]\\])',                        // корінь із показником, якого не буває
+    '[+=-]\\}', '\\^\\{[^{}]*[a-z]\\d',              // показник обірвано; «x²» у показнику стало «x2»
+    '(?:^|[^\\\\])log(?!_)',                       // логарифм без основи
+    '\\^\\{[cs]\\}', '\\{([a-z]) \\1\\}', '(?:sin|cos|tg)2 \\$',      // «sin x» у показнику, модулі, квадрат синуса
+    '[а-яіїєґ] \\.(?!\\.)', '=\\s*\\$[.;,]', '\\. \\$?[A-Z]\\$$',       // формула чи значення випали; літера з рисунка
+    'vec\\{([A-Z])\\2\\}', 'значення (?:дробу|виразу) ?(?:дорівню|для|є|:)',     // індекс вершини чи сам вираз зник
+    '[(+\\s$]_\\{', '_\\{[+−-]',                      // показник став індексом
+    '[.;] \\\\(?:sqrt|frac)',                       // уламок сусіднього пункту після кінця речення
+    '[\\u0000-\\u0008À-ÿ]', '^[^А-ЯІЇЄҐA-Z\\d]',                 // чуже кодування; умова без початку
+    '[.$)] \\d+\\. [А-ЯІЇЄҐ]', '\\d+\\.\\d+\\.? [А-ЯІЇЄҐ]'          // прилип заголовок чи наступна задача: «16.16 Точка…»
   ].join('|'));
   var STUCK = /(?:[;.,]|\\end\{\w+\})\s*\d{1,2}\)/;     // пункт застряг у формулі
   var ITEM = /(^|[\s;.])(\d{1,2})\)(?=\s|$)/g, MARK = '\u0001';
@@ -52,7 +59,22 @@
     return out;
   }
 
+  /** Дужок, що відкриваються, стільки ж, скільки тих, що закриваються; «а)» — не дужка. */
+  function even(s) {
+    s = s.replace(/(^|\s)[а-яґ]\)/g, '$1');
+    return s.split(/[([]/).length === s.split(/[)\]]/).length;
+  }
+  /** «Розвʼяжіть рівняння», а букви у формулах немає — показник з «x» загубився. */
+  function unknown(s) {
+    return /^Розв.{0,2}яж\S* (?:рівн|нерівн)/.test(s) && !/[a-zα-ω]/i.test(s.split('$').filter(function (x, i) { return i % 2; }).join(' ').replace(/\\[a-z]+/gi, ''));
+  }
+
+  function twice(list) { return list.some(function (s, i) { return list.indexOf(s) !== i; }); }
+
   function whole(head) { return /[.?!)°%$]$/.test(head) && head.length >= 15; }
+
+  /** Початок умови, за яким ідуть пункти: їх хоча б два. Закінчується формулою — то показники пунктів зсипались сюди: «Спростіть вираз: √5 √5²». */
+  function leads(head, list) { return list.length > 1 && /[:.?]$/.test(head); }
 
   /** Потрібен рисунок, текст сканований чи розірваний; parts — умова, розрізана за «$». */
   function spoiled(p, parts) {
@@ -66,7 +88,9 @@
     if (spoiled(p, parts)) return null;
     var bits = joined(parts.map(function (s, i) { return i % 2 ? s : s.replace(ITEM, '$1' + MARK + '$2' + MARK); })).split(MARK);
     var head = bits[0].trim(), list = items(bits);
-    if (!list || (list.length ? list.length < 2 || !head : !whole(head))) return null;
+    if (!list || !(list.length ? leads(head, list) : whole(head))) return null;
+    var all = [head].concat(list);
+    if (!all.every(even) || unknown(all.join(' ')) || twice(list)) return null;
     return { head: head, items: list.slice(0, ITEMS) };
   };
 
@@ -89,7 +113,7 @@
   function far(p, o) {
     var own = parseInt(o.grade, 10), g = Number(p.g);
     var byGrade = !own ? 0 : !g ? 4 : g <= own ? own - g : 3 + g - own;
-    return byGrade + (Olymp.primary(p, o.topic) ? 0 : 8) + (P.answer(p) ? 0 : 0.5);
+    return byGrade + Math.min(2, p.t.indexOf(o.topic)) + (Olymp.primary(p, o.topic) ? 0 : 8) + (P.answer(p) ? 0 : 0.5);
   }
   function fits(p, o) {
     if (o.used[p.i] || Number(p.g) > parseInt(o.grade, 10) + OLDER) return false;
@@ -211,7 +235,7 @@
 
   /** Теми для вибору: вибрана — першою. */
   function topicsOf(l, topic) {
-    return [topic].concat(T.suggest(l, 8).map(function (t) { return t.id; }).filter(function (id) { return T.known(id) && id !== topic; })).slice(0, 5);
+    return (topic ? [topic] : []).concat(T.suggest(l, 8).map(function (t) { return t.id; }).filter(function (id) { return T.known(id) && id !== topic; })).slice(0, 5);
   }
   function chips(ids, topic) {
     return ids.map(function (id) {
@@ -219,10 +243,17 @@
     }).join('');
   }
 
+  /** З якої теми почати: вона ж у підготовленому, тема уроку, вписана своїми словами (said), минула. Незрозуміло — null. */
+  function first(l, was, said) {
+    if (was) return was.t;
+    return T.ids(l.topic)[0] || (said ? said.sure && said.ids[0] : topicsOf(l, null)[0]) || null;
+  }
+
   /** Оживити вікно; was — уже підготовлене. → { chosen() } */
   function mount(root, l, was) {
     var st = S.get('students', l.studentId), box = root.querySelector('[data-prep-list]'), names = root.querySelector('[data-prep-topics]'), q = root.querySelector('[data-prep-q]');
-    var topic = was ? was.t : T.ids(l.topic)[0] || topicsOf(l, null).filter(Boolean)[0], list = [], shown = {}, turn = 0;
+    var said = was || T.ids(l.topic).length ? null : l.topic && T.like(l.topic, st.grade);          // тему вписали своїми словами
+    var topic = first(l, was, said), list = [], shown = {}, turn = 0;
 
     function o(more) { return Object.assign({ topic: topic, grade: st.grade, used: Object.assign(given(st.id), shown) }, more); }
     function tasksHtml(tasks) {
@@ -235,9 +266,11 @@
       box.innerHTML = (formulas.length ? part('Формули', formulas.map(function (it) { return formulaRow(it, was); }).join('')) : '') + part('Задачі', tasksHtml(tasks));
       TexInk.grow(box);
     }
+    function offer() { return said && said.ids.length > 1 ? said.ids : topicsOf(l, topic); }
     function load() {
       var mine = ++turn;
-      if (names) names.innerHTML = chips(topicsOf(l, topic), topic);
+      if (names) names.innerHTML = chips(offer(), topic);
+      if (!topic) { box.innerHTML = '<p class="mt-3">Тема уроку — <b>' + U.esc(l.topic) + '</b>. Виберіть, що саме готувати.</p>'; return; }
       box.innerHTML = '<p>Добираю…</p>';
       App.need('formulas').then(function () {
         Olymp.forTopic(topic, function (got) {
@@ -266,7 +299,7 @@
     U.onClick(root, '[data-prep-swap]', swap);
     if (q) q.addEventListener('input', function () {
       var ids = T.find(q.value.trim(), 6).map(function (t) { return t.id; });
-      names.innerHTML = chips(q.value.trim() ? ids : topicsOf(l, topic), topic);
+      names.innerHTML = chips(q.value.trim() ? ids : offer(), topic);
     });
     load();
     return {
@@ -284,7 +317,7 @@
     function lay(root) {
       if (busy) return false;
       var c = view.chosen(), b = root.querySelector('[data-mb="save"]');
-      if (!c.formulas.length && !c.tasks.length) { U.toast('Виберіть формули чи задачі'); return false; }
+      if (!c.formulas.length && !c.tasks.length) { U.toast(c.topic ? 'Виберіть формули чи задачі' : 'Виберіть тему'); return false; }
       busy = true;
       if (b) b.disabled = true;
       P.lay(lessonId, c.topic, c.formulas, c.tasks).then(function () {

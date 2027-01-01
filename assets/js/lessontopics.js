@@ -117,6 +117,36 @@
       .filter(function (t) { return t.r < 2; }), function (t) { return t.r; }).slice(0, max);
   };
 
+  /* Тему уроку часто пишуть своїми словами, і не лише українською: «Linear Equations. Revision», «Geometry and
+     Shapes». Слово → тема карти; «geo.» — ціла галузь. Точніше — вище. */
+  var WORDS = [
+    [/quadratic eq|квадратн\S* рівн|квадратн\S* уравн/, 'alg.quadratic'], [/quadratic|парабол|квадратичн/, 'an.quadraticfn'],
+    [/linear ineq|лінійн\S* нерівн|линейн\S* нерав/, 'alg.linineq'], [/linear eq|лінійн\S* рівн|линейн\S* уравн/, 'alg.lineq'], [/linear func|лінійн\S* функц|линейн\S* функц/, 'an.linearfn'],
+    [/simultaneous|system\S* of eq|систем\S* (?:рівн|уравн)/, 'alg.systems'], [/sequence|progression|прогрес/, 'alg.sequences'], [/factori[sz]|множник|множител/, 'alg.factoring'],
+    [/polynom|многочлен/, 'alg.polys'], [/word problem|текстов\S* задач/, 'alg.wordproblems'],
+    [/fraction|дроб/, 'arith.fractions'], [/decimal|десятков|десятичн/, 'arith.decimals'], [/percent|відсот|процент/, 'arith.percent'], [/ratio|proportion|пропорц/, 'arith.ratio'],
+    [/divisib|подільн|делимост/, 'arith.divisibility'], [/logarithm|логарифм/, 'an.log'], [/exponential|показников|показательн/, 'an.expfn'],
+    [/derivativ|differenti|похідн|производн/, 'an.derivative'], [/integra|інтеграл|интеграл/, 'an.definite'], [/limit|границ|предел/, 'an.limitintro'],
+    [/vector|вектор/, 'geo.vectors'], [/pythag|піфагор|пифагор/, 'geo.pythagoras'], [/similar|подібн|подоби/, 'geo.similarity'],
+    [/right(?:-angled)? triang|прямокутн\S* трикутн|прямоугольн\S* треуг/, 'geo.righttrig'], [/triangl|трикутн|треугольн/, 'geo.triangles'], [/circle|коло|окружност/, 'geo.circle'],
+    [/volume|обʼєм|об'єм|объем|объём/, 'geo.volumes'], [/trigonom|тригоном/, 'an.trig'], [/combinator|комбінатор|комбинатор/, 'disc.combschool'], [/probab|ймовірн|вероятн/, 'prob.classical'],
+    [/statist|статист/, 'prob.'], [/geometr|shapes|геометр/, 'geo.'], [/function|calculus|функц|аналіз|анализ/, 'an.'], [/algebra|алгебр/, 'alg.']
+  ], MOST = 12;
+
+  /** Теми галузі — від програми свого класу вниз. */
+  function within(head, grade) {
+    var own = parseInt(grade, 10) || 11, all = [];
+    for (var g = own; g >= 5; g--) all = all.concat(program(g + ' клас'));
+    return all.filter(function (id, i) { return id.indexOf(head) === 0 && all.indexOf(id) === i; }).slice(0, MOST);
+  }
+
+  /** Тема своїми словами → { sure: зрозуміло, яка саме; ids: теми карти, найкраща — першою }. */
+  T.like = function (text, grade) {
+    var said = text.toLowerCase(), hit = MAP.topics.filter(function (t) { return said.indexOf(t.name.toLowerCase()) >= 0; })[0];
+    var id = hit ? hit.id : (WORDS.filter(function (w) { return w[0].test(said); })[0] || [])[1];
+    return id ? { sure: !!byId[id], ids: byId[id] ? [id] : within(id, grade) } : { sure: false, ids: [] };
+  };
+
   /* ---------- Не памʼятаю: прочитати з дошки ---------- */
 
   /** На уроці писали на дошці, і її ще не читали. */

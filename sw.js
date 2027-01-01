@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v346';
+var VERSION = 'vektor-v347';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -83,7 +83,7 @@ var CODE = {
   './assets/js/figurepanel.js': 'a913ed49e9f90b61',
   './assets/js/figurecard.js': '3efbfd162828a594',
   './assets/js/clipimage.js': '16aae252ba0516d1',
-  './assets/js/views-board.js': '6af4b6125c066dc9',
+  './assets/js/views-board.js': '5be29c95fcfb8f64',
   './assets/js/sheetmaker.js': 'd286f6cae1dcaa63',
   './assets/js/mentor.js': '3790748d78eb438e',
   './assets/js/promo.js': '5b754f0e06adee6b',
@@ -101,7 +101,7 @@ var CODE = {
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'cbf981a03e82dd8f',
   './assets/js/prep.js': 'b7a7611ecb187300',
-  './assets/js/app.js': '78f5406907dcb286',
+  './assets/js/app.js': 'a09eb9c4d039f369',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -131,13 +131,13 @@ var CODE = {
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/trigarc.js': 'd5e9aebe248b7c7e',
   './share/engine/tidy.js': 'b560d46f3f7a2372',
-  './assets/js/handwriting-data.js': '0000000000000000',
-  './assets/js/handwriting.js': '0000000000000000',
+  './assets/js/handwriting-data.js': '42e9a6e45f1e2990',
+  './assets/js/handwriting.js': '0e5710ee81be10ff',
   './share/engine/valtable.js': '7f31cef4f9c42d72',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
   './share/engine/asks.js': '412bed012e62cef4',
-  './share/engine/board.js': '23c447ff9f912ef3',
+  './share/engine/board.js': '6d9706d1029e05f2',
   './assets/js/fracviz.js': 'd51d9572d57b064e',
   './assets/js/spans.js': '6e8fe2a596f0c604',
   './assets/js/trainer.js': '086d7275f9ec775f',

@@ -750,7 +750,7 @@ a { color: inherit; text-decoration: none; }
 
 .field { margin-bottom: 16px; }
 .field__label { display: block; font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin-bottom: 7px; }
-.field__hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+.field__hint { font-size: 14px; color: var(--ink-2); margin-top: 6px; line-height: 1.45; }
 
 .input, .select, .textarea {
   width: 100%;
@@ -829,7 +829,7 @@ a { color: inherit; text-decoration: none; }
 
 .modal__head { display: flex; align-items: center; gap: 14px; padding: 22px 26px 16px; }
 .modal__title { font-size: 19px; font-weight: 750; letter-spacing: -.3px; margin: 0; }
-.modal__sub { font-size: 13px; color: var(--muted); margin-top: 3px; }
+.modal__sub { font-size: 14.5px; color: var(--ink-2); margin-top: 3px; }
 .modal__body { padding: 4px 26px 8px; overflow-y: auto; flex: 1; }
 /* wrap: кнопки, що не влізли, переходять у другий ряд, а не вилазять за вікно */
 .modal__foot { padding: 16px 26px 22px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--line); margin-top: 12px; }
@@ -1027,12 +1027,12 @@ a { color: inherit; text-decoration: none; }
 .fin-row__ph { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; background: var(--line); }
 .fin-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .fin-row__name { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fin-row__meta { font-size: 12px; color: var(--muted); }
+.fin-row__meta { font-size: 14px; color: var(--ink-2); }
 .fin-row__bar { display: block; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 2px; }
 .fin-row__bar i { display: block; height: 100%; border-radius: 3px; }
-.fin-row__sum { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.fin-row__sum { flex: 0 0 auto; min-width: 84px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
 .fin-row__sum b { font-size: 14.5px; font-variant-numeric: tabular-nums; }
-.fin-row__sum span { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fin-row__sum span { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .fin-owe { color: #B54708; font-weight: 650; }
 .fin-h { font-size: 14px; font-weight: 700; margin: 16px 0 6px; }
 .fin-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -1418,7 +1418,8 @@ a { color: inherit; text-decoration: none; }
    ============================================================ */
 
 .muted { color: var(--muted); }
-.small { font-size: 12.5px; }
+.small { font-size: 14px; }
+.small.muted { color: var(--ink-2); }
 .bold { font-weight: 700; }
 .center { text-align: center; }
 .right { text-align: right; }

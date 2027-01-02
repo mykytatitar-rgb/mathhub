@@ -86,6 +86,7 @@ var CODE = {
   './assets/js/views-board.js': '539fd4b682c24334',
   './assets/js/sheetmaker.js': 'd286f6cae1dcaa63',
   './assets/js/mentor.js': '0a1c5b14822053d6',
+  './assets/js/cover.js': '0000000000000000',
   './assets/js/promo.js': '97e2ac4e9c00d940',
   './assets/js/study.js': 'e373d5e3b8c251c0',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',

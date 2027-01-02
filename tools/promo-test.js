@@ -166,7 +166,7 @@ scenario('База формул ще не приїхала — сторінка 
 scenario('Чужа розмітка лишається текстом; немає такого відео — перелік', async function () {
   var w = world(), v = w.P.add({ t: '<img src=x>', script: '</textarea><script>1</script>', titles: ['<b>x</b>'] });
   w.go('#/promo/' + v.id);
-  ok(!/<img|<script|<b>x/.test(w.page.innerHTML), 'на сторінці відео');
+  ok(!/<img src|<script|<b>x/.test(w.page.innerHTML), 'на сторінці відео');
   w.go('#/promo');
   ok(!/<img/.test(w.page.innerHTML), 'і в переліку');
   w.go('#/promo/nema');
@@ -176,6 +176,52 @@ scenario('Чужа розмітка лишається текстом; нема�
 scenario('Кадри: як не написали б, нічого не зникає', function () {
   var P = world().P;
   same(JSON.stringify(P.beats('Вступ\nкажу: А\nПишу: $1$\nПишу: $2$\n\nКажу: Б')), JSON.stringify([{ say: 'Вступ', put: '' }, { say: 'А', put: '$1$' }, { say: '', put: '$2$' }, { say: 'Б', put: '' }]), 'рядок без мітки — сказати; два «Пишу» — два кадри');
+});
+
+/** Сторінка відео з обкладинкою: w.covers — що малювали, w.files — що віддали людині. */
+function covers(w) {
+  var x = w.screen;
+  w.covers = []; w.files = [];
+  x.Cover.paint = function (c, p) { w.covers.push(p); c.toDataURL = function () { return 'data:' + p.head; }; c.toBlob = function (fn) { fn({ png: 1 }); }; return Promise.resolve(); };
+  x.App.giveFile = function (b, name) { w.files.push(name); };
+  w.last = function () { return w.covers[w.covers.length - 1]; };
+  return w;
+}
+
+scenario('Обкладинка: готова одразу, напис і формулу можна змінити', async function () {
+  var w = covers(world()), src = w.screen.FORMULAS.items.filter(function (i) { return i.t === 'Формула коренів'; })[0].id;
+  var v = w.P.add({ t: 'Типова помилка: формула коренів', src: src });
+  w.go('#/promo/' + v.id);
+  await cab.settle();
+  same([w.last().tag, w.last().head, w.last().form].join('|'), 'Типова помилка|Формула коренів|short', 'намальована сама');
+  ok(/frac/.test(w.last().tex), 'формула — з бази: ' + w.last().tex);
+  same(w.page.querySelector('[data-pv-cover]').src, 'data:Формула коренів', 'на сторінці — картинка: зменшене полотно губить мінус і риску дробу');
+  var f = w.field('cov'), n = w.covers.length;
+  f.value = 'Стоп'; f.fire('input');
+  await cab.settle();
+  ok(w.covers.length > n && w.last().head === 'Стоп', 'змінюється, поки друкують');
+  f = w.field('cf'); f.value = 'x^2'; f.fire('input');
+  await cab.settle();
+  same(w.last().tex, 'x^2', 'і формула');
+  await w.act('pv-solid', 'cone');
+  same([w.S.get('promo', v.id).cov, w.S.get('promo', v.id).cf, w.S.get('promo', v.id).solid].join(), 'Стоп,x^2,cone', 'усе записано');
+  same([w.last().head, w.last().solid].join(), 'Стоп,cone', 'конус на обкладинці');
+  await w.act('pv-form', 'long');
+  same(w.last().form, 'long', 'формат довгого — своя обкладинка');
+  await w.act('pv-png');
+  same(w.files.join(), 'Стоп.png', 'файл');
+  f = w.field('cov'); f.value = 'Що більше: 1/2 чи 1/3?'; f.fire('input');
+  await w.act('pv-png');
+  same(w.files[1], '1 2 чи 1 3.png', 'назва без знаків, яких Windows не дозволяє');
+});
+
+scenario('Обкладинка без звʼязку: сторінка відео працює', async function () {
+  var w = covers(world()), need = w.screen.App.need;
+  w.screen.App.need = function (n) { return n === 'board' ? Promise.reject(new Error('немає')) : need(n); };
+  w.go('#/promo/' + w.P.add({ t: 'Дроби' }).id);
+  await cab.settle();
+  same(w.covers.length, 0, 'не намальована');
+  ok(w.field('t').value === 'Дроби', 'решта на місці');
 });
 
 cab.run();

@@ -841,6 +841,8 @@
     saveFile(blob, name);
   }
 
+  App.giveFile = giveFile;
+
   function saveFile(blob, name) {
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

@@ -101,5 +101,8 @@
     load().then(function () { draw(root); }, function () { /* без звʼязку — звичайні формули */ });
   };
 
+  /** Сам малюнок формули — на картинку (cover.js); '' — MathJax її не зрозумів. */
+  TI.svg = function (tex) { return load().then(function () { return ink(tex, true); }); };
+
   window.TexInk = TI;
 })();

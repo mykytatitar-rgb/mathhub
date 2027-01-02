@@ -8,7 +8,7 @@
 
    Записи — у db.promo, кожен окремо (recsync.js):
      k: 'v' — відео: t — назва, form: 'short' | 'long', st — крок (STAGES), hook, script, desc, titles,
-              src — формула, з якої ідея, url, on — день, коли викладено, at;
+              src — формула, з якої ідея, url, on — день, коли викладено, at; cov, cf, solid — обкладинка (cover.js);
      k: 'w' — скільки відео на тиждень (id 'week', n).
    Сценарій — server/src/video.ts. Туди йдуть назва й запис із бази формул — нічого про учнів. */
 (function () {
@@ -82,9 +82,10 @@
       return x;
     }).sort(function (a, b) { return a.turn - b.turn || b.w - a.w || a.i - b.i; });
   };
+  function source(src) { return src && window.FORMULAS ? window.FORMULAS.items.filter(function (x) { return x.id === src; })[0] : null; }
   /** Що про цю ідею вже перевірено в базі формул — матеріал для сценарію. */
   function material(src) {
-    var it = src && window.FORMULAS ? window.FORMULAS.items.filter(function (x) { return x.id === src; })[0] : null;
+    var it = source(src);
     return it ? [it.t + ': $' + it.f + '$', it.w, it.ex && 'Приклад: ' + it.ex, it.err && 'Типова помилка: ' + it.err].concat(it.p || []).filter(Boolean).join('\n') : '';
   }
 
@@ -194,6 +195,25 @@
       return '<button class="pv-title" data-act="pv-title" data-arg="' + i + '">' + U.esc(t) + '</button>';
     }).join('');
   }
+  /* ---------- Обкладинка ---------- */
+
+  /** План обкладинки разом із тим, що саме друкують. */
+  function plan(v) { return Cover.plan(Object.assign({}, v, typed && typed.id === v.id ? typed.v : null), (source(v.src) || {}).f); }
+  function coverHtml(v) {
+    return '<div class="card"><h2 class="card-title">Обкладинка</h2><img class="pv-cover' + (v.form === 'short' ? ' pv-cover--tall' : '') + '" data-pv-cover alt="Обкладинка відео">' +
+      field(v, 'cov', 'Напис', 0, 'Як у назві') + field(v, 'cf', 'Формула', 0, 'x^2 + y^2 = r^2') + chips(Cover.SOLIDS, plan(v).solid, 'pv-solid') +
+      '<button class="btn btn--soft btn--sm" data-act="pv-png">' + icon('download', 16) + 'Завантажити</button></div>';
+  }
+  var sheet = null;
+  /** Намалювати обкладинку відкритого відео й показати. На сторінці — картинка, не полотно: зменшене полотно губить мінус і риску дробу. */
+  function paintCover() {
+    var el = document.querySelector('[data-pv-cover]');
+    if (el) Promise.all([base(), window.App.need('board')]).then(function () {
+      sheet = sheet || document.createElement('canvas');
+      return Cover.paint(sheet, plan(cur())).then(function () { el.src = sheet.toDataURL(); });
+    }).catch(function (e) { console.warn('обкладинка', e); });
+  }
+
   var HOW = ['Відкрийте чистий слайд дошки, телефон — на беззвучний.', '<b>Win + Alt + R</b> — запис вікна пішов, <b>Win + Alt + M</b> — вмикає мікрофон. Ще раз <b>Win + Alt + R</b> — запис готовий, він у теці «Відео → Захоплені».',
     'Перша спроба — без зупинок, навіть із помилками. Друга вже краща.', 'YouTube → «Створити» → «Завантажити відео»: назву й опис скопіюйте звідси.'];
 
@@ -202,7 +222,7 @@
       '<div class="page pv-one"><div class="card">' + field(v, 't', 'Назва') + titlesHtml(v) + writeHtml(v) + scriptHtml(v) + '</div>' +
       '<div class="pv-side"><div class="card"><h2 class="card-title">Де воно зараз</h2>' + chips(STAGES.map(function (s) { return s[0] === 'idea' ? ['idea', 'Ідея'] : s; }), v.st, 'pv-st') +
           (v.st === 'out' ? field(v, 'url', 'Посилання', 0, 'https://youtu.be/…') : '') + '</div>' +
-        '<div class="card"><h2 class="card-title">Формат</h2>' + chips(FORMS, v.form, 'pv-form') + '</div>' +
+        '<div class="card"><h2 class="card-title">Формат</h2>' + chips(FORMS, v.form, 'pv-form') + '</div>' + coverHtml(v) +
         '<div class="card">' + field(v, 'desc', 'Опис для YouTube', 5) + '<button class="btn btn--soft btn--sm" data-act="pv-copy" data-arg="' + v.id + '">' + icon('copy', 16) + 'Скопіювати назву й опис</button></div>' +
         '<div class="card"><details' + (v.st === 'script' ? ' open' : '') + '><summary class="card-title">Як зняти</summary><ol class="pv-how">' + HOW.map(function (h) { return '<li>' + h + '</li>'; }).join('') + '</ol></details></div>' +
         '<button class="btn btn--ghost btn--sm pv-del" data-act="pv-del" data-arg="' + v.id + '">' + icon('trash', 16) + 'Видалити</button></div></div>';
@@ -223,9 +243,11 @@
         typed.v[f] = el.value;
         clearTimeout(timer);
         timer = setTimeout(flush, 700);
+        if (/^(t|cov|cf)$/.test(f)) paintCover();
       });
       el.addEventListener('change', flush);
     });
+    paintCover();
     if (document.querySelector('[data-pv-wait]')) base().then(draw, function () {});
   };
 
@@ -246,6 +268,11 @@
     'pv-title': function (i) { var v = cur(); set({ t: v.titles.filter(function (t) { return t !== v.t; })[i] }); },
     'pv-st': function (st) { flush(); P.move(cur().id, st); draw(); },
     'pv-form': function (f) { set({ form: f }); },
+    'pv-solid': function (k) { set({ solid: k }); },
+    'pv-png': function () {
+      var name = plan(cur()).head.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Обкладинка';
+      if (sheet) sheet.toBlob(function (b) { window.App.giveFile(b, name + '.png'); });
+    },
     'pv-copy': function (id) {
       flush();
       var v = S.get('promo', id);

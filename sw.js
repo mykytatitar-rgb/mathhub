@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v353';
+var VERSION = 'vektor-v354';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -35,7 +35,7 @@ var PAGES = [
 var CODE = {
   './assets/js/bootguard.js': 'e63adaa97ec9f5fd',
   './assets/js/sharejump.js': '63ddf99ffa872f53',
-  './assets/css/app.css': '06860c3051437e79',
+  './assets/css/app.css': '364cd93bd757eb68',
   './assets/css/board.css': '801da2a8e795ab70',
   './assets/css/trainer.css': '1ea93579c3d65191',
   './assets/css/mentor.css': 'f710aed25cb3db26',
@@ -70,7 +70,7 @@ var CODE = {
   './assets/js/live.js': '5905072b22fbdaa3',
   './assets/js/recsync.js': '2647fa5c43f70817',
   './assets/js/cloudimages.js': '4687bc4e67080465',
-  './assets/js/views-main.js': 'd0afea61220cd42d',
+  './assets/js/views-main.js': 'fd0dec6884d33edc',
   './assets/js/views-schedule.js': 'd3cd25f86072788a',
   './assets/js/views-student.js': 'ea4e167bdcc62dd7',
   './assets/js/graphpanel.js': '82122d9912166591',
@@ -86,7 +86,7 @@ var CODE = {
   './assets/js/views-board.js': 'bb96ff2bd5402867',
   './assets/js/sheetmaker.js': 'd286f6cae1dcaa63',
   './assets/js/mentor.js': '0a1c5b14822053d6',
-  './assets/js/cover.js': '3c115ec1f6c1dac1',
+  './assets/js/cover.js': 'a90a62b9796234da',
   './assets/js/promo.js': 'c31ae17487f5ce1c',
   './assets/js/study.js': 'e373d5e3b8c251c0',
   './assets/js/views-asks.js': '9638f8d45ef2ba5b',
@@ -101,9 +101,9 @@ var CODE = {
   './assets/js/views-mathmap.js': 'f5be2b421a5f26ae',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'cbf981a03e82dd8f',
-  './assets/js/topicart.js': '0000000000000000',
+  './assets/js/topicart.js': 'dc45cac6174c24c2',
   './assets/js/prep.js': 'b7a7611ecb187300',
-  './assets/js/app.js': '8959f1299fec9ad6',
+  './assets/js/app.js': '3d692b41e21d0b9d',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',

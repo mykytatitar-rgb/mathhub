@@ -176,28 +176,6 @@
     return (parts[0][0] + parts[1][0]).toUpperCase();
   };
 
-  /**
-   * Кличний відмінок імені для звертання: Микита → Микито, Андрій → Андрію.
-   * Покриває поширені випадки; для незвичних імен повертає вихідну форму.
-   */
-  U.vocative = function (fullName) {
-    var name = String(fullName || '').trim().split(/\s+/)[0];
-    if (name.length < 3) return name;
-    var lower = name.toLowerCase();
-    var last = lower.slice(-1);
-    var body = name.slice(0, -1);
-
-    if (lower.slice(-2) === 'ія') return body + 'є';          // Марія → Маріє
-    if (last === 'а') return body + 'о';                       // Микита → Микито
-    if (last === 'я') return body + 'ю';                       // Наталя → Наталю
-    if (last === 'о') return body + 'е';                       // Петро → Петре
-    if (last === 'й') return body + 'ю';                       // Андрій → Андрію
-    if (last === 'ь') return body + 'ю';                       // Василь → Василю
-    if ('кгх'.indexOf(last) >= 0) return name + 'у';           // Олег → Олегу
-    if ('бвгдджзлмнпрстфцчшщ'.indexOf(last) >= 0) return name + 'е'; // Іван → Іване
-    return name;
-  };
-
   U.uid = function (prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   };

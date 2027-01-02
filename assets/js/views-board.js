@@ -212,7 +212,7 @@
         '</div>' +
         (lesson ? C.lessonDone(lesson) : '') +
 
-        '<div class="spacer row board-top__acts" style="gap:8px;flex-wrap:wrap">' +
+        '<div class="spacer row board-top__acts">' +
           '<button class="board-top__saved" data-saved data-act="board-saved" hidden></button>' +
           // учень зараз на дошці: де він — і перейти туди (як аватари в Miro)
           '<button class="board-peer" data-peer data-act="board-peer" hidden></button>' +

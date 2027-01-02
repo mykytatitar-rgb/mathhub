@@ -131,10 +131,7 @@
   }
 
   V.dashboard = function () {
-    var db = S.db();
     var today = U.today();
-    var h = new Date().getHours();
-    var greet = h < 6 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Доброго дня' : 'Доброго вечора';
 
     var todayLessons = S.lessonsOnDay(today);
     var monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -190,8 +187,7 @@
       : C.empty('calendar', 'Сьогодні уроків немає', 'Гарний день, щоб підготувати матеріали або підбити фінанси.');
 
     return C.hero({
-      title: greet + ', ' + (db.tutor.name ? U.vocative(db.tutor.name) : 'колего'),
-      sub: U.DAYS_FULL[today.getDay()] + ', ' + U.fmtDateLong(today),
+      title: U.DAYS_FULL[today.getDay()] + ', ' + U.fmtDateLong(today),
       // головна — «Записати урок»: це щоденна дія, а нового учня додають раз на місяць
       actions: [
         { label: 'Новий учень', icon: 'user', act: 'student-add' },

@@ -221,7 +221,7 @@
             return '<button class="list__item list__item--btn" data-act="lesson-open" data-arg="' + l.id + '">' +
               '<div style="width:44px;text-align:center;flex:0 0 auto">' +
               '<div style="font-size:16px;font-weight:800;line-height:1">' + U.toDate(l.date).getDate() + '</div>' +
-              '<div class="muted" style="font-size:10.5px;text-transform:uppercase;font-weight:700">' +
+              '<div class="muted" style="font-size:13px;font-weight:600">' +
               U.MONTHS_GEN[U.toDate(l.date).getMonth()].slice(0, 3) + '</div></div>' +
               '<div style="flex:1;min-width:0">' +
               '<div style="font-weight:650;font-size:14px" class="truncate">' + Frac.html(l.topic || 'Без теми') + '</div>' +

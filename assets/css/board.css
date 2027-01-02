@@ -57,6 +57,12 @@
   white-space: nowrap; cursor: pointer; max-width: 220px;
 }
 .board-peer[hidden], .board-top .btn[hidden] { display: none; }
+/* Одинадцять дій в один ряд: рамка лише в головної, решта — значок і слово, як у шапках сторінок */
+.board-top__acts { gap: 4px; flex-wrap: wrap; }
+.board-top__acts .btn > span:empty { display: none; }   /* лічильник, поки лічити нічого */
+.board-top__acts .btn--ghost { border-color: transparent; color: var(--ink); }
+.board-top__acts .btn--ghost svg { color: var(--muted); }
+@media (hover: hover) { .board-top__acts .btn--ghost:hover { background: var(--active); } }
 .board-asks.is-waiting { background: #7C3AED; border-color: #7C3AED; color: #fff; }
 .board-peer__dot {
   flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%;
@@ -213,7 +219,7 @@
      місце поступається назва уроку (вона обрізається трьома крапками) */
   .board-top__acts {
     flex: 0 0 auto; min-width: 0;
-    flex-wrap: nowrap !important; gap: 2px !important;
+    flex-wrap: nowrap; gap: 2px;
     overflow: visible;
   }
   .board-top__acts .btn {
@@ -222,7 +228,6 @@
     justify-content: center;
   }
   .board-top__acts .btn svg { width: 19px; height: 19px; }
-  .board-top__acts .btn--ghost { background: transparent; border-color: transparent; box-shadow: none; }
 }
 
 /* ---------- Підменю налаштувань інструмента ---------- */
@@ -356,8 +361,7 @@
 }
 
 .board-opts__label {
-  font-size: 10px; font-weight: 700; letter-spacing: .8px;
-  text-transform: uppercase; color: var(--muted-2);
+  font-size: 13px; font-weight: 600; color: var(--ink-2);
   margin-bottom: 8px;
 }
 
@@ -471,7 +475,7 @@
   height: 40px; border: 1.5px solid var(--line); border-radius: 10px;
   background: #fff; color: var(--ink-2);
   display: grid; place-items: center; cursor: pointer; padding: 0;
-  transition: all .14s;
+  transition: color .14s, background-color .14s, border-color .14s;
 }
 @media (hover: hover) { .shape-btn:hover { border-color: var(--blue-300); color: var(--blue-600); background: var(--blue-50); } }
 .shape-btn.is-active { border-color: var(--blue-600); color: var(--blue-600); background: var(--blue-50); }
@@ -483,7 +487,7 @@
   background: #fff; color: var(--ink-2);
   font-size: 12px; font-weight: 650;
   padding: 8px 10px; cursor: pointer;
-  transition: all .14s;
+  transition: color .14s, background-color .14s, border-color .14s;
 }
 @media (hover: hover) { .fill-toggle:hover { border-color: var(--blue-300); color: var(--blue-700); } }
 .fill-toggle.is-active { border-color: var(--blue-600); color: var(--blue-700); }
@@ -536,7 +540,7 @@
   border: 1.5px solid var(--line); border-radius: 9px;
   background: #fff; color: var(--ink-2);
   font-size: 12.5px; font-weight: 700; cursor: pointer;
-  transition: all .14s;
+  transition: color .14s, background-color .14s, border-color .14s;
 }
 @media (hover: hover) { .constr-num:hover { border-color: var(--blue-600); color: var(--blue-700); background: var(--blue-50); } }
 .constr-num--all { font-size: 11.5px; font-weight: 650; color: var(--muted); }
@@ -706,7 +710,7 @@
 .xfer__search:focus-within { border-color: var(--blue-300); box-shadow: 0 0 0 3px var(--blue-50); }
 .xfer__search input { flex: 1; min-width: 0; border: 0; outline: 0; font: inherit; font-size: 15px; background: none; color: var(--ink); }
 .xfer__list { max-height: min(52vh, 420px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
-.xfer__group { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin: 12px 2px 6px; }
+.xfer__group { font-size: 14px; font-weight: 700; margin: 12px 2px 6px; }
 .xfer__group:first-child { margin-top: 2px; }
 .xfer__row {
   display: flex; align-items: center; gap: 12px; width: 100%;
@@ -977,7 +981,7 @@
   color: var(--muted);
   display: grid; place-items: center;
   cursor: pointer;
-  transition: all .14s;
+  transition: color .14s, background-color .14s, border-color .14s;
 }
 @media (hover: hover) { .slide-add:hover { border-color: var(--blue-300); color: var(--blue-600); background: var(--blue-50); } }
 
@@ -1242,7 +1246,7 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   cursor: pointer; flex: 0 0 auto;
   font-size: 10px; font-weight: 650;
-  transition: all .14s;
+  transition: color .14s, background-color .14s, border-color .14s;
 }
 /* «Аркуш»: місце для скрінів — на всю ширину вікна й зі словами */
 .sheet-add { flex: 1 1 220px; width: auto; min-height: 74px; font-size: 15px; color: var(--ink); border-color: var(--blue-300); }

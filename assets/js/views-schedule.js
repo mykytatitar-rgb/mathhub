@@ -288,7 +288,7 @@
   }
 
   function viewSwitch(view) {
-    return '<div class="seg" style="background:#fff;box-shadow:var(--shadow-sm)">' +
+    return '<div class="seg">' +
       [['list', 'Список'], ['week', 'Тиждень'], ['day', 'День']].map(function (x) {
         return '<button class="seg__btn' + (view === x[0] ? ' is-active' : '') +
           '" data-act="cal-view" data-arg="' + x[0] + '">' + x[1] + '</button>';

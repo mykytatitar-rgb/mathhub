@@ -10,7 +10,7 @@
 (function () {
   'use strict';
 
-  var C = {}, INK = '#17163A', YELLOW = '#F7EE00', WHITE = '#FFFFFF';      // ті самі, що --ink і --signal
+  var C = {}, INK = '#17163A', YELLOW = '#F7EE00', WHITE = '#FFFFFF';      // темне — те саме, що --ink
   /* Кадр і як його поділено: y — де починається формула, x чи y2 — де тіло; pad — поля, tag — кегль мітки */
   var FORMS = {
     long:  { w: 1280, h: 720,  pad: 56, tag: 36, math: 220, side: 520 },

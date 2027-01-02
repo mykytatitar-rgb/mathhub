@@ -106,38 +106,37 @@
   }
 
 
-  /* Телефон: найближчий урок першим на Огляді — хто, о котрій, за скільки,
-     і одразу «Дошка» та «Приєднатися». У кишені шукають саме це; на
-     компʼютері те саме видно в «Сьогодні» поруч, тож там картки немає (CSS). */
-  function dashNext() {
-    var now = new Date();
-    var next = S.upcoming().filter(function (l) {
-      var end = U.toDate(l.date).getTime() + (Number(l.duration) || 60) * 60000;
-      return end > now.getTime();
-    })[0];
-    if (!next) return '';
-    var st = S.get('students', next.studentId);
-    var at = U.toDate(next.date);
-    var mins = Math.round((at.getTime() - now.getTime()) / 60000);
-    var when = mins <= 0 ? 'вже йде'
-      : mins < 60 ? 'через ' + mins + ' хв'
-      : U.isSameDay(at, now) ? 'сьогодні о ' + U.fmtTime(at)
-      : U.fmtRelative(at) + ', ' + U.DAYS_FULL[at.getDay()].toLowerCase() + ' о ' + U.fmtTime(at);
-    var meet = S.meetUrlFor(next.studentId);
-    return '<div class="card dash-next">' +
-      '<button class="dash-next__who" data-act="lesson-open" data-arg="' + next.id + '">' +
-        C.avatar(st, 40) +
-        '<span class="dash-next__t"><span class="dash-next__k">Наступний урок · ' + U.esc(when) + '</span>' +
-        '<b>' + U.esc(st ? st.name : '—') + '</b>' +
-        '<span class="small muted truncate">' + Frac.html(U.fmtTime(at) + ' · ' + (next.topic || 'тема не вказана')) +
-        '</span></span>' +
-      '</button>' +
-      '<div class="dash-next__acts">' +
-        '<button class="btn btn--soft" data-act="board-open" data-arg="' + next.id + '">' + icon('board', 16) + 'Дошка</button>' +
-        (meet ? '<a class="btn btn--primary" href="' + U.esc(meet) + '" target="_blank" rel="noopener">' +
-          icon('present', 16) + 'Приєднатися</a>' : '') +
-      '</div>' +
-    '</div>';
+  /** Про що урок: тема, а поки її немає — остання проведена з цим учнем; { topic, text }. */
+  function about(l) {
+    if (l.topic) return { topic: l.topic, text: l.topic };
+    var was = S.lessonsOf(l.studentId).filter(function (x) { return x.topic && x.status === 'done' && x.date < l.date; })[0];
+    return was ? { topic: was.topic, text: 'Минулого разу — ' + was.topic } : { topic: '', text: 'Тема не вказана' };
+  }
+
+  /** Урок карткою: малюнок теми, хто й о котрій, «Дошка» й дзвінок одним дотиком. */
+  function dayCard(l) {
+    var st = S.get('students', l.studentId), it = about(l), at = U.toDate(l.date), meet = S.meetUrlFor(l.studentId);
+    return '<article class="day-card">' +
+      '<button class="day-card__open" data-act="lesson-open" data-arg="' + l.id + '">' + TopicArt.svg(it.topic, l.studentId) +
+        '<span class="day-card__who">' + C.avatar(st, 48) +
+          '<span class="day-card__t"><b>' + U.esc(st ? st.name : '—') + '</b><span>' + Frac.html(it.text) + '</span></span>' +
+          '<span class="day-card__at">' + (U.isSameDay(at, U.today()) ? '' : '<small>' + U.fmtRelative(at) + '</small>') + U.fmtTime(at) + '</span>' +
+        '</span></button>' +
+      '<div class="day-card__go">' +
+        '<button class="btn btn--key" data-act="board-open" data-arg="' + l.id + '">' + icon('board', 17) + 'Дошка</button>' +
+        (meet ? '<a class="btn btn--key" href="' + U.esc(meet) + '" target="_blank" rel="noopener">' + icon('present', 17) + 'Приєднатися</a>' : '') +
+        (l.status === 'planned' ? '' : C.lessonBadge(l.status)) +
+      '</div></article>';
+  }
+
+  /** «Сьогодні»: уроки дня картками; вільного дня — найближчий урок. Поруч — уроки без теми. */
+  function dayCards(list) {
+    var next = list.length ? null : S.upcoming(1)[0];
+    return '<section>' +
+      '<div class="day-head"><h2 class="card-title">Сьогодні' + (list.length ? '<span class="n-chip">' + list.length + '</span>' : '') + '</h2>' +
+        '<button class="btn btn--key btn--sm spacer" data-act="nav" data-arg="#/schedule">Розклад</button></div>' +
+      (list.length ? '' : '<p class="day-free">Сьогодні уроків немає</p>') +
+      '<div class="day-cards">' + (next ? [next] : list).map(dayCard).join('') + LessonTopics.card() + '</div></section>';
   }
 
   /** Уроки дня, які справді є: скасований і перенесений лишаються на сторінці учня. */
@@ -185,21 +184,6 @@
         '<span class="chart__cap">' + U.DAYS_SHORT[x.date.getDay()] + '</span></div>';
     }).join('');
 
-    /* --- Уроки сьогодні --- */
-    var todayHtml = todayLessons.length
-      ? todayLessons.map(function (l) {
-          var st = S.get('students', l.studentId);
-          return '<button class="list__item list__item--btn" data-act="lesson-open" data-arg="' + l.id + '">' +
-            C.avatar(st, 40) +
-            '<div style="flex:1;min-width:0">' +
-            '<div style="font-weight:700;font-size:14.5px">' + U.esc(st ? st.name : '—') + '</div>' +
-            '<div class="card-sub truncate">' + Frac.html(l.topic || 'Тема не вказана') + '</div></div>' +
-            '<div style="text-align:right"><div style="font-weight:750;font-size:15px">' + U.fmtTime(l.date) + '</div>' +
-            '<div style="margin-top:5px">' + C.lessonBadge(l.status) + '</div></div>' +
-            '</button>';
-        }).join('')
-      : C.empty('calendar', 'Сьогодні уроків немає', 'Гарний день, щоб підготувати матеріали або підбити фінанси.');
-
     return C.hero({
       title: U.DAYS_FULL[today.getDay()] + ', ' + U.fmtDateLong(today),
       // головна — «Записати урок»: це щоденна дія, а нового учня додають раз на місяць
@@ -209,13 +193,13 @@
       ]
     }) +
 
-    '<div class="page">' +
-      dashNext() +
+    /* Спершу день: уроки картками й те, що просить дотику. Далі гроші: сума, показники, графіки —
+       кожне число на сторінці одне. */
+    '<div class="page home">' +
+      dayCards(todayLessons) +
       V.mentorDashCard() +
       (V.askDashCard ? V.askDashCard() : '') +
       (V.tgDashCard ? V.tgDashCard() : '') +
-      /* Гроші — перше, на що дивляться. Велика сума місяця, під нею чотири
-         показники, і лише потім уроки. */
       totalIncomeCard(monthStart, monthEnd, prevStart, prevEnd) +
 
       '<div class="grid grid--4 mb-3">' +
@@ -233,38 +217,22 @@
           doneCount ? inUsd(earnedUah / doneCount) + 'за проведеними цього місяця' : 'порахуємо після першого уроку', 'target') +
       '</div>' +
 
-      // ліворуч — що зробити, праворуч — числа; кожне число на сторінці одне
-      '<div class="grid grid--main">' +
-        '<div class="stack">' +
-          '<div class="card card--pad0">' +
-            '<div class="card-head" style="padding:20px 24px 10px;margin:0">' +
-              '<h2 class="card-title">Сьогодні' + (todayLessons.length ? '<span class="n-chip">' + todayLessons.length + '</span>' : '') + '</h2>' +
-              '<button class="btn btn--ghost btn--sm spacer" data-act="nav" data-arg="#/schedule">Розклад</button>' +
-            '</div>' +
-            '<div class="list">' + todayHtml + '</div>' +
-          '</div>' +
-          LessonTopics.card() +
+      '<div class="home__charts">' +
+        // «Найближчі уроки», «Потребує уваги», «Борги» й «Скільки вже зібрано» прибрано на прохання власника: те саме — у «Розкладі», «Фінансах» і в учнів
+        '<div class="card">' +
+          '<div class="card-head"><div><h2 class="card-title">Навантаження на тиждень</h2>' +
+          '<div class="card-sub">' + U.pl(U.sum(days, function (x) { return x.count; }), 'урок', 'уроки', 'уроків') + '</div></div></div>' +
+          '<div class="chart">' + chart + '</div>' +
         '</div>' +
 
-        /* «Найближчі уроки», «Потребує уваги», «Борги» й «Скільки вже зібрано» прибрано на прохання власника:
-           те саме — у «Розкладі», «Фінансах» і в учнів. */
-        '<div class="stack">' +
-          '<div class="card">' +
-            '<div class="card-head"><div><h2 class="card-title">Навантаження на тиждень</h2>' +
-            '<div class="card-sub">' + U.pl(U.sum(days, function (x) { return x.count; }), 'урок', 'уроки', 'уроків') + '</div></div></div>' +
-            '<div class="chart">' + chart + '</div>' +
-          '</div>' +
-
-          '<div class="card">' +
-            '<div class="card-head"><div><h2 class="card-title">Дохід за півроку</h2>' +
-            '<div class="card-sub">усі валюти разом, за курсом дня оплати' +
-            (incomeUah.partial ? ' · для частини валют курсу немає' : '') + '</div></div>' +
-            '<button class="btn btn--ghost btn--sm spacer" data-act="nav" data-arg="#/finance">Фінанси</button></div>' +
-            '<div class="chart">' + incomeBars(today) + '</div>' +
-          '</div>' +
-
-          whoPaysCard(pieMonth(today), 'UAH', function (v) { return U.money(Math.round(v), 'UAH'); }) +
+        '<div class="card">' +
+          '<div class="card-head"><div><h2 class="card-title">Дохід за півроку</h2>' +
+          '<div class="card-sub">усі валюти разом, за курсом дня оплати' +
+          (incomeUah.partial ? ' · для частини валют курсу немає' : '') + '</div></div>' +
+          '<button class="btn btn--key btn--sm spacer" data-act="nav" data-arg="#/finance">Фінанси</button></div>' +
+          '<div class="chart">' + incomeBars(today) + '</div>' +
         '</div>' +
+        whoPaysCard(pieMonth(today), 'UAH', function (v) { return U.money(Math.round(v), 'UAH'); }) +
       '</div>' +
     '</div>';
   };

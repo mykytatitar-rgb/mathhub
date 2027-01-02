@@ -54,6 +54,50 @@ scenario('Спершу сьогоднішні уроки, далі числа', 
   same([times(html, 'Уроків цього тижня'), times(html, 'Активних')], [0, 0], 'а другої картки з тими самими числами немає');
 });
 
+/** Картки уроків на «Огляді»: { text, html } кожної. */
+function cards(w) {
+  return w.V.dashboard().split('<article class="day-card').slice(1).map(function (h) { h = '<article class="day-card' + h.split('</article>')[0]; return { html: h, text: words(h) }; });
+}
+
+scenario('Сьогоднішній урок — картка: хто, о котрій, про що, «Дошка» одним дотиком', function () {
+  var w = cabinet(), a = w.student('Марія'), b = w.student('Вікрам'), list;
+  w.S.update('students', b, { meetUrl: 'https://meet.example/x' });
+  var later = plan(w, b, '2026-12-13T19:00:00', { topic: 'Тригонометричні функції' }), soon = plan(w, a, '2026-12-13T18:00:00', { topic: 'Квадратні рівняння' });
+  list = cards(w);
+  same(list.length, 2, 'дві картки');
+  ok(/¦Марія¦Квадратні рівняння¦18:00¦Дошка¦$/.test(list[0].text), 'раніший — перший: ' + list[0].text);
+  ok(list[0].html.indexOf('data-act="lesson-open" data-arg="' + soon + '"') > 0 && list[0].html.indexOf('data-act="board-open" data-arg="' + soon + '"') > 0, 'відкриваються й урок, і дошка');
+  ok(/¦Дошка¦Приєднатися¦$/.test(list[1].text) && list[1].html.indexOf('href="https://meet.example/x"') > 0 && list[1].html.indexOf(later) > 0, 'є посилання на дзвінок — є кнопка');
+  ok(list[0].html.indexOf(w.screen.TopicArt.svg('Квадратні рівняння', a)) > 0 && list[1].html.indexOf(w.screen.TopicArt.svg('Тригонометричні функції', b)) > 0, 'у кожної теми — свій малюнок');
+  ok(!/Заплановано/.test(w.V.dashboard()), 'що урок запланований, видно й без напису');
+});
+
+scenario('Тема ще не вписана — видно, що було минулого разу', function () {
+  var w = cabinet(), a = w.student('Марія'), b = w.student('Вікрам'), list;
+  plan(w, a, '2026-12-06T18:00:00', { status: 'done', topic: 'Логарифми' }); plan(w, a, '2026-12-01T18:00:00', { status: 'done', topic: 'Відсотки' });
+  plan(w, a, '2026-12-07T18:00:00', { status: 'cancelled', topic: 'Вектори' }); plan(w, a, '2026-12-13T20:00:00', { status: 'done', topic: 'Похідна' });
+  plan(w, a, '2026-12-13T18:00:00'); plan(w, b, '2026-12-13T19:00:00');
+  list = cards(w);
+  ok(/¦Минулого разу — Логарифми¦/.test(list[0].text), 'останній проведений — не скасований і не пізніший: ' + list[0].text);
+  ok(/¦Тема не вказана¦/.test(list[1].text), 'а нічого не було — так і сказано: ' + list[1].text);
+});
+
+scenario('Проведений урок на картці позначено', function () {
+  var w = cabinet(), a = w.student('Марія');
+  w.lesson(a, '2026-12-13T10:00:00');
+  ok(/¦Проведено¦/.test(cards(w)[0].text), cards(w)[0].text);
+});
+
+scenario('Сьогодні без уроків — поруч найближчий', function () {
+  var w = cabinet(), a = w.student('Марія'), list;
+  same(cards(w).length, 0, 'уроків попереду немає — карток теж');
+  plan(w, a, '2026-12-16T18:00:00'); plan(w, a, '2026-12-14T11:00:00', { topic: 'Похідна' });
+  list = cards(w);
+  same(list.length, 1, 'один');
+  ok(/¦Марія¦Похідна¦завтра¦11:00¦/.test(list[0].text), list[0].text);
+  ok(/¦Сьогодні уроків немає¦/.test(words(w.V.dashboard())), 'і сказано, що сьогодні вільно');
+});
+
 scenario('Урок, якого не буде, «Огляд» не показує', function () {
   var w = cabinet(), a = w.student('Марія'), b = w.student('Вікрам'), html;
   plan(w, b, '2026-12-13T20:00:00', { status: 'cancelled' }); plan(w, b, '2026-12-13T19:00:00', { status: 'moved' });

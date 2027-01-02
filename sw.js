@@ -101,6 +101,7 @@ var CODE = {
   './assets/js/views-mathmap.js': 'f5be2b421a5f26ae',
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'cbf981a03e82dd8f',
+  './assets/js/topicart.js': '0000000000000000',
   './assets/js/prep.js': 'b7a7611ecb187300',
   './assets/js/app.js': '8959f1299fec9ad6',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути

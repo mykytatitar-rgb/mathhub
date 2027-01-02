@@ -12,6 +12,7 @@
 
 :root {
   --brand-900: #211A54;
+  --brand-800: #2C2490;   /* нижній край кнопки-«клавіші» */
   --brand-700: #3A31B0;
   --brand-600: #4B3FDB;   /* основний */
   --brand-500: #6355EE;
@@ -40,7 +41,6 @@
   --surface:  #FFFFFF;   /* сторінка й картки: межу тримає --line, а не тінь */
   --line:     #E4E2EE;
   --active:   #ECEAF4;   /* вибраний розділ, вкладка */
-  --signal:   #F7EE00;   /* жовтий маркер «зараз» у діаграмах, як на Brave1 Market; на білому — лише з чорною лінією чи текстом */
 
   --green:    #12A268;
   --green-bg: #E4F6EE;
@@ -65,6 +65,8 @@
   --shadow-sm: 0 1px 3px rgba(23, 22, 58, .05);
   --shadow:    0 3px 14px rgba(23, 22, 58, .06);
   --shadow-lg: 0 14px 40px rgba(23, 22, 58, .14);
+
+  --serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;      /* заголовки сторінок і великі числа «Огляду» */
 
   --sidebar-w: 274px;
 }
@@ -372,7 +374,7 @@ a { color: inherit; text-decoration: none; }
 @media (hover: hover) { .hero__back:hover { color: var(--ink); } }
 
 .hero__row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.hero__title { font-size: 24px; font-weight: 750; letter-spacing: -.5px; margin: 0; line-height: 1.2; }
+.hero__title { font-family: var(--serif); font-size: 30px; font-weight: 600; letter-spacing: -.015em; margin: 0; line-height: 1.15; }
 .hero__sub { font-size: 14px; font-weight: 500; color: var(--ink-2); margin-top: 4px; }
 .hero__actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 
@@ -388,7 +390,7 @@ a { color: inherit; text-decoration: none; }
 }
 .hero-btn svg { color: var(--muted); }
 @media (hover: hover) { .hero-btn:hover { background: var(--active); } }
-.hero-btn--solid { background: var(--brand-600); color: #fff; padding: 0 16px; }
+.hero-btn--solid { background: var(--brand-600); color: #fff; padding: 0 18px; border-radius: 13px; box-shadow: 0 4px 0 var(--brand-800); }
 .hero-btn--solid svg { color: inherit; }
 @media (hover: hover) { .hero-btn--solid:hover { background: var(--brand-700); } }
 
@@ -525,6 +527,13 @@ a { color: inherit; text-decoration: none; }
 @media (hover: hover) { .btn--danger:hover { background: #F9DADC; } }
 .btn--sm { padding: 8px 15px; font-size: 13px; }
 .btn--block { width: 100%; }
+/* «Клавіша»: біла, з видимим нижнім краєм; натиснута — опускається на нього */
+.btn--key { background: #fff; color: var(--ink); border: 1.5px solid #DAD5EC; border-radius: 13px; padding: 9px 16px; font-size: 15px; box-shadow: 0 3px 0 #DAD5EC; }
+.btn--key svg { color: var(--brand-600); }
+@media (hover: hover) { .btn--key:hover { background: #FBFAFF; border-color: #C9C2E6; box-shadow: 0 3px 0 #C9C2E6; } }
+.btn--key.btn--sm { padding: 6px 14px; font-size: 14px; }
+.btn--key:active { transform: translateY(3px); box-shadow: 0 0 0 #C9C2E6; }
+.hero-btn--solid:active { transform: translateY(4px); box-shadow: 0 0 0 var(--brand-800); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 .icon-btn {
@@ -640,17 +649,17 @@ a { color: inherit; text-decoration: none; }
 .chart__col { flex: 1; max-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; justify-content: flex-end; min-width: 0; }
 .chart__bar {
   display: block; width: 100%; max-width: 48px;
-  background: var(--rest, var(--ink));
+  background: var(--rest, var(--brand-300)); border-radius: 9px 9px 4px 4px;
   transition: background .14s;
   flex-shrink: 0;                    /* висота — точна частка (barH у views-main.js), не стискати */
 }
-/* Чорне — що було, жовте з чорною лінією — зараз, риска — нічого не було */
-.chart__bar--on { background: var(--signal); box-shadow: inset 0 0 0 2px var(--rest, var(--ink)); }
+/* Бузкове — що було, індиго — зараз, риска — нічого не було */
+.chart__bar--on { background: var(--now, var(--brand-600)); }
 .chart__bar--none { max-height: 3px; }
-.chart--loss { --rest: var(--red); }
+.chart--loss { --rest: #F0A3A8; --now: var(--red); }
 .chart__cap { font-size: 14px; color: var(--ink); font-weight: 550; white-space: nowrap; padding: 2px 7px; }
 .chart__top { font-size: 13px; font-weight: 650; color: var(--ink); white-space: nowrap; }
-.chart__col.is-on .chart__cap { background: var(--signal); font-weight: 750; }
+.chart__col.is-on .chart__cap { background: var(--now, var(--brand-600)); color: #fff; border-radius: 8px; font-weight: 700; }
 /* Стовпчик, що натискається: деталі місяця (V.finMonth) */
 .chart__col--btn {
   border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit;
@@ -1610,23 +1619,10 @@ a { color: inherit; text-decoration: none; }
 /* Кнопки банера, які на телефоні виглядають інакше (див. m у C.hero), і
    «назад», потрібний лише стрілці верхньої смуги телефона */
 .hero-btn--monly, .hero__back--m { display: none; }
-/* Найближчий урок на Огляді — лише на телефоні */
-.dash-next { display: none; }
 
 @media (max-width: 640px) {
   .hero-btn--monly { display: inline-flex; }
   .hero__actions > .hero-btn { order: var(--mo, 50); }
-
-  .dash-next { display: block; margin-bottom: 12px; padding: 14px; }
-  .dash-next__who {
-    display: flex; align-items: center; gap: 12px; width: 100%; padding: 0;
-    border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
-  }
-  .dash-next__t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .dash-next__t b { font-size: 16px; font-weight: 750; }
-  .dash-next__k { font-size: 13px; font-weight: 650; color: var(--brand-600); }
-  .dash-next__acts { display: flex; gap: 8px; margin-top: 12px; }
-  .dash-next__acts .btn { flex: 1 1 0; min-width: 0; }
 
   /* Сторінка учня: вкладки лишаються під верхньою смугою, поки гортають */
   .page > .tabs {
@@ -3629,3 +3625,47 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 /* Розклад: імʼя учня веде на його останню дошку */
 .ag-ev__name--go { cursor: pointer; text-decoration: underline transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
 @media (hover: hover) { .ag-ev__name--go:hover { text-decoration-color: currentColor; } }
+
+/* ============================================================
+   «Огляд»: бузковий ранок, білі картки без ліній, малюнок теми
+   ============================================================
+
+   02.01.27, з девʼяти сайтів на вибір: від Tiimo — бузкове тло, антиква в
+   заголовку й кольорове коло учня, від Brilliant — біла картка з малюнком
+   теми й кнопка-«клавіша». Колір дії лишився свій, індиго. */
+
+.main:has(.home) { background: #F4F2F4 linear-gradient(168deg, #CFC4FB 0, #E4DCFD 340px, #F4F2F4 860px) no-repeat; }
+.main:has(.home) .hero { padding-top: 32px; }
+.main:has(.home) .hero__title { font-size: 44px; }
+.home { display: grid; gap: 20px; padding-top: 24px; }
+.home > .card, .home > .grid { margin-bottom: 0; }
+.home .card, .home .stat { border-color: transparent; border-radius: 22px; }
+.home .card-title { font-size: 18px; }
+.home .n-chip { border: 0; background: #fff; }
+
+.day-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.day-free { margin: 0 0 12px; font-size: 16px; font-weight: 550; }
+.day-cards { display: flex; flex-wrap: wrap; gap: 18px; }
+.day-card { flex: 1 1 290px; max-width: 520px; }
+.day-cards > .card { flex: 2 1 420px; min-width: 0; }
+.day-card { display: flex; flex-direction: column; background: #fff; border-radius: 22px; padding: 12px; }
+.day-card__open { display: block; width: 100%; padding: 0; border: 0; border-radius: 14px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.day-card__who { display: flex; align-items: center; gap: 12px; padding: 14px 6px 0; }
+.day-card__t { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 15px; line-height: 1.35; color: var(--ink-2); font-weight: 500; }
+.day-card__t b { font-size: 18px; font-weight: 700; color: var(--ink); }
+.day-card__at { flex: none; align-self: flex-start; font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; text-align: right; }
+.day-card__at small { display: block; margin-bottom: 2px; font: 600 14px/1.3 Manrope, sans-serif; letter-spacing: 0; }
+.day-card__go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: auto; padding: 14px 6px 8px; }
+.t-art { display: block; width: 100%; height: 148px; border-radius: 14px; }
+
+.home .stat__icon { place-items: center; width: 40px; height: 40px; margin: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 13%, #fff); }
+.home .stat__label { align-items: center; gap: 10px; font-size: 14.5px; min-height: 40px; }
+.home .stat__value { font-family: var(--serif); font-weight: 600; letter-spacing: -.02em; }
+.home__charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+/* графік тягнеться донизу картки, коли поруч вища */
+.home__charts > .card { display: flex; flex-direction: column; }
+.home__charts .card-head { align-items: flex-start; }
+.home__charts .chart { flex: 1 1 150px; max-height: 260px; }
+.home__charts .pie { flex-direction: column; align-items: stretch; }
+.home__charts .pie__chart { align-self: center; }
+.home__charts .pie__legend { flex: none; min-width: 0; }

@@ -208,7 +208,7 @@
   /** Намалювати обкладинку відкритого відео й показати. На сторінці — картинка, не полотно: зменшене полотно губить мінус і риску дробу. */
   function paintCover() {
     var el = document.querySelector('[data-pv-cover]');
-    if (el) Promise.all([base(), window.App.need('board')]).then(function () {
+    if (el) base().then(function () { return window.App.need('board'); }).then(function () {
       sheet = sheet || document.createElement('canvas');
       return Cover.paint(sheet, plan(cur())).then(function () { el.src = sheet.toDataURL(); });
     }).catch(function (e) { console.warn('обкладинка', e); });

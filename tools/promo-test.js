@@ -215,6 +215,15 @@ scenario('Обкладинка: готова одразу, напис і фор�
   same(w.files[1], '1 2 чи 1 3.png', 'назва без знаків, яких Windows не дозволяє');
 });
 
+scenario('Кабінет відкрили одразу на сторінці відео: перший показ — раніше за window.App', async function () {
+  var w = covers(world()), x = w.screen, App = x.App, id = w.P.add({ t: 'Дроби' }).id;
+  x.App = undefined;
+  try { App.go('#/promo/' + id); } catch (e) { ok(false, 'перший показ упав: ' + e.message); }
+  x.App = App;
+  await cab.settle(); await cab.settle();
+  same(w.last() && w.last().head, 'Дроби', 'обкладинка намальована');
+});
+
 scenario('Обкладинка без звʼязку: сторінка відео працює', async function () {
   var w = covers(world()), need = w.screen.App.need;
   w.screen.App.need = function (n) { return n === 'board' ? Promise.reject(new Error('немає')) : need(n); };

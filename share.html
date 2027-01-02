@@ -4,11 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Урок — Вектор</title>
-<meta name="theme-color" content="#4B3FDB">
+<meta name="theme-color" content="#FFFFFF">
 <meta name="robots" content="noindex,nofollow">
+<!-- Ті самі шрифти, що в кабінеті (index.html): без них написи й підписи графіків на дошці
+     учня були іншими літерами й іншої ширини, ніж у репетитора. media=print — щоб сторінка
+     не чекала на них; дійдуть — дошка перемалюється сама (Board._onFonts). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap">
 <style>
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:#F6F5FB;
+  html,body{margin:0;height:100%;background:#fff;
     font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:#17163A}
   #frame{position:fixed;inset:0;width:100%;height:100%;border:0;display:none}
   /* Сторінка тягнеться під виріз і заокруглені кути телефона (viewport-fit=cover).
@@ -20,7 +26,7 @@
   .msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px}
   .box{max-width:420px;text-align:center}
   .box h1{font-size:19px;margin:0 0 10px}
-  .box p{font-size:14px;line-height:1.65;color:#3D3B63;margin:0}
+  .box p{font-size:15px;line-height:1.6;color:#3D3B63;margin:0}
   .spin{width:34px;height:34px;margin:0 auto 16px;border:3px solid #E7E5F2;
     border-top-color:#4B3FDB;border-radius:50%;animation:r .8s linear infinite}
   @keyframes r{to{transform:rotate(360deg)}}
@@ -29,38 +35,36 @@
   #portal{display:none;min-height:100%;padding:0 0 40px;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
   .pw{max-width:760px;margin:0 auto;padding:0 18px;
     padding-left:max(18px, env(safe-area-inset-left));padding-right:max(18px, env(safe-area-inset-right))}
-  .phead{background:linear-gradient(140deg,#4B3FDB,#2E248F);color:#fff;padding:26px 0 30px;margin-bottom:-14px}
-  .phead h1{margin:0;font-size:22px;letter-spacing:-.3px}
-  .phead .sub{margin-top:5px;font-size:13.5px;opacity:.85}
-  .pcard{background:#fff;border:1px solid #E7E5F2;border-radius:16px;padding:18px 20px;margin-bottom:14px;
-    box-shadow:0 6px 20px rgba(23,22,58,.05)}
-  .pcard h2{margin:0 0 3px;font-size:15px}
-  .pcard .h-sub{font-size:12.5px;color:#7C7A9C;margin-bottom:12px}
-  .les{display:flex;gap:13px;align-items:flex-start;padding:11px 0;border-top:1px solid #F1F0F8}
+  .phead{padding:28px 0 0;padding-top:calc(28px + env(safe-area-inset-top))}
+  .phead h1{margin:0;font-size:26px;font-weight:750;letter-spacing:-.5px}
+  .phead .sub{margin-top:4px;font-size:15px;color:#3D3B63}
+  .pcard{border:1px solid #E4E2EE;border-radius:16px;padding:20px;margin-bottom:16px}
+  .pcard h2{margin:0 0 4px;font-size:17px;font-weight:700}
+  .pcard .h-sub{font-size:14px;color:#3D3B63;margin-bottom:8px}
+  .les{display:flex;gap:16px;align-items:flex-start;padding:12px 0;border-top:1px solid #EEEDF5}
   .les:first-of-type{border-top:0}
   .les__d{flex:0 0 auto;width:46px;text-align:center}
-  .les__d b{display:block;font-size:17px;line-height:1}
-  .les__d span{font-size:10px;text-transform:uppercase;font-weight:700;color:#7C7A9C}
+  .les__d b{display:block;font-size:22px;font-weight:750;letter-spacing:-.5px;line-height:1;font-variant-numeric:tabular-nums}
+  .les__d span{font-size:13px;font-weight:600;color:#3D3B63}
   .les__m{flex:1;min-width:0}
-  .les__t{font-weight:650;font-size:14px}
-  .les__s{font-size:12.5px;color:#3D3B63;margin-top:2px;white-space:pre-wrap}
-  .tag{display:inline-block;font-size:10.5px;font-weight:800;text-transform:uppercase;
-    letter-spacing:.4px;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:1px}
+  .les__t{font-weight:650;font-size:16px}
+  .les__s{font-size:14px;line-height:1.5;color:#3D3B63;margin-top:2px;white-space:pre-wrap}
+  .tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:6px;vertical-align:1px}
   .tag--done{background:#E4F6EE;color:#0C7F51}
   .tag--miss{background:#FCEAEB;color:#C0323C}
   .tag--soon{background:#EDEBFE;color:#3A31B0}
-  .mat{padding:12px 0;border-top:1px solid #F1F0F8}
+  .mat{padding:12px 0;border-top:1px solid #EEEDF5}
   .mat:first-of-type{border-top:0}
-  .mat__t{font-weight:650;font-size:14px}
-  .mat__n{font-size:12.5px;color:#3D3B63;margin-top:3px;white-space:pre-wrap}
-  .mat a{display:inline-flex;align-items:center;gap:6px;margin:7px 8px 0 0;padding:6px 12px;
-    border:1px solid #E7E5F2;border-radius:9px;font-size:12.5px;font-weight:650;
-    color:#3A31B0;text-decoration:none;background:#F7F6FE}
+  .mat__t{font-weight:650;font-size:16px}
+  .mat__n{font-size:14px;line-height:1.5;color:#3D3B63;margin-top:4px;white-space:pre-wrap}
+  .mat a{display:inline-flex;align-items:center;gap:6px;margin:8px 8px 0 0;padding:8px 12px;
+    border:1px solid #E4E2EE;border-radius:9px;font-size:14px;font-weight:600;
+    color:#3A31B0;text-decoration:none}
   .mat a:hover{border-color:#4B3FDB}
-  .mat__soon{margin-top:7px;font-size:12.5px;color:#AAA8C2;font-style:italic}
-  .les__go{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:7px 14px;
+  .mat__soon{margin-top:8px;font-size:14px;color:#6B6990}
+  .les__go{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:8px 16px;
     border-radius:9px;background:#4B3FDB;color:#fff;text-decoration:none;
-    font-size:12.5px;font-weight:700}
+    font-size:14px;font-weight:650}
   .les__go:hover{background:#3A31B0}
   .les__go::before{content:'▸';font-size:14px;line-height:1}
   /* Довга адреса чи назва файлу одним словом розпирала картку за край
@@ -69,8 +73,8 @@
   .mat a{max-width:100%;overflow-wrap:anywhere}
   /* Порталом користуються з телефона: кнопки — під палець, а не під мишу. */
   @media (max-width:640px),(pointer:coarse){
-    .les__go{min-height:44px;padding:11px 18px;font-size:14px}
-    .mat a{min-height:40px;padding:9px 14px;font-size:13px}
+    .les__go{min-height:44px;padding:12px 20px;font-size:15px}
+    .mat a{min-height:44px;padding:12px 16px}
   }
 
   /* Повернення з уроку до розкладу — поверх дошки, у безпечній зоні */
@@ -87,7 +91,7 @@
     right:14px;right:calc(14px + env(safe-area-inset-right));
     top:10px;top:calc(10px + env(safe-area-inset-top));
     padding:11px 16px;font-size:13px}}
-  .none{font-size:13px;color:#7C7A9C;padding:6px 0}
+  .none{font-size:14px;color:#3D3B63;padding:8px 0}
   .pin{max-width:320px;margin:0 auto;text-align:center}
   .pin input{width:100%;margin-top:14px;padding:13px 16px;font:inherit;font-size:19px;
     text-align:center;letter-spacing:4px;border:2px solid #E7E5F2;border-radius:12px;background:#fff}
@@ -96,7 +100,7 @@
     border:0;border-radius:12px;background:#4B3FDB;color:#fff;cursor:pointer}
   .pin button:disabled{opacity:.5;cursor:default}
   .pin .err{margin-top:10px;font-size:13px;color:#C0323C;min-height:18px}
-  .foot{text-align:center;font-size:11.5px;color:#AAA8C2;margin-top:22px}
+  .foot{text-align:center;font-size:13px;color:#6B6990;margin-top:24px}
 
   /* Чи дійшло написане учнем. Досі про це не знав ніхто: штрихи лежали в
      пам'яті вкладки, і закрита вкладка забирала їх із собою мовчки.
@@ -1006,7 +1010,7 @@
         return '<div class="les">' +
           '<div class="les__d"><b>' + x.w.day + '</b><span>' + x.w.mon + '</span></div>' +
           '<div class="les__m">' +
-            '<div class="les__t">' + say(l.topic || 'Заняття') + tag + '</div>' +
+            '<div class="les__t">' + say(l.topic || 'Заняття') + (tag && ' ' + tag) + '</div>' +
             '<div class="les__s">' + x.w.time + ' · ' + (l.dur || 60) + ' хв' +
             (l.notes ? '\n' + say(l.notes) : '') + '</div>' +
             open +
@@ -1026,7 +1030,7 @@
           '<div class="pcard">' +
             '<h2>Найближчі заняття</h2>' +
             (future.length ? future.map(lesHtml).join('')
-                           : '<div class="none">Наступних занять поки не заплановано.</div>') +
+                           : '<div class="none">Наступних занять поки не заплановано</div>') +
             (futureRest > 0
               ? '<div class="none">…і ще ' + futureRest + ' далі за розкладом</div>'
               : '') +
@@ -1130,7 +1134,7 @@
 
       function go() {
         var v = inp.value.trim();
-        if (!v) { err.textContent = 'Введи код.'; return; }
+        if (!v) { err.textContent = 'Введи код'; return; }
         btn.disabled = true;
         err.textContent = '';
         pin = v;

@@ -6,6 +6,7 @@
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var T = require('./cabinet');
 var same = T.same, ok = T.ok, scenario = T.scenario;
+var FORMS = require('./hand-forms');
 
 /* ---------- Сам рушій: штрих за штрихом ---------- */
 
@@ -15,7 +16,7 @@ function sheet() {
   var ctx = { Math: Math, Date: FakeDate, Infinity: Infinity }; ctx.window = ctx;
   vm.createContext(ctx);
   ['handwriting-data.js', 'handwriting.js'].forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/', f), 'utf8'), ctx); });
-  var M = ctx.Hand.memory(), P = { slide: { id: 's1', items: [] }, Hand: ctx.Hand, data: ctx.HAND_DATA };
+  var M = ctx.Hand.memory(), P = { slide: { id: 's1', items: [] }, Hand: ctx.Hand };
   P.put = function (pts) {
     var raw = trail(pts), it = { id: 'i' + P.slide.items.length + '_' + now, d: raw, raw: raw };
     now += 400;
@@ -39,7 +40,7 @@ function trail(s) {
 }
 /** Середній знак з почерку репетитора на місці (x, y), заввишки size. */
 function written(P, c, n, x, y, size) {
-  var f = P.data.forms[n].filter(function (p) { return p.c === c; })[0].f, per = f.length / n, out = [];
+  var f = FORMS[n].filter(function (p) { return p.c === c; })[0].f, per = f.length / n, out = [];
   for (var i = 0; i < n; i++) out.push(f.slice(i * per, (i + 1) * per).map(function (v, k) { return v * size + (k % 2 ? y : x); }));
   return out;
 }
@@ -54,8 +55,7 @@ function asWritten(it) { return it.d === it.raw; }
 scenario('Кожен знак свого почерку впізнається і стає рівним на своєму місці', function () {
   var P = sheet(), seen = {};
   [1, 2, 3].forEach(function (n) {
-    P.data.forms[n].forEach(function (p) {
-      if (!p.c || seen[n + p.c]) return;
+    FORMS[n].forEach(function (p) {
       seen[n + p.c] = 1;
       var list = written(P, p.c, n, 300, 200, 60), neat;
       same(P.Hand.read(list), p.c, 'знак ' + p.c);
@@ -147,6 +147,28 @@ scenario('Мінус рівний лише біля знака', function () {
   ok(asWritten(P.put('150,112 250,104')), 'довга риска — теж: її рівняє дошка');
 });
 
+scenario('Рівний знак займає стільки ж місця, скільки й написаний', function () {
+  var P = sheet(), two = written(P, '2', 1, 300, 200, 60)[0].map(function (v, i) { return i % 2 ? v : 300 + (v - 300) * 1.8; });
+  var a = box(two), b = box(P.Hand.neat('2', [two])[0]);
+  ok(Math.abs((b.x2 - b.x1) * (b.y2 - b.y1) / ((a.x2 - a.x1) * (a.y2 - a.y1)) - 1) < 0.05, 'написана широкою двійка не поменшала');
+});
+
+scenario('«х», у якого перша риска обірвалась: рівна риска — без розриву', function () {
+  var three = require('./hand-samples')[0][1].slice(13, 16).map(function (s) { return s.split(' ').map(Number); });            // з логарифма, з якого й почалась скарга
+  var P = sheet(), it = three.map(P.put), d = it.map(function (x) { return x.d; });
+  ok(!it.some(asWritten), 'усі три штрихи рівні');
+  same(d[0].slice(-2), d[2].slice(0, 2), 'друга половина починається там, де скінчилась перша');
+  ok(d[0].length > 4 && d[2].length > 4, 'обидві половини — не точки');
+});
+
+scenario('Написане вдруге лишається, хоч поруч і зʼявився знак', function () {
+  var P = sheet(), a = P.put(written(P, '3', 1, 120, 100, 50)[0]);
+  P.gone(a);
+  a = P.put(written(P, '3', 1, 122, 102, 50)[0]);
+  ok(asWritten(a) && !asWritten(P.put(written(P, '2', 1, 165, 100, 50)[0])), 'двійка — рівна');
+  ok(asWritten(a), 'а трійка — як написали');
+});
+
 scenario('«5» і «s»: що стоїть перед ними', function () {
   function after(before) {
     var P = sheet(), x = 100;
@@ -184,6 +206,13 @@ scenario('Незрозуміле, дрібне й велике лишаєтьс�
 scenario('Висока дужка — теж дужка', function () {
   var P = sheet(), it = P.put(written(P, '(', 1, 100, 300, 420)[0]);
   ok(!asWritten(it), 'на три рядки заввишки');
+});
+
+scenario('«1)» — не «D»', function () {
+  [6, 14, 24].forEach(function (gap) {
+    var P = sheet(), one = P.put(written(P, '1', 1, 120, 100, 60)[0]), end = P.put(written(P, ')', 1, 130 + gap, 100, 70)[0]);
+    ok(box(end.d).x1 > box(one.d).x1 && one.d.length !== 4 && box(one.d).x2 - box(one.d).x1 > 8, 'одиниця з прапорцем лишилась, відступ ' + gap);
+  });
 });
 
 scenario('Стрілка — не знак «більше»', function () {
@@ -237,16 +266,13 @@ scenario('Штрихи з перервою — різні знаки', function 
 
 /** Що вийшло з кожного штриха: знак, «.» — частина наступного, «~» — як написано. */
 function outcome(strokes) {
-  var P = sheet(), find = P.Hand.find, now, said = [];
-  P.Hand.find = function (list, px) { now = find(list, px); return now; };
-  var list = strokes.map(function (d) {
-    now = null;
-    var it = P.put(d);
-    said.push(now ? now.c : '.');
-    for (var k = 2; now && k <= now.n; k++) said[said.length - k] = '.';
-    return it;
-  });
-  return list.map(function (it, i) { return asWritten(it) ? '~' : said[i]; }).join(' ');
+  var P = sheet(), find = P.Hand.find, said = new Map();
+  P.Hand.find = function (list) {
+    var R = find.apply(null, arguments);
+    if (R) list.slice(-R.n).forEach(function (r, i) { said.set(r.raw, i === R.n - 1 ? R.c : '.'); });
+    return R;
+  };
+  return strokes.map(P.put).map(function (it) { return asWritten(it) ? '~' : said.get(it.raw) || '.'; }).join(' ');
 }
 scenario('Справжні уривки з дошок', function () {
   require('./hand-samples').forEach(function (s, i) {

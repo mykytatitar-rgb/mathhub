@@ -1,8 +1,8 @@
 /* Охайний почерк: написаний знак → той самий знак рівно, на тому самому місці.
 
-   Hand.read(штрихи) впізнає знак за зразками почерку репетитора (handwriting-data.js: середні форми, у які
-   склались десятки тисяч його штрихів). Чужий почерк і слова впізнаються гірше,
-   тож сумнівне лишається, як написано: зіпсований знак гірший за кривий.
+   Hand.read(штрихи) впізнає знак невеликою нейромережею, навченою на почерку репетитора (handwriting-data.js),
+   а на дошці зважає ще й на те, що стоїть поруч: після «х» угорі — радше «2», ніж дужка.
+   Чужий почерк і слова впізнаються гірше, тож сумнівне лишається, як написано: зіпсований знак гірший за кривий.
    Hand.memory() — те саме на дошці, штрих за штрихом.
 
    Перевірки: tools/hand-test.js. */
@@ -37,41 +37,58 @@
     }
     return out;
   }
-  /** Форма знака без місця й розміру: точки всіх штрихів у рамці від −½ до ½. */
-  H.form = function (list) {
-    var b = box(list), out = [];
+  /** Без тремтіння на місці: точка, ближча за near до попередньої, нічого не додає. */
+  function steady(d, near) {
+    var out = d.slice(0, 2), n = d.length;
+    for (var i = 2; i < n - 2; i += 2) if (Math.hypot(d[i] - out[out.length - 2], d[i + 1] - out[out.length - 1]) >= near) out.push(d[i], d[i + 1]);
+    return out.concat(d.slice(n - 2));
+  }
+  /** Куди йде перо в точці i списку координат: напрямок завдовжки ½. */
+  function heading(P, i) {
+    var a = Math.max(0, i - 2), z = Math.min(P.length - 2, i + 2), x = P[z] - P[a], y = P[z + 1] - P[a + 1], l = Math.hypot(x, y) * 2 || 1;
+    return [x / l, y / l];
+  }
+  /** Форма знака без місця й розміру: точки всіх штрихів у рамці від −1 до 1, далі — напрямок пера в кожній. */
+  function form(list) {
+    var b = box(list), spots = [], ways = [];
     list.forEach(function (d) {
-      var P = spaced(d, Math.round(N / list.length));
-      for (var i = 0; i < P.length; i += 2) out.push((P[i] - b.x) / (b.s || 1), (P[i + 1] - b.y) / (b.s || 1));
+      var P = spaced(steady(d, b.s * 0.04), Math.round(N / list.length));
+      for (var i = 0; i < P.length; i += 2) { spots.push((P[i] - b.x) / (b.s || 1) * 2, (P[i + 1] - b.y) / (b.s || 1) * 2); ways = ways.concat(heading(P, i)); }
     });
-    return out;
-  };
-  function apart(a, b, stop) {
-    for (var i = 0, s = 0; i < a.length; i++) { var d = a[i] - b[i]; s += d * d; if (s > stop) return Infinity; }
-    return s;
+    return spots.concat(ways);
   }
 
   /* ---------- Впізнати ---------- */
 
-  var SURE = 0.72;                                 // наскільки найближчий чужий знак має бути далі за свій
+  var SURE = 0.6;                                  // менша певність — лишити, як написано
+  var AMID = 0.4;                                  // між двома знаками карлючка рідша
   var KIN = { '5s': 1, s5: 1, '2a': 1, a2: 1, '6b': 1, b6: 1, hn: 1, nh: 1, ce: 1, ec: 1 };       // пишуться майже однаково: береться ближчий, і помилка нічого не псує
 
-  function alike(a, b) { return !!KIN[a + b]; }
-
-  /** Штрихи → { c: знак, or: чим ще з пишучихся так само він міг би бути } чи null — не впевнені. */
-  function nearest(list) {
-    var f = H.form(list), by = {}, best = null, d;
-    (DATA.forms[list.length] || []).forEach(function (p) {
-      d = apart(f, p.f, by[p.c] ? by[p.c].d : Infinity);
-      if (d < Infinity) by[p.c] = { d: d, c: p.c, r: p.r };
+  /** Один шар мережі: кожен вихід — зсув і сума входів з вагами. */
+  function layer(x, L) {
+    var n = L.b.length;
+    return L.b.map(function (v, j) { for (var i = 0; i * n + j < L.w.length; i++) v += x[i] * L.w[i * n + j]; return v; });
+  }
+  /** Штрихи → [{ c: знак ('' — не знак), p: певність }], найпевніший — перший. place — де вони стоять, див. after(); next — який знак уже є за ними. */
+  function guesses(list, place, next) {
+    var net = DATA.nets[list.length], prior = list.length === 1 && DATA.after[place], sum = 0;
+    if (!net) return [];
+    var bent = layer(form(list), net.layers[0]).map(function (v) { return Math.max(0, v); });
+    var all = layer(bent, net.layers[1]).map(function (v, i) {
+      var c = net.signs[i] === '·' ? '' : net.signs[i], p = Math.exp(v) * (prior ? Math.pow(1.3, prior[i] - 5) : 1) * (next && !c ? AMID : 1);
+      sum += p;
+      return { c: c, p: p };
     });
-    Object.keys(by).forEach(function (c) { if (!best || by[c].d < best.d) best = by[c]; });
-    if (!best || !best.c || Math.sqrt(best.d * 2 / f.length) >= best.r) return null;
-    var close = Object.keys(by).filter(function (c) { return c !== best.c && by[c].d <= best.d / SURE / SURE; });
-    return close.every(function (c) { return alike(c, best.c); }) ? { c: best.c, or: close[0] || '' } : null;
+    all.forEach(function (g) { g.p /= sum; });
+    return all.sort(function (a, b) { return b.p - a.p; });
+  }
+  /** Штрихи → { c: знак, or: чим ще з пишучихся так само він міг би бути } чи null — не впевнені. */
+  function nearest(list, place, next) {
+    var g = guesses(list, place, next), a = g[0], b = g[1], kin = a && KIN[a.c + b.c] && b.p > 0.1;
+    return a && a.c && a.p + (kin ? b.p : 0) > SURE ? { c: a.c, or: kin ? b.c : '' } : null;
   }
   /** Штрихи → знак; '' — не впевнені. */
-  H.read = function (list) { var n = nearest(list); return n ? n.c : ''; };
+  H.read = function (list) { var n = nearest(list, 'alone'); return n ? n.c : ''; };
 
   /* ---------- Написати рівно ---------- */
 
@@ -109,9 +126,12 @@
     q: ['44,8 26,0 6,10 0,32 14,46 34,36 46,12', '48,0 30,100'],
     s: ['44,4 34,0 16,10 10,28 26,44 44,58 44,78 26,94 2,100'],
     t: ['36,0 14,76 20,96 42,92', '0,60 54,56'],
+    D: ['4,0 0,100', '4,0 34,2 62,22 70,50 58,80 32,96 0,100'],
     A: ['32,0 0,100', '32,0 60,94', '12,62 50,58'],
     R: ['8,22 12,60 6,98 0,80 6,36 26,4 46,0 54,14 42,40 18,58|18,58 60,94'],
     T: ['30,0 30,100', '0,0 62,0'],
+    α: ['64,2 50,42 32,82 14,98 2,84 4,56 18,40 34,50 48,78 58,96 72,92'],
+    '∞': ['50,26 32,4 12,2 0,24 10,46 30,46 50,26 70,4 90,4 100,26 88,46 68,46 50,26'],
     Σ: ['70,0 14,34|14,34 42,40|42,40 0,96|0,96 52,92'],
     '√': ['0,46 9,38|9,38 15,100|15,100 42,0|42,0 100,0'],
     '≤': ['76,0 0,34|0,34 76,68', '0,92 76,92'], '≥': ['0,0 76,34|76,34 0,68', '0,92 76,92']
@@ -145,23 +165,60 @@
     if (FLAT[c]) return { w: b.w, h: 0 };
     if (c === '|') return { w: 0, h: b.h };
     if (c === '=') return { w: (box([list[0]]).w + box([list[1]]).w) / 2, h: Math.abs(box([list[1]]).y - box([list[0]]).y) };
-    var k = within(b.w / (b.h || 1) / (g.w / g.h), 0.75, 1.3) * g.w / g.h;
-    return b.h > b.w * 0.8 ? { w: b.h * k, h: b.h } : { w: b.w, h: b.w / k };
+    var k = within(b.w / (b.h || 1) / (g.w / g.h), 0.75, 1.3) * g.w / g.h, h = Math.sqrt(b.w * b.h / k);          // площа — та сама
+    return { w: h * k, h: h };
   }
 
   /** Написане → той самий знак рівно: штрихів стільки ж, місце й розмір — ті самі. */
   H.neat = function (c, list) {
     var G = glyph(c), g = box(G), b = box(list), to = sized(c, g, b, list);
-    return G.map(function (d) {
+    var out = G.map(function (d) {
       return d.map(function (v, i) { return Math.round((i % 2 ? b.y + (g.h ? (v - g.y) / g.h * to.h : 0) : b.x + (g.w ? (v - g.x) / g.w * to.w : 0)) * 10) / 10; });
     });
+    return list.length > G.length ? halved(out, list) : out;
   };
+  /** «х» з трьох штрихів: перша риска обірвалась і дописана третьою — рівна риска ділиться так само. */
+  function halved(two, list) {
+    var n = two[0].length / 2, k = within(Math.round(n * long(list[0]) / (long(list[0]) + long(list[2]))), 1, n - 2) * 2;
+    return [two[0].slice(0, k + 2), two[1], two[0].slice(k)];
+  }
 
   /* ---------- Поруч із попередніми штрихами ---------- */
 
+  function kind(c) { return /[0-9]/.test(c) ? 'd' : /[-+=<>≤≥±÷]/.test(c) ? 'o' : /[()√|]/.test(c) ? c : 'a'; }
+  /** Чи стоїть b праворуч від a й недалеко; s — розмір, від якого міряти. */
+  function follows(a, b, s) { var gap = b.x1 - a.x2; return gap <= Math.max(s, b.s) * 1.1 && gap >= -s * 0.5 && b.x1 >= a.x - s * 0.1; }
+  /** Менше за знак a: 'up' — степінь, 'low' — індекс, '' — ні те, ні те. */
+  function script(a, b) {
+    if (b.s >= a.s * 0.85 || b.s <= a.s * 0.12) return '';
+    if (b.y2 < a.y + a.h * 0.1 && b.y2 > a.y1 - a.h * 0.4) return 'up';
+    return b.y1 > a.y - a.h * 0.1 && b.y1 < a.y2 + a.h * 0.2 ? 'low' : '';
+  }
+  /** Де рамка b стоїть відносно готового знака q: 'up', 'low', 'line' — далі в рядку, '' — не поруч. */
+  function spot(q, b) {
+    var a = q.b, op = kind(q.c) === 'o', s = op ? Math.max(a.s, b.s) : a.s;
+    if (!follows(a, b, s)) return '';
+    return !op && q.c !== '(' && script(a, b) || (Math.abs(b.y - a.y) < Math.max(op ? s : a.h, b.h) * 0.5 ? 'line' : '');
+  }
+  /** Готовий знак, біля якого стоїть рамка b: { at: місце, q: знак }; null — поруч нічого. */
+  function neighbour(b, around) {
+    for (var i = (around || []).length - 1; i >= 0; i--) {
+      var at = around[i].c ? spot(around[i], b) : '';
+      if (at) return { at: at, q: around[i] };
+    }
+    return null;
+  }
+  /** Ключ до DATA.after: місце й рід попереднього знака. */
+  function after(n) { return n ? n.at + kind(n.q.c) : 'alone'; }
+  /** Крихітне біля цифри, літери чи дужки — кома або крапка множення, а не дужка й не цифра. Вгорі — градус, лежача рисочка — таки мінус, дрібне в дужках — таки знак. */
+  function dot(c, b, n) {
+    if (!n || n.at === 'up' || (c === '-' && b.h < b.w * 0.55) || !(TALL[c] ? /[da()|]/ : /[da]/).test(kind(n.q.c))) return false;
+    return b.s < n.q.b.s * (n.at === 'line' ? 0.3 : TALL[c] ? 0.55 : 0.25);
+  }
+
   var TIME = 4000, KEEP = 12;                      // мс між штрихами одного знака; скільки штрихів памʼятаємо
   var AGAIN = 15000;                               // мс: написане на місці щойно стертого — той самий знак удруге
-  var SMALL = 12, LARGE = 200, TALLEST = 700;      // px: дрібніше — крапка, більше — креслення; дужка й модуль бувають і вищі
+  var TINY = 8, SMALL = 12, LARGE = 200, TALLEST = 700;          // px: дрібніше — крапка чи кома, більше — креслення; дужка й модуль бувають і вищі
 
   function crossed(a, b) {
     for (var i = 0; i + 3 < a.length; i += 2) for (var j = 0; j + 3 < b.length; j += 2) {
@@ -179,24 +236,30 @@
 
   /** Штрихи схожого розміру перетнулись. */
   function met(p, q, a, b) { return Math.max(a.s, b.s) < Math.min(a.s, b.s) * 3.2 && crossed(p.raw, q.raw); }
-  /** Чи можуть два штрихи бути одним знаком: перетнулись або це дві риски одна над одною. */
+  /** Дуга q тягнеться від верху стоячої риски p до її низу — «D»; штрихи можуть і не торкнутись. */
+  function hugs(p, q) {
+    var a = p.b, d = q.raw, n = d.length, ends = [d[0], d[n - 2]], near = Math.max(a.h, q.b.h) * 0.32;
+    return Math.abs(d[1] - a.y1) < near && Math.abs(d[n - 1] - a.y2) < near && Math.min.apply(0, ends) > a.x1 - near && Math.max.apply(0, ends) < a.x2 + near;
+  }
+  /** Чи можуть два штрихи бути одним знаком: перетнулись, обійняли одне одного або це дві риски одна над одною. */
   function joined(p, q) {
     var a = p.b, b = q.b, big = Math.max(a.s, b.s);
-    if (!lies(a) || !lies(b)) return met(p, q, a, b);
+    if (!lies(a) || !lies(b)) return met(p, q, a, b) || hugs(p, q);
     return big < Math.min(a.s, b.s) * 2 && over(a, b) > 0.5 && Math.abs(a.y - b.y) < big * 0.9;
   }
 
   /** Одного розміру й майже на одному місці: «/» і «\» літери «А» можуть і не торкнутись. */
   function aside(a, b) {
     var big = Math.max(a.s, b.s);
-    return big < Math.min(a.s, b.s) * 2.5 && Math.hypot(a.x - b.x, a.y - b.y) < big * 0.5;
+    return big < Math.min(a.s, b.s) * 1.6 && Math.hypot(a.x - b.x, a.y - b.y) < big * 0.5;
   }
-  /** Нахил лівих двох третин риски в градусах (угору — плюс); null — там не пряма. Правий кінець не рахується: хвостик у «=» — звичка руки. */
+  /** Нахил лівих двох третин риски в градусах (угору — плюс); null — там не пряма («≈», корінь над рискою дробу). Правий кінець не рахується: хвостик у «=» — звичка руки. */
   function rise(d) {
     var P = spaced(d, 24), n = 32;
     if (P[46] < P[0]) P = P.map(function (v, i) { return P[i % 2 ? 48 - i : 46 - i]; });            // писана справа наліво
     P = P.slice(0, n);
-    return bow(P) < 0.2 && P[n - 2] > P[0] ? Math.atan2(P[1] - P[n - 1], P[n - 2] - P[0]) * 180 / Math.PI : null;
+    var chord = Math.hypot(P[n - 2] - P[0], P[n - 1] - P[1]);
+    return bow(P) < 0.2 && long(P) < chord * 1.15 && P[n - 2] > P[0] ? Math.atan2(P[1] - P[n - 1], P[n - 2] - P[0]) * 180 / Math.PI : null;
   }
   /** Риска лежить або трохи піднімається: руці праворуч так зручно. */
   function level(r) { var up = rise(r.raw); return up !== null && up > -15; }
@@ -251,22 +314,27 @@
     });
   }
 
-  /** Чи такого розміру, як знак, на екрані. */
-  function readable(c, b, px) { var s = b.s / px; return s >= SMALL && s <= (TALL[c] ? TALLEST : LARGE); }
+  /** Чи такого розміру, як знак, на екрані. Сама собою дрібна закарлючка — радше кома. */
+  function readable(c, b, px, alone) {
+    var s = b.s / px;
+    return s >= (/[-+=x<>]/.test(c) ? TINY : alone ? SMALL * 1.5 : SMALL) && s <= (TALL[c] ? TALLEST : LARGE);
+  }
   /** Чи не розтягнутий: довгий овал — обведене, а не нуль. */
   function shapely(c, b) {
     if (TALL[c] || FLAT[c]) return true;
     var g = box(glyph(c)), k = b.w / (b.h || 1) / (g.w / g.h);
-    return k > 0.45 && k < 2;
+    return k > 0.45 && k < (c === '0' ? 2.4 : 3);
   }
 
-  /** Чи торкається штрих іншого: вістря стрілки торкається її лінії. */
-  function touches(p, q) {
-    return crossed(p.raw, q.raw) || [0, q.raw.length - 2].some(function (i) {
-      for (var j = 0; j < p.raw.length; j += 2) if (Math.hypot(p.raw[j] - q.raw[i], p.raw[j + 1] - q.raw[i + 1]) < q.b.s * 0.15) return true;
+  /** Чи доходить штрих p котримось кінцем до q. */
+  function reaches(p, q) {
+    return [0, p.raw.length - 2].some(function (i) {
+      for (var j = 0; j < q.raw.length; j += 2) if (Math.hypot(q.raw[j] - p.raw[i], q.raw[j + 1] - p.raw[i + 1]) < Math.min(p.b.s, q.b.s) * 0.15) return true;
       return false;
     });
   }
+  /** Чи торкається штрих іншого: вістря стрілки торкається її лінії. */
+  function touches(p, q) { return crossed(p.raw, q.raw) || reaches(p, q) || reaches(q, p); }
   /** Кути штрихів до лежачої, від меншого. */
   function tilts(list) {
     return list.map(function (d) { return Math.atan2(Math.abs(d[d.length - 1] - d[1]), Math.abs(d[d.length - 2] - d[0])) * 180 / Math.PI; }).sort(function (a, b) { return a - b; });
@@ -284,25 +352,32 @@
     return Math.max(bow(p), bow(q)) < 0.22 && big < Math.min(a.s, b.s) * 2 && Math.hypot(a.x - b.x, a.y - b.y) < big * 0.28 && crossed(p, q);
   }
   function falls(d) { return (d[d.length - 1] - d[1]) * (d[d.length - 2] - d[0]) > 0; }
-  /** «5» і «s» пишуться однаково: «cos» — «s», після цифри — п'ятірка, на початку й після літери — «s» («sin»). */
-  function fiveOrS(near, before) {
+  /** «5» і «s» пишуться однаково: «cos» — «s», після цифри — п'ятірка, на початку — «s» («sin»), поки далі не стане «5x», «5+» чи «5(». */
+  function fiveOrS(near, before, next) {
     var last = before[before.length - 1];
     if (/c$|c0$|~0$/.test(before.map(function (r) { return r.c || '~'; }).join(''))) return 's';
     if (!near.or) return near.c;
-    return !last || !last.c ? 's' : /[0-9]/.test(last.c) ? '5' : near.c;
+    if (/[02-9xy(√+=<>-]/.test(next || '') || last && /[0-9]/.test(last.c)) return '5';
+    return last && last.c ? near.c : 's';
   }
+  /** Без чого знак — не цей знак. */
+  var MUST = {
+    '|': function (p) { return bow(p.raw) <= 0.03 && tilts([p.raw])[0] >= 78; },           // вигнута — дужка, похила — не модуль
+    '=': function (p, q) { return rise(p.raw) !== null && rise(q.raw) !== null; },         // хвилясті — «≈»
+    '+': function (p, q) { return upright([p.raw, q.raw]); },
+    7: function (p, q) { return !q || q.b.y < p.b.y1 + p.b.h * 0.72; }                     // риска внизу — це «z»
+  };
   /** Чи не суперечить знакові те, як саме його написано й біля чого. */
   function sound(c, part, last) {
-    var d = part[0].raw;
-    if (c === '|' && bow(d) > 0.03) return false;                                          // вигнута — дужка, а не модуль
-    if (c === '+') return upright([d, part[1].raw]);
-    return !/[-<>()|1]/.test(c) || !last || !!last.c || !touches(last, part[0]);           // вістря стрілки, риска недописаного знака
+    if (MUST[c] && !MUST[c](part[0], part[1])) return false;
+    if (!/[-<>()|1]/.test(c) || !last || /[^-]/.test(last.c)) return true;
+    return /[()]/.test(c) && part[0].b.s > last.b.s || !touches(last, part[0]);            // вістря стрілки (воно менше за лінію), риска недописаного знака
   }
   /** Знак зі штрихів part, якщо сусіди before і розмір цьому не суперечать; '' — ні. */
-  function symbol(part, before, px) {
-    var raw = part.map(function (r) { return r.raw; }), near = nearest(raw), c = near ? near.c : cross(raw), b = box(raw);
-    if (/[5s]/.test(c)) c = fiveOrS(near, before.filter(function (r) { return r.b.s > b.s * 0.4; }));          // крім ком і крапок
-    return c && readable(c, b, px) && shapely(c, b) && sound(c, part, before[before.length - 1]) ? c : '';
+  function symbol(part, before, px, around, next) {
+    var raw = part.map(function (r) { return r.raw; }), b = box(raw), by = neighbour(b, around), near = nearest(raw, after(by), next), c = near ? near.c : cross(raw);
+    if (/[5s]/.test(c)) c = fiveOrS(near, before.filter(function (r) { return r.b.s > b.s * 0.4; }), next);          // крім ком і крапок
+    return c && !dot(c, b, by) && readable(c, b, px, !by) && shapely(c, b) && sound(c, part, before[before.length - 1]) ? c : '';
   }
 
   /** Прогин штриха — частка його довжини. */
@@ -325,10 +400,10 @@
     return part.every(function (r, i) { return !i || part.slice(0, i).some(function (p) { return joined(p, r); }); });
   }
 
-  /** Останні штрихи (новий — останній) → { c, n: скільки з них, d: рівні штрихи } чи null. */
-  H.find = function (list, px) {
+  /** Останні штрихи (новий — останній) → { c, n: скільки з них, d: рівні штрихи } чи null. around — усе, що написано перед ними; next — знак, який уже є за ними. */
+  H.find = function (list, px, around, next) {
     var made = placed(list, px);
-    for (var n = Math.min(3, list.length); n > 0 && !made; n--) made = shaped(list, n, px);
+    for (var n = Math.min(3, list.length); n > 0 && !made; n--) made = shaped(list, n, px, around, next);
     return made;
   };
   function raws(list, n) { return list.slice(-n).map(function (r) { return r.raw; }); }
@@ -340,8 +415,8 @@
     return made;
   }
   /** Знак з останніх n штрихів, видний з форми. */
-  function shaped(list, n, px) {
-    var part = list.slice(-n), raw = raws(list, n), c = whole(list, n) && chained(part) ? symbol(part, list.slice(0, -n), px) : '';
+  function shaped(list, n, px, around, next) {
+    var part = list.slice(-n), raw = raws(list, n), c = whole(list, n) && chained(part) ? symbol(part, list.slice(0, -n), px, around, next) : '';
     var d = c ? H.neat(c, raw) : null;
     return d && stays(raw, d, box(raw).s) ? { c: c, n: n, d: d } : null;
   }
@@ -390,17 +465,40 @@
       return past.filter(function (r) { return r.c === '-' && !r.flat && past.some(function (q) { return /[^-]/.test(q.c) && beside(r, q); }); }).map(function (r) { straighten(r); return r.it; });
     }
 
+    /** Поруч щойно впізнано знак sign — глянути ще раз на штрихи, які самі собою були непевні. */
+    function again(sign, px) {
+      return [].concat.apply([], past.map(function (r, i) { return doubtful(r, i, sign) ? reread(r, i, sign, px) : []; }));
+    }
+    function doubtful(r, i, sign) {
+      return (vague(r) || first(r, past[i + 1], sign)) && !!(spot(sign, r.b) || spot({ c: 'x', b: r.b }, sign.b)) && !unfinished(r, i);
+    }
+    function reread(r, i, sign, px) {
+      var near = past.slice(Math.max(0, i - 2), i + 1).filter(function (q) { return r.at - q.at < TIME; });
+      var R = H.find(near, px, past.slice(0, i), sign.c), part = R ? near.slice(-R.n) : [];
+      if (!R || R.c === '-' || R.c === r.c || (TALL[R.c] && R.n === 1 && r.b.s < sign.b.s * 0.55)) return [];          // мала «дужка» перед знаком — кома
+      laid(part, R);
+      return part.map(function (q) { return q.it; });
+    }
+    function vague(r) { return !r.g && !r.kept && (!r.c || r.c === '-'); }
+    /** «s», одразу після якої — новий знак: може, це п'ятірка. */
+    function first(r, q, sign) { return r.c === 's' && (q === sign || !!q && !!q.g && q.g === sign.g); }
+    /** До штриха прилягає наступний, теж не впізнаний: знак ще пишуть. */
+    function unfinished(r, i) {
+      var q = past[i + 1];
+      return !!q && !q.c && !q.g && (joined(r, q) || aside(r.b, q.b));
+    }
+
     /** Чи лежить ще на слайді штрих з таким номером. */
     function finder(slide) {
       return function (id) { for (var i = slide.items.length - 1; i >= 0; i--) if (slide.items[i].id === id) return slide.items[i]; return null; };
     }
     /** Новий штрих rec серед недавніх near → штрихи, які змінились. */
     function fit(rec, near, px) {
-      var R = H.find(near, px), weak = !R || (R.n === 1 && /[-|1]/.test(R.c)), back = weak ? spoiled(rec, near) : [];
+      var R = H.find(near, px, past.slice(0, -1)), weak = !R || (R.n === 1 && /[-|]/.test(R.c)), back = weak ? spoiled(rec, near) : [];
       if (!R || back.length) return back;
       var part = near.slice(-R.n);
       if (R.c === '-') rec.c = '-'; else laid(part, R);
-      return part.map(function (r) { return r.it; }).concat(levelled());
+      return part.map(function (r) { return r.it; }).concat(levelled(), again(rec, px));
     }
 
     function take(it, px, slide) {

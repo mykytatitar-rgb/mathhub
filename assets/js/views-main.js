@@ -22,12 +22,9 @@
     return rate ? '≈' + U.money(Math.round(uah / rate), 'USD') : '';
   }
 
-  /** Гривнева сума великим і долари поруч — однаково в усіх плитках. */
-  function bothCur(uah) {
-    var usd = usdOf(uah);
-    return U.esc(U.money(Math.round(uah), 'UAH')) +
-      (usd ? ' <span class="stat__alt">' + U.esc(usd) + '</span>' : '');
-  }
+  /* У плитці велике число — гривні, долари — перші в рядку під ним. */
+  function money(uah) { return U.esc(U.money(Math.round(uah), 'UAH')); }
+  function inUsd(uah) { var usd = usdOf(uah); return usd ? U.esc(usd) + ' · ' : ''; }
 
   /** Скільки ще має надійти до кінця місяця за запланованими уроками. */
   function expectedRest(today, monthEnd) {
@@ -46,6 +43,11 @@
      над ним число, під ним місяць. Від усієї колонки високі стовпчики не
      вміщались і стискались до однакової висоти. */
   function barH(pct) { return 'calc((100% - var(--chart-labels, 46px)) * ' + (pct / 100).toFixed(4) + ')'; }
+  /** Стовпчик: pct — частка від найвищого (0 — ледь помітна риска: не було нічого), on — той, що зараз. Колір — у CSS. */
+  function bar(pct, on) {
+    return '<span class="chart__bar' + (!pct ? ' chart__bar--none' : on ? ' chart__bar--on' : '') +
+      '" style="height:' + barH(pct ? Math.max(6, pct) : 3) + '"></span>';
+  }
 
   /** Дохід за півроку стовпчиками — той самий погляд, що й у фінансах. */
   function incomeBars(today) {
@@ -61,13 +63,10 @@
     // стовпчик натискається: хто скільки приніс того місяця (V.finMonth)
     return months.map(function (m) {
       var cap = m.value ? U.esc(Math.round(m.value).toLocaleString('uk-UA').replace(/[\u00A0\u202F ]/g, '\u00A0')) : '';
-      return '<button type="button" class="chart__col chart__col--btn" data-act="fin-month" data-arg="' + m.key + '" ' +
+      return '<button type="button" class="chart__col chart__col--btn' + (m.cur ? ' is-on' : '') + '" data-act="fin-month" data-arg="' + m.key + '" ' +
         'title="' + U.esc(m.name) + ': хто скільки приніс">' +
-        '<span class="chart__top">' + cap + '</span>' +
-        '<span class="chart__bar" style="height:' + barH(Math.max(4, (m.value / max) * 100)) +
-        (m.cur ? '' : ';background:linear-gradient(180deg,#9CC0FF,#6E9DFF)') + '"></span>' +
-        '<span class="chart__cap"' + (m.cur ? ' style="color:var(--blue-600);font-weight:800"' : '') + '>' +
-        m.label + '</span></button>';
+        '<span class="chart__top">' + cap + '</span>' + bar(m.value / max * 100, m.cur) +
+        '<span class="chart__cap">' + m.label + '</span></button>';
     }).join('');
   }
 
@@ -140,10 +139,8 @@
     var todayLessons = S.lessonsOnDay(today);
     var monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     var monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-    /* Валюти не складаємо — показуємо кожну окремо */
-    var incomeMap = S.incomeMap(monthStart, monthEnd);
     var debtMap = S.debtMap();
-    var hasDebt = U.mapSize(debtMap) > 0;
+    var hasDebt = U.mapSize(debtMap) > 0, onlyUah = Object.keys(debtMap).join() === 'UAH';
 
     /* --- Гроші місяця --- */
     var prevStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
@@ -172,12 +169,9 @@
     var maxDay = Math.max(1, Math.max.apply(null, days.map(function (x) { return x.count; })));
     var chart = days.map(function (x) {
       var isToday = U.isSameDay(x.date, today);
-      return '<div class="chart__col">' +
-        '<div class="chart__top">' + (x.count || '') + '</div>' +
-        '<div class="chart__bar" style="height:' + barH(Math.max(4, (x.count / maxDay) * 100)) +
-        (isToday ? '' : ';background:linear-gradient(180deg,#9CC0FF,#6E9DFF)') + '"></div>' +
-        '<div class="chart__cap"' + (isToday ? ' style="color:var(--blue-600);font-weight:800"' : '') + '>' +
-        U.DAYS_SHORT[x.date.getDay()] + '</div></div>';
+      return '<div class="chart__col' + (isToday ? ' is-on' : '') + '">' +
+        '<span class="chart__top">' + (x.count || '') + '</span>' + bar(x.count / maxDay * 100, isToday) +
+        '<span class="chart__cap">' + U.DAYS_SHORT[x.date.getDay()] + '</span></div>';
     }).join('');
 
     /* --- Уроки сьогодні --- */
@@ -188,8 +182,7 @@
             C.avatar(st, 40) +
             '<div style="flex:1;min-width:0">' +
             '<div style="font-weight:700;font-size:14.5px">' + U.esc(st ? st.name : '—') + '</div>' +
-            '<div class="small muted truncate" style="margin-top:2px">' +
-            Frac.html(l.topic || 'Тема не вказана') + '</div></div>' +
+            '<div class="card-sub truncate">' + Frac.html(l.topic || 'Тема не вказана') + '</div></div>' +
             '<div style="text-align:right"><div style="font-weight:750;font-size:15px">' + U.fmtTime(l.date) + '</div>' +
             '<div style="margin-top:5px">' + C.lessonBadge(l.status) + '</div></div>' +
             '</button>';
@@ -199,65 +192,60 @@
     return C.hero({
       title: greet + ', ' + (db.tutor.name ? U.vocative(db.tutor.name) : 'колего'),
       sub: U.DAYS_FULL[today.getDay()] + ', ' + U.fmtDateLong(today),
-      /* У смузі телефона головна кнопка — «Записати урок»: це щоденна дія,
-         а нового учня додають раз на місяць. Банер на компʼютері — як був. */
+      // головна — «Записати урок»: це щоденна дія, а нового учня додають раз на місяць
       actions: [
-        { label: 'Записати урок', icon: 'plus', act: 'lesson-add', bar: 'solid' },
-        { label: 'Новий учень', icon: 'user', act: 'student-add', solid: true, bar: 'plain' }
+        { label: 'Новий учень', icon: 'user', act: 'student-add' },
+        { label: 'Записати урок', icon: 'plus', act: 'lesson-add', solid: true }
       ]
     }) +
 
-    '<div class="page page--overlap dash">' +
+    '<div class="page">' +
       dashNext() +
       V.mentorDashCard() +
       (V.askDashCard ? V.askDashCard() : '') +
       (V.tgDashCard ? V.tgDashCard() : '') +
-      // на телефоні плитки ховаються: те саме нижче показують «Сьогодні» й «Дохід»
-      '<div class="quick-row quick-row--dash mb-3">' +
-        '<button class="quick" data-act="nav" data-arg="#/schedule">' +
-          '<div class="quick__icon">' + icon('calendar', 21) + '</div>' +
-          '<div><div class="quick__title">Уроки сьогодні' +
-          (todayLessons.length ? '<span class="quick__badge">' + todayLessons.length + '</span>' : '') + '</div>' +
-          '<div class="small muted" style="margin-top:2px">' +
-          (todayLessons.length ? 'перший о ' + U.fmtTime(todayLessons[0].date) : 'вільний день') + '</div></div>' +
-          '<span class="quick__arrow">' + icon('chevronR', 18) + '</span></button>' +
-
-        /* Картки «На перевірку» тут немає навмисно: вона показувала саму лише
-           кількість і вела в список учнів, тоді як «Потребує уваги» на цьому ж
-           екрані називає, хто саме здав і яку роботу. Дві згадки про одне —
-           це не подвійна увага, а зайвий крок. */
-
-        '<button class="quick" data-act="nav" data-arg="#/finance">' +
-          '<div class="quick__icon" style="background:' + (hasDebt ? 'var(--red-bg)' : 'var(--green-bg)') +
-          ';color:' + (hasDebt ? 'var(--red)' : 'var(--green)') + '">' + icon('wallet', 21) + '</div>' +
-          '<div style="min-width:0"><div class="quick__title">' + (hasDebt ? 'Заборгованість' : 'Дохід за місяць') + '</div>' +
-          '<div class="small muted truncate" style="margin-top:2px">' +
-          (hasDebt ? U.moneyMap(debtMap) + ' не сплачено' : U.moneyMap(incomeMap)) + '</div></div>' +
-          '<span class="quick__arrow">' + icon('chevronR', 18) + '</span></button>' +
-      '</div>' +
-
       /* Гроші — перше, на що дивляться. Велика сума місяця, під нею чотири
          показники, і лише потім уроки. */
       totalIncomeCard(monthStart, monthEnd, prevStart, prevEnd) +
 
       '<div class="grid grid--4 mb-3">' +
         C.stat('Проведено уроків', String(doneCount),
-          doneCount ? 'на ' + bothCur(earnedUah) : 'цього місяця ще не було', 'book') +
-        C.stat('Ще надійде до кінця місяця', rest.n ? bothCur(rest.uah) : '—',
-          rest.n ? U.pl(rest.n, 'запланований урок', 'заплановані уроки', 'запланованих уроків') +
+          doneCount ? 'на ' + money(earnedUah) + (usdOf(earnedUah) ? ', ' + U.esc(usdOf(earnedUah)) : '') : 'цього місяця ще не було', 'book') +
+        C.stat('Ще надійде до кінця місяця', rest.n ? money(rest.uah) : '—',
+          rest.n ? inUsd(rest.uah) + U.pl(rest.n, 'запланований урок', 'заплановані уроки', 'запланованих уроків') +
             (rest.partial ? ' · частину не порахували' : '') : 'усе, що заплановано, вже проведено',
           'calendar', 'violet') +
-        C.stat('Заборгованість', debtUah ? bothCur(debtUah) : '0 ₴',
-          hasDebt ? U.pl(S.debtors().length, 'учень винен', 'учні винні', 'учнів винні') : 'усі розрахувалися',
-          'alert', hasDebt ? 'red' : 'green') +
-        C.stat('Середній урок', doneCount ? bothCur(earnedUah / doneCount) : '—',
-          doneCount ? 'за проведеними цього місяця' : 'порахуємо після першого уроку', 'target') +
+        C.stat('Заборгованість', money(debtUah),
+          hasDebt ? (onlyUah ? inUsd(debtUah) : U.esc(U.moneyMap(debtMap).split(' · ').join(' + ')) + ' · ') +
+            U.pl(S.debtors().length, 'учень винен', 'учні винні', 'учнів винні') : 'усі розрахувалися',
+          hasDebt ? 'alert' : 'check', hasDebt ? 'red' : 'green') +
+        C.stat('Середній урок', doneCount ? money(earnedUah / doneCount) : '—',
+          doneCount ? inUsd(earnedUah / doneCount) + 'за проведеними цього місяця' : 'порахуємо після першого уроку', 'target') +
       '</div>' +
 
+      // ліворуч — що зробити, праворуч — числа; кожне число на сторінці одне
       '<div class="grid grid--main">' +
         '<div class="stack">' +
-          // на телефоні графік стає під уроками: у кишені шукають, хто наступний
-          '<div class="card dash-chart">' +
+          '<div class="card card--pad0">' +
+            '<div class="card-head" style="padding:20px 24px 10px;margin:0">' +
+              '<h2 class="card-title">Сьогодні' + (todayLessons.length ? '<span class="n-chip">' + todayLessons.length + '</span>' : '') + '</h2>' +
+              '<button class="btn btn--ghost btn--sm spacer" data-act="nav" data-arg="#/schedule">Розклад</button>' +
+            '</div>' +
+            '<div class="list">' + todayHtml + '</div>' +
+          '</div>' +
+          LessonTopics.card() +
+        '</div>' +
+
+        /* «Найближчі уроки», «Потребує уваги», «Борги» й «Скільки вже зібрано» прибрано на прохання власника:
+           те саме — у «Розкладі», «Фінансах» і в учнів. */
+        '<div class="stack">' +
+          '<div class="card">' +
+            '<div class="card-head"><div><h2 class="card-title">Навантаження на тиждень</h2>' +
+            '<div class="card-sub">' + U.pl(U.sum(days, function (x) { return x.count; }), 'урок', 'уроки', 'уроків') + '</div></div></div>' +
+            '<div class="chart">' + chart + '</div>' +
+          '</div>' +
+
+          '<div class="card">' +
             '<div class="card-head"><div><h2 class="card-title">Дохід за півроку</h2>' +
             '<div class="card-sub">усі валюти разом, за курсом дня оплати' +
             (incomeUah.partial ? ' · для частини валют курсу немає' : '') + '</div></div>' +
@@ -265,46 +253,7 @@
             '<div class="chart">' + incomeBars(today) + '</div>' +
           '</div>' +
 
-          '<div class="card card--pad0">' +
-            '<div class="card-head" style="padding:22px 24px 14px;margin:0">' +
-              '<div><h2 class="card-title">Сьогодні</h2>' +
-              '<div class="card-sub">' + U.fmtDateLong(today) + '</div></div>' +
-              '<button class="btn btn--soft btn--sm spacer" data-act="lesson-add">' + icon('plus', 15) + 'Урок</button>' +
-            '</div>' +
-            '<div class="list">' + todayHtml + '</div>' +
-          '</div>' +
-          LessonTopics.card() +
-          // «Найближчі уроки» прибрано на прохання власника: те саме — у «Розкладі»
-        '</div>' +
-
-        '<div class="stack">' +
-          /* «Потребує уваги» з огляду прибрано на прохання власника: борги
-             видно у фінансах, прострочені ДЗ — в учнів, а картка з написом
-             «усе під контролем» щодня займала пів екрана ні за що. */
-
-          // картку «Борги» прибрано на прохання власника
           whoPaysCard(monthStart, monthEnd) +
-
-          '<div class="card">' +
-            '<div class="card-head"><div><h2 class="card-title">Навантаження на тиждень</h2>' +
-            '<div class="card-sub">' + U.pl(U.sum(days, function (x) { return x.count; }), 'урок', 'уроки', 'уроків') + '</div></div></div>' +
-            '<div class="chart">' + chart + '</div>' +
-          '</div>' +
-
-          // «Скільки вже зібрано» прибрано на прохання власника — не потрібне
-
-          '<div class="card">' +
-            '<div class="card-head"><div><h2 class="card-title">Учні</h2>' +
-            '<div class="card-sub">активні зараз</div></div>' +
-            '<button class="btn btn--ghost btn--sm spacer" data-act="nav" data-arg="#/students">Усі</button></div>' +
-            '<div class="row" style="justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)">' +
-              '<span class="small muted">Активних</span><span class="bold">' + S.students().length + '</span></div>' +
-            '<div class="row" style="justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)">' +
-              '<span class="small muted">Уроків цього тижня</span><span class="bold">' +
-              U.sum(days, function (x) { return x.count; }) + '</span></div>' +
-            '<div class="row" style="justify-content:space-between;padding:10px 0">' +
-              '<span class="small muted">В архіві</span><span class="bold">' + S.archivedStudents().length + '</span></div>' +
-          '</div>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -341,7 +290,6 @@
       var next = stat.nextLesson, now = LessonTopics.learning(s.id)[0];
       var known = V.studentMapProgress ? V.studentMapProgress(s.id).pct : 0;
       return '<button class="stu-card" data-act="student-open" data-arg="' + s.id + '">' +
-        '<div class="stu-card__strip" style="background:' + s.color + '"></div>' +
         '<div class="row" style="gap:13px;align-items:flex-start">' +
           C.avatar(s, 48) +
           '<div style="flex:1;min-width:0">' +
@@ -374,7 +322,6 @@
     var archived = S.archivedStudents();
 
     return C.hero({
-      short: true,
       title: 'Учні',
       sub: U.pl(all.length, 'активний учень', 'активні учні', 'активних учнів'),
       actions: [
@@ -397,7 +344,7 @@
       '</div>' +
       '<div class="grid grid--auto">' + cards + '</div>' +
 
-      (archived.length ? '<h2 class="card-title mt-3 mb-2">В архіві</h2>' +
+      (archived.length ? '<h2 class="card-title mt-3 mb-2">В архіві<span class="n-chip">' + archived.length + '</span></h2>' +
         '<div class="card card--pad0"><div class="list">' +
         archived.map(function (s) {
           var stat = S.studentStats(s.id);
@@ -757,8 +704,7 @@
       return '<button type="button" class="chart__col chart__col--btn' + (on ? ' is-on' : '') + '" ' +
         'data-act="fin-student" data-arg="' + U.esc(id + '|' + h.b.key) + '" title="' + U.esc(monthTitle(h.b)) + '">' +
         '<span class="chart__top">' + (h.v ? U.esc(Math.round(h.v).toLocaleString('uk-UA').replace(/[   ]/g, ' ')) : '') + '</span>' +
-        '<span class="chart__bar" style="height:' + barH(h.v ? Math.max(6, h.v / maxH * 100) : 3) +
-          (h.v ? (on ? '' : ';background:linear-gradient(180deg,#9CC0FF,#6E9DFF)') : ';background:var(--line)') + '"></span>' +
+        bar(h.v / maxH * 100, on) +
         '<span class="chart__cap">' + U.MONTHS_NOM[h.b.m].slice(0, 3) + '</span></button>';
     }).join('');
 
@@ -1048,9 +994,7 @@
         'data-act="fin-loss" data-arg="' + h.b.key + '" title="' + U.esc(monthTitle(h.b) + ': ' +
           hoursText(h.r.lost.min) + ' скасовано, відпрацьовано ' + hoursText(h.r.worked.min)) + '">' +
         '<span class="chart__top">' + (v ? U.esc(Math.round(v).toLocaleString('uk-UA').replace(/[   ]/g, ' ')) : '') + '</span>' +
-        '<span class="chart__bar" style="height:' + barH(v ? Math.max(6, v / maxH * 100) : 3) +
-          (v ? (on ? ';background:linear-gradient(180deg,#F59A9C,#E5484D)' : ';background:linear-gradient(180deg,#F8C3C4,#F08A8D)')
-             : ';background:var(--line)') + '"></span>' +
+        bar(v / maxH * 100, on) +
         '<span class="chart__cap">' + U.MONTHS_NOM[h.b.m].slice(0, 3) + '</span></button>';
     }).join('');
 
@@ -1058,7 +1002,7 @@
       finNav('fin-loss', function (k) { return k; }, b) +
       lossTiles(r) +
       '<div class="fin-h">Втрачено за пів року, ₴</div>' +
-      '<div class="chart chart--mini">' + chart + '</div>' +
+      '<div class="chart chart--mini chart--loss">' + chart + '</div>' +
       (r.lost.n
         ? '<div class="fin-h">Чому скасовують</div><div data-loss-bars>' + lossBars(r.reasons, reasonName) + '</div>' +
           '<div class="fin-h">Хто скасовує</div>' + lossBars(r.students, function (x) {
@@ -1212,13 +1156,11 @@
       /* Місяць без доходу малювався такою ж смужкою, як і місяць з дрібною
          сумою, — виходило «щось було», хоча не було нічого. Порожній місяць
          тепер ледь помітна риска, і сплутати їх не можна. */
-      var empty = !m.value;
       // стовпчик натискається: хто скільки приніс того місяця (V.finMonth)
-      return '<button type="button" class="chart__col chart__col--btn" data-act="fin-month" data-arg="' + m.key + '" ' +
+      return '<button type="button" class="chart__col chart__col--btn' + (isCur ? ' is-on' : '') + '" data-act="fin-month" data-arg="' + m.key + '" ' +
         'title="' + U.esc(m.name) + ': хто скільки приніс">' +
         '<span class="chart__top">' + cap + '</span>' +
-        '<span class="chart__bar" style="height:' + barH(empty ? 3 : Math.max(6, (m.value / maxM) * 100)) +
-        (empty ? ';background:var(--line)' : (isCur ? '' : ';background:linear-gradient(180deg,#9CC0FF,#6E9DFF)')) + '"></span>' +
+        bar(m.value / maxM * 100, isCur) +
         '<span class="chart__cap">' + m.label + '</span></button>';
     }).join('');
 
@@ -1243,7 +1185,7 @@
         '<td class="num">' + U.money(s.price, code) + '</td>' +
         '<td class="num">' + done + '</td>' +
         '<td class="num">' + U.money(paid, code) + '</td>' +
-        '<td class="num" style="color:' + (bal < 0 ? 'var(--red)' : bal > 0 ? 'var(--green)' : 'var(--muted)') + '">' +
+        '<td class="num" style="color:' + (bal < 0 ? 'var(--red-ink)' : bal > 0 ? 'var(--green-ink)' : 'var(--ink-2)') + '">' +
         U.money(bal, code) + '</td>' +
         '<td class="right"><button class="btn btn--soft btn--sm" data-act="pay-add" data-arg="' + s.id + '">' +
         icon('plus', 14) + 'Оплата</button></td>' +
@@ -1251,7 +1193,6 @@
     }).join('');
 
     return C.hero({
-      short: true,
       title: 'Фінанси',
       sub: U.MONTHS_NOM[today.getMonth()] + ' ' + today.getFullYear() +
         (codes.length > 1 ? ' · ' + U.symbol(code) + ' ' + code : ''),
@@ -1271,7 +1212,7 @@
         C.stat('Проведено уроків на', U.money(earned, code), 'нарахована вартість', 'book') +
         C.stat('Заборгованість', U.money(totalDebt, code),
           debts.length ? U.pl(debts.length, 'учень', 'учні', 'учнів') : 'усі розрахувались',
-          'alert', totalDebt ? 'red' : 'green') +
+          totalDebt ? 'alert' : 'check', totalDebt ? 'red' : 'green') +
         C.stat('Середній чек', U.money(studs.length ? U.sum(studs, function (s) { return s.price; }) / studs.length : 0, code),
           'за урок', 'chart', 'violet') +
       '</div>' +
@@ -1693,7 +1634,6 @@
     }).join('');
 
     return C.hero({
-      short: true,
       title: 'Моє',
       sub: 'математика, у якій розбираюся сам',
       actions: [{ label: 'Нова справа', icon: 'plus', act: 'desk-add', solid: true }]
@@ -1864,7 +1804,6 @@
           '<button class="btn btn--primary" data-act="mat-add">' + icon('plus', 16) + 'Додати матеріал</button>');
 
     return C.hero({
-      short: true,
       title: 'Матеріали',
       sub: U.pl(all.length, 'матеріал', 'матеріали', 'матеріалів') + ' у бібліотеці',
       /* «Завантажити довідник» звідси прибрано: довідником тепер є база
@@ -2709,7 +2648,6 @@
      обидва рази його не знаходили саме тоді, коли треба (09.12, 12.12). */
   function settingsPage(tab, body) {
     return C.hero({
-      short: true,
       title: 'Налаштування',
       // версію видно одразу — щоб без пошуків знати, чи цей пристрій уже на свіжому коді
       sub: 'версія ' + U.esc(window.APP_BUILD || '?')

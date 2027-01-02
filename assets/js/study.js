@@ -166,9 +166,9 @@
   }
   function listPage() {
     var list = T.materials();
-    return C.hero({ short: true, title: 'Розбір', actions: [{ act: 'sd-new', label: 'Розібрати матеріал', icon: 'plus', solid: true }] }) +
+    return C.hero({ title: 'Розбір', actions: [{ act: 'sd-new', label: 'Розібрати матеріал', icon: 'plus', solid: true }] }) +
       '<div class="page"><form class="sd-ask" data-sd-form><input class="input" data-sd-q aria-label="Поняття, яке пояснити" placeholder="Що пояснити? Наприклад: універсальна тригонометрична підстановка" autocomplete="off">' +
-        '<button class="btn btn--primary" type="submit">Пояснити</button></form>' +
+        '<button class="btn btn--soft" type="submit">Пояснити</button></form>' +
       jobs.map(jobHtml).join('') + list.map(cardHtml).join('') +
       (list.length || jobs.length ? '' : '<div class="card sd-first"><h2 class="card-title">Звідки береться теорія</h2><ol><li>Ролик YouTube або скріни — «Розібрати матеріал».</li><li>PDF, фото чи нотатка — «Матеріали», кнопка «Розібрати» на картці.</li>' +
         '<li>З усього, з чого на дошці роблять «Аркуш», теорія приходить сюди сама.</li></ol></div>') + '</div>';
@@ -199,7 +199,7 @@
   }
   function materialPage(m) {
     var list = T.concepts(m.id);
-    return C.hero({ short: true, title: m.t, sub: from(m), back: { act: 'nav', arg: '#/study', label: 'Розбір' } }) +
+    return C.hero({ title: m.t, sub: from(m), back: { act: 'nav', arg: '#/study', label: 'Розбір' } }) +
       '<div class="page sd"><nav class="sd-nav" aria-label="Поняття">' + list.map(function (c) {
         return '<button data-act="sd-to" data-arg="' + c.id + '"' + (c.ok ? ' class="sd-ok"' : '') + '>' + U.esc(c.t) + '</button>';
       }).join('') + '<button class="sd-del" data-act="sd-del" data-arg="' + m.id + '">' + icon('trash', 15) + 'Видалити розбір</button></nav><div>' + list.map(function (c) { return conceptHtml(m, c); }).join('') + '</div></div>';

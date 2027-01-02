@@ -323,7 +323,7 @@
 
     if (view === 'list') {
       // «новий урок» — кругла кнопка внизу, під великим пальцем
-      return C.hero({ short: true, tight: true, title: 'Розклад', sub: 'усі уроки підряд' }) +
+      return C.hero({ tight: true, title: 'Розклад', sub: 'усі уроки підряд' }) +
         '<div class="page page--tight">' +
           '<div class="row row--wrap mb-2" style="gap:10px">' + viewSwitch(view) + '</div>' +
           agendaHtml() +
@@ -458,7 +458,6 @@
       : U.DAYS_FULL[days[0].getDay()] + ', ' + U.fmtDateLong(days[0]);
 
     return C.hero({
-      short: true,
       tight: true,
       title: 'Розклад',
       sub: label,

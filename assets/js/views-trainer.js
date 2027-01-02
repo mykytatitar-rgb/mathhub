@@ -537,8 +537,8 @@
     if (lost('index')) return failed();
     var G = resume() || begin(), due = queue().length;
     return '<div class="tr-shelf__h"><h2 class="tr-shelf__t">Мерзляк, поглиблений рівень</h2><div class="tr-shelf__go">' +
-        '<a class="btn btn--primary tr-go" href="' + goTo(G) + '">' + (G.fresh ? 'Почати' : 'Продовжити') + ' <span>' + U.esc([bookName(G.W.b)].concat(goName(G) || []).join(' · ')) + '</span></a>' +
-        (due ? ' <a class="btn btn--soft" href="#/trainer/due">Повторити: ' + due + '</a>' : '') + '</div></div>' +
+        '<a class="btn btn--soft tr-go" href="' + goTo(G) + '">' + (G.fresh ? 'Почати' : 'Продовжити') + ' <span>' + U.esc([bookName(G.W.b)].concat(goName(G) || []).join(' · ')) + '</span></a>' +
+        (due ? ' <a class="btn btn--ghost" href="#/trainer/due">Повторити: ' + due + '</a>' : '') + '</div></div>' +
       '<div class="tr-books">' + books().map(function (b) {
         return '<a class="tr-book tr-book--' + b.s + '" href="#/trainer/' + b.id + '"><b>' + b.c + '</b> <span>' + U.esc(b.t) + '</span>' + bar(progress(b).share) + '</a>';
       }).join('') + '</div>';

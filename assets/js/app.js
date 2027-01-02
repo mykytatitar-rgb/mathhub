@@ -562,11 +562,7 @@
       return ' data-act="' + U.esc(el.getAttribute('data-act') || '') + '"' +
         (el.getAttribute('data-arg') ? ' data-arg="' + U.esc(el.getAttribute('data-arg')) + '"' : '');
     }
-    // смуга може показувати кнопку інакше, ніж банер (data-bar у C.hero)
-    function solidOf(b) {
-      var mode = b.getAttribute('data-bar');
-      return mode ? mode === 'solid' : b.classList.contains('hero-btn--solid');
-    }
+    function solidOf(b) { return b.classList.contains('hero-btn--solid'); }
     /* ← веде назад історією, а не додає новий запис «Учні» (див. App.back);
        куди йти, коли позаду нічого нашого, — з банера */
     var backAttrs = !back ? ''

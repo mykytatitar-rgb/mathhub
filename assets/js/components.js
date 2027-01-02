@@ -266,46 +266,12 @@
   };
 
   C.stat = function (label, value, note, iconName, tone) {
-    var bg = { green: 'var(--green-bg)', amber: 'var(--amber-bg)', red: 'var(--red-bg)', violet: 'var(--violet-bg)' }[tone] || 'var(--blue-50)';
     var fg = { green: 'var(--green)', amber: 'var(--amber)', red: 'var(--red)', violet: 'var(--violet)' }[tone] || 'var(--blue-600)';
     return '<div class="stat">' +
-      (iconName ? '<div class="stat__icon" style="background:' + bg + ';color:' + fg + '">' + icon(iconName, 20) + '</div>' : '') +
-      '<div class="stat__label">' + U.esc(label) + '</div>' +
+      '<div class="stat__label"><span class="stat__icon" style="color:' + fg + '">' + icon(iconName, 17) + '</span>' + U.esc(label) + '</div>' +
       '<div class="stat__value">' + value + '</div>' +
       (note ? '<div class="stat__note">' + note + '</div>' : '') +
       '</div>';
-  };
-
-  /* ============================================================
-     Математичний патерн на банері
-     ============================================================ */
-
-  var FORMULAS = [
-    ['a²+b²=c²', 10, 34, 27], ['sin²x+cos²x=1', 168, 62, 18],
-    ['∫f(x)dx', 44, 96, 24], ['π', 300, 40, 34],
-    ['D=b²−4ac', 200, 126, 20], ['√x+1', 22, 158, 22],
-    ['Σ', 138, 176, 30], ['e', 268, 152, 26],
-    ['x₁+x₂=−p', 40, 216, 17], ['log₂8=3', 244, 206, 19],
-    ['f′(x)', 118, 30, 21], ['lim', 336, 106, 22],
-    ['y=kx+b', 158, 232, 18], ['∞', 96, 128, 26],
-    ['α β γ', 292, 244, 20], ['n!', 6, 122, 22],
-    ['V=πr²h', 236, 84, 17], ['C(n,k)', 320, 178, 18],
-    ['tg x', 88, 196, 20], ['≠ ≤ ≥', 176, 100, 19],
-    ['Δ', 8, 250, 26], ['S=ab·sinγ', 108, 262, 17]
-  ];
-
-  var patId = 0;
-
-  C.mathPattern = function () {
-    var id = 'mp' + (++patId);
-    var txt = FORMULAS.map(function (f) {
-      return '<text x="' + f[1] + '" y="' + f[2] + '" font-size="' + f[3] + '">' + f[0] + '</text>';
-    }).join('');
-    return '<svg class="hero__pattern" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-      '<defs><pattern id="' + id + '" width="380" height="290" patternUnits="userSpaceOnUse">' +
-      '<g fill="#ffffff" fill-opacity="0.085" font-family="Georgia, \'Times New Roman\', serif" font-style="italic">' +
-      txt + '</g></pattern></defs>' +
-      '<rect width="100%" height="100%" fill="url(#' + id + ')"/></svg>';
   };
 
   /* ============================================================
@@ -313,29 +279,22 @@
      ============================================================ */
 
   /**
-   * opts: { back, title, sub, avatar, actions:[{label,icon,act,solid}], short }
+   * opts: { back, title, sub, avatar, actions:[{label,icon,act,solid}], tight }
    */
   C.hero = function (opts) {
     /* Телефон бачить ті самі кнопки трохи інакше, а компʼютер — як було:
-       bar — якою кнопка стане у верхній смузі ('solid' — з підписом,
-       'plain' — значком); m — порядок і вигляд у рядку банера на телефоні
+       m — порядок і вигляд у рядку банера на телефоні
        ({ order, solid, only }: only — лише на телефоні). */
     var a = (opts.actions || []).map(function (b) {
       var m = b.m || {};
-      var cls = (b.solid ? ' hero-btn--solid' : '') +
-        (m.solid === true ? ' hero-btn--msolid' : m.solid === false ? ' hero-btn--mplain' : '') +
-        (m.only ? ' hero-btn--monly' : '');
+      var cls = (b.solid ? ' hero-btn--solid' : '') + (m.only ? ' hero-btn--monly' : '');
       return '<button class="hero-btn' + cls + '" data-act="' + b.act + '"' +
         (b.arg ? ' data-arg="' + U.esc(b.arg) + '"' : '') +
-        (b.bar ? ' data-bar="' + U.esc(b.bar) + '"' : '') +
         (m.order != null ? ' style="--mo:' + Number(m.order) + '"' : '') + '>' +
         (b.icon ? icon(b.icon, 17) : '') + U.esc(b.label) + '</button>';
     }).join('');
 
-    return '<div class="hero' + (opts.short ? ' hero--short' : '') +
-      (opts.tight ? ' hero--tight' : '') + '">' +
-      C.mathPattern() +
-      '<div class="hero__inner">' +
+    return '<div class="hero' + (opts.tight ? ' hero--tight' : '') + '">' +
       // back.phone — «назад» лише для стрілки у верхній смузі телефона; на компʼютері його не видно
       (opts.back ? '<button class="hero__back' + (opts.back.phone ? ' hero__back--m' : '') +
         '" data-act="' + opts.back.act + '"' +
@@ -346,7 +305,7 @@
       '<div><h1 class="hero__title">' + U.esc(opts.title) + '</h1>' +
       (opts.sub ? '<div class="hero__sub">' + U.esc(opts.sub) + '</div>' : '') + '</div>' +
       (a ? '<div class="hero__actions">' + a + '</div>' : '') +
-      '</div></div></div>';
+      '</div></div>';
   };
 
   /* ============================================================

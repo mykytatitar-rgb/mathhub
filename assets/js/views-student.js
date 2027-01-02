@@ -102,20 +102,19 @@
       // архівного учня видно одразу, інакше незрозуміло, чому його немає в розкладі
       sub: [st.grade, st.goal, (S.channel(st.channel).id === 'none' ? '' : S.channel(st.channel).label + preplyShort(st)), (st.archived ? 'в архіві' : '')]
         .filter(Boolean).join(' · '),
-      /* На телефоні рядок кнопок гортається, і видно лише перші дві-три.
-         Тож там першими — щоденні: записати урок і оплату (без неї оплату
-         учня доводилось шукати у вкладках); «Редагувати» — останнім і не
-         виділеним. На компʼютері все як було (див. m у C.hero). */
+      /* Головна — «Записати урок»: це щодня, а правлять картку учня зрідка.
+         На телефоні рядок кнопок гортається, і видно лише перші дві-три, тож
+         там першими — урок і оплата (див. m у C.hero). */
       actions: [
         { label: 'Контакти', icon: 'phone', act: 'contacts', arg: id, m: { order: 3 } },
         { label: 'Портал учня', icon: 'share', act: 'student-portal', arg: id, m: { order: 4 } },
-        { label: 'Записати урок', icon: 'plus', act: 'lesson-add-for', arg: id, m: { order: 1, solid: true } },
         { label: 'Оплата', icon: 'wallet', act: 'pay-add', arg: id, m: { order: 2, only: true } },
-        { label: 'Редагувати', icon: 'edit', act: 'student-edit', arg: id, solid: true, m: { order: 5, solid: false } }
+        { label: 'Редагувати', icon: 'edit', act: 'student-edit', arg: id, m: { order: 5 } },
+        { label: 'Записати урок', icon: 'plus', act: 'lesson-add-for', arg: id, solid: true, m: { order: 1 } }
       ]
     }) +
 
-    '<div class="page page--overlap">' +
+    '<div class="page">' +
       '<div class="quick-row mb-3">' +
         // найчастіше сюди заходять по дошку, тож вона перша й кольорова, а не одна з кнопок шапки
         (canBoard ? '<button class="quick quick--board" data-act="student-board" data-arg="' + id + '">' +
@@ -171,7 +170,7 @@
   function lossStat(id) {
     var x = S.lossReport(U.addDays(U.today(), -90), U.today()).students.filter(function (s) { return s.id === id; })[0];
     return x ? C.stat('Скасовано', x.n, Math.round(x.n / x.of * 100) + '% уроків · ' + U.money(Math.round(x.uah), 'UAH') + ' за 3 місяці', 'alert', 'red')
-      : C.stat('Скасовано', 0, 'жодного за 3 місяці', 'alert', 'green');
+      : C.stat('Скасовано', 0, 'жодного за 3 місяці', 'check', 'green');
   }
 
   function overview(st, stat) {
@@ -414,6 +413,18 @@
      Оплати
      ============================================================ */
 
+  /** Баланс учня: скільки винен або на скільки вистачить сплаченого. */
+  function balanceStat(stat, left, cur) {
+    if (stat.balance < 0) {
+      return C.stat('Заборгованість', U.money(-stat.balance, cur), 'Проведено уроків на більшу суму, ніж сплачено', 'alert', 'red');
+    }
+    return C.stat('Баланс', U.money(stat.balance, cur),
+      left >= 1 ? 'Вистачить ще на ' + U.pl(left, 'урок', 'уроки', 'уроків')
+        : stat.unmarked ? U.pl(stat.unmarked, 'урок уже відбувся, але не відмічений',
+            'уроки вже відбулися, але не відмічені', 'уроків уже відбулися, але не відмічені')
+        : 'Наступний урок потребує оплати', 'wallet', 'green');
+  }
+
   function payments(st, stat) {
     var cur = S.curOf(st.id);
     var list = S.paymentsOf(st.id);
@@ -440,7 +451,7 @@
       '<div class="card card--pad0">' +
         '<div class="card-head" style="padding:22px 24px 8px;margin:0">' +
           '<div><h2 class="card-title">Історія оплат</h2></div>' +
-          '<button class="btn btn--primary btn--sm spacer" data-act="pay-add" data-arg="' + st.id + '">' +
+          '<button class="btn btn--soft btn--sm spacer" data-act="pay-add" data-arg="' + st.id + '">' +
           icon('plus', 15) + 'Записати</button>' +
         '</div>' +
         '<div style="overflow-x:auto" tabindex="0"><table class="tbl tbl--pays">' +
@@ -449,32 +460,17 @@
       '</div>' +
 
       '<div class="stack">' +
-        '<div class="card" style="background:' +
-          (stat.balance < 0 ? 'linear-gradient(135deg,#F3676B,#E5484D)' : 'linear-gradient(135deg,#22C97D,#0E9F5B)') +
-          ';color:#fff">' +
-          '<div class="small" style="opacity:.85;font-weight:650;text-transform:uppercase;letter-spacing:.6px">' +
-          (stat.balance < 0 ? 'Заборгованість' : 'Баланс') + '</div>' +
-          '<div style="font-size:34px;font-weight:800;letter-spacing:-1.5px;margin-top:8px">' +
-          U.money(Math.abs(stat.balance), cur) + '</div>' +
-          '<div class="small" style="opacity:.9;margin-top:8px">' +
-          (stat.balance < 0
-            ? 'Проведено уроків на більшу суму, ніж сплачено'
-            : left >= 1 ? 'Вистачить ще на ' + U.pl(left, 'урок', 'уроки', 'уроків')
-            : stat.unmarked ? U.pl(stat.unmarked, 'урок уже відбувся, але не відмічений',
-                'уроки вже відбулися, але не відмічені', 'уроків уже відбулися, але не відмічені')
-            : 'Наступний урок потребує оплати') +
-          '</div>' +
-        '</div>' +
+        balanceStat(stat, left, cur) +
 
         '<div class="card">' +
           '<div class="row" style="justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)">' +
-            '<span class="small muted">Усього сплачено</span><span class="bold">' + U.money(paid, cur) + '</span></div>' +
+            '<span class="card-sub">Усього сплачено</span><span class="bold">' + U.money(paid, cur) + '</span></div>' +
           '<div class="row" style="justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)">' +
-            '<span class="small muted">Проведено уроків</span><span class="bold">' + doneLessons.length + '</span></div>' +
+            '<span class="card-sub">Проведено уроків</span><span class="bold">' + doneLessons.length + '</span></div>' +
           '<div class="row" style="justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)">' +
-            '<span class="small muted">Нараховано за уроки</span><span class="bold">' + U.money(used, cur) + '</span></div>' +
+            '<span class="card-sub">Нараховано за уроки</span><span class="bold">' + U.money(used, cur) + '</span></div>' +
           '<div class="row" style="justify-content:space-between;padding:9px 0">' +
-            '<span class="small muted">Ціна за урок</span><span class="bold">' + U.money(st.price, cur) + '</span></div>' +
+            '<span class="card-sub">Ціна за урок</span><span class="bold">' + U.money(st.price, cur) + '</span></div>' +
         '</div>' +
       '</div>' +
     '</div>';

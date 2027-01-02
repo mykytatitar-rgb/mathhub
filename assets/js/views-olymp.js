@@ -55,7 +55,6 @@
     shown = PAGE;
 
     return C.hero({
-      short: true,
       title: 'Олімпіади',
       sub: 'підготовка до змагань: задачі олімпіад за темами карти й етапами — від шкільного до міжнародного'
     }) + '<div class="page"><div class="ol" data-ol>' + loading() + '</div></div>';

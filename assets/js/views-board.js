@@ -8348,7 +8348,7 @@
     var url = (canLink && share && share.v) ? Cloud.shareUrl(share.token) : '';
 
     var facts =
-      '<div class="card card--flat" style="padding:14px 16px">' +
+      '<div class="card" style="padding:14px 16px">' +
         '<div class="row small" style="padding:5px 0"><span class="muted">Урок</span>' +
         '<span class="spacer bold right">' + Frac.html(l ? (l.topic || 'без теми') : '—') + '</span></div>' +
         '<div class="row small" style="padding:5px 0"><span class="muted">Слайдів із записами</span>' +

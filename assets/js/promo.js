@@ -156,7 +156,7 @@
   }
 
   function listPage() {
-    return C.hero({ short: true, title: 'Просування', actions: [{ act: 'pv-new', label: 'Своя ідея', icon: 'plus', bar: 'solid' }] }) +
+    return C.hero({ title: 'Просування', actions: [{ act: 'pv-new', label: 'Своя ідея', icon: 'plus', bar: 'solid' }] }) +
       '<div class="page">' + rhythmHtml() + (P.videos().length ? '<div class="pv-cols">' + STAGES.map(colHtml).join('') + '</div>' : '') + ideasHtml() + '</div>';
   }
 
@@ -198,7 +198,7 @@
     'Перша спроба — без зупинок, навіть із помилками. Друга вже краща.', 'YouTube → «Створити» → «Завантажити відео»: назву й опис скопіюйте звідси.'];
 
   function videoPage(v) {
-    return C.hero({ short: true, title: 'Відео', back: { act: 'nav', arg: '#/promo', label: 'Просування' } }) +
+    return C.hero({ title: 'Відео', back: { act: 'nav', arg: '#/promo', label: 'Просування' } }) +
       '<div class="page pv-one"><div class="card">' + field(v, 't', 'Назва') + titlesHtml(v) + writeHtml(v) + scriptHtml(v) + '</div>' +
       '<div class="pv-side"><div class="card"><h2 class="card-title">Де воно зараз</h2>' + chips(STAGES.map(function (s) { return s[0] === 'idea' ? ['idea', 'Ідея'] : s; }), v.st, 'pv-st') +
           (v.st === 'out' ? field(v, 'url', 'Посилання', 0, 'https://youtu.be/…') : '') + '</div>' +

@@ -57,7 +57,6 @@
     PAGE = window.innerWidth <= 640 ? 12 : 30;
     shown = PAGE;
     return C.hero({
-      short: true,
       title: 'Банк задач',
       sub: 'задачі з підручників, збірників і олімпіад — з фільтрами за темою, класом і складністю'
     }) + '<div class="page"><div class="bk" data-bk>' +

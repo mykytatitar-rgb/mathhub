@@ -191,7 +191,7 @@
   function sideHtml() { return stepsHtml() + portraitHtml() + mannerHtml() + factsHtml(); }
 
   V.mentor = function () {
-    return C.hero({ short: true, title: 'Наставник' }) +
+    return C.hero({ title: 'Наставник' }) +
       '<div class="page me"><div class="card me-talk"><div class="me-log" data-me-log>' + (M.log().length ? logHtml() : firstHtml()) + '</div>' +
         '<div class="me-write"><textarea class="textarea" data-me-in rows="1" aria-label="Написати наставнику" placeholder="Написати…"></textarea>' +
         '<button class="btn btn--primary" data-act="me-send" aria-label="Надіслати" title="Надіслати (Enter)">' + icon('send', 18) + '</button></div></div>' +

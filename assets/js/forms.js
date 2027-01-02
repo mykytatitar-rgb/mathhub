@@ -571,7 +571,7 @@
       '<div class="spacer row" style="gap:6px">' + C.lessonBadge(ls.status) +
       (ls.paid ? C.badge('Оплачено', 'badge--green', 'wallet') : '') + '</div></div>' +
 
-      '<div class="card card--flat mb-2" style="padding:16px 18px">' +
+      '<div class="card mb-2" style="padding:16px 18px">' +
       '<div class="row row--wrap" style="gap:6px 10px;color:var(--muted);font-size:13px;font-weight:600">' +
       icon('clock', 15) + U.fmtDateTime(ls.date) + ' · ' + U.fmtRelative(ls.date) +
       '<span class="spacer">' + U.money(ls.price || 0, S.lessonCur(ls)) + '</span></div>' +
@@ -1051,7 +1051,7 @@
         C.field('Спосіб', C.select('method', data.method, ['Картка', 'Готівка', 'Переказ', 'Інше'])) +
         C.field('Коментар', C.input('note', data.note, 'placeholder="Напр. пакет 4 уроки"')) +
       '</div>' +
-      (st ? '<div class="card card--flat" style="padding:14px 16px">' +
+      (st ? '<div class="card" style="padding:14px 16px">' +
         '<div class="row small"><span class="muted">Баланс зараз</span>' +
         '<span class="spacer bold" data-balance style="color:' + (S.balance(sid) < 0 ? 'var(--red)' : 'var(--green)') + '">' +
         U.money(S.balance(sid), S.curOf(sid)) + '</span></div></div>' : '');

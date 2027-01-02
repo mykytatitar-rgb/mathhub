@@ -113,6 +113,15 @@ scenario('«Звідки учні» — за той самий місяць, щ�
   ok(card.indexOf('preply-lost') < 0, 'комісія за грудневий урок у листопадову картку не потрапляє');
 });
 
+scenario('Фінанси: таблиці балансів немає, а записати оплату й далі можна', function () {
+  var w = cabinet(), a = w.student('Марія'), html;
+  w.lesson(a, '2026-12-10T10:00:00');
+  html = w.V.finance({});
+  ok(!/Баланси учнів/.test(html), 'розділу немає');
+  ok(/hero-btn--solid[^"]*" data-act="pay-add"/.test(html) && /Останні оплати/.test(html), 'оплату записують кнопкою вгорі, список оплат лишився');
+  ok(/¦Заборгованість¦500 ₴¦1 учень¦/.test(words(html)), 'борг видно плиткою');
+});
+
 scenario('Скільки учнів в архіві — на сторінці «Учні»', function () {
   var w = cabinet();
   ['А', 'Б', 'В'].forEach(function (n, i) { var id = w.student(n); if (i) w.S.update('students', id, { archived: true }); });

@@ -1091,7 +1091,7 @@
           return '<button class="chip' + (c === code ? ' is-active' : '') + '" data-act="filter-cur" data-arg="' + c + '">' +
             U.symbol(c) + ' ' + c + ' <span style="opacity:.6">' + n + '</span></button>';
         }).join('') +
-        '<span class="small muted cur-hint" style="margin-left:6px">картки й учні нижче — у цій валюті; ' +
+        '<span class="small muted cur-hint" style="margin-left:6px">картки нижче — у цій валюті; ' +
         'дохід угорі й список оплат — усі валюти</span></div>'
       : '';
 
@@ -1155,24 +1155,6 @@
     var recent = U.sortBy(S.db().payments.slice(),
       function (p) { return p.date; }, true).slice(0, 12);
 
-    var rows = studs.map(function (s) {
-      var bal = S.balance(s.id);
-      var paid = S.paidOf(s.id);
-      var done = S.lessonsOf(s.id).filter(function (l) { return l.status === 'done'; }).length;
-      return '<tr>' +
-        '<td><button class="row" data-act="student-open" data-arg="' + s.id + '" ' +
-        'style="border:0;background:none;cursor:pointer;padding:0;gap:10px">' + C.avatar(s, 32) +
-        '<span style="font-weight:650">' + U.esc(s.name) + '</span></button></td>' +
-        '<td class="num">' + U.money(s.price, code) + '</td>' +
-        '<td class="num">' + done + '</td>' +
-        '<td class="num">' + U.money(paid, code) + '</td>' +
-        '<td class="num" style="color:' + (bal < 0 ? 'var(--red-ink)' : bal > 0 ? 'var(--green-ink)' : 'var(--ink-2)') + '">' +
-        U.money(bal, code) + '</td>' +
-        '<td class="right"><button class="btn btn--soft btn--sm" data-act="pay-add" data-arg="' + s.id + '">' +
-        icon('plus', 14) + 'Оплата</button></td>' +
-        '</tr>';
-    }).join('');
-
     return C.hero({
       title: 'Фінанси',
       sub: U.MONTHS_NOM[today.getMonth()] + ' ' + today.getFullYear() +
@@ -1222,14 +1204,6 @@
             : '') +
         '</div>' +
       '</div>' +
-
-      foldHead('balances', true, 'mb-3', 'Баланси учнів', 'оплачено мінус вартість проведених уроків') +
-        '<div style="overflow-x:auto" tabindex="0"><table class="tbl tbl--bal">' +
-          '<thead><tr><th>Учень</th><th class="num">Ціна</th><th class="num">Уроків</th>' +
-          '<th class="num">Сплачено</th><th class="num">Баланс</th><th><span class="sr-only">Дії</span></th></tr></thead>' +
-          '<tbody>' + (rows || '<tr><td colspan="6" class="center muted" style="padding:30px">Немає учнів</td></tr>') + '</tbody>' +
-        '</table></div>' +
-      '</details>' +
 
       /* Згорнуто: майже всі рядки кабінет пише сам («Оплата за урок …»),
          а підсумки вже вище. Лишилось для перевірки й правки окремої

@@ -40,6 +40,7 @@
   --surface:  #FFFFFF;   /* сторінка й картки: межу тримає --line, а не тінь */
   --line:     #E4E2EE;
   --active:   #ECEAF4;   /* вибраний розділ, вкладка */
+  --signal:   #F7EE00;   /* жовтий маркер «зараз» у діаграмах, як на Brave1 Market; на білому — лише з чорною лінією чи текстом */
 
   --green:    #12A268;
   --green-bg: #E4F6EE;
@@ -638,18 +639,18 @@ a { color: inherit; text-decoration: none; }
 .chart { justify-content: center; }
 .chart__col { flex: 1; max-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 8px; height: 100%; justify-content: flex-end; min-width: 0; }
 .chart__bar {
-  display: block; width: 100%; max-width: 42px; border-radius: 6px 6px 2px 2px;
-  background: var(--rest, #D6D3E8);
+  display: block; width: 100%; max-width: 48px;
+  background: var(--rest, var(--ink));
   transition: background .14s;
   flex-shrink: 0;                    /* висота — точна частка (barH у views-main.js), не стискати */
 }
-/* Колір — лише в того, що зараз; риска — нічого не було */
-.chart__bar--on { background: var(--now, var(--brand-600)); }
-.chart__bar--none { background: var(--line); border-radius: 2px; }
-.chart--loss { --now: var(--red); --rest: #F2C6C9; }
-.chart__cap { font-size: 13px; color: var(--ink-2); font-weight: 550; white-space: nowrap; }
+/* Чорне — що було, жовте з чорною лінією — зараз, риска — нічого не було */
+.chart__bar--on { background: var(--signal); box-shadow: inset 0 0 0 2px var(--rest, var(--ink)); }
+.chart__bar--none { max-height: 3px; }
+.chart--loss { --rest: var(--red); }
+.chart__cap { font-size: 14px; color: var(--ink); font-weight: 550; white-space: nowrap; padding: 2px 7px; }
 .chart__top { font-size: 13px; font-weight: 650; color: var(--ink); white-space: nowrap; }
-.chart__col.is-on .chart__cap { color: var(--now, var(--brand-600)); font-weight: 750; }
+.chart__col.is-on .chart__cap { background: var(--signal); font-weight: 750; }
 /* Стовпчик, що натискається: деталі місяця (V.finMonth) */
 .chart__col--btn {
   border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit;
@@ -657,7 +658,7 @@ a { color: inherit; text-decoration: none; }
 }
 .chart__col--btn > span { display: block; }
 .chart__col--btn:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 3px; }
-@media (hover: hover) { .chart__col--btn:hover .chart__bar:not(.chart__bar--on) { background: var(--brand-300); } }
+@media (hover: hover) { .chart__col--btn:hover .chart__bar:not(.chart__bar--on) { opacity: .8; } }
 .chart--mini { height: 112px; }
 
 /* Спарклайн оцінок */
@@ -1744,16 +1745,16 @@ a { color: inherit; text-decoration: none; }
    доводиться шукати за краєм екрана. Тут кожен рядок таблиці стає
    рядком списку: зверху хто й скільки, під ним дрібно — решта. */
 @media (max-width: 640px) {
-  .tbl--pays thead, .tbl--pays6 thead, .tbl--bal thead { display: none; }
-  .tbl--pays, .tbl--pays6, .tbl--bal,
-  .tbl--pays tbody, .tbl--pays6 tbody, .tbl--bal tbody { display: block; width: 100%; }
-  .tbl--pays tr, .tbl--pays6 tr, .tbl--bal tr {
+  .tbl--pays thead, .tbl--pays6 thead { display: none; }
+  .tbl--pays, .tbl--pays6,
+  .tbl--pays tbody, .tbl--pays6 tbody { display: block; width: 100%; }
+  .tbl--pays tr, .tbl--pays6 tr {
     display: grid; align-items: center; gap: 3px 10px;
     padding: 11px 16px; border-bottom: 1px solid var(--line);
   }
-  .tbl--pays tbody tr:last-child, .tbl--pays6 tbody tr:last-child, .tbl--bal tbody tr:last-child { border-bottom: 0; }
-  .tbl--pays td, .tbl--pays6 td, .tbl--bal td { display: block; padding: 0; border: 0; min-width: 0; font-size: 14px; }
-  .tbl--pays td[colspan], .tbl--pays6 td[colspan], .tbl--bal td[colspan] { grid-column: 1 / -1; grid-row: 1; padding: 18px 0; }
+  .tbl--pays tbody tr:last-child, .tbl--pays6 tbody tr:last-child { border-bottom: 0; }
+  .tbl--pays td, .tbl--pays6 td { display: block; padding: 0; border: 0; min-width: 0; font-size: 14px; }
+  .tbl--pays td[colspan], .tbl--pays6 td[colspan] { grid-column: 1 / -1; grid-row: 1; padding: 18px 0; }
 
   /* дата · учень/спосіб · коментар · сума · дія */
   .tbl--pays tr { grid-template-columns: auto minmax(0, 1fr) auto auto; }
@@ -1773,23 +1774,6 @@ a { color: inherit; text-decoration: none; }
   .tbl--pays6 td:nth-child(3) { grid-column: 2; grid-row: 2; }
   .tbl--pays6 td:nth-child(4) { grid-column: 3 / 5; grid-row: 2; font-size: 12.5px;
                                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  /* учень · ціна · уроків · сплачено · баланс · «Оплата» */
-  .tbl--bal tr { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .tbl--bal td:nth-child(1) { grid-column: 1 / 4; grid-row: 1; }
-  .tbl--bal td:nth-child(5) { grid-column: 4; grid-row: 1; font-size: 15px; font-weight: 750; }
-  .tbl--bal td:nth-child(2), .tbl--bal td:nth-child(3), .tbl--bal td:nth-child(4) {
-    grid-row: 2; font-size: 12.5px; font-weight: 600; color: var(--muted); text-align: left; white-space: nowrap;
-  }
-  .tbl--bal td:nth-child(2) { grid-column: 1; }
-  .tbl--bal td:nth-child(3) { grid-column: 2; }
-  .tbl--bal td:nth-child(4) { grid-column: 3; overflow: hidden; text-overflow: ellipsis; }
-  .tbl--bal td:nth-child(6) { grid-column: 4; grid-row: 2; justify-self: end; }
-  .tbl--bal td:nth-child(2)::before { content: 'ціна '; font-weight: 500; }
-  .tbl--bal td:nth-child(3)::before { content: 'уроків '; font-weight: 500; }
-  .tbl--bal td:nth-child(4)::before { content: 'сплачено '; font-weight: 500; }
-  /* «+ Оплата» — лише плюсом: підпис налазив на «сплачено» */
-  .tbl--bal td:nth-child(6) .btn { font-size: 0; gap: 0; width: 34px; height: 34px; padding: 0; justify-content: center; }
 }
 
 /* Що проходили: теми уроку — по дотику на кожну */
@@ -3617,13 +3601,16 @@ body:has(.ag-fab) .toast-root { bottom: calc(84px + env(safe-area-inset-bottom))
 .fin-pie { margin: 4px 0 14px; }
 .fin-row > .avatar { flex: 0 0 auto; }
 
-/* «Дохід за півроку» у фінансах — на всю ширину сторінки: вищий графік,
-   стовпчики розставлені ширше (ширина самих стовпчиків та сама) */
-.chart--wide { height: 260px; gap: 16px; }
-.chart--wide .chart__col { max-width: 96px; }
-.chart--wide .chart__top { font-size: 13px; }
-.chart--wide .chart__cap { font-size: 12px; }
-@media (max-width: 640px) { .chart--wide { height: 190px; gap: 8px; } }
+/* «Дохід за півроку» у фінансах — на всю ширину картки: широкі стовпчики впритул, суми великі */
+.chart--wide { height: 300px; gap: 12px; --chart-labels: 58px; }
+.chart--wide .chart__col, .chart--wide .chart__bar { max-width: none; }
+.chart--wide .chart__top { font-size: 18px; font-weight: 750; letter-spacing: -.02em; }
+.chart--wide .chart__cap { font-size: 15px; }
+@media (max-width: 640px) {
+  .chart--wide { height: 200px; gap: 6px; --chart-labels: 46px; }
+  .chart--wide .chart__top { font-size: 13px; }
+  .chart--wide .chart__cap { font-size: 14px; }
+}
 
 /* «Тека на компʼютері» біля додавання файлів (forms.js F.fillFolderNotes) */
 .mat-folder { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;

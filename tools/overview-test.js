@@ -54,6 +54,17 @@ scenario('Спершу сьогоднішні уроки, далі числа', 
   same([times(html, 'Уроків цього тижня'), times(html, 'Активних')], [0, 0], 'а другої картки з тими самими числами немає');
 });
 
+scenario('Урок, якого не буде, «Огляд» не показує', function () {
+  var w = cabinet(), a = w.student('Марія'), b = w.student('Вікрам'), html;
+  plan(w, b, '2026-12-13T20:00:00', { status: 'cancelled' }); plan(w, b, '2026-12-13T19:00:00', { status: 'moved' });
+  html = words(w.V.dashboard());
+  ok(/¦Сьогодні¦Розклад¦Сьогодні уроків немає¦/.test(html) && html.indexOf('Вікрам') < 0, 'лише скасований і перенесений — уроків немає: ' + html.slice(html.indexOf('¦Сьогодні¦'), html.indexOf('¦Сьогодні¦') + 80));
+  ok(/¦Навантаження на тиждень¦0 уроків¦/.test(html), 'і в графіку тижня їх немає');
+  plan(w, a, '2026-12-13T18:00:00'); w.lesson(a, '2026-12-13T10:00:00');
+  html = words(w.V.dashboard());
+  ok(/¦Сьогодні¦2¦/.test(html) && /¦10:00¦/.test(html) && /¦18:00¦/.test(html), 'заплановане й проведене — на місці, лічаться лише вони');
+});
+
 scenario('Заголовок — день, а не привітання', function () {
   var html = words(cabinet().V.dashboard());
   ok(/^¦Неділя, 13 грудня¦Новий учень¦Записати урок¦/.test(html), 'перше на сторінці: ' + html.slice(0, 90));
@@ -69,6 +80,37 @@ scenario('Графіки: колір лише там, де зараз', function
   same(times(html, 'chart__bar--on'), 2, 'грудень і неділя');
   same(times(html, 'chart__bar--none'), 4 + 5, 'чотири місяці без грошей і пʼять днів без уроків — риски, а не стовпчики');
   ok(html.indexOf('gradient') < 0, 'без переливів');
+});
+
+scenario('Кільце «Хто приносить дохід» не зникає на початку місяця', function () {
+  var w = cabinet(), a = w.student('Марія'), pages = ['dashboard', 'finance'];
+  function pay(date) { w.S.add('payments', { studentId: a, date: date, amount: 700, currency: 'UAH' }); }
+  function each(fn) { pages.forEach(function (p) { fn(w.V[p]({}), p); }); }
+  function ring(html) { var at = html.indexOf('Хто приносить дохід'); return at < 0 ? '' : html.slice(at, at + 4000); }
+  pay('2026-10-20');
+  each(function (html, p) { same(ring(html), '', p + ': позаминулий місяць — уже не відповідь'); });
+  pay('2026-11-20');
+  each(function (html, p) {
+    ok(/¦оплати за листопад, у гривнях за курсом · цього місяця ще не було¦/.test(words(ring(html))), p + ': у грудні ще не платили — листопад, і це сказано: ' + words(ring(html)).slice(0, 120));
+    ok(/¦700 ₴¦за листопад¦/.test(words(ring(html))), p + ': і посередині кільця');
+    ok(ring(html).indexOf('data-arg="' + a + '|2026-11"') > 0, p + ': сектор відкриває листопад');
+  });
+  pay('2026-12-02');
+  each(function (html, p) {
+    ok(/¦оплати цього місяця, у гривнях за курсом¦/.test(words(ring(html))) && /¦700 ₴¦за місяць¦/.test(words(ring(html))), p + ': перша оплата грудня — знову цей місяць');
+    ok(ring(html).indexOf('data-arg="' + a + '|2026-12"') > 0, p + ': сектор відкриває грудень');
+  });
+});
+
+scenario('«Звідки учні» — за той самий місяць, що й кільце поруч', function () {
+  var w = cabinet(), a = w.student('Марія');
+  w.S.update('students', a, { channel: 'preply' });
+  w.S.add('payments', { studentId: a, date: '2026-11-20', amount: 700, currency: 'UAH' });
+  w.lesson(a, '2026-12-10T10:00:00');
+  var html = w.V.finance({}), card = html.slice(html.indexOf('Звідки учні'));
+  ok(/^Звідки учні¦дохід за каналами · листопад¦/.test(words(card)), 'підпис: ' + words(card).slice(0, 90));
+  ok(/¦700 ₴¦за листопад¦/.test(words(card)) && card.indexOf('data-act="fin-channels" data-arg="2026-11"') > 0, 'кільце й «Розбір» — листопад');
+  ok(card.indexOf('preply-lost') < 0, 'комісія за грудневий урок у листопадову картку не потрапляє');
 });
 
 scenario('Скільки учнів в архіві — на сторінці «Учні»', function () {

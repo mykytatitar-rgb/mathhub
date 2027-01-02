@@ -70,30 +70,40 @@
     }).join('');
   }
 
-  /** Хто приносить дохід цього місяця — кільце й імена. */
-  function whoPaysCard(mStart, mEnd) {
+  /** Місяць для кілець «хто» і «звідки»: цей, а поки в ньому ніхто не платив — попередній.
+      Інакше першого числа обидва кільця зникали б аж до першої оплати. */
+  function pieMonth(today) {
+    function month(back) {
+      var from = new Date(today.getFullYear(), today.getMonth() - back, 1);
+      var name = U.MONTHS_NOM[from.getMonth()].toLowerCase();
+      return { from: from, to: new Date(today.getFullYear(), today.getMonth() - back + 1, 0), key: monthKey(from),
+        past: back ? name : '', center: back ? 'за ' + name : 'за місяць' };
+    }
+    var now = month(0);
+    return S.paymentsBetween(now.from, now.to).length ? now : month(1);
+  }
+
+  /** Хто приносить дохід — кільце й імена. cur — валюта підписів, fmt — гривні її знаком. */
+  function whoPaysCard(m, cur, fmt) {
     var by = {};
-    S.paymentsBetween(mStart, mEnd).forEach(function (p) {
-      var v = S.uahOf(p, p.amount, S.paymentCur(p));
+    S.paymentsBetween(m.from, m.to).forEach(function (p) {
+      var v = S.uahOf(p, p.amount, S.paymentCur(p));   // за курсом дня оплати, а не сьогоднішнім
       if (v == null) return;
       by[p.studentId] = (by[p.studentId] || 0) + v;
     });
     // сектори натискаються: учень → його місяць, «Інші» → увесь місяць по учнях
-    var key = monthKey(mStart);
     var slices = Object.keys(by).map(function (id) {
       var st = S.get('students', id);
-      return { label: st ? st.name : 'Видалений учень', value: by[id], act: 'fin-student', arg: id + '|' + key };
+      return { label: st ? st.name : 'Видалений учень', value: by[id], act: 'fin-student', arg: id + '|' + m.key };
     });
-    var total = slices.reduce(function (a, x) { return a + x.value; }, 0);
-    var pie = C.donut(slices, { size: 168, fmt: function (v) { return U.money(Math.round(v), 'UAH'); },
-      centerTop: U.money(Math.round(total), 'UAH'), center: 'за місяць',
-      othersAct: 'fin-month', othersArg: key });
+    var pie = C.donut(slices, { size: 168, fmt: fmt, center: m.center,
+      centerTop: fmt(U.sum(slices, function (x) { return x.value; })), othersAct: 'fin-month', othersArg: m.key });
     if (!pie) return '';
     return '<div class="card">' +
       '<div class="card-head"><div><h2 class="card-title">Хто приносить дохід</h2>' +
-      '<div class="card-sub">оплати цього місяця, у гривнях за курсом</div></div></div>' + pie + '</div>';
+      '<div class="card-sub">оплати ' + (m.past ? 'за ' + m.past : 'цього місяця') + ', ' + U.esc(inWords(cur).toLowerCase()) + ' за курсом' +
+      (m.past ? ' · цього місяця ще не було' : '') + '</div></div></div>' + pie + '</div>';
   }
-
 
 
   /* Телефон: найближчий урок першим на Огляді — хто, о котрій, за скільки,
@@ -130,10 +140,15 @@
     '</div>';
   }
 
+  /** Уроки дня, які справді є: скасований і перенесений лишаються на сторінці учня. */
+  function lessonsOf(day) {
+    return S.lessonsOnDay(day).filter(function (l) { return S.INACTIVE_STATUS.indexOf(l.status) < 0; });
+  }
+
   V.dashboard = function () {
     var today = U.today();
 
-    var todayLessons = S.lessonsOnDay(today);
+    var todayLessons = lessonsOf(today);
     var monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     var monthEnd = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     var debtMap = S.debtMap();
@@ -160,8 +175,7 @@
     var days = [];
     for (var i = 0; i < 7; i++) {
       var d = U.addDays(weekStart, i);
-      var ls = S.lessonsOnDay(d).filter(function (l) { return l.status !== 'cancelled'; });
-      days.push({ date: d, count: ls.length });
+      days.push({ date: d, count: lessonsOf(d).length });
     }
     var maxDay = Math.max(1, Math.max.apply(null, days.map(function (x) { return x.count; })));
     var chart = days.map(function (x) {
@@ -249,7 +263,7 @@
             '<div class="chart">' + incomeBars(today) + '</div>' +
           '</div>' +
 
-          whoPaysCard(monthStart, monthEnd) +
+          whoPaysCard(pieMonth(today), 'UAH', function (v) { return U.money(Math.round(v), 'UAH'); }) +
         '</div>' +
       '</div>' +
     '</div>';
@@ -766,19 +780,19 @@
   }
 
   /** Картка на сторінці «Фінанси». */
-  function channelCard(mStart, mEnd, fmt) {
-    var key = monthKey(mStart), ask = askChannelBtn(S.students());
-    var rows = S.channelReport(mStart, mEnd);
+  function channelCard(m, fmt) {
+    var ask = askChannelBtn(S.students());
+    var rows = S.channelReport(m.from, m.to);
     var pie = rows.some(function (g) { return g.id !== 'none'; }) ? C.donut(rows.map(function (g) {
-      return { label: g.label, value: g.uah, color: g.color, act: 'fin-channel', arg: g.id + '|' + key };
-    }), { size: 168, fmt: fmt, minShare: 0, centerTop: fmt(U.sum(rows, function (g) { return g.uah; })), center: 'за місяць' }) : '';
+      return { label: g.label, value: g.uah, color: g.color, act: 'fin-channel', arg: g.id + '|' + m.key };
+    }), { size: 168, fmt: fmt, minShare: 0, centerTop: fmt(U.sum(rows, function (g) { return g.uah; })), center: m.center }) : '';
     if (!pie && !ask) return '';
     return '<div class="card">' +
       '<div class="card-head"><div><h2 class="card-title">Звідки учні</h2>' +
-        '<div class="card-sub">дохід за каналами</div></div>' +
-        '<button type="button" class="btn btn--ghost btn--sm" data-act="fin-channels" data-arg="' + key + '">' +
+        '<div class="card-sub">дохід за каналами' + (m.past ? ' · ' + m.past : '') + '</div></div>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-act="fin-channels" data-arg="' + m.key + '">' +
           'Розбір' + icon('chevronR', 15) + '</button></div>' +
-      pie + preplyLost(mStart, mEnd) + (ask ? '<div class="fin-links">' + ask + '</div>' : '') + '</div>';
+      pie + preplyLost(m.from, m.to) + (ask ? '<div class="fin-links">' + ask + '</div>' : '') + '</div>';
   }
 
   /** Рядок картки: скільки цього місяця забрав Preply. Натиск — розбір за учнями. */
@@ -1024,7 +1038,7 @@
     'ch-set': function () { V.channelSet(); }
   };
 
-  function financePies(mStart, mEnd, code) {
+  function financePies(today, code) {
     /* Рахуємо в гривнях — інакше сектори різних валют не порівняти між
        собою. Показуємо в тій валюті, яку обрано перемикачем: частки від
        цього не змінюються, змінюється лише підпис. Якщо курсу обраної
@@ -1033,41 +1047,12 @@
     var shown = (code === 'UAH' || (RP && RP.get(code))) ? code : 'UAH';
     var rate = shown === 'UAH' ? 1 : RP.get(shown);
     var uah = function (v) { return U.money(Math.round(v / rate), shown); };
-    var inCur = inWords(shown).toLowerCase();
-
-    /* 1. Хто приносить дохід */
-    var byStudent = {};
-    S.paymentsBetween(mStart, mEnd).forEach(function (p) {
-      // за курсом дня оплати, а не сьогоднішнім
-      var v = S.uahOf(p, p.amount, S.paymentCur(p));
-      if (v == null) return;
-      byStudent[p.studentId] = (byStudent[p.studentId] || 0) + v;
-    });
-    // сектори натискаються: учень → його місяць, решта → увесь місяць по учнях
-    var key = monthKey(mStart);
-    var studentSlices = Object.keys(byStudent).map(function (id) {
-      var s = S.get('students', id);
-      return { label: s ? s.name : 'Видалений учень', value: byStudent[id], act: 'fin-student', arg: id + '|' + key };
-    });
-
-    var paidUah = studentSlices.reduce(function (a, s) { return a + s.value; }, 0);
 
     /* Кільце «Скільки вже зібрано» прибрано на прохання власника: не
        потрібне. Хто недоплатив за місяць, видно в «Звідки дохід»
        (стовпчик місяця). Кільце й картку «Борги» теж прибрано: не потрібні. */
-
-    var cards = [];
-
-    var p1 = C.donut(studentSlices, { size: 168, fmt: uah,
-      centerTop: uah(paidUah), center: 'за місяць', othersAct: 'fin-month', othersArg: key });
-    if (p1) {
-      cards.push('<div class="card">' +
-        '<div class="card-head"><div><h2 class="card-title">Хто приносить дохід</h2>' +
-        '<div class="card-sub">оплати цього місяця, ' + U.esc(inCur) + ' за курсом</div></div></div>' +
-        p1 + '</div>');
-    }
-    var byChannel = channelCard(mStart, mEnd, uah);
-    if (byChannel) cards.push(byChannel);
+    var m = pieMonth(today);
+    var cards = [whoPaysCard(m, shown, uah), channelCard(m, uah)].filter(Boolean);
 
     if (!cards.length) return '';
     return '<div class="grid grid--' + Math.min(3, cards.length) + ' mb-3">' +
@@ -1215,7 +1200,7 @@
 
       lossCard(mStart, mEnd) +
 
-      financePies(mStart, mEnd, code) +
+      financePies(today, code) +
 
       // картку «Борги» поруч прибрано на прохання власника — графік на всю ширину
       '<div class="mb-3">' +

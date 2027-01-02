@@ -3521,6 +3521,13 @@
     if (e.key === 'Escape') e.target.blur();
   }
 
+  /** Кнопка розгортки — для тіла, яке можна розгорнути; та сама й складає. */
+  function unfoldBtn(it) {
+    if (!Board.canUnfold(it)) return '';
+    var on = Board.unfolded(it) > 0, title = on ? 'Скласти назад' : 'Розгорнути на площину';
+    return '<button class="sel-bar__btn' + (on ? ' is-on' : '') + '" data-act="board-unfold" title="' + title + '" aria-label="' + title + '">' + icon('net', 16) + '</button>';
+  }
+
   function updateSelBar() {
     if (!cur) return;
     var bar = document.querySelector('[data-sel-bar]');
@@ -3560,7 +3567,7 @@
       // ребра тіла — товщі й тонші, як лінії; поруч — вибір тіла, кути й підписи
       extra =
         '<button class="sel-bar__btn" data-act="board-solid" title="Тіло, кути, підписи">' +
-          icon('target', 16) + '</button>' + nameBtn +
+          icon('target', 16) + '</button>' + unfoldBtn(e.selection[0]) + nameBtn +
         strokeBtns +
         '<span class="sel-bar__sep"></span>';
     } else if (n > 1 && e.selection.every(function (i) { return i.t === 'f'; })) {
@@ -5722,7 +5729,7 @@
             if (!K[picked]) { U.toast('Такого тіла немає', 'err'); return false; }
 
             cur.engine.snapshot();
-            if (picked !== (it.k || 'cube')) it.vn = null;      // в іншого тіла інші вершини
+            if (picked !== (it.k || 'cube')) { it.vn = null; Board.fold(it); }      // в іншого тіла інші вершини й інша розгортка
             it.k = picked;
             it.yaw = Number(vv.yaw) || 0;
             it.pitch = Math.max(-80, Math.min(80, Number(vv.pitch) || 0));
@@ -6176,6 +6183,12 @@
     'board-solid': function () {
       var it = cur && cur.engine.selection[0];
       if (it && it.t === 's') solidDialog(it);
+    },
+    'board-unfold': function () {
+      var it = cur && cur.engine.selection[0];
+      if (!it || !Board.canUnfold(it)) return;
+      cur.engine.unfold(it, !Board.unfolded(it), { left: toolsInset() });
+      updateSelBar();
     },
     'board-plane': function () {
       var it = cur && cur.engine.selection[0];
@@ -7256,8 +7269,12 @@
   /** Відкрити панель name і сказати, скільки місця з боків зайнято. */
   function besidePanel(name, panel) {
     if (columnHidden(name) && window.innerWidth > 700) columnToggle(name);
-    var tools = document.querySelector('.board-tools').getBoundingClientRect(), left = cur.engine.canvas.getBoundingClientRect().left;
-    return { left: tools.height > tools.width ? tools.right - left : 0, right: panel.inset() };
+    return { left: toolsInset(), right: panel.inset() };
+  }
+  /** Скільки місця ліворуч займають інструменти; унизу (вузьке вікно) — жодного. */
+  function toolsInset() {
+    var tools = document.querySelector('.board-tools').getBoundingClientRect();
+    return tools.height > tools.width ? tools.right - cur.engine.canvas.getBoundingClientRect().left : 0;
   }
 
   function stLogToggle() {

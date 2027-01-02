@@ -1035,6 +1035,9 @@
     var yaw = (typeof it.yaw === 'number' ? it.yaw : (def.yaw0 || 28)) * Math.PI / 180;
     var pitch = (typeof it.pitch === 'number' ? it.pitch : 22) * Math.PI / 180;
 
+    var un = unfolded(it);
+    if (un) return netFrame(it, kind, un, yaw, pitch);
+
     var raw = def.round ? Solids.buildRound(kind, pitch, it.rsec)
                         : Solids.build(kind, yaw, pitch, it.mv, it.vn);
     if (!raw) return null;
@@ -1071,41 +1074,98 @@
     (fitSrc.labels || []).forEach(function (L) { xs.push(L.x); ys.push(L.y); });
     if (!xs.length) return null;
 
-    var mnx = Math.min.apply(null, xs), mxx = Math.max.apply(null, xs);
-    var mny = Math.min.apply(null, ys), mxy = Math.max.apply(null, ys);
+    var fit = it.fit || fitInto(it, [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)]);
+    fit.yaw = yaw; fit.pitch = pitch;
+    return {
+      visible: raw.visible.map(fit.seg),
+      hidden: raw.hidden.map(fit.seg),
+      labels: (raw.labels || []).map(fit.label),
+      fit: fit,
+      cons: cons.map(function (c) { return { k: c.k, segs: c.segs.map(fit.seg) }; }),
+      section: sect || raw.fill ? (sect || raw.fill).map(fit.toBoard) : null
+    };
+  }
 
+  /** Як малюнок з межами e = [x1, y1, x2, y2] лягає в рамку обʼєкта: масштаб один на обидві осі, по центру. */
+  function fitInto(it, e) {
     var bx1 = Math.min(it.a[0], it.a[2]), bx2 = Math.max(it.a[0], it.a[2]);
     var by1 = Math.min(it.a[1], it.a[3]), by2 = Math.max(it.a[1], it.a[3]);
     var pad = Math.min(bx2 - bx1, by2 - by1) * 0.08;
 
-    var kx = ((bx2 - bx1) - pad * 2) / Math.max(1e-6, mxx - mnx);
-    var ky = ((by2 - by1) - pad * 2) / Math.max(1e-6, mxy - mny);
+    var kx = ((bx2 - bx1) - pad * 2) / Math.max(1e-6, e[2] - e[0]);
+    var ky = ((by2 - by1) - pad * 2) / Math.max(1e-6, e[3] - e[1]);
     var k = Math.min(kx, ky);
-    var offX = (bx1 + bx2) / 2 - (mnx + mxx) / 2 * k;
-    var offY = (by1 + by2) / 2 - (mny + mxy) / 2 * k;
+    return placed(k, (bx1 + bx2) / 2 - (e[0] + e[2]) / 2 * k, (by1 + by2) / 2 - (e[1] + e[3]) / 2 * k);
+  }
 
-    function mapSeg(e) { return [e[0] * k + offX, e[1] * k + offY, e[2] * k + offX, e[3] * k + offY]; }
-
-    /* Те саме перетворення назовні: маркери вершин мають стояти рівно там,
-       де вершини намальовані, а не там, де вони «приблизно». */
-    var fit = {
-      k: k, offX: offX, offY: offY, yaw: yaw, pitch: pitch,
-      toBoard: function (p) { return [p[0] * k + offX, p[1] * k + offY]; },
-      fromBoard: function (bx, by) { return [(bx - offX) / k, (by - offY) / k]; }
-    };
-
+  /** Перетворення з умовних одиниць на дошку. Воно ж — для маркерів: стоять рівно там, де вершини намальовано. */
+  function placed(k, offX, offY) {
     return {
-      visible: raw.visible.map(mapSeg),
-      hidden: raw.hidden.map(mapSeg),
-      labels: (raw.labels || []).map(function (L) {
-        return { name: L.name, x: L.x * k + offX, y: L.y * k + offY };
-      }),
-      fit: fit,
-      cons: cons.map(function (c) { return { k: c.k, segs: c.segs.map(mapSeg) }; }),
-      section: sect
-        ? sect.map(function (p) { return [p[0] * k + offX, p[1] * k + offY]; })
-        : (raw.fill ? raw.fill.map(function (p) { return [p[0] * k + offX, p[1] * k + offY]; }) : null)
+      k: k, offX: offX, offY: offY,
+      toBoard: function (p) { return [p[0] * k + offX, p[1] * k + offY]; },
+      fromBoard: function (bx, by) { return [(bx - offX) / k, (by - offY) / k]; },
+      seg: function (e) { return [e[0] * k + offX, e[1] * k + offY, e[2] * k + offX, e[3] * k + offY]; },
+      label: function (L) { return { name: L.name, x: L.x * k + offX, y: L.y * k + offY, dx: L.dx || 0, dy: L.dy || 0 }; }
     };
+  }
+
+  /* ---------- Розгортка (unfold.js): it.un — наскільки розгорнуто, it.ua — рамка тіла і рамка розгортки тієї миті ---------- */
+
+  /** 0 — тіло, 1 — лежить на аркуші. Куля, зрушена вершина, сміття в базі чи стара сторінка без unfold.js — 0. */
+  function unfolded(it) {
+    var un = window.Unfold && Unfold.can(it.k || 'cube', it.mv) ? Number(it.un) : 0;
+    return un > 0 ? Math.min(1, un) : 0;
+  }
+  Board.unfolded = unfolded;
+  Board.canUnfold = function (it) { return !!window.Unfold && it.t === 's' && Unfold.can(it.k || 'cube', it.mv); };
+
+  /** Те саме, що solidFrame, — для розгорнутого: масштаб за всю дорогу один, за повною розгорткою. fit — дорогою туди чи назад. */
+  function netFrame(it, kind, un, yaw, pitch) {
+    var raw = Unfold.at(kind, un, yaw, pitch, it.vn), fit = it.fit || fitInto(it, netEdges(it, kind, yaw, pitch));
+    return { un: un, fit: fit, visible: raw.cut.map(fit.seg), hidden: raw.fold.map(fit.seg), labels: raw.labels.map(fit.label), cons: [], section: null,
+      faces: raw.faces.map(function (f) { return { pts: f.pts.map(fit.toBoard), base: f.base }; }) };
+  }
+  /** Межі повної розгортки разом із підписами, в умовних одиницях. */
+  function netEdges(it, kind, yaw, pitch) {
+    var raw = Unfold.at(kind, 1, yaw, pitch, it.vn), xs = raw.labels.map(function (l) { return l.x + l.dx * 0.25; }), ys = raw.labels.map(function (l) { return l.y + l.dy * 0.25; });
+    raw.faces.forEach(function (f) { f.pts.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); }); });
+    return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)];
+  }
+
+  /** Рамка розгортки: грані того самого розміру, що й на тілі (fit); не входить у view — меншає й підʼїжджає. */
+  function netBox(e, fit, view) {
+    var w = (e[2] - e[0]) * fit.k, h = (e[3] - e[1]) * fit.k, pad = Math.min(w, h) * 0.08 / 0.84;      // такий самий запас лишає fitInto
+    w += pad * 2; h += pad * 2;
+    var s = Math.min(1, view.w / w, view.h / h), c = fit.toBoard([(e[0] + e[2]) / 2, (e[1] + e[3]) / 2]);
+    w *= s; h *= s;
+    c[0] = Math.max(view.x + w / 2, Math.min(view.x + view.w - w / 2, c[0]));
+    c[1] = Math.max(view.y + h / 2, Math.min(view.y + view.h - h / 2, c[1]));
+    return boxAt(c[0], c[1], w, h);
+  }
+
+  /** Розгорнути тіло на v (0 — скласти). Складене стає туди, де стояло; розгортку тим часом пересунули чи збільшили — разом із нею. */
+  function putUnfold(it, v, view) {
+    if (v && !unfolded(it)) {
+      var fr = solidFrame(it), a = it.a;
+      it.ua = [Math.min(a[0], a[2]), Math.min(a[1], a[3]), Math.max(a[0], a[2]), Math.max(a[1], a[3])];
+      it.a = netBox(netEdges(it, it.k || 'cube', fr.fit.yaw, fr.fit.pitch), fr.fit, view);
+      it.ua = it.ua.concat(it.a);
+    }
+    if (!v && it.ua) {
+      var u = it.ua, n = it.a, kx = (n[2] - n[0]) / (u[6] - u[4]), ky = (n[3] - n[1]) / (u[7] - u[5]);
+      it.a = [n[0] + (u[0] - u[4]) * kx, n[1] + (u[1] - u[5]) * ky, n[0] + (u[2] - u[4]) * kx, n[1] + (u[3] - u[5]) * ky].map(round);
+      delete it.ua;
+    }
+    if (v) it.un = v; else delete it.un;
+  }
+  /** Скласти мовчки: на місці цього тіла зараз стане інше. */
+  Board.fold = function (it) { putUnfold(it, 0); };
+  Board.solidFrame = solidFrame;
+
+  /** Повзунок під розгорткою: ліворуч — складене, праворуч — розгорнуте. px — піксель екрана. */
+  function unfoldGrip(it, px) {
+    var a = it.a, mid = (a[0] + a[2]) / 2, half = Math.min(110 * px, Math.abs(a[2] - a[0]) / 2), x0 = mid - half, x1 = mid + half;
+    return { id: 'unf', x: x0 + (x1 - x0) * unfolded(it), y: Math.max(a[1], a[3]) + 26 * px, track: [x0, x1] };
   }
 
   var planeCache = Object.create(null);       // формула → готова функція; розбирати щоразу дорого
@@ -3024,6 +3084,19 @@
     return x2 < v[0] || x1 > v[2] || y2 < v[1] || y1 > v[3];
   }
 
+  /** Грані розгортки: основи темніші за бічні — так і видно, з чого складається площа. */
+  function fillFaces(ctx, frame) {
+    ctx.save();
+    frame.faces.forEach(function (f) {
+      ctx.globalAlpha = (f.base ? 0.24 : 0.1) * Math.min(1, frame.un * 4);
+      ctx.beginPath();
+      f.pts.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+      ctx.closePath();
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
   function drawItem(ctx, it, scale) {
     ctx.save();
     try { drawItemBody(ctx, it, scale); } finally { ctx.restore(); }
@@ -3171,12 +3244,13 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
+      if (frame.faces) fillFaces(ctx, frame);
       ctx.lineWidth = sw;
       ctx.beginPath();
       frame.visible.forEach(function (e) { ctx.moveTo(e[0], e[1]); ctx.lineTo(e[2], e[3]); });
       ctx.stroke();
 
-      if (it.hid !== 0 && frame.hidden.length) {
+      if ((it.hid !== 0 || frame.faces) && frame.hidden.length) {      // у розгортки це згини: без них не видно, де чия грань
         /* Невидиме — тонше й пунктиром. Однакова товщина зробила б із
            каркаса плутанину: очей не розрізняє, що спереду, а що ззаду. */
         ctx.save();
@@ -3226,8 +3300,9 @@
         ctx.font = '600 ' + lfs + 'px "Source Serif 4", Georgia, serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        // dx, dy — у який бік відсунути (розгортка): за розміром літер, щоб і на дрібній не лягали на лінії
         frame.labels.forEach(function (L) {
-          if (L.name) ctx.fillText(L.name, L.x, L.y);
+          if (L.name) ctx.fillText(L.name, L.x + L.dx * lfs * 0.95, L.y + L.dy * lfs * 0.8);
         });
       }
       return;
@@ -4921,9 +4996,10 @@
       var stop = Math.min(sa[1], sa[3]);
       var hs3 = [
         { id: 'nw', x: sa[0], y: sa[1] }, { id: 'ne', x: sa[2], y: sa[1] },
-        { id: 'se', x: sa[2], y: sa[3] }, { id: 'sw', x: sa[0], y: sa[3] },
-        { id: 'spin', x: scx, y: stop - 34 }
+        { id: 'se', x: sa[2], y: sa[3] }, { id: 'sw', x: sa[0], y: sa[3] }
       ];
+      if (unfolded(it)) return hs3.concat(unfoldGrip(it, 1 / this.scale));
+      hs3.push({ id: 'spin', x: scx, y: stop - 34 });
 
       /* Вершини многогранника — теж маркери. У круглих тіл вершин немає,
          тож і тягати там нічого. */
@@ -5007,7 +5083,19 @@
         return isFinite(x) || isFinite(p) || n;
       }
     },
+    s: {
+      key: 'un',
+      say: function (it) { return { un: it.un || 0, a: it.a }; },
+      take: function (it, m) {
+        var un = parseFloat(m.un);
+        if (!isFinite(un)) return false;
+        if (Array.isArray(m.a) && m.a.length === 4 && m.a.every(function (x) { return typeof x === 'number' && isFinite(x); })) it.a = m.a;
+        if (un > 0) it.un = un; else delete it.un;
+        return true;
+      }
+    },
     u: {
+      key: 'th',
       say: function (it) { return { th: it.th }; },
       take: function (it, m) { var th = parseFloat(m.th); if (isFinite(th)) it.th = th; return isFinite(th); }
     },
@@ -5038,8 +5126,9 @@
   Board.prototype.showRoll = function (m) {
     var here = m && this.slide && m.sl === this.slide.id;
     var it = here && this.items().filter(function (x) { return x.id === m.id && LIVE[x.t]; })[0];
+    var fit = it && m.from != null && fitOf(this._spun(it));
     if (!it || !LIVE[it.t].take(it, m)) return;
-    if (m.from != null) this._spinFrom(it, Number(m.from));      // коло: їде туди сама (turnTrig)
+    if (m.from != null) this._spinFrom(it, Number(m.from), fit);      // їде туди сама: точка кола (turnTrig), грані тіла (unfold)
     if (!this.draft) this.render();                              // саме пише — перемалюється разом зі штрихом
   };
 
@@ -5123,6 +5212,12 @@
       if (rz.how === 'pr') it.pr = Intervals.drag(it, w.x);
       else it.th = Trig.drag(it, rz.how, w.x, w.y, { px: 1 / this.scale, free: alt, t0: rz.t0, first: rz.first });
       rz.first = false;
+      this._rolled(it);
+      return;
+    }
+    if (rz.id === 'unf') {
+      var tr = unfoldGrip(it, 1 / this.scale).track, un = (w.x + rz.dx - tr[0]) / (tr[1] - tr[0]);
+      it.un = un > 0.97 ? 1 : Math.max(0.01, Math.round(un * 1000) / 1000);      // нуль — лише коли відпустять (_lift): складене повзунка не має
       this._rolled(it);
       return;
     }
@@ -7016,6 +7111,7 @@
       var rs = this._resize;
       this._resize = null;
       svFit = null;                       // тягнення скінчилося — фіксація не потрібна
+      if (rs.id === 'unf' && rs.item.un < 0.05) this._unfoldTo(rs.item, 0);
       this._rebaseTop(idsOf([rs.item]));
       this.changed();
       return;
@@ -7103,7 +7199,7 @@
       this.draft = null;
       /* Намальовану фігуру — одразу в рамку: далі її підписують і тягнуть, а
          не малюють другу таку саму. Вісь — теж: далі на неї ставлять числа. Лише там, де дотик до сторони щось дає. */
-      if (keep && (d.t === 'g' || d.t === 'n') && this.opts.onPart) { this.setTool('select'); this.setSelection([d]); }
+      if (keep && (d.t === 'g' || d.t === 'n' || d.t === 's') && this.opts.onPart) { this.setTool('select'); this.setSelection([d]); }
       this.changed();
     }
   };
@@ -7896,7 +7992,7 @@
                box: it.a.slice(), xa: W.xa, xb: W.xb };
     }
 
-    if (it.t === 's') {
+    if (it.t === 's' && !unfolded(it)) {
       var frames2 = [];
       for (var y = 0; y < 360; y += 15) {
         var g2 = JSON.parse(JSON.stringify(it));
@@ -8266,9 +8362,27 @@
     this._spinFrom(it, from);
   };
 
-  /** Точка кола it вирушає до свого кута від кута from; що далі, то довше. */
-  Board.prototype._spinFrom = function (it, from) {
-    var self = this, s = this._spin = { id: it.id, from: from, to: it.th, at: Date.now(), ms: Math.min(1400, 350 + 250 * Math.abs(it.th - from)) };
+  /** Тіло розгортається на площину (on) чи складається назад: записано одразу, дорога — лише показ, як у turnTrig.
+      o — { left, right }: скільки місця з боків зайнято. */
+  Board.prototype.unfold = function (it, on, o) {
+    this.snapshot();
+    this._unfoldTo(it, on ? 1 : 0, o);
+    this.changed();
+  };
+  Board.prototype._unfoldTo = function (it, v, o) {
+    var shown = this._spun(it), from = unfolded(shown), fit = fitOf(shown), s = this.scale, left = (o && o.left) || 0, edge = 16;
+    var c = this.toWorld(left + edge, 64), w = this.cssW - left - ((o && o.right) || 0) - edge * 2;      // угорі й унизу — місце для панелі виділеного й повзунка
+    putUnfold(it, v, { x: c.x, y: c.y, w: w / s, h: (this.cssH - 128) / s });
+    if (this.opts.onRoll) this.opts.onRoll(Object.assign({ sl: this.slide.id, id: it.id, from: from }, LIVE.s.say(it)));
+    this._spinFrom(it, from, fit);
+  };
+  function fitOf(it) { var f = it.t === 's' && solidFrame(it); return f ? f.fit : null; }
+
+  /** Обʼєкт it вирушає до записаного в ньому від from: точка кола — до свого кута, тіло — до розгортки; що далі, то довше.
+      fit — де тіло стояло на дошці. */
+  Board.prototype._spinFrom = function (it, from, fit) {
+    var key = LIVE[it.t].key, to = it[key] || 0, far = Math.abs(to - from);
+    var self = this, s = this._spin = { id: it.id, key: key, from: from, to: to, fit: fit, at: Date.now(), ms: key === 'un' ? 300 + 1100 * far : Math.min(1400, 350 + 250 * far) };
     (function frame() {
       if (self._spin !== s) return;                              // уже їде до іншого кута
       if (Date.now() - s.at < s.ms) requestAnimationFrame(frame); else self._spin = null;
@@ -8276,10 +8390,15 @@
     })();
   };
 
-  /** Коло, чия точка саме їде, — таким, як його видно цієї миті. Кут тим часом змінили — вже не їде. */
+  /** Коло чи тіло, що саме їде, — таким, як його видно цієї миті. Записане тим часом змінили — вже не їде. */
   Board.prototype._spun = function (it) {
-    var s = this._spin, k = s && s.id === it.id && s.to === it.th ? (Date.now() - s.at) / s.ms : 1;
-    return k < 1 ? Object.assign({}, it, { th: s.from + (s.to - s.from) * k * k * (3 - 2 * k) }) : it;
+    var s = this._spin, k = s && s.id === it.id && s.to === (it[s.key] || 0) ? (Date.now() - s.at) / s.ms : 1;
+    if (!(k < 1)) return it;
+    var e = k * k * (3 - 2 * k), o = Object.assign({}, it), fit = s.fit && fitOf(it);
+    function mix(a, b) { return a + (b - a) * e; }
+    o[s.key] = mix(s.from, s.to);
+    if (fit) o.fit = placed(mix(s.fit.k, fit.k), mix(s.fit.offX, fit.offX), mix(s.fit.offY, fit.offY));
+    return o;
   };
 
   /** Масштаб осей: k > 1 — видно більше. Рамка на дошці та сама. */
@@ -8717,10 +8836,18 @@
       if (hs) {
         ctx.lineWidth = 2 * k;
         hs.forEach(function (hd) {
+          if (hd.track) {
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 4 * k;
+            ctx.strokeStyle = 'rgba(75,63,219,.28)';
+            ctx.beginPath(); ctx.moveTo(hd.track[0], hd.y); ctx.lineTo(hd.track[1], hd.y); ctx.stroke();
+            ctx.restore();
+          }
           /* Маркери різні на вигляд, бо роблять різне: кут повороту —
              помаранчевий і більший, вершини — зелені. Інакше на фігурі
              стоїть десяток однакових кружечків і незрозуміло, за що братися. */
-          var isRot = hd.id === 'rot' || hd.id === 'tu';
+          var isRot = hd.id === 'rot' || hd.id === 'tu' || hd.id === 'unf';
           var isV = hd.id.charAt(0) === 'v' && hd.id.length > 1;
           // після дотику пальцем маркери більші: їх видно з-під пальця, і влучати в них легше
           var hr = self._coarse ? (isRot ? 8.5 : 7) : (isRot ? 6.5 : 5);

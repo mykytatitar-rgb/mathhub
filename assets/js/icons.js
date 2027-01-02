@@ -34,6 +34,7 @@
     trig:      '<circle cx="7.5" cy="12" r="5"/><path d="M7.5 12 11 8.5"/><circle cx="11" cy="8.5" r="1.7" fill="currentColor" stroke="none"/><path d="M14.500 12c1.200-5.300 2.600-5.300 3.700 0s2.600 5.300 3.800 0"/>',
     intervals: '<path d="M2.500 13h19"/><path d="M3 5.500c2.500 0 3.500 3 4.500 7.500 1.500 6 6.500 6 8 0 1-4.500 2.500-7.500 5.500-7.500"/><circle cx="7.500" cy="13" r="1.800" fill="currentColor" stroke="none"/><circle cx="15.500" cy="13" r="1.800" fill="currentColor" stroke="none"/>',
     sigma:     '<path d="M17 5H7l6 7-6 7h10"/>',
+    net:       '<path d="M8 3h5.500v18H8zM2.500 9H21.500v6H2.500zM8 9v6M13.500 9v6"/>',
     cube3d:    '<path d="M12 3l8 4.4v9.2L12 21l-8-4.4V7.4z"/><path d="M4 7.4l8 4.4 8-4.4M12 11.8V21"/>',
     dot:       '<circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="8"/>',
     link2:     '<circle cx="6" cy="18" r="2.6"/><circle cx="18" cy="6" r="2.6"/><path d="M7.9 16.1 16.1 7.9"/>',

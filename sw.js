@@ -126,6 +126,7 @@ var CODE = {
   './share/engine/planesys.js': '763e4c09ce2086e5',
   './share/engine/params.js': 'cb590c40d8a13384',
   './share/engine/solids.js': '032760516abac91e',
+  './share/engine/unfold.js': '0000000000000000',
   './share/engine/factors.js': '99829a7e46f5a812',
   './share/engine/intervals.js': '08d93acc35927778',
   './share/engine/trig.js': '8ac48d7e7dfc8b26',

@@ -37,7 +37,10 @@ module.exports = {
     "u)A(E'J&P&V'])b.e3e9c>_CZGVKQNLQFTAU=T<S>QCPIQPRUUZZ_`afblar_w[|X",
     "w-).1/:0C1L3U4_5h7q:u>sAmCdFZHQJHL@N9P:R@TITSV[Xb]c`ZcQeIh@j7n/s'",
     ">(0+2034496=8A:E<I>N?SAXC_DdEjGpIuKyNySvWq[l_gbbd[fViPjJlDn?o9p3q",
-    "Σm$l%f)`,Y0S5M9G>BC?H@KDLJLQKWKZLZOWSRWL]FbAg<l6q3w3z9{@zGxNwUu]t"
+    "Σm$l%f)`,Y0S5M9G>BC?H@KDLJLQKWKZLZOWSRWL]FbAg<l6q3w3z9{@zGxNwUu]t",
+    "V8*:.<3=9>>?D@JAOBUC[EaEgGlHrJvLxOxQtToVjWdX_ZX[R]M^G_Aa<b6c1e+g'",
+    "N1{4y6r8k:d<]>UANCGE@H:J8L;L?MDMKMRLZMaNfQgTdW`ZX]Q_JaCc<e5g.j(n#",
+    "M'o&u)v/q5i9a>XCOGGJ@M<M;L?KEJNKTPTURZNbIhAm9s2v.x,w1u:sCrLqVo`nj"
   ].map(form),
   2: [
     "+W#W(W.V4U:T@SFRLQRPXO_NeLkKpJvI|iNgMdMaN]NYOUPQQNQJRGSCT@U<U9V5W",
@@ -51,6 +54,7 @@ module.exports = {
     "TO(Q-R3S8S>SDSIRORTQZQaPfPlOqNwM|m(l&h&d'_)Z+V-Q/M1I3E5A7=99<5>1A"
   ].map(form),
   3: [
-    "AL#L+J4H=FFCOAX?b<k9t6|H-M1P8S>UEWLYR[Y^a`gcnhRdQ`Q[RWSSTPULWHXDYAZ"
+    "AL#L+J4H=FFCOAX?b<k9t6|H-M1P8S>UEWLYR[Y^a`gcnhRdQ`Q[RWSSTPULWHXDYAZ",
+    "π9??BAH@O?V<]8c4i/n*s$vREQKNQLWJ_KeQgWg^edbf]-E2H:B?9@0F-P,Z,f,q,{-"
   ].map(form)
 };

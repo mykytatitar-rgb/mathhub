@@ -7,7 +7,7 @@
 
    Версію треба піднімати щоразу, коли змінюється склад файлів. */
 
-var VERSION = 'vektor-v351';
+var VERSION = 'vektor-v352';
 
 /* Банк задач — окремий кеш: він не залежить від версії кабінету й не
    чиститься з кожним оновленням. Кожен файл банку приходить з відбитком
@@ -102,7 +102,7 @@ var CODE = {
   './assets/js/lessonink.js': 'd899ec699e1200da',
   './assets/js/lessontopics.js': 'cbf981a03e82dd8f',
   './assets/js/prep.js': 'b7a7611ecb187300',
-  './assets/js/app.js': '2c29b0014946ef0a',
+  './assets/js/app.js': '6e38f984e6e6b07f',
   // вантажаться не на старті, а коли знадобляться, — але без інтернету теж мають бути
   './assets/js/mathmap-content.js': 'abd0d45a8209f0f8',
   './assets/js/formulas-algebra.js': 'c1b20e8df25d059a',
@@ -133,8 +133,8 @@ var CODE = {
   './share/engine/trig.js': '8ac48d7e7dfc8b26',
   './share/engine/trigarc.js': 'd5e9aebe248b7c7e',
   './share/engine/tidy.js': 'b560d46f3f7a2372',
-  './assets/js/handwriting-data.js': '42e9a6e45f1e2990',
-  './assets/js/handwriting.js': '0e5710ee81be10ff',
+  './assets/js/handwriting-data.js': 'e5d7b420465f5049',
+  './assets/js/handwriting.js': 'b29d7962ce8dded1',
   './share/engine/valtable.js': '7f31cef4f9c42d72',
   './share/engine/turn.js': '32b1aebea06cf31f',
   './share/engine/points.js': 'c055739719858412',
